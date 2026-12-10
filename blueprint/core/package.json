@@ -34,7 +34,7 @@
     "openspec:validate": "node ./.project-constructor/openspec.mjs validate --all --strict --no-interactive"
   },
   "devDependencies": {
-    "@fission-ai/openspec": "1.6.0",
+    "@fission-ai/openspec": "2.3.0",
     "create-project-engineering-os": "1.0.0"
   }
 }
