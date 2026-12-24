@@ -22,6 +22,9 @@
 - El perfil web agrega `.project-os/web-check.mjs`, opcional: busca desborde horizontal a 360 y 1280 px, errores
   de consola y fallos serios de accesibilidad, y guarda una captura de cada ruta. Usa Playwright y axe si tu
   proyecto los tiene.
+- Acepta Node 26 LTS desde 26.13.0; el rango pasa a `^22.22.0 || ^24.18.0 || ^26.13.0` y Node 24 sigue
+  recomendado (#240). La 1.0.0 publicada conserva su rango. En un proyecto existente `upgrade` no cambia
+  `engines.node` y npm avisa con Node 26: edítalo en tu `package.json` para quitar el aviso.
 - `debt capture` reabre un hallazgo cerrado que reaparece, y un menor aceptado que se confirma como más grave.
   Antes el bloqueador pasaba `debt check`. Lo capturado con versiones anteriores no se reabre solo (#219).
 - `debt check` ya no da FAIL por «captura interrumpida» cuando un flujo posterior resuelve una excepción. Si la
