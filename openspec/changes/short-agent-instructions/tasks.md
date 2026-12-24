@@ -1,17 +1,10 @@
-## 1. Instrucciones
+## 1. Cambio
 
-- [x] 1.1 Escribir las pruebas de tamaño, reparto y reglas propias, y verlas fallar.
-- [x] 1.2 `AGENTS.md` corto, `CLAUDE.md` importador y puntero de Copilot; retirar las copias.
-- [x] 1.3 Matriz solo en JSON, con las fuentes consultadas hoy.
-- [x] 1.4 Quitar la etapa constante.
+- [x] 1.1 Pruebas de tamaño, reparto, vigencia y reglas propias, vistas fallar.
+- [x] 1.2 `AGENTS.md` corto, importador, puntero, matriz solo en JSON y sin etapa constante.
+- [x] 1.3 `upgrade` y `rollback` sobre proyectos reales de 1.0.0: intacto, con reglas propias y con copia editada.
 
-## 2. Proyectos existentes
+## 2. Verificación
 
-- [x] 2.1 `upgrade` y `rollback` sobre un proyecto 1.0.0 intacto y otro con reglas propias.
-- [x] 2.2 Conflicto sin escrituras cuando una copia retirada fue editada.
-
-## 3. Verificación
-
-- [x] 3.1 Suite completa, controles del repositorio, fixture normal y punto 2a de la aceptación.
-- [x] 3.2 Medir bytes y tokens por agente, antes y después.
-- [ ] 3.3 Revisión adversarial en contexto limpio, con sus hallazgos resueltos.
+- [x] 2.1 Suite completa, controles, fixture normal, punto 2a de la aceptación y medida por agente.
+- [ ] 2.2 Revisión adversarial en contexto limpio, con sus hallazgos resueltos.

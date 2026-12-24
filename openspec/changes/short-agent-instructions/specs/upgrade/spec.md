@@ -7,18 +7,15 @@ It SHALL NOT modify `.project-os/instructions.md`. Rendering SHALL omit the para
 that file that are identical to the 1.0.0 seed and SHALL keep every other one complete and in order.
 
 #### Scenario: An untouched 1.0.0 project is upgraded
-
 - **WHEN** `upgrade --apply` runs on a project whose generated files are intact
 - **THEN** the copies are deleted, `AGENTS.md` is at most 6144 bytes and a second check reports no drift
 - **AND** rollback of that transaction restores the previous bytes of every file
 
 #### Scenario: The project added its own rules
-
 - **WHEN** a person added or edited rules in `.project-os/instructions.md`
 - **THEN** `AGENTS.md` contains those rules and none of the untouched 1.0.0 text
 - **AND** the file keeps its exact bytes
 
 #### Scenario: A person edited a retired copy
-
 - **WHEN** a retired copy differs from the recorded hash
 - **THEN** upgrade reports a conflict that names the file and writes nothing

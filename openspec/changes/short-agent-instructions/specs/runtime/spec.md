@@ -4,33 +4,26 @@
 
 The seeded `AGENTS.md` SHALL be at most 6144 bytes and SHALL contain working instructions, not the
 harness capability matrix. Seeded text SHALL remain true after the project has code: it SHALL NOT declare
-a bootstrap stage nor forbid product decisions, except in guides named for the first day. `CLAUDE.md` SHALL contain
-only the `@AGENTS.md` import. An agent whose official documentation declares that it reads `AGENTS.md`
-SHALL NOT receive another copy. A surface that does not read it SHALL receive a pointer. The capability
-matrix SHALL remain available as JSON.
+a bootstrap stage nor forbid product decisions, except in guides named for the first day. `CLAUDE.md`
+SHALL contain only the `@AGENTS.md` import. An agent whose official documentation declares that it reads
+`AGENTS.md` SHALL NOT receive another copy. A surface that does not read it SHALL receive a pointer. The
+capability matrix SHALL remain available as JSON.
 
 #### Scenario: A new project is bootstrapped
-
 - **WHEN** bootstrap runs on an empty repository
 - **THEN** `AGENTS.md` is at most 6144 bytes and `CLAUDE.md` equals `@AGENTS.md`
 - **AND** no instruction line appears in two files that the same agent always loads
 - **AND** every link resolves and every npm script it names exists in the seeded manifest
 
 #### Scenario: The project already has code
-
 - **WHEN** an agent reads the seeded instructions, rules, skills and engineering documents
 - **THEN** no sentence states that discovery, a framework or an application is still missing
+- **AND** a configuration validates with the `stage` that 1.0.0 wrote or without it
 
 #### Scenario: The capability matrix is consulted
-
 - **WHEN** a person needs to know what an agent supports
 - **THEN** `.project-os/harness-capabilities.json` and its generated copy contain the complete record
 - **AND** no file that an agent always loads contains it
-
-#### Scenario: A configuration from 1.0.0 is validated
-
-- **WHEN** a configuration declares `stage` or omits it
-- **THEN** both validate and neither changes the generated instructions
 
 ## MODIFIED Requirements
 
