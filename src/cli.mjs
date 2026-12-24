@@ -44,7 +44,7 @@ Uso:
   project-os opsx-adapt [--target <ruta>] [--json]
   project-os opsx-check [--target <ruta>] [--json]
   project-os readiness-check --phase propose (--issue <n>|--change <slug>) [--target <ruta>] [--json]
-  project-os readiness-check --phase archive --change <slug> [--run-local] [--target <ruta>] [--json]
+  project-os readiness-check --phase archive --change <slug> [--base <commit>] [--run-local] [--target <ruta>] [--json]
   project-os gate [--staged|--base <ref>] [--cierre] [--cambio <id>] [--run] [--target <ruta>] [--json]
   project-os rollback --target <ruta> --transaction <id> [--json]
   project-os github-plan [--target <ruta>] [--json]
@@ -291,12 +291,15 @@ function parseArguments(argv) {
       '--phase, --issue, --change y --run-local solo están disponibles para readiness-check.',
     );
   }
+  if (options.base !== null && !['gate', 'readiness-check'].includes(command)) {
+    throw new ConstructorError('CLI_BASE_SCOPE', '--base solo está disponible para gate y readiness-check.');
+  }
   if (command !== 'gate' && (
-    options.base !== null || options.changeId !== null || options.closure || options.run || options.staged
+    options.changeId !== null || options.closure || options.run || options.staged
   )) {
     throw new ConstructorError(
       'CLI_GATE_SCOPE',
-      '--base, --cambio, --cierre, --run y --staged solo están disponibles para gate.',
+      '--cambio, --cierre, --run y --staged solo están disponibles para gate.',
     );
   }
   if (
@@ -372,6 +375,7 @@ function humanPlan(result) {
   if (result.transaction?.transactionId) {
     lines.push(`Transacción: ${result.transaction.transactionId}`);
   }
+  lines.push(...(result.notices ?? []).map((notice) => `Falta un paso: ${notice}`));
   return `${lines.join('\n')}\n`;
 }
 
@@ -383,6 +387,7 @@ function humanRollback(result) {
     ...result.pendingProfiles.map((id) => (
       `Falta decidir el perfil ${id}: el rollback no cambia los perfiles declarados. Ejecuta project-os profile enable ${id} para aplicarlo o project-os profile disable ${id} para quitarlo.`
     )),
+    ...result.notices.map((notice) => `Falta un paso: ${notice}`),
     '',
   ].join('\n');
 }

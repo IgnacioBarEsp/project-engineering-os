@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,7 +13,7 @@ import { stableStringify } from './json.mjs';
 import { redact } from './report.mjs';
 
 // Entrada: cuatro datos. Cierre: lo que comprueba la compuerta, más OpenSpec, tareas y deuda.
-// Nada de lo que alguien declara cuenta como evidencia.
+// Lo que alguien declara no cuenta, salvo una prueba manual, y esa queda como aviso.
 
 const RUNTIME_BIN = fileURLToPath(new URL('../bin/project-os.mjs', import.meta.url));
 const CHANGE_NAME = /^[a-z0-9][a-z0-9-]*$/;
@@ -41,16 +41,20 @@ const SECRETS = [
   /(?:api[_-]?key|password|secret|token|credential)\s*[:=]\s*(?!\$|env:)["']?(?=\S*\d)(?=\S*[a-z])[^\s"',;`]{8,}/i,
 ];
 
-const entry = (status) => (id, cause, remediation = 'Ninguna.', evidence = {}) => (
-  { cause, evidence: redact(evidence), id, remediation, status, summary: cause }
-);
+const hideSecrets = (text) => SECRETS.reduce((clean, pattern) => clean.replace(new RegExp(pattern, 'gi'), '[REDACTED]'), text);
+
+const entry = (status) => (id, text, remediation = 'Ninguna.', { archivo, salida } = {}) => {
+  const cause = hideSecrets(text);
+  const evidence = redact({ archivo, salida: salida?.map(hideSecrets) });
+  return { cause, evidence, id, remediation: hideSecrets(remediation), status, summary: cause };
+};
 const [pass, fail, warn] = ['PASS', 'FAIL', 'WARN'].map(entry);
 
 function createReport(phase, results) {
   const counts = Object.fromEntries(['PASS', 'FAIL', 'WARN'].map((status) => (
     [status, results.filter((item) => item.status === status).length]
   )));
-  const ok = counts.FAIL === 0;
+  const ok = counts.PASS > 0 && counts.FAIL === 0;
   return { counts, mutationPerformed: false, ok, phase, results, schemaVersion: '2.0.0', verdict: ok ? 'PASS' : 'FAIL' };
 }
 
@@ -74,10 +78,33 @@ export function spawnReadOnly(command, args, { cwd }) {
 
 const lastLines = ({ stderr = '', stdout = '' }) => `${stdout}${stderr}`.trim().split(/\r?\n/).slice(-15);
 
-function readText(root, file) {
-  const absolute = path.join(root, file);
-  return existsSync(absolute) ? readFileSync(absolute, 'utf8') : null;
+/** De la salida de un control, cada fallo con su explicación y los archivos distintos; si no reconoce nada, el final. */
+function failingLines(result) {
+  const found = `${result.stdout ?? ''}`.replaceAll('\r\n', '\n').match(/^\[(?:FAIL|DRIFT)\].*(?:\n {2}\S.*){0,2}|^\+\+\+ b\/.*/gm);
+  return found ? found.join('\n').split('\n').slice(0, 15) : lastLines(result);
 }
+
+const statOf = (root, file) => statSync(path.join(root, file), { throwIfNoEntry: false });
+const readText = (root, file) => (statOf(root, file)?.isFile() ? readFileSync(path.join(root, file), 'utf8') : null);
+
+/** Los .md de una carpeta y sus subcarpetas: `{ file, text }`. */
+function readDocuments(root, folder) {
+  if (!statOf(root, folder)?.isDirectory()) return [];
+  return readdirSync(path.join(root, folder), { recursive: true }).filter((name) => name.endsWith('.md')).sort()
+    .map((name) => `${folder}/${name.replaceAll('\\', '/')}`)
+    .flatMap((file) => ({ file, text: readText(root, file) })).filter(({ text }) => text !== null);
+}
+
+function reviewSecrets(id, documents) {
+  const found = documents.flatMap(({ file, text }) => text.split('\n')
+    .flatMap((line, index) => (SECRETS.some((pattern) => pattern.test(line)) ? `${file}, línea ${index + 1}` : [])));
+  return found.length === 0 ? []
+    : [fail(id, `Parece haber una clave escrita en ${found.join('; ')}.`, 'Quítala y cámbiala en su servicio. Nombra la variable, no su valor.')];
+}
+
+/** Los escenarios de las specs de un cambio, cada uno desde su título. */
+const readScenarios = (documents) => documents.filter(({ file }) => file.endsWith('/spec.md'))
+  .flatMap(({ text }) => text.split(/^#### Scenario:/m).slice(1)).map((block) => block.split(/^#{1,4}\s/m)[0]);
 
 const hasText = (text) => /[\p{L}\p{N}]/u.test((text ?? '').replace('_No response_', ''));
 
@@ -112,11 +139,31 @@ async function readIssue(number, { root, runner }) {
   }
 }
 
+/** El bloque de 16 campos de un issue antiguo; lanza un error que dice qué campo está mal. */
+function parseFormer(text) {
+  const block = text.match(FORMER_BLOCK)?.[1];
+  if (!block) return {};
+  const former = JSON.parse(block);
+  const isObject = (value) => Object.prototype.toString.call(value) === '[object Object]';
+  const isList = (field, accepts) => former[field] === undefined || (Array.isArray(former[field]) && former[field].every(accepts));
+  if (!isObject(former)) throw new Error('no es un objeto');
+  const wrong = [
+    ...['scope', 'observableCriteria', 'nonGoals'].filter((field) => !isList(field, (item) => typeof item === 'string')),
+    ...isList('dependencies', Number.isSafeInteger) ? [] : ['dependencies'],
+    ...isList('manualInterventions', isObject) ? [] : ['manualInterventions'],
+  ];
+  if (wrong.length > 0) throw new Error(`${wrong.join(', ')} no tiene la forma esperada`);
+  // La historia original se copiaba entera, con sus propios títulos, hasta «## Enriquecida».
+  return { ...former, story: text.split(/^## Enriquecida/m)[0].split(/^## Historia Original/m)[1] };
+}
+
 async function proposeReport({ change, issue, root, runner }) {
   const results = [];
+  let documents;
   let former = {};
   let text;
   if (change) {
+    documents = readDocuments(root, `openspec/changes/${change}`);
     text = readText(root, `openspec/changes/${change}/proposal.md`);
     if (text === null) {
       return [fail('entry.source', `No existe openspec/changes/${change}/proposal.md.`, 'Créalo con «## Pedido», «## Alcance», «## Criterios» y «## Qué no».')];
@@ -127,12 +174,11 @@ async function proposeReport({ change, issue, root, runner }) {
       return [fail('entry.source', `No pude leer el issue #${issue}: ${found.error}`, 'Revisa gh y el número. Sin GitHub, escribe los cuatro datos en openspec/changes/<id>/proposal.md y usa --change <id>.')];
     }
     text = found.body ?? '';
+    documents = [{ file: `issue #${issue}`, text }];
     try {
-      former = JSON.parse(text.match(FORMER_BLOCK)?.[1] ?? '{}');
-      // La historia original se copiaba entera, con sus propios títulos, hasta «## Enriquecida».
-      former.story = text.split(/^## Enriquecida/m)[0].split(/^## Historia Original/m)[1];
+      former = parseFormer(text);
     } catch (error) {
-      return [fail('entry.source', `El bloque de metadata del issue no es JSON válido: ${error.message}`, 'Corrígelo, o quítalo y escribe los cuatro datos como títulos.')];
+      return [fail('entry.source', `El bloque de metadata del issue no es válido: ${error.message}.`, 'Corrígelo, o quítalo y escribe los cuatro datos como títulos.')];
     }
     results.push(found.state === 'OPEN'
       ? pass('issue.state', `El issue #${issue} está abierto.`)
@@ -140,6 +186,8 @@ async function proposeReport({ change, issue, root, runner }) {
   }
 
   const facts = readFacts(text, former);
+  // Con las specs ya escritas, sus escenarios son los criterios: no hace falta repetirlos.
+  if (change && !hasText(facts.criterios)) facts.criterios = readScenarios(documents).join('\n');
   // En un cambio, además, tienen la forma que la compuerta exigirá al cerrar.
   const { requests, scope } = parseProposal(text);
   const complete = { alcance: scope.length > 0, pedido: requests.some(({ empty, id }) => id !== null && !empty) };
@@ -155,11 +203,15 @@ async function proposeReport({ change, issue, root, runner }) {
   if (unfilled.length > 0) {
     results.push(fail('entry.placeholders', `Queda texto de plantilla en ${unfilled.join(', ')}.`, 'Escribe el dato. Si es código, ponlo entre comillas invertidas.'));
   }
-  const leaked = FACTS.map(({ id }) => id).filter((id) => SECRETS.some((pattern) => pattern.test(facts[id])));
-  if (leaked.length > 0) {
-    results.push(fail('entry.secrets', `Parece haber una clave escrita en ${leaked.join(', ')}.`, 'Quítala y cámbiala en su servicio. Nombra la variable, no su valor.'));
-  }
+  results.push(...reviewSecrets('entry.secrets', documents));
 
+  const pending = [
+    ...former.costLicenseReview?.status === 'pending' ? ['costo y licencia'] : [],
+    ...(former.manualInterventions ?? []).filter(({ status }) => status === 'pending').map(({ id }) => id ?? 'una intervención sin nombre'),
+  ];
+  if (pending.length > 0) {
+    results.push(fail('issue.pending', `Falta que una persona decida: ${pending.join(', ')}.`, 'Pregúntale. Con su respuesta, cambia «pending» por «approved» o «not-applicable» en el issue.'));
+  }
   const open = [];
   for (const number of former.dependencies ?? []) {
     if ((await readIssue(number, { root, runner })).state !== 'CLOSED') open.push(`#${number}`);
@@ -173,10 +225,10 @@ async function proposeReport({ change, issue, root, runner }) {
 // --- Cierre ----------------------------------------------------------------------------------------------
 
 /** Lo que Git dice del trabajo, o null si no se puede comparar: entonces falla la compuerta y explica por qué. */
-function inspectWork(root) {
+function inspectWork(root, requested) {
   try {
     const repository = openRepository(root);
-    const base = findBase(repository, null);
+    const base = findBase(repository, requested);
     const policy = `${base.tip}:${GATE_POLICY}`;
     return {
       base,
@@ -184,6 +236,16 @@ function inspectWork(root) {
       files: changedFiles(repository, 'worktree', base),
       policy: base.tip ? readBlobs(repository, [policy]).get(policy) ?? null : null,
     };
+  } catch {
+    return null;
+  }
+}
+
+/** El commit anterior a la propuesta del cambio: con él se compara lo que ya está en la rama principal. */
+function commitBefore(root, folder) {
+  try {
+    const parents = openRepository(root).git(['log', '--diff-filter=A', '--format=%p', '--', `${folder}/proposal.md`]).toString('utf8');
+    return parents.trimEnd().split('\n').at(-1).split(' ')[0] || null;
   } catch {
     return null;
   }
@@ -206,11 +268,8 @@ function reviewTasks(tasks) {
 }
 
 // OpenSpec estricto exige SHALL y un escenario, pero acepta el escenario vacío.
-function reviewScenarios(root, folder) {
-  const specs = path.join(root, folder, 'specs');
-  const files = existsSync(specs) ? readdirSync(specs, { recursive: true }).filter((file) => path.basename(file) === 'spec.md') : [];
-  const incomplete = files.flatMap((file) => readFileSync(path.join(specs, file), 'utf8').split(/^#### Scenario:/m).slice(1))
-    .map((block) => block.split(/^#{1,4}\s/m)[0]).filter((block) => !/\*\*WHEN\*\*/.test(block) || !/\*\*THEN\*\*/.test(block))
+function reviewScenarios(documents) {
+  const incomplete = readScenarios(documents).filter((block) => !/\*\*WHEN\*\*/.test(block) || !/\*\*THEN\*\*/.test(block))
     .map((block) => `«${block.split('\n')[0].trim()}»`);
   return incomplete.length > 0
     ? fail('change.scenarios', `Sin WHEN o THEN: ${incomplete.join(', ')}.`, 'Escribe qué pasa y qué se espera.')
@@ -238,33 +297,45 @@ function reviewDesign(design, scope, { files, policy }) {
   return fail('change.design', `${sensitive} toca ${sensitiveZone(sensitive, own)} y falta design.md.`, 'Escribe en design.md qué puede salir mal y cómo se deshace.');
 }
 
-async function archiveReport({ change, root, runLocal, runner }) {
+async function archiveReport({ base, change, root, runLocal, runner }) {
   const folder = `openspec/changes/${change}`;
   const proposal = readText(root, `${folder}/proposal.md`);
-  const work = inspectWork(root);
-  const results = [];
-  if (proposal !== null) {
-    results.push(reviewTasks(readText(root, `${folder}/tasks.md`)), reviewScenarios(root, folder), await reviewOpenSpec(change, { root, runner }));
-    if (work) results.push(reviewDesign(readText(root, `${folder}/design.md`), parseProposal(proposal).scope, work));
-    if (debtConfigured(root)) {
-      results.push(...preArchiveGate({ change, root }).map(({ id, recovery, status, summary }) => (
-        (status === 'FAIL' ? fail : pass)(`debt.${id}`, summary, recovery ?? undefined)
-      )));
-    }
+  if (proposal === null) {
+    const archive = 'openspec/changes/archive';
+    const archived = statOf(root, archive)?.isDirectory() && readdirSync(path.join(root, archive)).some((name) => name.replace(/^\d{4}-\d{2}-\d{2}-/, '') === change);
+    return [archived
+      ? fail('change.root', `«${change}» ya está archivado: el cierre va antes de archivar.`, 'Si se archivó sin cerrar, devuelve su carpeta a openspec/changes y repite.')
+      : fail('change.root', `No existe ${folder}/proposal.md.`, 'Comprueba el nombre del cambio.')];
+  }
+
+  const documents = readDocuments(root, folder);
+  const work = inspectWork(root, base);
+  const results = [
+    reviewTasks(readText(root, `${folder}/tasks.md`)), reviewScenarios(documents), await reviewOpenSpec(change, { root, runner }),
+    ...reviewSecrets('change.secrets', documents),
+  ];
+  if (work) results.push(reviewDesign(readText(root, `${folder}/design.md`), parseProposal(proposal).scope, work));
+  if (base !== null && work?.committed === false) {
+    results.push(fail('change.uncommitted', 'Hay trabajo sin commit y con --base no se revisa.', 'Haz commit o apártalo, y repite.'));
+  }
+  if (debtConfigured(root)) {
+    results.push(...preArchiveGate({ change, root }).map(({ id, recovery, status, summary }) => (
+      (status === 'FAIL' ? fail : pass)(`debt.${id}`, summary, recovery ?? undefined)
+    )));
   }
   for (const [command, options] of Object.entries(runLocal ? LOCAL_CONTROLS : {})) {
     const result = await runner(process.execPath, [RUNTIME_BIN, command, '--target', root, ...options], { cwd: root });
     results.push(result.status === 0
       ? pass(`local.${command}`, `${command} pasa.`)
-      : fail(`local.${command}`, `${command} falla.`, `Ejecuta project-os ${command} y corrige lo que indica.`, { salida: lastLines(result) }));
+      : fail(`local.${command}`, `${command} falla.`, `Ejecuta project-os ${command} y corrige lo que indica.`, { salida: failingLines(result) }));
   }
 
   // Las pruebas pueden tardar: solo corren si lo demás ya está bien. Con todo en un commit se compara igual que en la CI.
   const run = results.every(({ status }) => status === 'PASS');
-  const gate = await runGate({ base: work?.committed ? work.base.name : null, changeId: change, closure: true, run, targetRoot: root });
+  const gate = await runGate({ base: base ?? (work?.committed ? work.base.name : null), changeId: change, closure: true, run, targetRoot: root });
   for (const { accion, archivo, codigo, salida, texto } of gate.fallas) {
     const merged = ['GATE_NO_WORK', 'GATE_NOTHING_TO_COMPARE'].includes(codigo)
-      ? ` Si ya está en la rama principal: project-os gate --base <commit anterior al cambio> --cierre --cambio ${change} --run.` : '';
+      ? ` Si ya está en la rama principal: npx --no -- project-os readiness-check --phase archive --change ${change} --base ${commitBefore(root, folder) ?? '<commit anterior al cambio>'}` : '';
     results.push(fail(`gate.${codigo}`, texto, `${accion}${merged}`, { archivo, salida }));
   }
   results.push(...gate.avisos.map(({ archivo, codigo, texto }) => warn(`gate.${codigo}`, texto, 'Míralo; no impide cerrar.', { archivo })));
@@ -280,23 +351,23 @@ async function archiveReport({ change, root, runLocal, runner }) {
   return results;
 }
 
-function argumentProblem({ change, issue, phase, runLocal }) {
+function argumentProblem({ base, change, issue, phase, runLocal }) {
   if (phase === 'propose') {
-    if (runLocal || Boolean(change) === Boolean(issue)) return 'Usa --phase propose con --issue <n> o con --change <id>, no con los dos.';
+    if (runLocal || base !== null || Boolean(change) === Boolean(issue)) return 'Usa --phase propose con --issue <n> o con --change <id>, no con los dos.';
     if (issue && !/^[1-9]\d*$/.test(String(issue))) return '--issue es el número de un issue.';
   } else if (phase !== 'archive' || !change || issue) {
-    return 'Usa --phase propose --issue <n>, --phase propose --change <id> o --phase archive --change <id> [--run-local].';
+    return 'Usa --phase propose --issue <n>, --phase propose --change <id> o --phase archive --change <id> [--base <commit>] [--run-local].';
   }
   return change && !CHANGE_NAME.test(change) ? '--change es el nombre de una carpeta de openspec/changes, sin rutas.' : null;
 }
 
 export async function collectReadinessReport({
-  change = null, issue = null, phase, runLocal = false, runner = spawnReadOnly, target, targetRoot,
+  base = null, change = null, issue = null, phase, runLocal = false, runner = spawnReadOnly, target, targetRoot,
 } = {}) {
-  const problem = argumentProblem({ change, issue, phase, runLocal });
+  const problem = argumentProblem({ base, change, issue, phase, runLocal });
   if (problem) return createReport(phase ?? 'unknown', [fail('readiness.arguments', problem, 'Corrige el comando y repite.')]);
   const review = phase === 'propose' ? proposeReport : archiveReport;
-  return createReport(phase, await review({ change, issue, root: path.resolve(targetRoot ?? target ?? '.'), runLocal, runner }));
+  return createReport(phase, await review({ base, change, issue, root: path.resolve(targetRoot ?? target ?? '.'), runLocal, runner }));
 }
 
 export async function runReadinessCheck({ json, ...options } = {}) {

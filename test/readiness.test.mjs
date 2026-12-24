@@ -23,7 +23,7 @@ const SPEC = '## ADDED Requirements\n\n### Requirement: Total\nThe cart SHALL sh
 let count = 0;
 
 /** Un proyecto con git en una rama de trabajo, sin remoto, y con la OpenSpec real detrás de su entrada local. */
-function project() {
+function project(files = {}) {
   const root = path.join(workspace, `p${count += 1}`);
   const write = (file, text) => {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
@@ -41,11 +41,13 @@ function project() {
   const commit = () => { git('add', '-A'); git('commit', '-qm', 'c'); };
   git('init', '-q', '-b', 'main');
   write('test/viejas.test.js', "import test from 'node:test';\n\ntest('una', () => {});\ntest('dos', () => {});\n");
+  for (const [file, content] of Object.entries(files)) write(file, content);
   commit();
   git('checkout', '-qb', 'trabajo');
   return {
     commit,
     close: (options = {}) => collectReadinessReport({ change: 'carrito', phase: 'archive', target: root, ...options }),
+    git,
     propose: (options) => collectReadinessReport({ phase: 'propose', target: root, ...options }),
     remove: (file) => rmSync(path.join(root, file), { maxRetries: 3, recursive: true }),
     root,
@@ -54,8 +56,8 @@ function project() {
 }
 
 /** El mismo proyecto con un cambio normal terminado. */
-function finished() {
-  const web = project();
+function finished(files) {
+  const web = project(files);
   web.write(`${CHANGE}/proposal.md`, PROPOSAL);
   web.write(`${CHANGE}/specs/cart/spec.md`, SPEC);
   web.write(`${CHANGE}/tasks.md`, '- [x] 1.1 Total\n');
@@ -74,7 +76,7 @@ const expectPass = (report) => assert.equal(report.verdict, 'PASS', JSON.stringi
 
 const FACTS = '### Pedido\n\nUn carrito que sume.\n\n### Alcance\n\nEl carrito.\n\n### Criterios\n\nMuestra el total.\n\n### Qué no\n\nDescuentos.\n';
 const METADATA = {
-  change: 'carrito', costLicenseReview: { status: 'pending' }, dependencies: [], exceptions: [], execution: 'versioned',
+  change: 'carrito', costLicenseReview: { status: 'not-applicable' }, dependencies: [], exceptions: [], execution: 'versioned', manualInterventions: [],
   nonGoals: ['Descuentos.'], observableCriteria: ['Muestra el total.'], schemaVersion: '1.0.0', scope: ['El carrito.'],
 };
 const formerIssue = (metadata = {}) => `## Historia Original\n\nUn carrito que sume.\n\n## Enriquecida\n\nContexto.\n\n<!-- project-os-readiness:pre-propose\n${JSON.stringify({ ...METADATA, ...metadata })}\nproject-os-readiness:pre-propose -->\n`;
@@ -120,6 +122,53 @@ test('un issue con los 16 campos sigue sirviendo', async () => {
   expectFail(await web.propose({ issue: 7, runner: github(body) }), 'issue.dependencies');
   expectFail(await web.propose({ issue: 7, runner: github(formerIssue({ scope: ['Replace with one observable in-scope outcome.'] })) }), 'entry.placeholders');
   expectFail(await web.propose({ issue: 7, runner: github(formerIssue().replace('{', '{,')) }), 'entry.source');
+  for (const broken of [{ dependencies: 5 }, { dependencies: {} }, { dependencies: ['x'] }, { scope: {} }, { nonGoals: [7] }, { manualInterventions: {} }]) {
+    const report = await web.propose({ issue: 7, runner: github(formerIssue(broken)) });
+    expectFail(report, 'entry.source');
+    assert.match(find(report, 'entry.source').cause, new RegExp(Object.keys(broken)[0]));
+  }
+  for (const block of ['null', '[]', '7']) {
+    expectFail(await web.propose({ issue: 7, runner: github(formerIssue().replace(/\{.*\}/, block)) }), 'entry.source');
+  }
+});
+
+test('lo que una persona dejó pendiente en el issue frena la propuesta', async () => {
+  const web = project();
+  const pending = { id: 'cuenta-de-pagos', status: 'pending' };
+  const cost = await web.propose({ issue: 7, runner: github(formerIssue({ costLicenseReview: { status: 'pending' } })) });
+  expectFail(cost, 'issue.pending');
+  assert.match(find(cost, 'issue.pending').cause, /costo y licencia/);
+  const manual = await web.propose({ issue: 7, runner: github(formerIssue({ manualInterventions: [{ id: 'otra', status: 'approved' }, pending] })) });
+  expectFail(manual, 'issue.pending');
+  assert.match(find(manual, 'issue.pending').cause, /cuenta-de-pagos/);
+  assert.doesNotMatch(find(manual, 'issue.pending').cause, /otra|licencia/);
+});
+
+test('los escenarios ya escritos valen como criterios', async () => {
+  const web = project();
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('## Criterios\n- Muestra el total.\n\n', ''));
+  expectFail(await web.propose({ change: 'carrito' }), 'entry.criterios');
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC);
+  expectPass(await web.propose({ change: 'carrito' }));
+});
+
+test('una clave en cualquier texto del cambio o del issue falla y no se imprime', async () => {
+  const secret = `ghp_${'a1'.repeat(12)}`;
+  const check = async (report, id, place) => {
+    assert.ok(failures(report).includes(id), JSON.stringify(report.results, null, 1));
+    assert.match(find(report, id).cause, place);
+    assert.ok(!JSON.stringify(report).includes(secret));
+  };
+  const web = finished();
+  await check(await web.propose({ issue: 7, runner: github(`${FACTS}\n### Contexto\n\nEntra con ${secret}\n`) }), 'entry.secrets', /issue #7, línea/);
+  web.write(`${CHANGE}/notas/acceso.md`, `Entra con ${secret}\n`);
+  await check(await web.propose({ change: 'carrito' }), 'entry.secrets', /notas\/acceso\.md, línea 1/);
+  await check(await web.close(), 'change.secrets', /notas\/acceso\.md, línea 1/);
+  web.remove(`${CHANGE}/notas`);
+  // La compuerta repite en sus mensajes el texto de una prueba manual y el título del escenario.
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('Two products', `Two ${secret}`).replace('`test/cart.test.js` :: suma dos productos', `manual: entra con ${secret}`));
+  await check(await web.close(), 'change.secrets', /spec\.md, línea 6/);
+  assert.ok(!(await runReadinessCheck({ change: 'carrito', phase: 'archive', target: web.root })).output.includes(secret));
 });
 
 test('un issue cerrado o ilegible falla y sin GitHub explica la otra vía', async () => {
@@ -206,6 +255,25 @@ test('un cambio con el formato anterior se convierte y se cierra', async () => {
   expectPass(await web.close());
 });
 
+test('un cambio archivado, vacío o sin proposal.md no se puede cerrar', async () => {
+  const web = finished();
+  const text = readFileSync(path.join(web.root, CHANGE, 'proposal.md'), 'utf8');
+  web.remove(`${CHANGE}/proposal.md`);
+  expectFail(await web.close(), 'change.root');
+  web.write(`${CHANGE}/proposal.md/dentro.txt`, 'es una carpeta');
+  expectFail(await web.close(), 'change.root');
+  expectFail(await web.propose({ change: 'carrito' }), 'entry.source');
+  web.remove(CHANGE);
+  web.write('openspec/changes/archive/2026-12-24-carrito/proposal.md', text);
+  web.commit();
+  const archived = await web.close();
+  expectFail(archived, 'change.root');
+  assert.match(find(archived, 'change.root').cause, /ya está archivado/);
+  const absent = await web.close({ change: 'arrito' });
+  expectFail(absent, 'change.root');
+  assert.doesNotMatch(find(absent, 'change.root').cause, /archivado/);
+});
+
 test('design.md solo se exige si el diff toca datos, acceso o dinero', async () => {
   const web = finished();
   web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- `src/cart`', '- `src/cart`\n- `src/checkout`'));
@@ -218,6 +286,45 @@ test('design.md solo se exige si el diff toca datos, acceso o dinero', async () 
   expectFail(await web.close(), 'change.design');
   web.write(`${CHANGE}/design.md`, 'Si el cobro falla, no se vacía el carrito.\n');
   expectPass(await web.close());
+});
+
+test('design.md se exige en las rutas sensibles del proyecto y al mover un archivo, no por lo que toca otro cambio', async () => {
+  const own = finished({ '.project-os/gate.json': { sensible: ['src/cart'] } });
+  assert.ok(failures(await own.close()).includes('change.design'));
+
+  const moved = finished({ 'src/checkout/pay.js': 'export const pay = () => {\n  const total = 1;\n  return total;\n};\n' });
+  moved.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- `src/cart`', '- `src/cart`\n- `src/checkout`'));
+  moved.git('mv', 'src/checkout/pay.js', 'src/cart/pay.js');
+  moved.commit();
+  assert.ok(failures(await moved.close()).includes('change.design'));
+
+  const other = finished();
+  other.write('src/checkout/pay.js', 'export const pay = () => {};\n');
+  const report = await other.close();
+  assert.equal(report.verdict, 'FAIL');
+  assert.equal(find(report, 'change.design').status, 'PASS');
+});
+
+test('quien trabaja en la rama principal cierra con --base, y el error da el comando completo', async () => {
+  const web = finished();
+  web.commit();
+  web.git('checkout', '-q', 'main');
+  web.git('merge', '-q', 'trabajo');
+  const merged = await web.close();
+  expectFail(merged, 'gate.GATE_NOTHING_TO_COMPARE');
+  const [, base] = find(merged, 'gate.GATE_NOTHING_TO_COMPARE').remediation.match(/readiness-check --phase archive --change carrito --base ([0-9a-f]{7,})/);
+  const cli = (...args) => spawnSync(process.execPath, [path.join(PACKAGE_ROOT, 'bin/project-os.mjs'), 'readiness-check', '--target', web.root, ...args], { encoding: 'utf8' });
+  const closed = cli('--phase', 'archive', '--change', 'carrito', '--base', base);
+  assert.equal(closed.status, 0, closed.stdout + closed.stderr);
+  assert.equal(cli('--phase', 'propose', '--change', 'carrito', '--base', base).status, 1);
+
+  expectFail(await web.close({ base: 'no-existe' }), 'gate.GATE_BASE_MISSING');
+
+  web.write('src/cart/total.js', 'export const total = () => 0;\n');
+  expectFail(await web.close({ base }), 'change.uncommitted');
+  web.write('src/cart/pay.js', 'export const pay = () => {};\n');
+  web.commit();
+  expectFail(await web.close({ base }), 'change.design');
 });
 
 test('tareas pendientes, escenarios incompletos y specs inválidas fallan sin esperar a las pruebas', async () => {
@@ -262,7 +369,7 @@ test('quitar una prueba espera a la persona hasta el commit y después queda a l
 
 test('no aprueba si no puede evaluar: cambio ausente, sin git o sin OpenSpec local', async () => {
   const web = finished();
-  assert.ok(failures(await web.close({ change: 'otro' })).includes('gate.GATE_CHANGE_MISSING'));
+  expectFail(await web.close({ change: 'otro' }), 'change.root');
   expectFail(await web.close({ change: '../carrito' }), 'readiness.arguments');
   web.remove('node_modules');
   const uninstalled = await web.close();
@@ -299,9 +406,11 @@ test('--run-local añade solo los tres controles fijos del constructor', async (
   const runner = (command, args, options) => {
     if (!args[0].endsWith('project-os.mjs')) return spawnReadOnly(command, args, options);
     commands.push(args[1]);
-    return { status: args[1] === 'doctor' ? 1 : 0, stdout: 'salida' };
+    return { status: args[1] === 'doctor' ? 1 : 0, stdout: `[FAIL] harness.parity (harness-tooling)\n  Falta AGENTS.md\n${'[PASS] otra cosa\n  bien\n'.repeat(20)}` };
   };
-  expectFail(await web.close({ runLocal: true, runner }), 'local.doctor');
+  const report = await web.close({ runLocal: true, runner });
+  expectFail(report, 'local.doctor');
+  assert.deepEqual(find(report, 'local.doctor').evidence.salida, ['[FAIL] harness.parity (harness-tooling)', '  Falta AGENTS.md']);
   assert.deepEqual(commands, ['sync', 'opsx-check', 'doctor']);
 });
 
@@ -331,6 +440,6 @@ test('ningún texto vigente pide los archivos retirados', () => {
   // Quedan fuera la guía para actualizar y la historia: la copia de 1.0.0, la medición de agosto y la deuda.
   const history = /^blueprint\/core\/project-os\/retired\/|^docs\/(?:COMPATIBILITY\.md|SELF_APPLICATION\.md|debt\/|presentations\/)|\/node_modules\//;
   const files = [...['blueprint', '.github', 'docs', 'src'].flatMap(read), 'AGENTS.md', 'CONTRIBUTING.md', 'README.md']
-    .filter((file) => !history.test(file) && /\.(?:md|json|ya?ml|mjs)$/.test(file) && file !== 'src/readiness.mjs');
+    .filter((file) => !history.test(file) && /\.(?:md|json|ya?ml|mjs)$/.test(file) && !['src/readiness.mjs', 'src/superseded-seeds.mjs'].includes(file));
   assert.deepEqual(files.filter((file) => retired.test(readFileSync(path.join(PACKAGE_ROOT, file), 'utf8'))), []);
 });
