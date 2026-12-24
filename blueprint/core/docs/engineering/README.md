@@ -13,8 +13,7 @@ This index is the operational entry point for the repository.
 
 ## Govern work
 
-- [SDD, DoR, DoD and evidence flow](SDD_WORKFLOW.md)
-- [Executable readiness gates and metadata](READINESS_GATES.md)
+- [Change workflow: the four facts and the closing check](SDD_WORKFLOW.md)
 - [Sources of truth and drift](SOURCES_OF_TRUTH.md)
 - [Evidence profiles](EVIDENCE_PROFILES.md)
 - [Harness and operating-system compatibility](COMPATIBILITY_MATRIX.md)

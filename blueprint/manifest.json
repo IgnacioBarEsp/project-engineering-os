@@ -235,33 +235,6 @@
       "required": true
     },
     {
-      "id": "pre-propose-readiness-schema",
-      "source": "schema/pre-propose-readiness.schema.json",
-      "target": ".project-constructor/schema/pre-propose-readiness.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "readiness-policy-schema",
-      "source": "schema/readiness-policy.schema.json",
-      "target": ".project-constructor/schema/readiness-policy.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "readiness-schema",
-      "source": "schema/readiness.schema.json",
-      "target": ".project-constructor/schema/readiness.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
       "id": "state-schema",
       "source": "schema/state.schema.json",
       "target": ".project-constructor/schema/state.schema.json",
@@ -418,15 +391,6 @@
       "id": "permissions",
       "source": "core/project-os/permissions.json",
       "target": ".project-os/permissions.json",
-      "owner": "project",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "readiness-policy",
-      "source": "core/project-os/readiness-policy.json",
-      "target": ".project-os/readiness-policy.json",
       "owner": "project",
       "mode": "json",
       "lineEndings": "lf",
@@ -591,33 +555,6 @@
       "target": "docs/engineering/SDD_WORKFLOW.md",
       "owner": "constructor",
       "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "readiness-gates",
-      "source": "core/docs/engineering/READINESS_GATES.md",
-      "target": "docs/engineering/READINESS_GATES.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "pre-propose-readiness-example",
-      "source": "core/docs/engineering/templates/pre-propose-readiness.example.json",
-      "target": "docs/engineering/templates/pre-propose-readiness.example.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "readiness-example",
-      "source": "core/docs/engineering/templates/readiness.example.json",
-      "target": "docs/engineering/templates/readiness.example.json",
-      "owner": "constructor",
-      "mode": "json",
       "lineEndings": "lf",
       "required": true
     },

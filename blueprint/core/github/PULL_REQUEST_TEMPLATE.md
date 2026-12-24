@@ -29,12 +29,9 @@ Do not treat skipped, cancelled, absent, or not-applicable evidence as passed.
 
 ## SDD closure
 
-- [ ] Readiness metadata is current.
-- [ ] Tasks are checked only with evidence.
-- [ ] TLDR and bounded brownfield baseline are current.
-- [ ] Adversarial review has no open Blockers or Majors.
-- [ ] Pre-archive gate passed.
-- [ ] Archive/spec synchronization used the local OpenSpec owner.
+- [ ] `npm run sdd:ready:archive -- --change <id>` passed and its warnings were read.
+- [ ] A clean-context review left no open Blockers or Majors.
+- [ ] The change was archived with the local OpenSpec.
 
 ## Rollback
 

@@ -1,709 +1,328 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import {
-  mkdtemp,
-  mkdir,
-  readFile,
-  readdir,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
-import Ajv2020 from 'ajv/dist/2020.js';
+import test, { after } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 import { PACKAGE_ROOT } from '../src/constants.mjs';
 import { capture } from '../src/debt/capture.mjs';
-import { collectDoctorReport } from '../src/doctor.mjs';
-import {
-  collectReadinessReport,
-  readinessInternals,
-  runReadinessCheck,
-} from '../src/readiness.mjs';
-import {
-  createHealthyDoctorFixture,
-  healthyDoctorParity,
-  healthyDoctorRunner,
-} from './helpers/doctor-fixture.mjs';
-import { configureTechnicalProfiles } from './helpers/technical-profile-evidence.mjs';
+import { collectReadinessReport, runReadinessCheck, spawnReadOnly } from '../src/readiness.mjs';
 
-function hash(content) {
-  return createHash('sha256').update(content).digest('hex');
-}
+const workspace = mkdtempSync(path.join(tmpdir(), 'project-os-readiness-'));
+after(() => rmSync(workspace, { force: true, maxRetries: 3, recursive: true }));
+// `node --test` y un hook de git dejan variables que cambiarían lo que hacen npm y git aquí.
+for (const name of Object.keys(process.env)) if (/^(?:GIT_|NODE_TEST_CONTEXT$)/.test(name)) delete process.env[name];
 
-async function write(root, relative, content) {
-  const absolute = path.join(root, ...relative.split('/'));
-  await mkdir(path.dirname(absolute), { recursive: true });
-  await writeFile(absolute, content);
-}
+const OPENSPEC = 'node_modules/@fission-ai/openspec';
+const CHANGE = 'openspec/changes/carrito';
+const TEST_FILE = "import test from 'node:test';\n\ntest('suma dos productos', () => {});\n";
+const PROPOSAL = '## Why\nHace falta un total.\n\n## Pedido\n- P1: «un carrito que sume»\n\n## Alcance\n- `src/cart`\n- `test/cart.test.js`\n\n## Criterios\n- Muestra el total.\n\n## Qué no\n- Descuentos.\n';
+const SPEC = '## ADDED Requirements\n\n### Requirement: Total\nThe cart SHALL show the total.\n\n#### Scenario: Two products (P1)\n- **WHEN** there are two products\n- **THEN** it shows the total\n- **PRUEBA** `test/cart.test.js` :: suma dos productos\n';
+let count = 0;
 
-async function json(root, relative, value) {
-  await write(root, relative, `${JSON.stringify(value, null, 2)}\n`);
-}
-
-async function sourceJson(relative) {
-  return JSON.parse(await readFile(path.join(PACKAGE_ROOT, ...relative.split('/')), 'utf8'));
-}
-
-async function snapshot(root, relative = '') {
-  const current = path.join(root, relative);
-  const entries = await readdir(current, { withFileTypes: true });
-  const output = {};
-  for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
-    const child = path.join(relative, entry.name);
-    if (entry.isDirectory()) {
-      Object.assign(output, await snapshot(root, child));
-    } else {
-      output[child.split(path.sep).join('/')] = hash(
-        await readFile(path.join(root, child)),
-      );
-    }
-  }
-  return output;
-}
-
-async function createPolicyFixture(t, { root: existingRoot } = {}) {
-  const root = existingRoot ?? await mkdtemp(path.join(tmpdir(), 'project-constructor-readiness-'));
-  if (!existingRoot) {
-    t.after(async () => {
-      await rm(root, { force: true, recursive: true });
-    });
-  }
-  const policy = await sourceJson('blueprint/core/project-os/readiness-policy.json');
-  const profiles = await sourceJson('blueprint/core/project-os/profiles.json');
-  const productOs = await sourceJson('blueprint/core/project-os/github/product-os.json');
-  await json(root, '.project-os/readiness-policy.json', policy);
-  await json(root, '.project-os/profiles.json', profiles);
-  await json(root, '.project-os/github/product-os.json', productOs);
+/** Un proyecto con git en una rama de trabajo, sin remoto, y con la OpenSpec real detrás de su entrada local. */
+function project() {
+  const root = path.join(workspace, `p${count += 1}`);
+  const write = (file, text) => {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), typeof text === 'string' ? text : JSON.stringify(text));
+  };
+  const git = (...args) => {
+    const result = spawnSync('git', ['-c', 'user.email=t@example.test', '-c', 'user.name=t', ...args], { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  write('.gitignore', 'node_modules\n');
+  write('package.json', { devDependencies: { '@fission-ai/openspec': '1.6.0' }, name: 'web', scripts: { test: 'node --test' }, type: 'module' });
+  write('package-lock.json', { packages: { [OPENSPEC]: { version: '1.6.0' } } });
+  write(`${OPENSPEC}/package.json`, { name: '@fission-ai/openspec', type: 'module', version: '1.6.0' });
+  write(`${OPENSPEC}/bin/openspec.js`, `await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, OPENSPEC, 'bin/openspec.js')).href)});\n`);
+  const commit = () => { git('add', '-A'); git('commit', '-qm', 'c'); };
+  git('init', '-q', '-b', 'main');
+  write('test/viejas.test.js', "import test from 'node:test';\n\ntest('una', () => {});\ntest('dos', () => {});\n");
+  commit();
+  git('checkout', '-qb', 'trabajo');
   return {
+    commit,
+    close: (options = {}) => collectReadinessReport({ change: 'carrito', phase: 'archive', target: root, ...options }),
+    propose: (options) => collectReadinessReport({ phase: 'propose', target: root, ...options }),
+    remove: (file) => rmSync(path.join(root, file), { maxRetries: 3, recursive: true }),
     root,
-    policy,
-    profiles,
-    productOs,
+    write,
   };
 }
 
-function validIssueMetadata(overrides = {}) {
-  return {
-    schemaVersion: '1.0.0',
-    change: 'sample-change',
-    execution: 'versioned',
-    dependencies: [],
-    scope: ['Entregar una capacidad verificable y acotada.'],
-    observableCriteria: ['El gate produce evidencia reproducible.'],
-    owner: 'engineering-owner',
-    risks: ['Un falso verde permitiría propose prematuro.'],
-    currentState: {
-      summary: 'El estado actual fue verificado.',
-      sources: ['tests/current-state.md'],
-    },
-    surfaces: ['documentation'],
-    manualInterventions: [],
-    costLicenseReview: {
-      status: 'approved',
-      owner: 'engineering-owner',
-      evidence: 'issue://42#cost-license',
-      justification: 'No se introduce un servicio pagado.',
-    },
-    evidence: {
-      automatic: ['openspec-strict'],
-      manual: ['review://clarity'],
-    },
-    rollback: {
-      strategy: 'Revertir el commit acotado.',
-      trigger: 'El gate detecta una regresión.',
-      recovery: 'Reejecutar validaciones después del revert.',
-    },
-    nonGoals: ['No instalar producto.'],
-    exceptions: [],
-    ...overrides,
-  };
+/** El mismo proyecto con un cambio normal terminado. */
+function finished() {
+  const web = project();
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL);
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC);
+  web.write(`${CHANGE}/tasks.md`, '- [x] 1.1 Total\n');
+  web.write('src/cart/total.js', 'export const total = (items) => items.length;\n');
+  web.write('test/cart.test.js', TEST_FILE);
+  return web;
 }
 
-function issueBody(metadata, policy) {
-  return [
-    '## Historia Original',
-    '',
-    'Como owner quiero un change trazable.',
-    '',
-    '## Enriquecida',
-    '',
-    'Contexto y criterios observables.',
-    '',
-    policy.issueMarker.start,
-    JSON.stringify(metadata, null, 2),
-    policy.issueMarker.end,
-  ].join('\n');
-}
+const find = (report, id) => report.results.find((entry) => entry.id === id);
+const failures = (report) => report.results.filter(({ status }) => status === 'FAIL').map(({ id }) => id);
+const expectFail = (report, ...ids) => {
+  assert.equal(report.verdict, 'FAIL', JSON.stringify(report.results, null, 1));
+  assert.deepEqual(failures(report), ids);
+};
+const expectPass = (report) => assert.equal(report.verdict, 'PASS', JSON.stringify(report.results, null, 1));
 
-function githubRunner({
-  issue,
-  dependencyStates = {},
-  failIssue = false,
-  calls = [],
-} = {}) {
-  return async (_command, args, { id }) => {
-    calls.push({ args, id });
-    if (id === 'github.issue') {
-      if (failIssue) {
-        return {
-          status: 1,
-          stdout: '',
-          stderr: 'authentication required',
-        };
-      }
-      return {
-        status: 0,
-        stdout: JSON.stringify(issue),
-        stderr: '',
-      };
-    }
-    if (id.startsWith('github.dependency.')) {
-      const number = Number(id.split('.').at(-1));
-      return {
-        status: 0,
-        stdout: JSON.stringify({
-          number,
-          state: dependencyStates[number] ?? 'CLOSED',
-          url: `https://example.test/issues/${number}`,
-        }),
-        stderr: '',
-      };
-    }
-    return { status: 0, stdout: '{}', stderr: '' };
-  };
-}
+const FACTS = '### Pedido\n\nUn carrito que sume.\n\n### Alcance\n\nEl carrito.\n\n### Criterios\n\nMuestra el total.\n\n### Qué no\n\nDescuentos.\n';
+const METADATA = {
+  change: 'carrito', costLicenseReview: { status: 'pending' }, dependencies: [], exceptions: [], execution: 'versioned',
+  nonGoals: ['Descuentos.'], observableCriteria: ['Muestra el total.'], schemaVersion: '1.0.0', scope: ['El carrito.'],
+};
+const formerIssue = (metadata = {}) => `## Historia Original\n\nUn carrito que sume.\n\n## Enriquecida\n\nContexto.\n\n<!-- project-os-readiness:pre-propose\n${JSON.stringify({ ...METADATA, ...metadata })}\nproject-os-readiness:pre-propose -->\n`;
+const github = (body, states = {}) => (command, args) => {
+  assert.equal(command, 'gh');
+  const number = Number(args[2]);
+  return { status: 0, stdout: JSON.stringify({ body, number, state: states[number] ?? 'OPEN' }) };
+};
 
-async function createArchiveChange(fixture, {
-  change = 'sample-change',
-  surfaces = ['documentation', 'harness-tooling'],
-  mutate = (value) => value,
-} = {}) {
-  const profileById = new Map(
-    fixture.profiles.profiles.map((profile) => [profile.id, profile]),
-  );
-  const validationIds = readinessInternals.activeValidationIds(
-    fixture.policy,
-    profileById,
-    surfaces,
-  );
-  const evidenceIds = readinessInternals.activeEvidenceRequirements(
-    fixture.policy,
-    profileById,
-    surfaces,
-  ).map((entry) => entry.id);
-  const readiness = mutate({
-    schemaVersion: '1.0.0',
-    issue: 42,
-    change,
-    surfaces,
-    validations: validationIds.map((id) => ({
-      id,
-      status: 'passed',
-      evidence: `evidence://validation/${id}`,
-      justification: null,
-      profileCondition: null,
-    })),
-    evidence: evidenceIds.map((id) => ({
-      id,
-      kind: 'manual',
-      status: 'verified',
-      ref: `evidence://manual/${id}`,
-      justification: null,
-      profileCondition: null,
-    })),
-    rollback: {
-      strategy: 'Revertir el commit sin tocar trabajo ajeno.',
-      status: 'verified',
-      evidence: 'evidence://rollback/rehearsal',
-      justification: null,
-    },
-    adversarialReview: {
-      status: 'passed',
-      ref: 'evidence://review/adversarial',
-      blockers: 0,
-      majors: 0,
-    },
-    exceptions: [],
-  });
-  const root = `openspec/changes/${change}`;
-  await write(fixture.root, `${root}/proposal.md`, `# Proposal\n\nIssue #${readiness.issue}.\n`);
-  await write(fixture.root, `${root}/design.md`, '# Design\n\nDiseño aprobado.\n');
-  await write(fixture.root, `${root}/tasks.md`, '## Tasks\n\n- [x] Implementación con evidencia.\n');
-  await write(fixture.root, `${root}/TLDR.md`, '# TLDR\n\nResumen acotado.\n');
-  await write(
-    fixture.root,
-    `${root}/brownfield-baseline.md`,
-    '# Brownfield baseline\n\nSuperficie actual y objetivo.\n',
-  );
-  await write(
-    fixture.root,
-    `${root}/specs/sample/spec.md`,
-    [
-      '## ADDED Requirements',
-      '',
-      '### Requirement: Sample',
-      '',
-      'The system SHALL be verifiable.',
-      '',
-      '#### Scenario: Success',
-      '',
-      '- **WHEN** the gate runs',
-      '- **THEN** it reports evidence',
-      '',
-    ].join('\n'),
-  );
-  await json(fixture.root, `${root}/readiness.json`, readiness);
-  return readiness;
-}
+// --- Entrada ---------------------------------------------------------------------------------------------
 
-test('pre-propose verifica issue, Project, metadata y dependencias sin mutar', async (t) => {
-  const fixture = await createPolicyFixture(t);
-  const metadata = validIssueMetadata({ dependencies: [7] });
-  const remoteIssue = {
-    number: 42,
-    state: 'OPEN',
-    body: issueBody(metadata, fixture.policy),
-    projectItems: [{ title: fixture.productOs.project.title }],
-    url: 'https://example.test/issues/42',
-  };
-  const before = await snapshot(fixture.root);
-  const report = await collectReadinessReport({
-    target: fixture.root,
-    phase: 'propose',
-    issue: 42,
-    runner: githubRunner({ issue: remoteIssue }),
-    now: new Date('2026-07-19T12:00:00.000Z'),
-  });
-  const after = await snapshot(fixture.root);
+test('un repositorio sin remoto propone con --change', async () => {
+  const web = project();
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL);
+  const runner = () => assert.fail('no debe llamar a ningún programa');
+  expectPass(await web.propose({ change: 'carrito', runner }));
 
-  assert.equal(report.verdict, 'PASS');
-  assert.equal(report.counts.FAIL, 0);
-  assert.deepEqual(after, before);
-  assert.equal(report.mutationPerformed, false);
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- P1: «un carrito que sume»', 'un carrito que sume').replace('- `src/cart`\n- `test/cart.test.js`', 'el carrito'));
+  expectFail(await web.propose({ change: 'carrito', runner }), 'entry.pedido', 'entry.alcance');
+  expectFail(await web.propose({ change: 'otro', runner }), 'entry.source');
+  expectFail(await web.propose({ change: '../fuera', runner }), 'readiness.arguments');
 });
 
-test('gh no verificable es FAIL y no se convierte en Project PASS', async (t) => {
-  const fixture = await createPolicyFixture(t);
-  const report = await collectReadinessReport({
-    target: fixture.root,
-    phase: 'propose',
-    issue: 42,
-    runner: githubRunner({ failIssue: true }),
-  });
-  assert.equal(report.verdict, 'FAIL');
-  assert.equal(report.results.find((entry) => entry.id === 'github.issue').status, 'FAIL');
-  assert.equal(report.results.some((entry) => entry.id === 'github.project-membership'), false);
-});
-
-test('excepción Project válida permanece EXCEPTION y una vencida falla', async (t) => {
-  const fixture = await createPolicyFixture(t);
-  const exception = {
-    field: 'project-membership',
-    reason: 'Project temporalmente no disponible.',
-    owner: 'engineering-owner',
-    approvedBy: 'project-owner',
-    expiresOn: '2026-07-21',
-    recovery: 'Agregar el issue al Project y retirar la excepción.',
-  };
-  const remoteIssue = {
-    number: 42,
-    state: 'OPEN',
-    body: issueBody(validIssueMetadata({ exceptions: [exception] }), fixture.policy),
-    projectItems: [],
-    url: 'https://example.test/issues/42',
-  };
-  const active = await collectReadinessReport({
-    target: fixture.root,
-    phase: 'propose',
-    issue: 42,
-    runner: githubRunner({ issue: remoteIssue }),
-    now: new Date('2026-07-19T12:00:00.000Z'),
-  });
-  assert.equal(active.verdict, 'EXCEPTION');
-  assert.equal(active.counts.FAIL, 0);
-
-  const expired = await collectReadinessReport({
-    target: fixture.root,
-    phase: 'propose',
-    issue: 42,
-    runner: githubRunner({ issue: remoteIssue }),
-    now: new Date('2026-07-22T00:00:00.000Z'),
-  });
-  assert.equal(expired.verdict, 'FAIL');
-  assert.ok(expired.results.some((entry) => entry.id.startsWith('exception.') && entry.status === 'FAIL'));
-});
-
-test('dependencia abierta bloquea propose', async (t) => {
-  const fixture = await createPolicyFixture(t);
-  const remoteIssue = {
-    number: 42,
-    state: 'OPEN',
-    body: issueBody(validIssueMetadata({ dependencies: [9] }), fixture.policy),
-    projectItems: [{ title: fixture.productOs.project.title }],
-  };
-  const report = await collectReadinessReport({
-    target: fixture.root,
-    phase: 'propose',
-    issue: 42,
-    runner: githubRunner({
-      issue: remoteIssue,
-      dependencyStates: { 9: 'OPEN' },
-    }),
-  });
-  assert.equal(report.verdict, 'FAIL');
-  assert.equal(report.results.find((entry) => entry.id === 'issue.dependencies').status, 'FAIL');
-});
-
-test('pre-archive exige artefactos, perfiles, evidencia, rollback y review', async (t) => {
-  const fixture = await createPolicyFixture(t);
-  await createArchiveChange(fixture);
-  const before = await snapshot(fixture.root);
-  const report = await collectReadinessReport({
-    target: fixture.root,
-    phase: 'archive',
-    change: 'sample-change',
-  });
-  const after = await snapshot(fixture.root);
-
-  assert.equal(report.verdict, 'PASS');
-  assert.equal(report.counts.FAIL, 0);
-  assert.deepEqual(after, before);
-});
-
-test('tarea y evidencia pendientes bloquean archive', async (t) => {
-  const fixture = await createPolicyFixture(t);
-  const readiness = await createArchiveChange(fixture);
-  await write(
-    fixture.root,
-    'openspec/changes/sample-change/tasks.md',
-    '## Tasks\n\n- [ ] Pendiente sin evidencia.\n',
-  );
-  readiness.validations[0].status = 'pending';
-  readiness.validations[0].evidence = null;
-  await json(
-    fixture.root,
-    'openspec/changes/sample-change/readiness.json',
-    readiness,
-  );
-
-  const report = await collectReadinessReport({
-    target: fixture.root,
-    phase: 'archive',
-    change: 'sample-change',
-  });
-  assert.equal(report.verdict, 'FAIL');
-  assert.equal(report.results.find((entry) => entry.id === 'change.tasks').status, 'FAIL');
-  assert.equal(report.results.find((entry) => entry.id === 'readiness.validations').status, 'FAIL');
-});
-
-test('--run-local usa solo runners fijos y conserva salida humana/JSON equivalente', async (t) => {
-  const fixture = await createPolicyFixture(t);
-  await createArchiveChange(fixture);
-  const calls = [];
-  const runner = async (_command, _args, context) => {
-    calls.push(context.id);
-    return { status: 0, stdout: '{"ok":true}', stderr: '' };
-  };
-  const machine = await runReadinessCheck({
-    target: fixture.root,
-    phase: 'archive',
-    change: 'sample-change',
-    runLocal: true,
-    json: true,
-    runner,
-  });
-  const human = await runReadinessCheck({
-    target: fixture.root,
-    phase: 'archive',
-    change: 'sample-change',
-    runLocal: true,
-    json: false,
-    runner,
-  });
-  const parsed = JSON.parse(machine.output);
-
-  assert.equal(parsed.verdict, 'PASS');
-  assert.match(human.output, /Veredicto: PASS/);
-  assert.deepEqual(
-    [...new Set(calls)].sort(),
-    [
-      'local.constructor-doctor-json',
-      'local.constructor-opsx-check',
-      'local.constructor-sync-check',
-      'local.openspec-strict',
-    ],
-  );
-});
-
-test('--run-local archive consume PASS de doctor para ui/infra con recibos completos', async (t) => {
-  const root = await createHealthyDoctorFixture(t);
-  const fixture = await createPolicyFixture(t, { root });
-  await configureTechnicalProfiles(root, ['ui', 'infra-deploy']);
-  await rm(path.join(root, '.project-os/debt/config.json'), { force: true });
-  await rm(path.join(root, '.project-os/debt/registry.json'), { force: true });
-  await createArchiveChange(fixture, {
-    surfaces: ['documentation', 'harness-tooling', 'ui', 'infra-deploy'],
-  });
-
-  const calls = [];
-  let doctorReport;
-  const runner = async (_command, _args, context) => {
-    calls.push(context.id);
-    if (context.id === 'local.constructor-doctor-json') {
-      doctorReport = await collectDoctorReport({
-        target: root,
-        runner: healthyDoctorRunner(),
-        parityChecker: healthyDoctorParity,
-        env: {},
-      });
-      return {
-        status: doctorReport.verdict === 'PASS' ? 0 : 1,
-        stdout: JSON.stringify(doctorReport),
-        stderr: '',
-      };
-    }
-    return { status: 0, stdout: '{}', stderr: '' };
-  };
-
-  const readiness = await runReadinessCheck({
-    target: root,
-    phase: 'archive',
-    change: 'sample-change',
-    runLocal: true,
-    json: true,
-    runner,
-  });
-
-  assert.equal(
-    readiness.verdict,
-    'PASS',
-    JSON.stringify(readiness.results.filter((entry) => entry.status === 'FAIL')),
-  );
-  assert.equal(doctorReport.results.find((entry) => entry.id === 'profile.ui').status, 'PASS');
-  assert.equal(doctorReport.results.find((entry) => entry.id === 'profile.infra-deploy').status, 'PASS');
-  assert.deepEqual(
-    [...new Set(calls)].sort(),
-    [
-      'local.constructor-doctor-json',
-      'local.constructor-opsx-check',
-      'local.constructor-sync-check',
-      'local.openspec-strict',
-    ],
-  );
-});
-
-test('metadata no puede inyectar comandos y los reportes redactan credenciales', async (t) => {
-  const fixture = await createPolicyFixture(t);
-  const metadata = validIssueMetadata({
-    command: 'rm -rf .',
-    evidence: {
-      automatic: ['openspec-strict'],
-      manual: ['token=super-secreto'],
-    },
-  });
-  const remoteIssue = {
-    number: 42,
-    state: 'OPEN',
-    body: issueBody(metadata, fixture.policy),
-    projectItems: [{ title: fixture.productOs.project.title }],
-  };
-  const resultValue = await runReadinessCheck({
-    target: fixture.root,
-    phase: 'propose',
-    issue: 42,
-    json: true,
-    runner: githubRunner({ issue: remoteIssue }),
-  });
-  assert.equal(resultValue.verdict, 'FAIL');
-  assert.equal(
-    resultValue.results.find((entry) => entry.id === 'metadata.command-injection').status,
-    'FAIL',
-  );
-  assert.equal(
-    resultValue.results.find((entry) => entry.id === 'metadata.secrets').status,
-    'FAIL',
-  );
-  assert.doesNotMatch(resultValue.output, /super-secreto/);
-});
-
-test('pre-propose rechaza placeholders y campos fuera del schema aunque lo demás parezca completo', async (t) => {
-  const fixture = await createPolicyFixture(t);
-  const metadata = validIssueMetadata({
-    scope: ['<REPLACE_WITH_APPROVED_SCOPE>'],
-    costLicenseReview: {
-      status: 'approved',
-      owner: 'engineering-owner',
-      evidence: 'issue://42#cost-license',
-      justification: 'No se introduce un servicio pagado.',
-      note: 'campo no permitido',
-    },
-  });
-  const remoteIssue = {
-    number: 42,
-    state: 'OPEN',
-    body: issueBody(metadata, fixture.policy),
-    projectItems: [{ title: fixture.productOs.project.title }],
-  };
-  const report = await collectReadinessReport({
-    target: fixture.root,
-    phase: 'propose',
-    issue: 42,
-    runner: githubRunner({ issue: remoteIssue }),
-  });
-
-  assert.equal(report.verdict, 'FAIL');
-  assert.equal(
-    report.results.find((entry) => entry.id === 'metadata.contract').status,
-    'FAIL',
-  );
-  assert.equal(
-    report.results.find((entry) => entry.id === 'metadata.placeholders').status,
-    'FAIL',
-  );
-});
-
-test('pre-archive rechaza placeholders y propiedades adicionales en readiness', async (t) => {
-  const fixture = await createPolicyFixture(t);
-  await createArchiveChange(fixture, {
-    mutate: (readiness) => ({
-      ...readiness,
-      rollback: {
-        ...readiness.rollback,
-        evidence: '<PLACEHOLDER>',
-        command: 'git reset --hard',
-      },
-    }),
-  });
-  const report = await collectReadinessReport({
-    target: fixture.root,
-    phase: 'archive',
-    change: 'sample-change',
-  });
-
-  assert.equal(report.verdict, 'FAIL');
-  assert.equal(
-    report.results.find((entry) => entry.id === 'readiness.contract').status,
-    'FAIL',
-  );
-  assert.equal(
-    report.results.find((entry) => entry.id === 'readiness.placeholders').status,
-    'FAIL',
-  );
-  assert.equal(
-    report.results.find((entry) => entry.id === 'readiness.command-injection').status,
-    'FAIL',
-  );
-});
-
-test('configuración alterada falla cerrada antes de consultar GitHub', async (t) => {
-  const fixture = await createPolicyFixture(t);
-  fixture.policy.projectMembership.unverifiedStatus = 'WARN';
-  await json(
-    fixture.root,
-    '.project-os/readiness-policy.json',
-    fixture.policy,
-  );
-  const calls = [];
-  const report = await collectReadinessReport({
-    target: fixture.root,
-    phase: 'propose',
-    issue: 42,
-    runner: githubRunner({ calls }),
-  });
-
-  assert.equal(report.verdict, 'FAIL');
-  assert.equal(report.results[0].id, 'readiness.configuration');
-  assert.equal(calls.length, 0);
-});
-
-test('activación aprobada conserva readiness y exige evidencia del perfil', async (t) => {
-  const fixture = await createPolicyFixture(t);
-  const ui = fixture.profiles.profiles.find(p => p.id === 'ui');
-  ui.active = true;
-  ui.activationDecision = 'docs/adr/approved-ui.md';
-  fixture.profiles.active.push('ui');
-  const validate = new Ajv2020({strict: false}).compile(await sourceJson('blueprint/schema/profiles.schema.json'));
-  assert.equal(validate(fixture.profiles), true, JSON.stringify(validate.errors));
-  assert.deepEqual(readinessInternals.validateRuntimeConfiguration(fixture.policy,fixture.profiles,fixture.productOs), []);
-  await json(fixture.root,'.project-os/profiles.json',fixture.profiles);
-  await createArchiveChange(fixture, {mutate: value => ({...value,surfaces:[...value.surfaces,'ui']})});
-  const report = await collectReadinessReport({target:fixture.root,phase:'archive',change:'sample-change'});
-  assert.equal(report.verdict,'FAIL');
-  assert.ok(report.results.some(r => r.status==='FAIL' && /validation|evidence/.test(r.id)));
-  delete ui.activationDecision;
-  assert.ok(readinessInternals.validateRuntimeConfiguration(fixture.policy,fixture.profiles,fixture.productOs).some(x=>x.includes('ui.activationDecision')));
-  ui.activationDecision='docs/adr/approved-ui.md'; fixture.profiles.active.pop();
-  assert.ok(readinessInternals.validateRuntimeConfiguration(fixture.policy,fixture.profiles,fixture.productOs).some(x=>x.includes('profiles.active')));
-});
-
-test('prosa española pasa y el diagnóstico nombra el patrón sin repetir valores', () => {
-  assert.deepEqual(readinessInternals.placeholderPaths({scope:['Revisar todo el flujo.']}), []);
-  const checks=readinessInternals.placeholderPaths({scope:['TODO: completar alcance'],reason:'tbd'});
-  assert.deepEqual(checks,['scope[0] (TODO)','reason (reserved-marker)']);
-  assert.match(readinessInternals.placeholderPaths({scope:'[todo pendiente]'}).join(),/bracket-placeholder/);
-  const secret=['ghp','_','1234567890abcdefghijklmnop'].join('');
-  assert.equal(JSON.stringify(readinessInternals.placeholderPaths({scope:'TODO '+secret})).includes(secret),false);
-});
-
-test('el corpus de regresión conserva la semántica de marcadores y homógrafos', async () => {
-  const corpus = await sourceJson(
-    'openspec/changes/archive/2026-09-20-remeasure-retrieval-and-record-flow-comparison/evidence/flow-comparison/evaluation.json',
-  );
-  const legitimateRejected = corpus.legitimatePhrases.filter(({ phrase }) => (
-    readinessInternals.placeholderPaths({ scope: phrase }).length > 0
-  ));
-  const markersAccepted = corpus.corpus.markerSources.filter(({ marker }) => (
-    readinessInternals.placeholderPaths({ scope: marker }).length === 0
-  ));
-  assert.equal(legitimateRejected.length, 0, JSON.stringify(legitimateRejected));
-  assert.equal(markersAccepted.length, 0, JSON.stringify(markersAccepted));
-
-  const templateMarkers = [];
-  const collectStrings = (value) => {
-    if (typeof value === 'string') {
-      if (/^(?:Replace with|Complete the|Fill in)\b/.test(value)) templateMarkers.push(value);
-      return;
-    }
-    if (value && typeof value === 'object') Object.values(value).forEach(collectStrings);
-  };
-  for (const relative of [
-    'blueprint/core/docs/engineering/templates/pre-propose-readiness.example.json',
-    'blueprint/core/docs/engineering/templates/readiness.example.json',
-  ]) {
-    collectStrings(await sourceJson(relative));
+test('faltar uno de los cuatro datos impide proponer, y basta con los cuatro', async () => {
+  const web = project();
+  expectPass(await web.propose({ issue: 7, runner: github(FACTS) }));
+  for (const [heading, id] of [['Pedido', 'pedido'], ['Alcance', 'alcance'], ['Criterios', 'criterios'], ['Qué no', 'que-no']]) {
+    expectFail(await web.propose({ issue: 7, runner: github(FACTS.replace(`### ${heading}`, '### Otra cosa')) }), `entry.${id}`);
+    const empty = FACTS.replace(new RegExp(`(### ${heading}\\n\\n).*`), '$1_No response_');
+    expectFail(await web.propose({ issue: 7, runner: github(empty) }), `entry.${id}`);
   }
-  assert.ok(templateMarkers.length > 0);
-  assert.deepEqual(
-    templateMarkers.filter((marker) => !readinessInternals.placeholderPaths({ scope: marker }).length),
-    [],
-  );
-
-  assert.deepEqual(
-    readinessInternals.placeholderPaths({ change: 'fix-placeholder-homograph-detection' }),
-    [],
-  );
-  assert.deepEqual(
-    readinessInternals.placeholderPaths({ owner: 'TBD-owner' }),
-    ['owner (reserved-marker)'],
-  );
-  assert.deepEqual(
-    readinessInternals.placeholderPaths({ change: 'placeholder' }),
-    ['change (reserved-marker)'],
-  );
+  // Un subtítulo no corta el dato y un comentario de la plantilla no cuenta como dato.
+  expectPass(await web.propose({ issue: 7, runner: github(FACTS.replaceAll('### ', '## ').replace('El carrito.', '### Dentro\n\nEl carrito.')) }));
+  expectFail(await web.propose({ issue: 7, runner: github(FACTS.replace('Descuentos.', '<!-- Qué queda fuera -->')) }), 'entry.que-no');
 });
 
-test('archive exige assessment capturado cuando existe configuración de deuda', async (t) => {
-  const fixture=await createPolicyFixture(t); await createArchiveChange(fixture);
-  const config=await sourceJson('blueprint/core/project-os/debt-policy.json');config.github.mode='off';
-  await json(fixture.root,'.project-os/debt/config.json',config);
-  await json(fixture.root,'.project-os/debt/registry.json',{schemaVersion:1,items:[]});
-  const options={target:fixture.root,phase:'archive',change:'sample-change'};
-  const missing=await collectReadinessReport(options);
-  assert.equal(missing.verdict,'FAIL');assert.ok(missing.results.some(r=>r.id.startsWith('debt.')&&r.status==='FAIL'));
-  capture({root:fixture.root,flow:'sample-change',input:{schemaVersion:1,date:'2026-09-04',kind:'feature',result:'clean',candidates:[]}});
-  const before=await snapshot(fixture.root);
-  assert.equal((await collectReadinessReport(options)).verdict,'PASS');
-  assert.deepEqual(await snapshot(fixture.root),before);
+test('un issue con los 16 campos sigue sirviendo', async () => {
+  const web = project();
+  expectPass(await web.propose({ issue: 7, runner: github(formerIssue()) }));
+  expectPass(await web.propose({ issue: 7, runner: github(formerIssue().replace('Un carrito que sume.', '## Problema\n\nFalta un total.')) }));
+  const body = formerIssue({ dependencies: [5] });
+  expectPass(await web.propose({ issue: 7, runner: github(body, { 5: 'CLOSED' }) }));
+  expectFail(await web.propose({ issue: 7, runner: github(body) }), 'issue.dependencies');
+  expectFail(await web.propose({ issue: 7, runner: github(formerIssue({ scope: ['Replace with one observable in-scope outcome.'] })) }), 'entry.placeholders');
+  expectFail(await web.propose({ issue: 7, runner: github(formerIssue().replace('{', '{,')) }), 'entry.source');
+});
+
+test('un issue cerrado o ilegible falla y sin GitHub explica la otra vía', async () => {
+  const web = project();
+  expectFail(await web.propose({ issue: 7, runner: github(FACTS, { 7: 'CLOSED' }) }), 'issue.state');
+  expectFail(await web.propose({ issue: 7, runner: () => ({ status: 0, stdout: 'no es json' }) }), 'entry.source');
+  const offline = await web.propose({ issue: 7, runner: () => ({ status: 1, stderr: 'no git remotes found' }) });
+  expectFail(offline, 'entry.source');
+  assert.match(find(offline, 'entry.source').cause, /no git remotes found/);
+  assert.match(find(offline, 'entry.source').remediation, /--change <id>/);
+});
+
+test('distingue texto normal de plantillas sin rellenar y claves pegadas', async () => {
+  const web = project();
+  const propose = (text) => web.propose({ issue: 7, runner: github(FACTS.replace('Muestra el total.', () => text)) });
+  for (const text of [
+    'El input muestra un placeholder y `<dialog>` se cierra con Escape.',
+    'Reemplaza con un carrusel la galería de [todo el catálogo](https://example.test).',
+    'password: mínimo 8 caracteres; token: se guarda en una cookie httpOnly.',
+    'API_KEY=$STRIPE_KEY y token=env:SESSION_TOKEN.',
+    'El rollback conserva el historial y completa la verificación en todo el sitio.',
+  ]) expectPass(await propose(text));
+  for (const text of ['TODO', 'Por definir: TBD', '<nombre del cambio>', '[completar]', 'sustituye aquí el valor', 'Replace with one criterion that can pass or fail.']) {
+    expectFail(await propose(text), 'entry.placeholders');
+  }
+  for (const secret of [`ghp_${'a1'.repeat(12)}`, `Bearer ${'ab12'.repeat(6)}`, 'password=supersecreto', 'token: abc123def456', `\`sk-${'x9'.repeat(10)}\``]) {
+    const report = await propose(`Entra con ${secret}`);
+    expectFail(report, 'entry.secrets');
+    assert.ok(!JSON.stringify(report).includes(secret.replaceAll('`', '').split(/[ =]/).at(-1)));
+  }
+});
+
+test('las plantillas de issue piden los cuatro datos y nada más', async () => {
+  const web = project();
+  for (const file of ['blueprint/core/github/ISSUE_TEMPLATE/change.yml', '.github/ISSUE_TEMPLATE/change.yml']) {
+    const template = readFileSync(path.join(PACKAGE_ROOT, file), 'utf8');
+    const labels = [...template.matchAll(/^ {6}label: (.+?)\r?$/gm)].map((match) => match[1]);
+    assert.equal(labels.length, 4, file);
+    expectPass(await web.propose({ issue: 7, runner: github(labels.map((label) => `### ${label}\n\nAlgo concreto.\n`).join('\n')) }));
+  }
+});
+
+// --- Cierre ----------------------------------------------------------------------------------------------
+
+test('un cambio normal se cierra con proposal, specs y tasks', async () => {
+  const web = finished();
+  const report = await web.close();
+  expectPass(report);
+  assert.deepEqual(readdirSync(path.join(web.root, CHANGE)).sort(), ['proposal.md', 'specs', 'tasks.md']);
+  assert.deepEqual(report.counts, { FAIL: 0, PASS: report.results.length, WARN: 0 });
+  assert.match(find(report, 'gate.closure').cause, /test/);
+});
+
+test('el cambio inventado de pagos no se puede cerrar', async () => {
+  const web = project();
+  web.write(`${CHANGE}/proposal.md`, '## Why\nx\n\n## What Changes\n- Cobrar con tarjeta. #1\n');
+  web.write(`${CHANGE}/specs/pagos/spec.md`, '## ADDED Requirements\n\n### Requirement: Pagos\nThe system SHALL charge cards.\n\n#### Scenario: Cobro\n- **WHEN** x\n- **THEN** x\n');
+  for (const file of ['design.md', 'TLDR.md', 'brownfield-baseline.md']) web.write(`${CHANGE}/${file}`, 'x\n');
+  web.write(`${CHANGE}/tasks.md`, '- [x] x\n');
+  web.write(`${CHANGE}/readiness.json`, {
+    adversarialReview: { blockers: 0, majors: 0, ref: 'x', status: 'passed' }, change: 'carrito', exceptions: [], issue: 1,
+    evidence: [{ id: 'openspec-strict', kind: 'automatic', ref: 'x', status: 'verified' }], schemaVersion: '1.0.0',
+    rollback: { evidence: 'x', status: 'verified', strategy: 'x' }, surfaces: ['documentation'],
+    validations: [{ evidence: 'x', id: 'openspec-strict', status: 'passed' }],
+  });
+  const report = await web.close();
+  assert.equal(report.verdict, 'FAIL');
+  assert.ok(failures(report).includes('gate.GATE_NO_WORK'));
+  assert.match(find(report, 'gate.GATE_CLOSURE').cause, /falta «## Pedido»/);
+});
+
+test('un cambio con el formato anterior se convierte y se cierra', async () => {
+  const web = finished();
+  web.write(`${CHANGE}/proposal.md`, '## Why\nHace falta un total. #7\n');
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace(/- \*\*PRUEBA.*\n/, '').replace(' (P1)', ''));
+  web.write(`${CHANGE}/readiness.json`, '{}');
+  const before = await web.close();
+  assert.equal(before.verdict, 'FAIL');
+  assert.equal(find(before, 'change.former-format').status, 'WARN');
+  assert.match(find(before, 'change.former-format').remediation, /## Pedido.*## Alcance.*PRUEBA/);
+
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL);
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC);
+  expectPass(await web.close());
+});
+
+test('design.md solo se exige si el diff toca datos, acceso o dinero', async () => {
+  const web = finished();
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- `src/cart`', '- `src/cart`\n- `src/checkout`'));
+  expectPass(await web.close());
+  web.write('src/checkout/pay.js', 'export const pay = () => {};\n');
+  const report = await web.close();
+  expectFail(report, 'change.design');
+  assert.match(find(report, 'change.design').cause, /src\/checkout\/pay\.js/);
+  web.write(`${CHANGE}/design.md`, '\n');
+  expectFail(await web.close(), 'change.design');
+  web.write(`${CHANGE}/design.md`, 'Si el cobro falla, no se vacía el carrito.\n');
+  expectPass(await web.close());
+});
+
+test('tareas pendientes, escenarios incompletos y specs inválidas fallan sin esperar a las pruebas', async () => {
+  const web = finished();
+  web.write('test/cart.test.js', TEST_FILE.replace('{}', '{ throw new Error(); }'));
+  web.write(`${CHANGE}/tasks.md`, '- [x] 1.1 Total\n  - [ ] 1.2 Falta esto\n');
+  const pending = await web.close();
+  expectFail(pending, 'change.tasks');
+  assert.equal(find(pending, 'gate.not-run').status, 'WARN');
+  web.write(`${CHANGE}/tasks.md`, 'Sin casillas.\n');
+  expectFail(await web.close(), 'change.tasks');
+  web.remove(`${CHANGE}/tasks.md`);
+  expectFail(await web.close(), 'change.tasks');
+
+  web.write(`${CHANGE}/tasks.md`, '- [x] 1.1 Total\n');
+  expectFail(await web.close(), 'gate.GATE_RUN_FAILED');
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('- **THEN** it shows the total\n', ''));
+  const incomplete = await web.close();
+  expectFail(incomplete, 'change.scenarios');
+  assert.match(find(incomplete, 'change.scenarios').cause, /Two products/);
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('SHALL', 'does'));
+  expectFail(await web.close(), 'change.openspec');
+});
+
+test('quitar una prueba espera a la persona hasta el commit y después queda a la vista', async () => {
+  const web = finished();
+  web.write('test/viejas.test.js', "import test from 'node:test';\n\ntest('una', () => {});\n");
+  expectFail(await web.close(), 'gate.GATE_TEST_REDUCED');
+  web.commit();
+  const report = await web.close();
+  expectPass(report);
+  assert.equal(find(report, 'gate.GATE_TEST_REDUCED').status, 'WARN');
+});
+
+test('no aprueba si no puede evaluar: cambio ausente, sin git o sin OpenSpec local', async () => {
+  const web = finished();
+  assert.ok(failures(await web.close({ change: 'otro' })).includes('gate.GATE_CHANGE_MISSING'));
+  expectFail(await web.close({ change: '../carrito' }), 'readiness.arguments');
+  web.remove('node_modules');
+  const uninstalled = await web.close();
+  expectFail(uninstalled, 'change.openspec');
+  assert.match(find(uninstalled, 'change.openspec').cause, /OpenSpec 1\.6\.0/);
+  web.remove('.git');
+  assert.ok(failures(await web.close()).some((id) => id.startsWith('gate.')));
+});
+
+test('la deuda grave registrada por el cambio impide cerrarlo y no declarar nada no estorba', async () => {
+  const web = finished();
+  web.write('.project-os/debt/config.json', readFileSync(path.join(PACKAGE_ROOT, 'test/debt/fixtures/refuted-candidates/.project-os/debt/config.json'), 'utf8'));
+  web.write('.project-os/debt/registry.json', { items: [], schemaVersion: 1 });
+  expectPass(await web.close());
+  capture({
+    flow: 'carrito',
+    input: {
+      candidates: [{
+        artifact: 'src/cart/total.js', category: 'defect', critical: false,
+        evidence: [{ date: '2026-12-24', ref: 'test/cart.test.js', type: 'repro' }], planOwner: 'plan-a', severity: 'major',
+        source: 'revisión limpia', title: 'Suma mal', transversal: false,
+        verification: { date: '2026-12-24', method: 'reproducción', result: 'cobra de más' },
+      }],
+      date: '2026-12-24', kind: 'feature', result: 'debt', schemaVersion: 1,
+    },
+    root: web.root,
+  });
+  expectFail(await web.close(), 'debt.debt-gate');
+});
+
+test('--run-local añade solo los tres controles fijos del constructor', async () => {
+  const web = finished();
+  const commands = [];
+  const runner = (command, args, options) => {
+    if (!args[0].endsWith('project-os.mjs')) return spawnReadOnly(command, args, options);
+    commands.push(args[1]);
+    return { status: args[1] === 'doctor' ? 1 : 0, stdout: 'salida' };
+  };
+  expectFail(await web.close({ runLocal: true, runner }), 'local.doctor');
+  assert.deepEqual(commands, ['sync', 'opsx-check', 'doctor']);
+});
+
+// --- Comando y textos ------------------------------------------------------------------------------------
+
+test('el comando rechaza argumentos ambiguos y dice lo mismo en texto y en JSON', async () => {
+  const web = project();
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL);
+  for (const options of [
+    { phase: 'otra' }, { phase: 'propose' }, { change: 'carrito', issue: 7, phase: 'propose' }, { issue: 'x', phase: 'propose' },
+    { change: 'carrito', phase: 'propose', runLocal: true }, { issue: 7, phase: 'archive' }, { change: 'carrito', issue: 7, phase: 'archive' },
+  ]) expectFail(await collectReadinessReport({ target: web.root, ...options }), 'readiness.arguments');
+
+  const options = { change: 'carrito', phase: 'propose', target: web.root };
+  const text = await runReadinessCheck(options);
+  const json = JSON.parse((await runReadinessCheck({ ...options, json: true })).output);
+  assert.equal(text.exitCode, 0);
+  assert.equal(json.mutationPerformed, false);
+  for (const { id, status } of json.results) assert.ok(text.output.includes(`[${status}] ${id}`));
+  assert.equal((await runReadinessCheck({ ...options, change: 'otro' })).exitCode, 1);
+});
+
+test('ningún texto vigente pide los archivos retirados', () => {
+  const retired = /TLDR|brownfield[- ]baseline|readiness\.json|readiness-policy|READINESS_GATES|pre-propose-readiness|assessment (?:clean|vacío)/i;
+  const read = (folder) => readdirSync(path.join(PACKAGE_ROOT, folder), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile()).map((entry) => path.relative(PACKAGE_ROOT, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
+  // Quedan fuera la guía para actualizar y la historia: la copia de 1.0.0, la medición de agosto y la deuda.
+  const history = /^blueprint\/core\/project-os\/retired\/|^docs\/(?:COMPATIBILITY\.md|SELF_APPLICATION\.md|debt\/|presentations\/)|\/node_modules\//;
+  const files = [...['blueprint', '.github', 'docs', 'src'].flatMap(read), 'AGENTS.md', 'CONTRIBUTING.md', 'README.md']
+    .filter((file) => !history.test(file) && /\.(?:md|json|ya?ml|mjs)$/.test(file) && file !== 'src/readiness.mjs');
+  assert.deepEqual(files.filter((file) => retired.test(readFileSync(path.join(PACKAGE_ROOT, file), 'utf8'))), []);
 });

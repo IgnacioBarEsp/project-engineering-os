@@ -16,9 +16,8 @@ context: |
 rules:
   proposal:
     - "Reference the originating issue and affected master plan."
-    - "State why, observable outcome, impact, dependencies, risks, rollback and explicit non-goals."
-    - "Create one TLDR.md, one bounded brownfield-baseline.md and readiness metadata for every versionable change."
-    - "Do not propose before `npm run sdd:ready:propose -- --issue <number>` passes without FAIL."
+    - "Say why and what changes. Add `## Criterios` with what can be checked at the end, and `## Qué no` with what is excluded."
+    - "Write the specs only after `npm run sdd:ready:propose -- --change <kebab-case>` passes, or `--issue <number>` when the request lives in GitHub."
     - "Add a `## Pedido` section with one item per thing the person asked for, in their own words: `- P1: «...»`, `- P2: «...»`. Never leave one out; when it will not be done, keep it as `- P2 (descartado: reason): «...»`."
     - "Add a `## Alcance` section that lists the paths this change touches, one per line and in backticks: - `src/cart/**`. `project-os gate` treats code outside them as undeclared."
   specs:
@@ -28,12 +27,10 @@ rules:
     - "Give every scenario one line that cites its test: - **PRUEBA** `test/cart.test.js` :: exact test title. When no machine can check it: - **PRUEBA** manual: what a person checks."
     - "Do not select a product technology through a requirement unless an approved technical decision already exists."
   design:
-    - "Name the bounded context, owners, invariants and cross-context contracts that are actually affected."
-    - "Compare meaningful alternatives and document cost, maintenance, licenses, lock-in and developer capacity."
-    - "Define evidence, compatibility, migration and rollback without inferring a distributed architecture."
+    - "Create design.md only when the change touches data, access or money, or when a decision needs explaining. Otherwise skip it."
+    - "Say what can go wrong, how to undo it and which alternatives were discarded."
   tasks:
     - "Keep tasks small, ordered and independently reviewable."
     - "Mark a task complete only after its named evidence exists."
-    - "Include active-profile validations, negative cases, adversarial review, readiness and archive gates."
-    - "Before archive run `npm run sdd:ready:archive -- --change <kebab-case> --run-local` and resolve every FAIL."
+    - "Before archive run `npm run sdd:ready:archive -- --change <kebab-case>` and resolve every FAIL."
     - "Do not interpret missing, skipped or cancelled checks as success."

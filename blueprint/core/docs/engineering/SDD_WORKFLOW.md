@@ -1,89 +1,56 @@
-# SDD, readiness and closure
-
-## Complete flow
+# Change workflow
 
 ```text
-issue -> enrich -> DoR -> propose -> apply -> QA -> adversarial review
--> DoD -> archive/sync -> pull request -> CI -> merge -> close
+request -> four facts -> change -> tests -> clean review -> closing check -> archive -> pull request
 ```
 
-Use OpenSpec for non-trivial versioned repository changes. Interviews, OAuth, cost approvals and other
-human actions remain manual gates unless their result modifies versioned files.
+A fix of up to 80 lines that does not touch data, access or money needs no change: do it directly.
 
-## Definition of Ready
+## Before writing the specs
 
-Do not implement until all applicable items are evidenced:
-
-- issue and Project item exist and no duplicate was found;
-- original issue text is preserved and enrichment is appended;
-- scope, non-goals, dependencies and manual gates are explicit;
-- working tree is clean, classified, or safely isolated;
-- current behavior and authoritative sources were verified;
-- architecture and ownership are approved;
-- observable criteria and negative cases exist;
-- automatic and manual evidence are named;
-- rollback is concrete;
-- costs, licenses, permissions and secrets are reviewed;
-- pre-propose gate passes.
-
-Run the read-only gate before creating a change:
+Four facts are enough: what the person asked for, the scope, the criteria and what is excluded. Write them in
+`openspec/changes/<id>/proposal.md` as `## Pedido`, `## Alcance`, `## Criterios` and `## Qué no`, or in a GitHub
+issue with the same headings. Neither a remote nor GitHub is required.
 
 ```bash
+npm run sdd:ready:propose -- --change <id>
 npm run sdd:ready:propose -- --issue <number>
-npm run sdd:ready:propose -- --issue <number> --json
 ```
 
-If GitHub CLI, authentication, Project visibility, or membership cannot be verified, the result is `FAIL`
-unless the issue contains a valid, visible `project-membership` exception. See
-[readiness gates](READINESS_GATES.md).
+It fails when a fact is missing, still holds template text or contains a literal credential. With an issue, it
+also checks that the issue is open. Issues with the former 16-field block remain valid.
 
-Allowed temporary exceptions require a permitted field plus reason, owner, approver, ISO expiration, and
-recovery action. Exceptions never silence identity, artifact integrity, or incomplete tasks.
+## The change
 
-## Change artifacts
+| File | When |
+| --- | --- |
+| `proposal.md` | Always. |
+| `specs/<capability>/spec.md` | Always. SHALL, WHEN and THEN; one scenario or more per request, each citing its test. |
+| `tasks.md` | Always. Small steps, marked only when done. |
+| `design.md` | Only if the change touches data, access or money, or a decision needs explaining: what can go wrong and how to undo it. |
 
-Each versionable change contains:
+## Closing
 
-- `proposal.md`: why, what, impact and non-goals;
-- `design.md`: decisions, alternatives, ownership, risks and rollback;
-- specs: requirements with SHALL and scenarios with WHEN/THEN;
-- `tasks.md`: small, evidence-backed implementation steps;
-- `TLDR.md`: human summary;
-- `brownfield-baseline.md`: only the touched surface and its current/target state;
-- readiness metadata linking issue, surfaces, profiles, evidence, exceptions and rollback.
-
-Only the local, exactly pinned OpenSpec CLI writes active specs during archive and owns OPSX integration.
-
-## Apply and QA
-
-Implement one task at a time. Mark it complete only after its evidence exists. Run validations selected by
-the active evidence profile, including negative cases and manual evidence. Classify unexpected warnings
-and logs.
-
-An independent or clean-context adversarial review asks whether the design copies an existing product,
-creates false greens, selects technology early, hides degradation, duplicates truth, loses recovery,
-automates human consent, ignores cost/license/secrets, or permits closure without evidence. Correct all
-Blockers and Majors.
-
-## Definition of Done
-
-- OpenSpec artifacts are complete and strictly valid.
-- Tests, fixtures, negative cases and active profile gates pass.
-- `sync --check` is clean and the doctor has no unexplained `FAIL`.
-- Rollback is tested in proportion to risk.
-- Documentation and evidence are findable.
-- No secrets are present.
-- Required CI actually ran and passed.
-- Issue, Project, plan and pull request agree.
-- Archive and spec synchronization complete through the OpenSpec owner.
-- Merge and closure follow branch policy.
-
-Before archive, run:
+Close the change before merging it:
 
 ```bash
-npm run sdd:ready:archive -- --change <kebab-case> --run-local
-npm run sdd:ready:archive -- --change <kebab-case> --run-local --json
+npm run sdd:ready:archive -- --change <id>
 ```
 
-Pending evidence, pending validations, incomplete tasks, or an unresolved adversarial Blocker/Major remain
-`FAIL`. The gate cannot mark them complete.
+It is read-only apart from what your own scripts write. It requires:
+
+- [the change gate](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/CLI_GUIDE.md#compuerta-de-cambios):
+  every request reaches a scenario, every scenario cites a test that exists, and `typecheck`, `lint`, `test` and
+  `build` pass;
+- a change that OpenSpec accepts in strict mode, with no pending tasks;
+- `design.md` when the diff touches data, access or money;
+- no open Blocker or Major recorded by the change, if debt control is configured. Record a real finding with
+  `project-os debt capture`; there is nothing to declare when there is none.
+
+Nothing written by an author counts as evidence. A `WARN` does not block, but read it: it names what no machine
+checked. `--run-local` also runs `sync --check`, `opsx-check` and `doctor`.
+
+A change opened with the former files closes the same way: add `## Pedido` and `## Alcance` to `proposal.md`,
+and to each scenario its request, as `(P1)`, and one `PRUEBA` line. The former files are ignored.
+
+Then archive with the local OpenSpec: `node .project-constructor/openspec.mjs archive <id>`.

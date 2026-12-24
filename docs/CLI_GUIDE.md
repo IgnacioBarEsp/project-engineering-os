@@ -61,7 +61,7 @@ project-os sync --target . --check
 project-os doctor --target . --json
 project-os freshness --target . --json
 project-os onboarding-plan --target . --json
-project-os readiness-check --phase propose --issue 123 --target .
+project-os readiness-check --phase propose --change mi-change --target .
 project-os readiness-check --phase archive --change mi-change --target .
 project-os gate --target .
 project-os debt check --root .
@@ -72,6 +72,11 @@ project-os rollback --target . --transaction <id>
 Sustituye issue, change e identificador de transacción por los de tu proyecto. Los checks no reparan,
 instalan ni autentican. Rollback sí modifica archivos propios tras comparar hashes.
 [Recuperación](RECOVERY.md) conserva el detalle de reanudación, reversión y conflictos.
+
+`readiness-check` tiene dos momentos. Antes de proponer exige pedido, alcance, criterios y qué no, en
+`proposal.md` o en un issue (`--issue 123`). Al cerrar corre la [compuerta](#compuerta-de-cambios) con
+`--cierre --run` y además revisa OpenSpec, las tareas, la deuda grave y, si el cambio toca datos, acceso o
+dinero, que exista `design.md`. Hazlo antes de fusionar: en la rama principal ya no hay con qué comparar.
 
 `freshness` combina la frescura del catálogo de herramientas con los recibos locales que tienen
 vencimiento. Indica si usó el catálogo del target o la semilla empaquetada. La salida puede mostrar una

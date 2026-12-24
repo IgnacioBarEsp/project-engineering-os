@@ -25,6 +25,14 @@
   acceso o dinero, y con `--cierre` si un pedido no llega a una prueba (#241). Todavía no se ejecuta solo;
   consulta [qué revisa y qué no puede ver](docs/CLI_GUIDE.md#compuerta-de-cambios). Los proyectos nuevos
   reciben `.project-os/gate.json` y las reglas de OpenSpec que piden `## Pedido` y `## Alcance`.
+- **BREAKING:** `readiness-check` deja de aceptar lo que alguien declara como evidencia (#231). Antes de proponer
+  pide cuatro datos (pedido, alcance, criterios y qué no), en un issue o en `proposal.md` con `--change`, sin
+  GitHub. Al cerrar corre `project-os gate --cierre --run` y revisa OpenSpec, tareas y deuda grave. Ya no pide
+  `TLDR.md`, `brownfield-baseline.md`, `readiness.json` ni un assessment vacío, y `design.md` solo si el cambio
+  toca datos, acceso o dinero. En `--json`, `WARN` reemplaza a `EXCEPTION`.
+- Un cambio abierto con el formato anterior se cierra al añadir `## Pedido` y `## Alcance` a `proposal.md`, y a
+  cada escenario su pedido y una línea `PRUEBA`. Los issues con los 16 campos siguen sirviendo. Consulta
+  [qué queda de tu proyecto 1.0.0](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100).
 - `debt capture` reabre un hallazgo cerrado que reaparece, y un menor aceptado que se confirma como más grave.
   Antes el bloqueador pasaba `debt check`. Lo capturado con versiones anteriores no se reabre solo (#219).
 - `debt check` ya no da FAIL por «captura interrumpida» cuando un flujo posterior resuelve una excepción. Si la

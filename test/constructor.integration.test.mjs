@@ -742,7 +742,7 @@ test("schemas JSON 2020-12 compilan en strict y validan artefactos reales", asyn
   const schemaFiles = (await readdir(installedSchemaRoot))
     .filter((file) => file.endsWith(".schema.json"))
     .sort();
-  assert.equal(schemaFiles.length, 11);
+  assert.equal(schemaFiles.length, 8);
 
   const ajv = new Ajv2020({ allErrors: true, strict: true });
   for (const schemaFile of schemaFiles) {
@@ -761,16 +761,7 @@ test("schemas JSON 2020-12 compilan en strict y validan artefactos reales", asyn
   const cases = [
     ["config.schema.json", ".project-constructor/config.json"],
     ["harness-capabilities.schema.json", ".project-os/harness-capabilities.json"],
-    [
-      "pre-propose-readiness.schema.json",
-      "docs/engineering/templates/pre-propose-readiness.example.json",
-    ],
     ["profiles.schema.json", ".project-os/profiles.json"],
-    ["readiness-policy.schema.json", ".project-os/readiness-policy.json"],
-    [
-      "readiness.schema.json",
-      "docs/engineering/templates/readiness.example.json",
-    ],
   ];
   for (const [schemaName, relative] of cases) {
     await assertConformsToSchema(

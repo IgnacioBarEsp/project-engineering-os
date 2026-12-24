@@ -93,6 +93,12 @@ borra ese archivo y repite. Vale también para `AGENTS.md` y `CLAUDE.md`.
 `.project-os/instructions.md` no se modifica. `AGENTS.md` toma de ahí solo lo que agregaste o cambiaste
 respecto de la guía de 1.0.0. Puedes borrar de ese archivo el texto original cuando quieras.
 
+También retira los esquemas, los ejemplos y la guía de readiness. `.project-os/readiness-policy.json` se queda,
+pero ya no se lee. `openspec/config.yaml` y `.project-os/openspec-ownership.json` son tuyos y no se tocan: aún
+piden `TLDR.md`, `brownfield-baseline.md` y `readiness.json`, que ya no hacen falta. Para quitarlos, copia los
+dos archivos de `node_modules/create-project-engineering-os/blueprint/core/openspec/` (el segundo se llama
+`ownership.json`) y ejecuta `npx project-os opsx-adapt --target .`.
+
 La skill se instala **dos veces, no cinco**: `.claude/skills/project-os/SKILL.md` para Claude Code y
 `.agents/skills/project-os/SKILL.md` para Codex, Cursor, Copilot y OpenCode, que documentan esa ubicación
 compartida. Instalar una copia por proveedor duplicaría el mismo contenido en agentes que leen varias rutas.
