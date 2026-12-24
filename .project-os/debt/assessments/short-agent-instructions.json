@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "flow": "short-agent-instructions",
+  "date": "2026-12-24",
+  "kind": "remediation",
+  "result": "clean",
+  "candidates": [],
+  "notes": "Sin deuda nueva. Los límites declarados quedan en TLDR.md; la compuerta que nombra AGENTS.md tiene dueño en #241."
+}
