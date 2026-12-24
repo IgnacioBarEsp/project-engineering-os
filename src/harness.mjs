@@ -116,6 +116,7 @@ const RENDERED_SUPPORT = Object.freeze(['native', 'generated']);
 
 const TOKENS = Object.freeze({
   PROJECT_OS_CAPABILITY_MATRIX: 'capabilityMatrix',
+  PROJECT_OS_DENIALS: 'denials',
   PROJECT_OS_INSTRUCTIONS: 'instructions',
   PROJECT_OS_MCP: 'mcp',
   PROJECT_OS_PATH_RULES: 'pathRules',
@@ -851,7 +852,7 @@ function markdownItems(text) {
     if (piece.trim() === '') {
       blank += `${piece}\n`;
     } else {
-      items.push({ key: piece.trim(), text: blank + piece });
+      items.push({ key: piece.trim(), nested: /^[ \t]/.test(piece), text: blank + piece });
       blank = '';
     }
   }
@@ -862,23 +863,27 @@ function markdownItems(text) {
  * Devuelve las reglas que escribió el proyecto.
  *
  * 1.0.0 sembró aquí su propia guía, y upgrade no puede reescribir un archivo del proyecto. Se omite lo que
- * sigue idéntico a esa semilla; lo agregado o editado pasa entero. Si estaba en medio del texto viejo,
- * conserva el título que le daba sentido.
+ * sigue idéntico a esa semilla; lo agregado o editado pasa entero, con la viñeta de la que cuelga y, si estaba
+ * en medio del texto viejo, con su título. La guía se reconoce porque conserva al menos la mitad de sus
+ * elementos: con menos, son reglas que alguien eligió y recortarlas sería perderlas en silencio.
  */
 async function projectInstructions(text, seed) {
   const retired = markdownItems(normalizeLf(await readFile(RETIRED_INSTRUCTIONS, 'utf8'))).map((item) => item.key);
   const items = markdownItems(text);
-  if (!items.some((item) => retired.slice(0, 2).includes(item.key))) {
+  const known = new Set(retired);
+  const present = new Set(items.map((item) => item.key).filter((key) => known.has(key)));
+  if (present.size * 2 < known.size) {
     return text;
   }
-  const known = new Set(retired);
   const lastKnown = items.findLastIndex((item) => known.has(item.key));
   const kept = [];
   let heading = null;
+  let parent = null;
   for (const [index, item] of items.entries()) {
     const isHeading = /^#{1,6} /.test(item.key);
     if (known.has(item.key)) {
       if (isHeading) heading = item;
+      parent = isHeading ? null : item;
       continue;
     }
     if (isHeading) {
@@ -887,9 +892,18 @@ async function projectInstructions(text, seed) {
       kept.push(heading.text);
       heading = null;
     }
+    if (item.nested && parent) kept.push(parent.text);
+    parent = null;
     kept.push(item.text);
   }
   return kept.length > 0 ? `${kept.join('\n').replace(/^\s*\n/, '')}\n` : seed;
+}
+
+// Lo que el proyecto prohíbe y la semilla no: AGENTS.md lo nombra para que un «pregunta antes» no lo ablande.
+function projectDenials(permissions, seed) {
+  const denied = (rules) => rules.filter((rule) => rule.effect === 'deny').flatMap((rule) => rule.commands);
+  const known = new Set(denied(seed));
+  return [...new Set(denied(permissions).filter((command) => !known.has(command)))].sort();
 }
 
 async function loadCanonicalProjectOs(targetRoot, baseBlueprint) {
@@ -905,20 +919,23 @@ async function loadCanonicalProjectOs(targetRoot, baseBlueprint) {
       `${PROJECT_OS_SOURCES.instructions} no puede estar vacío.`,
     );
   }
-  const seed = baseBlueprint.entries.find((entry) => entry.target === PROJECT_OS_SOURCES.instructions);
+  const seed = (source) => baseBlueprint.entries.find((entry) => entry.target === source).content;
+  const permissions = normalizePermissions(parseCanonicalJson(buffers.permissions, PROJECT_OS_SOURCES.permissions));
 
   return {
     capabilityMatrix: normalizeCapabilityMatrix(
       parseCanonicalJson(buffers.capabilityMatrix, PROJECT_OS_SOURCES.capabilityMatrix),
     ),
-    instructions: await projectInstructions(instructions, normalizeLf(seed.content.toString('utf8'))),
+    denials: projectDenials(
+      permissions,
+      normalizePermissions(parseCanonicalJson(seed(PROJECT_OS_SOURCES.permissions), PROJECT_OS_SOURCES.permissions)),
+    ),
+    instructions: await projectInstructions(instructions, normalizeLf(seed(PROJECT_OS_SOURCES.instructions).toString('utf8'))),
     mcp: normalizeMcp(parseCanonicalJson(buffers.mcp, PROJECT_OS_SOURCES.mcp)),
     pathRules: normalizePathRules(
       parseCanonicalJson(buffers.pathRules, PROJECT_OS_SOURCES.pathRules),
     ),
-    permissions: normalizePermissions(
-      parseCanonicalJson(buffers.permissions, PROJECT_OS_SOURCES.permissions),
-    ),
+    permissions,
     profiles: normalizeProfiles(
       parseCanonicalJson(buffers.profiles, PROJECT_OS_SOURCES.profiles),
     ),
@@ -942,7 +959,7 @@ function markdownProfiles(profiles) {
   if (profiles.active.length === 0) {
     return 'No hay perfiles de evidencia activos.';
   }
-  return `Al cerrar un cambio, presenta la evidencia que \`.project-os/profiles.json\` pide para: ${profiles.active.join(', ')}.`;
+  return `Al cerrar un cambio, presenta la evidencia de \`.project-os/profiles.json\`, solo de los perfiles activos que el cambio toque: ${profiles.active.join(', ')}.`;
 }
 
 export function jsonMcpServers(servers, target) {
@@ -1027,6 +1044,10 @@ function tokenValue(tokenId, target, canonical) {
       return markdownSkills(canonical.skills);
     case 'profiles:md':
       return markdownProfiles(canonical.profiles);
+    case 'denials:md':
+      return canonical.denials.length === 0
+        ? ''
+        : `\n- Prohibido en este proyecto, aunque arriba diga que preguntes: ${canonical.denials.map((command) => `\`${command}\``).join(', ')}.`;
     case 'permissions:toml':
       return tomlPermissions(canonical.permissions);
     case 'mcp:toml':
@@ -1057,7 +1078,8 @@ function renderShell(entry, canonical) {
         `El shell ${entry.source} usa el token no soportado {{${rawToken}}}.`,
       );
     }
-    text = text.replaceAll(`{{${rawToken}}}`, tokenValue(tokenId, entry.target, canonical));
+    // Con una función, `$&` o `$$` dentro de una regla propia se copian tal cual.
+    text = text.replaceAll(`{{${rawToken}}}`, () => tokenValue(tokenId, entry.target, canonical));
   }
 
   const unresolved = [...text.matchAll(TOKEN_PATTERN)].map((match) => match[0]);

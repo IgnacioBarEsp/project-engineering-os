@@ -12,7 +12,8 @@ por regla; los archivos generados se editan desde esa fuente, no directamente.
 
 Las reglas se adjuntan según el contexto de archivos del agente. El constructor conserva los patrones;
 la fixture prueba archivos, selectores y cuerpos. No certifica que un modelo haya leído u obedecido una
-regla. La matriz usa `generated` y mantiene startup, tool listing y smoke como señales separadas.
+regla. En la terminal, Cursor carga completos los `.claude/rules/*.md` en cada sesión, aunque no toquen el
+archivo abierto ([fuente](https://docs.grok.com/build/agents-window/rules), 2026-12-24). La matriz usa `generated` y mantiene startup, tool listing y smoke como señales separadas.
 
 Fuentes consultadas el **2026-09-05**: [Claude Code](https://code.claude.com/docs/en/memory),
 [Cursor](https://cursor.com/docs/context/rules) y

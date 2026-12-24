@@ -66,17 +66,19 @@ una tiene su propio receipt opt-in bajo `.project-constructor/evidence/`.
 
 ## Qué elegir
 
-`AGENTS.md` es el único archivo con instrucciones y pesa 6 KB como máximo al crearse. La matriz completa se
+`AGENTS.md` es el único archivo con instrucciones y pesa 5 KB como máximo al crearse. La matriz completa se
 consulta en `.project-os/harness-capabilities.json`; ningún agente la carga con sus instrucciones.
 
-- Claude Code recibe un `CLAUDE.md` que solo importa `AGENTS.md`, porque ignora ese archivo cuando hay un
-  `CLAUDE.md` en la carpeta o por encima. Sus skills y MCP van en rutas propias.
+- Claude Code recibe un `CLAUDE.md` que solo importa `AGENTS.md`. Desde v2.1.277 lo lee por su cuenta si no
+  hay `CLAUDE.md` ni `CLAUDE.local.md` en la carpeta o por encima; el de usuario y el administrado no
+  cuentan. La importación cubre los demás casos. Sus skills y MCP van en rutas propias.
 - Codex recibe `AGENTS.md`, la skill compartida y `.codex/config.toml`. Codex solo lee el `config.toml` de
   proyecto en proyectos confiados: sin esa confianza el archivo existe y no se aplica.
-- Cursor lee `AGENTS.md` y recibe reglas por ruta, skill compartida y MCP.
+- Cursor lee `AGENTS.md` y recibe reglas por ruta, skill compartida y MCP. En la terminal carga además,
+  completos y en cada sesión, los `.claude/rules/*.md`: cuatro reglas cortas, 1,5 KB al crear el proyecto.
 - GitHub Copilot lee `AGENTS.md` en la CLI, la nube, la revisión de código y VS Code. El chat de GitHub.com,
-  Visual Studio, JetBrains, Xcode y Eclipse no lo leen, así que `.github/copilot-instructions.md` remite a él
-  y la celda es `generated`. Su MCP es `generated` porque las superficies
+  Visual Studio, JetBrains, Xcode y Eclipse no lo lee, así que `.github/copilot-instructions.md` le pide
+  abrirlo; no lo carga, y GitHub no documenta que lo siga. Por eso la celda es `generated`. Su MCP es `generated` porque las superficies
   divergen: Copilot CLI sí lee `.mcp.json` del repositorio, pero el agente en la nube y la revisión de
   código solo se configuran en la interfaz de settings, sin archivo versionado.
 - OpenCode lee `AGENTS.md` y recibe la skill compartida y MCP nativos.
@@ -95,8 +97,12 @@ Fuentes de lectura de `AGENTS.md`, consultadas el 2026-12-24:
 alguno tiene cambios, se detiene sin escribir nada y lo nombra. Pasa tu texto a `.project-os/instructions.md`,
 borra ese archivo y repite. Vale también para `AGENTS.md` y `CLAUDE.md`.
 
+`README.md`, `openspec/config.yaml` y las demás semillas que ya son tuyas no se tocan. Si todavía dicen que
+el proyecto está en arranque, corrígelas a mano.
+
 `.project-os/instructions.md` no se modifica. `AGENTS.md` toma de ahí solo lo que agregaste o cambiaste
-respecto de la guía de 1.0.0. Puedes borrar de ese archivo el texto original cuando quieras.
+respecto de la guía de 1.0.0, y para reconocerla necesita que quede al menos la mitad: con menos, pasa el
+archivo entero. Puedes borrar de ese archivo el texto original cuando quieras.
 
 La skill se instala **dos veces, no cinco**: `.claude/skills/project-os/SKILL.md` para Claude Code y
 `.agents/skills/project-os/SKILL.md` para Codex, Cursor, Copilot y OpenCode, que documentan esa ubicación
