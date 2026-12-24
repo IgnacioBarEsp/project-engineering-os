@@ -761,7 +761,18 @@ test('bucle 7: una prueba que se cuelga se corta con todos sus procesos', async 
   expect(result, 'FALLA', /npm run test no terminó en 0\.15 min y lo corté/);
   assert.ok(Date.now() - started < 35_000);
   const pid = Number(readFileSync(pidFile, 'utf8'));
-  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, `el proceso ${pid} sigue vivo`);
+  // SIGKILL no se puede ignorar, pero el sistema tarda un momento en retirar al proceso huérfano.
+  const alive = () => {
+    try {
+      return process.kill(pid, 0);
+    } catch (error) {
+      assert.equal(error.code, 'ESRCH');
+      return false;
+    }
+  };
+  const deadline = Date.now() + 5000;
+  while (alive() && Date.now() < deadline) await new Promise((resolve) => { setTimeout(resolve, 50); });
+  assert.equal(alive(), false, `el proceso ${pid} sigue vivo`);
 });
 
 test('mirar no escribe nada en el repositorio', async () => {
