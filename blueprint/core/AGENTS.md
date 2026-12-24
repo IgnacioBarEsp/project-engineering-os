@@ -1,6 +1,6 @@
 # Guía para agentes
 
-Archivo generado: no lo edites. Las reglas propias del proyecto van en `.project-os/instructions.md`; después ejecuta `npm run project-os:sync`.
+Archivo generado: no lo edites. Para cambiar las reglas de este proyecto, edita `.project-os/instructions.md` y ejecuta `npm run project-os:sync`.
 
 ## Lee primero
 

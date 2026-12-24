@@ -871,7 +871,7 @@ async function projectInstructions(text, seed) {
   if (!items.some((item) => retired.slice(0, 2).includes(item.key))) {
     return text;
   }
-  const known = new Set([...retired, ...markdownItems(seed).map((item) => item.key)]);
+  const known = new Set(retired);
   const lastKnown = items.findLastIndex((item) => known.has(item.key));
   const kept = [];
   let heading = null;

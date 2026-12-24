@@ -3,13 +3,13 @@
 The machine-readable source is `.project-os/profiles.json`. Every profile declares automatic validations,
 manual evidence, negative cases, rollback, objective `N/A` conditions, and a closure gate.
 
-## Active before discovery
+## Active by default
 
 - `documentation`: required documents, links, two-hop findability, neutrality and drift review.
 - `harness-tooling`: tests, deterministic sync/check, five-harness capability matrix, doctor JSON,
   idempotence and recovery.
 
-## Available but inactive
+## Active only after a decision
 
 - `ui`
 - `backend-api`

@@ -87,8 +87,8 @@ Fuentes de lectura de `AGENTS.md`, consultadas el 2026-12-24:
 
 `upgrade` retira `OPENCODE.md`, `.opencode/project-os.md`, `.cursor/rules/project-os.mdc`,
 `.claude/rules/project-os.md` y `.github/instructions/project-os.instructions.md` si nadie los editó. Si
-alguno tiene cambios, se detiene sin escribir nada y lo nombra: pasa tu texto a `.project-os/instructions.md`,
-devuelve el archivo a su versión anterior y repite.
+alguno tiene cambios, se detiene sin escribir nada y lo nombra. Pasa tu texto a `.project-os/instructions.md`,
+borra ese archivo y repite. Vale también para `AGENTS.md` y `CLAUDE.md`.
 
 `.project-os/instructions.md` no se modifica. `AGENTS.md` toma de ahí solo lo que agregaste o cambiaste
 respecto de la guía de 1.0.0. Puedes borrar de ese archivo el texto original cuando quieras.

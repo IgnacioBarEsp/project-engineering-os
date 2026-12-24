@@ -1,1 +1,1 @@
-Ninguna todavía. Escríbelas en `.project-os/instructions.md`, una por línea.
+Una regla por línea, escrita como orden.

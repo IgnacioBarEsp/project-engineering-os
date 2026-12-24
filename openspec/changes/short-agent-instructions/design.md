@@ -23,6 +23,8 @@ Lectura de `AGENTS.md`, comprobada en la documentación oficial el 24 de diciemb
 
 Descartado: borrar `stage` del esquema, porque rechazaría la configuración de 1.0.0; y una máquina de etapas, porque nadie la pidió.
 
+**Nada que caduque.** En 2 de 2 corridas con un agente real, este notó que la etapa de arranque ya no era cierta y siguió sin especificación. Es indicio, no prueba. Una prueba busca esas frases en todo lo sembrado, salvo las guías del primer día y `openspec/config.yaml`, que corrige otro cambio.
+
 ## Risks
 
 Un proyecto actualizado conserva en disco el `.project-os/instructions.md` viejo. Ningún agente lo carga, pero uno que lo abra verá el texto anterior.

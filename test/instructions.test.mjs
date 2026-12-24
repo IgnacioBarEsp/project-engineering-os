@@ -137,14 +137,54 @@ test('los enlaces y scripts que nombra AGENTS.md existen', async (t) => {
   for (const script of scripts) assert.ok(declared[script], script);
 });
 
-test('nada congela el proyecto en la etapa de arranque', async (t) => {
+// Frases que solo valen el primer día. Un agente que lee una regla falsa desconfía de las demás.
+const FIRST_DAY_ONLY = [
+  /bootstrap stage|environment[- ]bootstrap|current stage|during this stage|etapa de (?:arranque|bootstrap)/i,
+  /(?:before|until|start\w*) (?:the )?(?:product )?discovery|antes (?:del|de la) discovery/i,
+  /\b(?:has|have|is) (?:not|yet to) (?:been )?(?:started|selected|chosen|built)|\bno (?:product|framework|database|application|code)\b[^.\n]*\b(?:selected|exists?|yet)\b/i,
+  /do not (?:select|choose) a (?:framework|database|stack)|no (?:elijas|selecciones) (?:un |una )?(?:framework|base de datos)/i,
+  /(?:todavía|aún) no (?:hay|existe|se ha)|\bningun[oa]? todavía/i,
+];
+// Guías del primer día: se abren a propósito y su título lo dice.
+const FIRST_DAY_GUIDES = /^docs\/engineering\/(?:PROMPT_|RUNBOOK_BOOTSTRAP|GUIA_MANUAL)/;
+
+test('ninguna frase sembrada deja de ser cierta cuando el proyecto ya tiene código', async (t) => {
   const root = await project(t);
-  for (const file of ['AGENTS.md', 'README.md', '.project-os/instructions.md', '.project-constructor/config.json']) {
-    assert.doesNotMatch(await read(root, file), /environment-bootstrap|Do not select a framework|has not started/, file);
+  // openspec/config.yaml conserva el texto viejo y lo corrige el cambio de la compuerta.
+  const texts = Object.keys(await files(root)).filter((file) => (
+    /\.(?:md|mdc)$/.test(file) && !FIRST_DAY_GUIDES.test(file) && !file.startsWith('openspec/')
+  ));
+  assert.ok(texts.includes('AGENTS.md') && texts.length > 15, texts.join(', '));
+  const expired = [];
+  for (const file of texts) {
+    for (const [index, line] of (await read(root, file)).split('\n').entries()) {
+      // Un enlace a una guía del primer día no afirma nada sobre el estado del proyecto.
+      if (!/\]\([^)]*PROMPT_/.test(line) && FIRST_DAY_ONLY.some((pattern) => pattern.test(line))) {
+        expired.push(`${file}:${index + 1}: ${line.trim()}`);
+      }
+    }
   }
+  assert.deepEqual(expired, []);
+  // Los patrones reconocen el texto que sembraba 1.0.0.
+  assert.ok(retiredGuide.split('\n').filter((line) => FIRST_DAY_ONLY.some((pattern) => pattern.test(line))).length >= 3);
+});
+
+test('una regla propia no convive con un aviso de que no hay reglas', async (t) => {
+  const root = await project(t);
+  const seeded = await read(root, '.project-os/instructions.md');
+  await put(root, '.project-os/instructions.md', `${seeded}\n- Los precios se guardan en centavos.\n`);
+  await runBootstrapOrSync({ command: 'sync', targetRoot: root });
+  const own = (await read(root, 'AGENTS.md')).split('## Reglas de este proyecto')[1];
+  assert.match(own, /- Los precios se guardan en centavos\.\n$/);
+  assert.doesNotMatch(own, /ningun|no hay/i);
+});
+
+test('la configuración ya no exige una etapa y acepta la de 1.0.0', async (t) => {
+  const root = await project(t);
   const schema = JSON.parse(await readFile(path.join(blueprint, 'schema/config.schema.json'), 'utf8'));
   const validate = new Ajv2020({ strict: false }).compile(schema);
   const config = JSON.parse(await read(root, '.project-constructor/config.json'));
+  assert.equal(config.stage, undefined);
   assert.equal(validate(config), true, JSON.stringify(validate.errors));
   assert.equal(validate({ ...config, stage: 'environment-bootstrap' }), true, JSON.stringify(validate.errors));
 });
