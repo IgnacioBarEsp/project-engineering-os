@@ -46,12 +46,13 @@ dependencies.
 - **THEN** every file and folder matches the original and `git status` is empty
 
 ### Requirement: A foreign lock is never seeded
-The constructor SHALL NOT create `package-lock.json` during `bootstrap --adopt` or when an existing
-`package.json` is adopted through a list. It SHALL detect npm, pnpm, yarn or bun and name its install command.
+The constructor SHALL NOT create `package-lock.json`, nor record it as missing, during `bootstrap --adopt` or
+when an existing `package.json` is adopted through a list. `bootstrap --adopt` SHALL detect npm, pnpm, yarn or
+bun and name its install command.
 
 #### Scenario: Project without a lock
 - **WHEN** a project without `package-lock.json` is adopted and later synced
-- **THEN** no lock is created by either operation
+- **THEN** no lock is created and `sync --check` reports `IN_SYNC`, also after the project creates its own
 
 ### Requirement: Human text survives in shared Markdown
 When an adopted project already has a Markdown file at a constructor path, the constructor SHALL own only a

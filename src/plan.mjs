@@ -282,6 +282,7 @@ async function planProjectEntry({
   adoptionConsent,
   current,
   entry,
+  previousState,
   resumeJournal,
   stateRecord,
 }) {
@@ -289,6 +290,21 @@ async function planProjectEntry({
   const resumeOperation = resumeOperationFor(resumeJournal, entry.target);
   if (adoptionConsent?.has(entry.target) && current.hash !== adoptionConsent.get(entry.target)) {
     throw new ConstructorError('ADOPTION_INPUT_CHANGED', `${entry.target} cambió durante la planificación de su adopción.`);
+  }
+
+  // Sin lock propio, adoptar no lo siembra ni lo registra. Que `npm install` lo cree después no es deriva.
+  if (
+    entry.target === 'package-lock.json' && !stateRecord && !adoptionConsent?.has(entry.target)
+    && (previousState || (!current.exists && (adoption || adoptionConsent?.has('package.json'))))
+  ) {
+    return makeItem({
+      after: current.content,
+      before: current.content,
+      entry,
+      operation: current.exists ? 'preserve' : 'preserve-missing',
+      reason: 'el lock es del gestor de paquetes del proyecto',
+      stateRecord: null,
+    });
   }
 
   if (!current.exists) {
@@ -303,16 +319,6 @@ async function planProjectEntry({
           ...stateRecord,
           hash: null,
         },
-      });
-    }
-    if (entry.target === 'package-lock.json' && (adoption || adoptionConsent?.has('package.json'))) {
-      return makeItem({
-        after: null,
-        before: null,
-        entry,
-        operation: 'preserve-missing',
-        reason: 'el lock lo crea el gestor de paquetes del proyecto',
-        stateRecord: recordFor(entry, null, { adopted: true, seeded: false }),
       });
     }
     return makeItem({

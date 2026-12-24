@@ -275,7 +275,12 @@ async function materializeUpgradeIdentity({
   const previousRecords = {};
   const projectRecords = {};
   for (const target of targets) {
-    if (!state.files?.[target]) {
+    const projectEntry = blueprint.entries.find((entry) => entry.target === target);
+    // Un lock creado después de adoptar no tiene registro: upgrade va a escribirlo y desde aquí lo tiene.
+    const record = state.files?.[target] ?? (target === 'package-lock.json' && projectEntry
+      ? { adopted: true, id: projectEntry.id, seeded: false }
+      : null);
+    if (!record) {
       throw new ConstructorError(
         'UPGRADE_IDENTITY_OWNER_MISSING',
         `${target} no tiene ownership registrado.`,
@@ -284,8 +289,7 @@ async function materializeUpgradeIdentity({
         },
       );
     }
-    previousRecords[target] = structuredClone(state.files[target]);
-    const projectEntry = blueprint.entries.find((entry) => entry.target === target);
+    previousRecords[target] = structuredClone(record);
     if (!projectEntry) {
       throw new ConstructorError(
         'UPGRADE_IDENTITY_BLUEPRINT_MISSING',
@@ -300,7 +304,7 @@ async function materializeUpgradeIdentity({
       sourceHash: projectEntry.sourceHash,
     };
     state.files[target] = {
-      ...state.files[target],
+      ...record,
       hash: sha256(current[target].raw),
       owner: 'constructor',
     };

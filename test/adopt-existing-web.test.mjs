@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { ADOPTED_SECTION, adoptProjectFile } from '../src/adoption.mjs';
-import { runBootstrapOrSync, runRollback } from '../src/commands.mjs';
+import { runBootstrapOrSync, runRollback, runUpgrade } from '../src/commands.mjs';
 import { sha256 } from '../src/hash.mjs';
 import { readInstalledState } from '../src/state.mjs';
 import { readTransaction } from '../src/transaction.mjs';
@@ -110,15 +110,29 @@ test('sin lock previo ninguna vía siembra uno ajeno', { timeout: 120_000 }, asy
   const applied = await adopt(root);
   assert.equal((await snapshot(root))['package-lock.json'], undefined);
   assert.equal(await check(root), 'IN_SYNC');
-  await writeFile(path.join(root, 'package-lock.json'), viteLock);
-  assert.equal(await check(root), 'IN_SYNC');
   assert.equal(applied.adoption.next, 'npm install');
+  const { files } = await readInstalledState(root);
+  assert.equal(files['package-lock.json'], undefined);
+  assert.deepEqual(Object.keys(files).filter((target) => files[target].hash === null), [], 'nada queda registrado como faltante');
+
+  // npm install crea el lock: no es deriva, sync no lo toca y upgrade puede usarlo.
+  const lock = '{"lockfileVersion":3,"name":"mi-web","packages":{"":{"name":"mi-web"}}}';
+  await writeFile(path.join(root, 'package-lock.json'), lock);
+  assert.equal(await check(root), 'IN_SYNC');
+  assert.equal((await runBootstrapOrSync({ command: 'sync', targetRoot: root })).mutationPerformed, false);
+  assert.equal(await read(root, 'package-lock.json'), lock);
+  await runUpgrade({ apply: true, targetRoot: root });
+  assert.equal((await readInstalledState(root)).files['package-lock.json'].adopted, true);
+  assert.equal(await check(root), 'IN_SYNC');
+  await rm(path.join(root, 'package-lock.json'));
+  assert.equal(await check(root), 'DRIFT');
 
   const listed = await project(t, vite);
   const { plan } = await runBootstrapOrSync({ command: 'bootstrap', dryRun: true, targetRoot: listed });
   await runBootstrapOrSync({ adoptProjectSeeds: plan.adoptionCandidates, command: 'bootstrap', targetRoot: listed });
   assert.equal((await snapshot(listed))['package-lock.json'], undefined);
   assert.equal(await read(listed, 'package.json'), viteManifest);
+  assert.equal(await check(listed), 'IN_SYNC');
 });
 
 test('un proyecto de solo HTML se puede adoptar y revertir', { timeout: 120_000 }, async (t) => {
