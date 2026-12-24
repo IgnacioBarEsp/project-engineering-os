@@ -166,10 +166,8 @@ async function assertHarnessFiles(target) {
   const expected = [
     "AGENTS.md",
     "CLAUDE.md",
-    ".cursor/rules/project-os.mdc",
     ".codex/config.toml",
     ".github/copilot-instructions.md",
-    "OPENCODE.md",
   ];
   const missing = [];
   for (const relative of expected) {

@@ -1,7 +1,6 @@
 # Repository environment
 
-This repository contains the universal engineering environment only. Product discovery has not started,
-and no product stack or architecture has been selected.
+This repository uses Project Engineering OS. Replace this file with the description of your project.
 
 ## Start here
 
@@ -13,15 +12,14 @@ and no product stack or architecture has been selected.
 - [Prompt 01: start discovery only after approval](docs/engineering/PROMPT_01_DISCOVERY_PROYECTO.md)
 - [Agent instructions](AGENTS.md)
 
-## Current stage
+## Check the environment
 
-The environment is ready for discovery only when:
+The environment is ready when:
 
 1. the constructor tests and `sync --check` pass;
 2. the read-only doctor has no unexplained `FAIL`;
-3. OpenSpec is installed locally at the exact locked version;
-4. repository and GitHub manual gates have recorded evidence; and
-5. no product-specific profile is active.
+3. OpenSpec is installed locally at the exact locked version; and
+4. repository and GitHub manual gates have recorded evidence.
 
 Run:
 
