@@ -133,10 +133,11 @@ una persona mire: se quitó una prueba o un pedido, o cambió un comando de comp
 título, y si tu trabajo actualizó algo en su carpeta. Un cambio viejo que nadie tocó no cubre código nuevo. Al
 copiar un requisito ya publicado, solo piden prueba los escenarios nuevos o distintos.
 
-**Qué es sensible.** Se decide por el nombre del archivo, no por lo que hace: base de datos, acceso,
-contraseñas, pagos, facturas y `.env`. Los estilos y las traducciones quedan fuera. En una pantalla (`.tsx`,
-`.jsx`, `.vue`, `.svelte`, `.astro`, `.html`), hasta 10 líneas es un aviso. «Precio», «carrito», «usuarios» y
-«admin» no están en la lista porque son ambiguos: si en tu proyecto importan, agrega sus rutas a `sensible`.
+**Qué es sensible.** Se decide por palabras del nombre del archivo, no por lo que hace: `auth`, `login`,
+`password`, `db`, `sql`, `pagos`, `factura`, `.env` y similares. Los estilos y las traducciones quedan fuera. En
+una pantalla (`.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`), hasta 10 líneas es un aviso. Palabras como
+«precio», «carrito», «usuarios», «admin» o «clave» no están porque son ambiguas: si en tu proyecto importan,
+agrega sus rutas a `sensible`.
 
 **Sin pruebas automáticas.** Un ajuste suelto solo avisa. Un cambio declarado falla con `--run`, salvo que todos
 sus escenarios digan qué se mira a mano. Un comando que no comprueba nada (`exit 0`) o esconde los fallos

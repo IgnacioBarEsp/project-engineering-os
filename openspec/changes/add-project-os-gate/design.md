@@ -16,8 +16,9 @@ Un alcance escrito después de programar, una prueba que pasa sin comprobar nada
 
 ## Lo que esta no ve
 
-- Código dentro de `test/`, `fixtures/` o `docs/`, o en `.mdx` y `.svg`, y una zona sensible cuyo nombre no lo dice.
-- 79 líneas en cada PR, uno tras otro. Seguir en la misma rama tras un squash-merge vuelve a contar lo unido.
+- Código dentro de `test/`, `fixtures/` o `docs/`, o en `.mdx` y `.svg`, y una zona sensible cuyo nombre no lo dice (`clave.ts`, `acceso.ts`).
+- 79 líneas en cada PR, uno tras otro. Seguir en la misma rama tras un squash-merge, o con `main` local por delante de `origin/main`, vuelve a contar lo unido.
+- Menos de 80 líneas hechas para un cambio que nadie actualiza: `--cierre` no lo revisa. Un bucle usa `--cambio`.
 - Un pedido descartado o una prueba manual: avisa, no frena. Tampoco comprobaciones debilitadas dentro de una prueba que sigue ahí.
 - Un `skip` dentro del cuerpo de la prueba. Un título calculado se rechaza, porque no puede leerlo.
 - Archivos que `.gitignore`, `info/exclude`, `assume-unchanged` o `skip-worktree` esconden de git.

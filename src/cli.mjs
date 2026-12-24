@@ -62,7 +62,7 @@ Adopción explícita (bootstrap y sync):
   --adopt-project-seeds <json>    Lista revisada de {target, hash}; conserva los archivos existentes.
 
 gate: el código que ningún cambio de openspec/changes cubre no debe pasar de 80 líneas cambiadas ni estar en
-archivos cuyo nombre habla de datos, acceso, claves o dinero. Sin opciones compara tu carpeta con la rama
+archivos con nombres como auth, login, password, db o pagos. Sin opciones compara tu carpeta con la rama
 principal. Un cambio cubre solo si tu trabajo lo actualiza.
   --staged       Revisa solo lo que va a entrar en el commit, y avisa si la rama ya suma más de 80.
   --base <ref>   Revisa todos los commits desde esa rama o commit. Es el modo para la CI.

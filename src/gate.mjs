@@ -621,8 +621,8 @@ export function gateText({ avisos, base, cambios, corrio, cubiertas, fallas, hue
   ]);
   const summary = [
     VERDICT_TEXT[veredicto] ?? veredicto,
-    ...when(base, `${producto} archivo(s) de producto`, `${sinCubrir} de ${limite} líneas sin anotar`),
-    ...when(base, `cambios: ${cambios.map((id) => (id in cubiertas ? `${id} cubre ${cubiertas[id]} líneas` : id)).join(', ') || 'ninguno'}`),
+    ...when(veredicto !== 'NO_EVALUADA', `${producto} archivo(s) de producto`, `${sinCubrir} de ${limite} líneas sin anotar`),
+    ...when(veredicto !== 'NO_EVALUADA', `cambios: ${cambios.map((id) => (id in cubiertas ? `${id} cubre ${cubiertas[id]} líneas` : id)).join(', ') || 'ninguno'}`),
     ...when(corrio.length > 0, `corrió: ${corrio.join(', ')}`),
     ...when(base, `contra ${base?.name} ${base?.commit.slice(0, 7)}`),
     ...when(huella, `huella ${huella}`),

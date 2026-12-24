@@ -158,7 +158,7 @@ test('cientos de archivos con rutas largas se miden enteros', async () => {
 test('un repo sin commits pasa y dice que no comparó', async () => {
   const repo = repository({ commit: false });
   repo.write('supabase/migrations/1.sql', lines(200));
-  expect(await repo.gate(), 'PASA', /Primer commit/);
+  expect(await repo.gate(), 'PASA', /Primer commit/, /^PASA · /m);
   repo.git('add', '-A');
   expect(await repo.gate({ staged: true }), 'PASA', /Primer commit/);
 });
