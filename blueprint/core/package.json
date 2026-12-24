@@ -4,10 +4,13 @@
   "private": true,
   "license": "UNLICENSED",
   "engines": {
-    "node": "^22.22.0 || ^24.18.0"
+    "node": "^22.22.0 || ^24.18.0 || ^26.13.0"
   },
   "allowScripts": {
     "@fission-ai/openspec@1.6.0": true
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2"
   },
   "scripts": {
     "project-os:bootstrap": "project-os bootstrap --target .",

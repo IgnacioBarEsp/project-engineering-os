@@ -20,12 +20,35 @@ assets. It SHALL NOT select product frameworks, databases, cloud or conditional 
 
 Every managed target SHALL declare constructor, human-overlay, project or external OpenSpec ownership.
 Human or project content SHALL be preserved unless an explicit migration validates the expected hash.
+The recorded hash of a file that is not constructor-owned SHALL NOT count as repository drift while the file
+exists. A missing seeded file SHALL be drift until a sync accepts it, and an edit to a configuration or
+harness source SHALL remain drift when it changes the configuration or the rendered output. Comparing an
+installed constructor-owned file with its recorded or desired content SHALL treat CRLF and LF as equal and
+SHALL treat every other byte difference as an edit.
 
 #### Scenario: A managed file was edited
 
 - **WHEN** sync detects an unexpected human hash
 - **THEN** it reports a conflict before any write
 - **AND** provides recovery
+
+#### Scenario: A project-owned file was edited
+
+- **WHEN** a dependency is installed or the README is edited after bootstrap
+- **THEN** `sync --check` reports `IN_SYNC` with exit code 0 and doctor passes `harness.parity`
+- **AND** an additional edit to `AGENTS.md` is reported as a conflict on that file only
+
+#### Scenario: A seeded project file was removed
+
+- **WHEN** a seeded project file such as `.project-os/debt/config.json` is deleted
+- **THEN** `sync --check` reports `DRIFT` with exit code 1 and doctor fails `harness.parity`
+- **AND** a mutating sync accepts the removal without restoring the file
+
+#### Scenario: Git checks out the repository with CRLF
+
+- **WHEN** a clone or worktree is created with `core.autocrlf=true`, with or without a project `.gitattributes`
+- **THEN** `sync --check` reports no conflicts and exits with code 0, and doctor passes `harness.parity`
+- **AND** an edited constructor-owned file is still reported as a conflict
 
 ### Requirement: Doctor is read-only and truthful
 
@@ -296,27 +319,31 @@ an explicit textual fallback without claiming enforced selection.
 - **THEN** it rejects the input before writing any file instead of broadening the scope
 
 ### Requirement: The core and generated consumer support only declared maintained Node LTS lines
-The upstream core and generated consumer SHALL declare the identical Node engine range `^22.22.0 || ^24.18.0`. The project SHALL test the exact Node 22 minimum and Node 24 recommended line on Ubuntu, Windows and macOS. Runtime checks and active compatibility guidance SHALL identify Node 24 as recommended, explain that Node 20 reached EOL on 2026-04-30, and state the next dated support-policy review. Node 26 SHALL NOT be included until it is LTS and a subsequent policy review approves it.
+The upstream core and generated consumer SHALL declare the identical Node engine range `^22.22.0 || ^24.18.0 || ^26.13.0`. Core CI SHALL test the exact Node 22 minimum and every other supported line on Ubuntu, Windows and macOS. The generated consumer workflow SHALL test the recommended line on those three systems and the other supported lines on Ubuntu. Runtime checks and active compatibility guidance SHALL identify Node 24 as recommended, explain that Node 20 reached EOL on 2026-04-30, and state the next dated support-policy review. A Node line SHALL NOT be included until it is LTS and a policy review approves it; its minimum SHALL NOT precede its first LTS release.
 
 #### Scenario: Supported minimum and recommended runtimes are reported consistently
 - **WHEN** the root package, generated package, doctor, CLI and compatibility guidance are inspected
-- **THEN** they agree on `^22.22.0 || ^24.18.0`
-- **AND** the exact Node 22.22.0 minimum and Node 24 recommended line are represented in core CI on all three operating systems
+- **THEN** they agree on `^22.22.0 || ^24.18.0 || ^26.13.0`
+- **AND** core CI runs Node 22.22.0, 24 and 26 on all three operating systems, and the generated consumer workflow runs Node 24 on all three and Node 22.22.0 and 26 on Ubuntu
+
+#### Scenario: An active file declares a different range
+- **WHEN** a file outside the historical records, the app and the tests states a range other than the one the runtime check enforces
+- **THEN** the test suite fails and names that file
 
 #### Scenario: EOL or unsupported Node versions are rejected
-- **WHEN** the CLI or doctor evaluates Node 20, Node 21, Node 23, Node 24 below 24.18.0, Node 25 or Node 26
+- **WHEN** the CLI or doctor evaluates Node 20, Node 21, Node 23, Node 24 below 24.18.0, Node 25, Node 26 below 26.13.0 or Node 27
 - **THEN** it reports the runtime as unsupported
 - **AND** the CLI recovery names Node 20's 2026-04-30 EOL date and recommends Node 24
 
 #### Scenario: Supported LTS versions satisfy runtime checks
-- **WHEN** the CLI or doctor evaluates Node 22.22.0 or later Node 22 patches, or Node 24.18.0 or later Node 24 patches
+- **WHEN** the CLI or doctor evaluates Node 22.22.0 or later Node 22 patches, Node 24.18.0 or later Node 24 patches, or Node 26.13.0 or later Node 26 patches
 - **THEN** it reports the runtime as supported
 - **AND** the generated consumer fixture contains the same engine range as the core package
 
 #### Scenario: The support policy approaches its next review
 - **WHEN** a maintainer reads the active compatibility policy
 - **THEN** it states that support follows upstream Node LTS status and the minimum advances when a supported line reaches EOL
-- **AND** it provides 2026-10-28 as the next review checkpoint, explicitly requiring confirmation of the current official schedule before changing the supported range
+- **AND** it provides 2027-04-30, the scheduled EOL of Node 22, as the next review checkpoint, explicitly requiring confirmation of the current official schedule before changing the supported range
 
 ### Requirement: Read-only sync distinguishes package provenance from repository drift
 

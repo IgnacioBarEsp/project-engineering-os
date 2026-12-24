@@ -30,6 +30,7 @@ import {
   normalizeRelativePath,
   resolveInside,
 } from './paths.mjs';
+import { SUPPORTED_NODE_RANGE } from './runtime-support.mjs';
 
 function canonicalOwner(rawOwner) {
   const aliased = Object.hasOwn(OWNER_ALIASES, rawOwner)
@@ -339,7 +340,7 @@ export function exactPackageEntry() {
     },
     dev: true,
     engines: {
-      node: '^22.22.0 || ^24.18.0',
+      node: SUPPORTED_NODE_RANGE,
     },
     license: 'MIT',
     // Sin integrity: el blueprint viaja dentro del mismo tarball que ese hash describiría.

@@ -78,7 +78,8 @@ integraciones realmente verificadas.
 ## Si prefieres la terminal
 
 El núcleo **1.0.0** sigue disponible para automatización y para Windows, macOS y Linux.
-Necesitas Git, npm y Node `^22.22.0 || ^24.18.0`; recomendamos Node 24 LTS. En una carpeta Git vacía:
+Necesitas Git, npm y Node `^22.22.0 || ^24.18.0 || ^26.13.0`; recomendamos Node 24 LTS, y la 1.0.0 todavía
+no acepta Node 26. En una carpeta Git vacía:
 
 ```sh
 npx --yes create-project-engineering-os@1.0.0 bootstrap --target .

@@ -13,7 +13,7 @@
   "author": "Ignacio Barboza Espinoza",
   "type": "module",
   "engines": {
-    "node": "^22.22.0 || ^24.18.0"
+    "node": "^22.22.0 || ^24.18.0 || ^26.13.0"
   },
   "bin": {
     "create-project-engineering-os": "bin/project-os.mjs",
@@ -80,6 +80,9 @@
   },
   "allowScripts": {
     "@fission-ai/openspec@1.6.0": true
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2"
   },
   "scripts": {
     "check": "npm run check:package && npm run check:neutrality && npm run check:docs && npm run check:workflows && npm run check:debt && npm run check:upstream-doctor && npm test",

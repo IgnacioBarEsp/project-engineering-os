@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        node: ["22.22.0", "24.x"]
+        node: ["22.22.0", "24.x", "26.x"]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,13 +109,30 @@ jobs:
       - name: Verify the public landing against its evidence
         if: matrix.os == 'ubuntu-latest'
         run: npm run evidence:landing -- ../../site/index.html "${{ runner.temp }}/companion-landing-evidence"
+
+  companion-audit:
+    name: CI / Companion / dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout with the previous main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: App Node runtime
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.18.0
+      - name: Use reviewed npm
+        run: npm install --global --ignore-scripts npm@11.19.1
+      # Blocks a change that touches the app; elsewhere the same finding stays visible as a warning.
       - name: Audit app dependencies
-        run: npm run audit
+        run: node scripts/check-companion-audit.mjs
 
   required:
     name: CI / required
     if: ${{ always() }}
-    needs: [matrix, dependency-audit, companion]
+    needs: [matrix, dependency-audit, companion, companion-audit]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -125,6 +142,7 @@ jobs:
           MATRIX_RESULT: ${{ needs.matrix.result }}
           AUDIT_RESULT: ${{ needs.dependency-audit.result }}
           COMPANION_RESULT: ${{ needs.companion.result }}
+          COMPANION_AUDIT_RESULT: ${{ needs.companion-audit.result }}
         run: |
           test "$MATRIX_RESULT" = "success" || {
             echo "Required matrix result is $MATRIX_RESULT"
@@ -136,5 +154,9 @@ jobs:
           }
           test "$COMPANION_RESULT" = "success" || {
             echo "Companion result is $COMPANION_RESULT"
+            exit 1
+          }
+          test "$COMPANION_AUDIT_RESULT" = "success" || {
+            echo "Companion dependency audit result is $COMPANION_AUDIT_RESULT"
             exit 1
           }
