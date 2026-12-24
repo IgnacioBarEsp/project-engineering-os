@@ -10,4 +10,4 @@
 - [x] 2.1 Casos negativos: `AGENTS.md` editado sigue en conflicto con LF y con CRLF.
 - [x] 2.2 Proyecto real: `npm install`, edición del README, clon y worktree con autocrlf.
 - [x] 2.3 Suite completa, fixture del consumidor y controles del repositorio.
-- [ ] 2.4 Revisión adversarial en contexto limpio.
+- [x] 2.4 Revisión adversarial en contexto limpio: dos Majors y dos Minors, corregidos o documentados.
