@@ -15,7 +15,6 @@ const CHANGES = 'openspec/changes/';
 const ARCHIVE = `${CHANGES}archive/`;
 const MANIFEST = /(?:^|\/)package\.json$/;
 const PROPOSAL = /^openspec\/changes\/(?!archive\/)([^/]+)\/proposal\.md$/;
-const SMALL_TOUCH = 10; // Hasta aquí, un retoque visual en una pantalla sensible solo se avisa.
 
 const TEST = /(?:^|\/)(?:tests?|__tests__|e2e|fixtures?)\/|[._](?:test|spec)\.|(?:^|\/)test_[^/]*\.py$/i;
 const CODE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|cs|php|swift|dart|exs?)$/i;
@@ -244,7 +243,7 @@ function reviewCoverage(uncovered, { declared, hint, moved, policy, since, size 
     const { file, previous } = entry;
     const zone = sensitiveZone(file, policy.sensible) ?? (previous && sensitiveZone(previous, policy.sensible));
     // En una pantalla, un retoque pequeño suele ser un color o un texto; en lógica, una línea ya importa.
-    const small = zone !== OWN_ZONE && PRESENTATION.test(file) && size([entry]) <= SMALL_TOUCH;
+    const small = zone !== OWN_ZONE && PRESENTATION.test(file) && size([entry]) <= 10;
     findings.push(...when(zone, small
       ? warn('GATE_SENSITIVE', `${file} tiene que ver con ${zone}. Son pocas líneas y lo dejo pasar.`, file)
       : fail('GATE_SENSITIVE', `${file} tiene que ver con ${zone}.`, `pide al agente que anote qué cambia y cómo se comprueba, en un cambio de ${CHANGES} con esa ruta en «## Alcance».${hint([file])}`, file)));
@@ -298,9 +297,10 @@ function reviewClosure({ id: change, proposal, requests, scenarios, unread }, te
 // Lo que pidió la persona no se borra ni se reescribe sin ella.
 function reviewRequests(change, before, after, file) {
   const confirm = 'Si sí, haz el commit; si no, pide que lo devuelvan.';
-  const lost = before.filter(({ id }) => !after.some((request) => request.id === id));
   return [
-    ...lost.map(({ id, text }) => ask('GATE_REQUEST_LOST', `Desapareció un pedido de «${change}»: ${text}.`, `pide que devuelvan ${id}. Si ya no lo quieres, que lo marquen (descartado: motivo).`, file)),
+    ...before.filter(({ id }) => !after.some((request) => request.id === id)).map(({ id, text }) => (
+      ask('GATE_REQUEST_LOST', `Desapareció un pedido de «${change}»: ${text}.`, `pide que devuelvan ${id}. Si ya no lo quieres, que lo marquen (descartado: motivo).`, file)
+    )),
     ...after.flatMap(({ dropped, id, text, words }) => {
       const old = before.find((request) => request.id === id);
       if (old && old.words !== words) return [ask('GATE_REQUEST_CHANGED', `Cambió un pedido de «${change}»: decía ${old.text} y ahora dice ${text}.`, `¿lo cambiaste tú? ${confirm}`, file)];
@@ -406,14 +406,15 @@ export function reviewTests(tests) {
   }
   return shapes.flatMap(({ after, before, file }) => {
     const [gone, emptied] = ['names', 'checked'].map((key) => [...new Set(before[key])].filter((name) => balance.get(`${key} ${name}`) < 0));
-    // Cambiar el título no es perderla, si siguen siendo las mismas y comprobando algo.
+    // Si siguen siendo las mismas y comprobando algo, parece un cambio de título: se dice y no frena.
     const renamed = after.names.length >= before.names.length && after.checked.length >= before.checked.length;
     const report = (names, one, many) => when(names.length > 0, ask(
       'GATE_TEST_REDUCED', `${names.length === 1 ? one : many} ${list(names.map((name) => `«${name}»`), 3)} (${file}).`,
       '¿fue a propósito? Si sí, haz el commit; si no, pide que lo devuelvan.', file,
     ));
+    const lost = report(gone, 'Se quitó la prueba', 'Se quitaron las pruebas');
     return [
-      ...report(renamed ? [] : gone, 'Se quitó la prueba', 'Se quitaron las pruebas'),
+      ...(renamed ? lost.map(forThePerson) : lost),
       ...report(emptied.filter((name) => !gone.includes(name)), 'Ya no comprueba nada la prueba', 'Ya no comprueban nada las pruebas'),
     ];
   });
@@ -427,15 +428,11 @@ async function runScripts(root, minutes, changes) {
   const manifest = parseManifest(readFiles({ root }, 'worktree', ['package.json']).get('package.json') ?? null);
   const test = command(manifest, 'test');
   const byHand = changes.every(({ scenarios }) => scenarios.every(({ proofs }) => proofs.length > 0 && proofs.every(({ manual }) => manual)));
-  const none = 'Este proyecto no tiene pruebas automáticas';
   const hollow = test !== undefined && (checksNothing(test) ? 'no comprueba nada' : hidesFailure(test) && 'esconde los fallos');
+  const report = (strict, code, text, action) => (strict ? fail(code, text, action, 'package.json') : warn(code, text, 'package.json'));
   const findings = [
-    ...when(test === undefined, byHand
-      ? warn('GATE_TEST_MISSING', `${none}. No inventes una: pregunta a la persona si quiere agregarlas.`, 'package.json')
-      : fail('GATE_TEST_MISSING', `${none} y un escenario no dice cómo se comprueba a mano.`, 'no inventes una: pregunta a la persona si quiere agregarlas. Si no, escribe en el escenario - **PRUEBA** manual: qué.', 'package.json')),
-    ...when(hollow, changes.length > 0
-      ? fail('GATE_TEST_HOLLOW', `El comando de pruebas ${hollow}: «${test}».`, 'pon el que corre las pruebas de verdad. Si no hay pruebas, quítalo y dilo.', 'package.json')
-      : warn('GATE_TEST_HOLLOW', `El comando de pruebas ${hollow}: «${test}».`, 'package.json')),
+    ...when(test === undefined, report(!byHand, 'GATE_TEST_MISSING', 'Este proyecto no tiene pruebas automáticas. No inventes una: pregunta a la persona si quiere agregarlas.', 'si la persona no quiere, escribe en cada escenario - **PRUEBA** manual: qué se mira.')),
+    ...when(hollow, report(changes.length > 0, 'GATE_TEST_HOLLOW', `El comando de pruebas ${hollow}: «${test}».`, 'pon el que corre las pruebas de verdad. Si no hay pruebas, quítalo y dilo.')),
   ];
   const failures = [];
   const ran = ['typecheck', 'lint', 'test', 'build'].filter((name) => command(manifest, name) && !(name === 'test' && hollow));
@@ -443,13 +440,11 @@ async function runScripts(root, minutes, changes) {
     const { failures: seen, status, tail, timedOut } = await runCommand(`npm run -s ${name}`, { cwd: root, timeoutMs: minutes * 60_000 });
     if (status === 0 && !timedOut) continue;
     const silent = tail.length === 0 ? ' No escribió nada.' : '';
+    const failure = timedOut
+      ? fail('GATE_RUN_TIMEOUT', `npm run ${name} no terminó en ${minutes} min y lo corté.${silent}`, `busca qué se queda esperando; si de verdad tarda más, sube «minutos» en ${POLICY}.`)
+      : fail('GATE_RUN_FAILED', `npm run ${name} terminó con ${status ?? 'una interrupción'}.${silent}`, 'arréglalo y repite.');
     failures.push(name, ...seen);
-    findings.push({
-      ...(timedOut
-        ? fail('GATE_RUN_TIMEOUT', `npm run ${name} no terminó en ${minutes} min y lo corté.${silent}`, `busca qué se queda esperando; si de verdad tarda más, sube «minutos» en ${POLICY}.`)
-        : fail('GATE_RUN_FAILED', `npm run ${name} terminó con ${status ?? 'una interrupción'}.${silent}`, 'arréglalo y repite.')),
-      salida: tail,
-    });
+    findings.push({ ...failure, salida: tail });
   }
   return { failures, findings, ran };
 }
@@ -551,11 +546,11 @@ async function review({ base: requested = null, changeId = null, closure = false
   const product = files.filter(({ file }) => isProduct(file));
   const size = measure(repository, mode, from, files);
   const total = mode === 'staged' && ahead ? measure(repository, mode, base.commit, branch)(branch.filter((entry) => isProduct(entry.file) && uncovered(entry))) : 0;
-  const cited = changes.flatMap(({ scenarios }) => scenarios.flatMap(({ proofs }) => proofs.flatMap(({ file }) => file ?? [])));
   // Un commit vacío o solo de documentación no tiene nada que cerrar. Para saber si un cambio terminó está --cambio.
   const nothing = closure && changeId === null && product.length === 0;
   const closing = closure && !nothing ? changes : asked;
-  const citedNow = readFiles(repository, mode, closing.length > 0 ? cited : []);
+  const cited = closing.flatMap(({ scenarios }) => scenarios.flatMap(({ proofs }) => proofs.flatMap(({ file }) => file ?? [])));
+  const citedNow = readFiles(repository, mode, cited);
   const citedBefore = readBlobs(repository, base.commit, [...citedNow.keys()]);
   const tests = (file) => ({ before: citedBefore.get(file), now: citedNow.get(file) });
   const findings = [

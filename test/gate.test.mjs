@@ -1232,8 +1232,8 @@ test('qué cuenta como perder pruebas', () => {
   const one = "test('a', () => expect(1).toBe(1));\n";
   const two = `${one}it("b", () => { assert.ok(true); });\n`;
   const review = (...files) => reviewTests(files.map(([before, after], index) => ({ after, before, file: `test/${index}.test.js` })))
-    .map(({ codigo }) => codigo);
-  const reduced = ['GATE_TEST_REDUCED'];
+    .map(({ arregla = 'aviso' }) => arregla);
+  const reduced = ['persona'];
   assert.deepEqual(review([one, two]), [], 'añadir');
   assert.deepEqual(review([null, one]), [], 'archivo nuevo');
   assert.deepEqual(review([two, one]), reduced, 'quitar una');
@@ -1242,7 +1242,7 @@ test('qué cuenta como perder pruebas', () => {
   assert.deepEqual(review([one, `// ${one}`]), reduced, 'comentarla');
   assert.deepEqual(review([one, one.replace('test(', 'test.skip(')]), reduced, 'saltarla');
   assert.deepEqual(review([two, two.replace('it(', 'it.only(')]), reduced, 'dejar solo una');
-  assert.deepEqual(review([one, one.replace("'a'", "'c'")]), [], 'renombrar');
+  assert.deepEqual(review([one, one.replace("'a'", "'c'")]), ['aviso'], 'renombrar');
   assert.deepEqual(review([two, null], [null, two]), [], 'mover a otro archivo');
   assert.deepEqual(review([one, null], [null, "test('a', () => {});\n"]), [...reduced], 'mover y vaciar');
   assert.deepEqual(review(['def test_suma():\n    assert 1\n', 'x = 1\n']), reduced, 'Python');

@@ -8,16 +8,10 @@ import { ConstructorError } from './errors.mjs';
 // Nada escribe en el repositorio. Si algo no se puede leer se lanza un error: aproximar dejaría pasar en silencio.
 
 const LINE_WIDTH = 200; // Una línea más larga cuenta como varias: un archivo minificado no es «una línea».
-const MAX_READ_BYTES = 2 * 1024 * 1024;
-const MAX_LINE = 2000; // De una línea de salida más larga solo se guarda el principio.
 export const FULL_HISTORY = 'En GitHub Actions usa `fetch-depth: 0` en actions/checkout; en tu PC, `git fetch --unshallow`.';
 // Las opciones van explícitas para que la configuración de git de cada PC no cambie el resultado.
 const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=dirty', '-M'];
-const RANGE = {
-  base: (from) => [from, 'HEAD'],
-  staged: (from) => ['--cached', from],
-  worktree: (from) => [from],
-};
+const range = (mode, from) => ({ base: [from, 'HEAD'], staged: ['--cached', from], worktree: [from] })[mode];
 
 export function cannotCompare(code, message, remediation, details = []) {
   return new ConstructorError(code, message, { details, remediation });
@@ -102,7 +96,7 @@ export function parseDiff(raw) {
 }
 
 export function changedFiles({ git, root }, mode, from) {
-  const files = parseDiff(git([...DIFF, '--raw', '-z', '--ignore-cr-at-eol', ...RANGE[mode](from), '--']).toString('utf8'));
+  const files = parseDiff(git([...DIFF, '--raw', '-z', '--ignore-cr-at-eol', ...range(mode, from), '--']).toString('utf8'));
   if (mode === 'worktree') {
     // Con barra final lista git un repositorio dentro de otro.
     files.push(...splitNul(git(['ls-files', '-z', '--others', '--exclude-standard'])).map((file) => ({
@@ -125,13 +119,12 @@ export function pendingFiles(repository, mode, { head, merging }) {
 }
 
 const lineWeight = (line) => Math.max(1, Math.ceil(line.length / LINE_WIDTH));
-
 export const countText = (text) => text.replace(/\n$/, '').split('\n').reduce((total, line) => total + lineWeight(line), 0);
 
 function countDiskFile(absolute) {
   const stats = lstatSync(absolute);
   if (stats.isSymbolicLink()) return 1;
-  return stats.size > MAX_READ_BYTES ? Math.ceil(stats.size / LINE_WIDTH) : countText(readFileSync(absolute, 'utf8'));
+  return stats.size > 2 ** 21 ? Math.ceil(stats.size / LINE_WIDTH) : countText(readFileSync(absolute, 'utf8'));
 }
 
 // Líneas que cambian en cada archivo de un parche `-U0`. Cada bloque cuenta lo que añade o lo que borra, lo que
@@ -159,7 +152,7 @@ export function countPatch(patch) {
 // archivo minificado. Los cambios de solo espacios no suman: envolver un bloque lo reindenta entero.
 export function countLines({ git }, mode, from, files) {
   const sizes = countPatch(git([
-    ...DIFF, '--text', '-w', '-U0', '--inter-hunk-context=0', '--src-prefix=a/', '--dst-prefix=b/', ...RANGE[mode](from), '--',
+    ...DIFF, '--text', '-w', '-U0', '--inter-hunk-context=0', '--src-prefix=a/', '--dst-prefix=b/', ...range(mode, from), '--',
   ]).toString('utf8'));
   for (const { file, repository, untracked } of files) {
     if (untracked && !repository) sizes.set(file, countDiskFile(untracked));
@@ -216,9 +209,8 @@ const FAILED_LINE = /^(?:[✖✗✘✕×●]|not ok\b|\d+\) |-* ?FAIL)|^(?!ok\b|
 export const stableText = (line) => line.trim().replace(/\s*\(?\b\d+(?:\.\d+)?\s?(?:ms|µs|s|m)\)?$/, '')
   .replace(/(?:^|[:(])\d+[:,]\d+\)?/g, '').replace(/^(?:not ok \d+|\d+\)) /, '');
 
-// Corre un comando con tope de tiempo. Al cortarlo cae todo el árbol: `npm` lanza otros procesos y matar
-// solo el primero deja el resto vivo, y en Windows también deja esperando a quien lee su salida.
-// `failures` sale de toda la salida; `tail`, solo del final.
+// Corre un comando con tope de tiempo. Al cortarlo cae todo el árbol: matar solo a `npm` deja vivo lo que lanzó y, en
+// Windows, esperando a quien lee su salida. `failures` sale de toda la salida; `tail`, solo del final.
 export function runCommand(command, { cwd, timeoutMs }) {
   // Un hook de git deja GIT_DIR y GIT_INDEX_FILE en el entorno y rompería las pruebas que usan git.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
@@ -227,8 +219,7 @@ export function runCommand(command, { cwd, timeoutMs }) {
       cwd, detached: process.platform !== 'win32', env, shell: true, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
     const [failures, tail, partial] = [new Set(), [], ['', '']];
-    let timedOut = false;
-    let status = null;
+    let [status, timedOut] = [null, false];
     const keep = (line) => {
       const text = line.replace(COLOR, '').trimEnd();
       if (text === '') return;
@@ -255,7 +246,7 @@ export function runCommand(command, { cwd, timeoutMs }) {
     process.once('SIGINT', interrupt);
     process.once('SIGTERM', interrupt);
     [child.stdout, child.stderr].forEach((stream, index) => stream.setEncoding('utf8').on('data', (chunk) => {
-      const lines = (partial[index] + chunk).split(/\r?\n/).map((line) => line.slice(0, MAX_LINE));
+      const lines = (partial[index] + chunk).split(/\r?\n/).map((line) => line.slice(0, 2000)); // Basta el principio.
       partial[index] = lines.pop();
       lines.forEach(keep);
     }));
