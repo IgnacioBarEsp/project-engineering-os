@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -39,7 +39,7 @@ export class AxeBuilder { constructor({ page }) { this.site = page.site; }
 `;
 
 async function project(t, packages) {
-  const root = await mkdtemp(path.join(tmpdir(), 'project-os-web-check-'));
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'project-os-web-check-')));
   t.after(() => rm(root, { force: true, recursive: true }));
   for (const [name, source] of Object.entries(packages)) {
     const directory = path.join(root, 'node_modules', name);
