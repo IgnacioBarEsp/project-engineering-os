@@ -4,8 +4,6 @@
 
 **La guía es de PEOS; las reglas propias son del proyecto.** Antes iban juntas en `.project-os/instructions.md`, que `upgrade` no puede tocar. Al generar `AGENTS.md` se descartan los párrafos y viñetas idénticos a los que publicó 1.0.0; lo que la persona agregó o cambió pasa entero. El texto viejo se guarda en el paquete para compararlo.
 
-**Una copia retirada que alguien editó es un conflicto.** Es el contrato vigente: se informa y no se escribe nada.
-
 **Nada que caduque.** En 2 de 2 corridas, un agente real notó que la etapa de arranque ya no era cierta y siguió sin especificación. Es indicio, no prueba. La prueba busca esas frases en lo sembrado, salvo las guías del primer día y `openspec/config.yaml`.
 
 Descartado: borrar `stage` del esquema, porque rechazaría la configuración de 1.0.0; y una máquina de etapas, porque nadie la pidió.
