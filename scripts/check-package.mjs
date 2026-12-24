@@ -517,6 +517,28 @@ export async function checkPackageContents(root) {
   }
 }
 
+// An override replaces the version a dependency asked for. `npm ci` aborts when the lock disagrees with
+// it, and a lock entry left behind keeps the version the override was added to remove.
+export function checkOverrides(manifest, lock, label) {
+  const failures = [];
+  for (const [name, version] of Object.entries(manifest.overrides ?? {})) {
+    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+      failures.push(`${label} override ${name}: exact version required`);
+      continue;
+    }
+    const suffix = `node_modules/${name}`;
+    const entries = Object.entries(lock.packages ?? {})
+      .filter(([location]) => location === suffix || location.endsWith(`/${suffix}`));
+    if (entries.length === 0) failures.push(`${label} override ${name}: unused`);
+    for (const [location, entry] of entries) {
+      if (entry.version !== version) {
+        failures.push(`${label} override ${name}: ${location} is ${entry.version} != ${version}`);
+      }
+    }
+  }
+  return failures;
+}
+
 export async function checkPackageRoot(root) {
   const failures = [];
   let manifest;
@@ -571,6 +593,7 @@ export async function checkPackageRoot(root) {
     }
   }
   await checkRedistributionNotices(root, lock, failures);
+  failures.push(...checkOverrides(manifest, lock, 'package'));
   return failures;
 }
 
@@ -633,6 +656,7 @@ export async function checkSeededIdentity(directory, expectedVersion) {
       failures.push(`blueprint allowScripts ${key}: devDependency is ${declared[name] ?? 'absent'}`);
     }
   }
+  failures.push(...checkOverrides(manifest, lock, 'blueprint'));
   return failures;
 }
 

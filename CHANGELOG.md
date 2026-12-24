@@ -8,6 +8,9 @@
   [árbol público de documentación](https://github.com/IgnacioBarEsp/project-engineering-os/tree/main/docs).
 - Las nuevas evidencias de release incluyen cantidad de archivos y bytes sin comprimir del tarball,
   además de su tamaño comprimido existente.
+- Los proyectos nuevos reciben `cross-spawn` 7.1.2 mediante `overrides`: OpenSpec 1.6.0 fija 7.0.6, que tiene
+  un aviso crítico y dos altos (#228). `upgrade` no lo agrega a proyectos existentes: añade
+  `"overrides": { "cross-spawn": "7.1.2" }` a su `package.json` y ejecuta `npm install`.
 
 - `project-os profile enable ui` activa el perfil web con un comando y `profile disable ui` lo revierte. Antes
   había que editar dos JSON a mano y `doctor` quedaba en `FAIL` (#235).
