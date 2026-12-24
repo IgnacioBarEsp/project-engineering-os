@@ -29,7 +29,7 @@ Si necesitas tocar una ruta fuera del alcance, añádela a `## Alcance` y dilo.
 
 - Antes de cada commit: `npx --no -- project-os gate --staged`. Al cerrar un cambio: `npx --no -- project-os gate --base <rama> --cierre`. Si falla, corrige la causa.
 - Antes de decir «listo»: ejecuta las pruebas, el lint, los tipos y el build que tenga el proyecto, y muestra comandos y resultado.
-- Antes de archivar un cambio: `npm run openspec:validate` y `npm run sdd:ready:archive -- --change <id> --run-local`. Qué exige: [controles de entrada y archivo](docs/engineering/READINESS_GATES.md).
+- Antes de archivar un cambio: `npm run openspec:validate` y `npm run sdd:ready:archive -- --change <id> --run-local`. Qué exige: [flujo completo](docs/engineering/SDD_WORKFLOW.md).
 - Si tocaste `.project-os/` u `openspec/`: `npm run project-os:check`.
 - {{PROJECT_OS_PROFILES}}
 - Al terminar, responde pedido por pedido: hecho, no hecho o sin probar. Un control omitido no cuenta como aprobado.
