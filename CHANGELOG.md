@@ -19,6 +19,9 @@
   acceso o dinero, y con `--cierre` si un pedido no llega a una prueba (#241). Todavía no se ejecuta solo;
   consulta [qué revisa y qué no puede ver](docs/CLI_GUIDE.md#compuerta-de-cambios). Los proyectos nuevos
   reciben `.project-os/gate.json` y las reglas de OpenSpec que piden `## Pedido` y `## Alcance`.
+- Acepta Node 26 LTS desde 26.13.0; el rango pasa a `^22.22.0 || ^24.18.0 || ^26.13.0` y Node 24 sigue
+  recomendado (#240). La 1.0.0 publicada conserva su rango. En un proyecto existente `upgrade` no cambia
+  `engines.node` y npm avisa con Node 26: edítalo en tu `package.json` para quitar el aviso.
 - `debt capture` reabre un hallazgo cerrado que reaparece, y un menor aceptado que se confirma como más grave.
   Antes el bloqueador pasaba `debt check`. Lo capturado con versiones anteriores no se reabre solo (#219).
 - `debt check` ya no da FAIL por «captura interrumpida» cuando un flujo posterior resuelve una excepción. Si la
