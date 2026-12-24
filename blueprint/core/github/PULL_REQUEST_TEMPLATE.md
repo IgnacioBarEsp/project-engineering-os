@@ -36,7 +36,3 @@ Do not treat skipped, cancelled, absent, or not-applicable evidence as passed.
 ## Rollback
 
 State the exact trigger, command or version-control action, preserved data, verification, and owner.
-
-## Exceptions
-
-List reason, owner, approver, ISO expiration and recovery, or state `None`.

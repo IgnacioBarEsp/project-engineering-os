@@ -10,15 +10,17 @@ A fix of up to 80 lines that does not touch data, access or money needs no chang
 
 Four facts are enough: what the person asked for, the scope, the criteria and what is excluded. Write them in
 `openspec/changes/<id>/proposal.md` as `## Pedido`, `## Alcance`, `## Criterios` and `## Qué no`, or in a GitHub
-issue with the same headings. Neither a remote nor GitHub is required.
+issue with the same headings. Neither a remote nor GitHub is required. If the specs already have scenarios, they
+are the criteria: do not repeat them under `## Criterios`.
 
 ```bash
 npm run sdd:ready:propose -- --change <id>
 npm run sdd:ready:propose -- --issue <number>
 ```
 
-It fails when a fact is missing, still holds template text or contains a literal credential. With an issue, it
-also checks that the issue is open. Issues with the former 16-field block remain valid.
+It fails when a fact is missing or still holds template text, or when any text of the change or the issue contains
+a literal credential. With an issue, it also checks that the issue is open. Issues with the former 16-field block
+remain valid; a cost, license or intervention marked `pending` there stops the proposal until a person decides.
 
 ## The change
 
@@ -27,15 +29,17 @@ also checks that the issue is open. Issues with the former 16-field block remain
 | `proposal.md` | Always. |
 | `specs/<capability>/spec.md` | Always. SHALL, WHEN and THEN; one scenario or more per request, each citing its test. |
 | `tasks.md` | Always. Small steps, marked only when done. |
-| `design.md` | Only if the change touches data, access or money, or a decision needs explaining: what can go wrong and how to undo it. |
+| `design.md` | Only if the change touches data, access or money, judging by the path names, or a decision needs explaining: what can go wrong and how to undo it. |
 
 ## Closing
 
-Close the change before merging it:
+Close the change before archiving it, and before merging it if you work on a branch:
 
 ```bash
 npm run sdd:ready:archive -- --change <id>
 ```
+
+If the work is already on the main branch, add `--base <commit before the change>`; the failure prints it.
 
 It is read-only apart from what your own scripts write. It requires:
 
@@ -43,12 +47,15 @@ It is read-only apart from what your own scripts write. It requires:
   every request reaches a scenario, every scenario cites a test that exists, and `typecheck`, `lint`, `test` and
   `build` pass;
 - a change that OpenSpec accepts in strict mode, with no pending tasks;
-- `design.md` when the diff touches data, access or money;
+- `design.md` when a path in the diff belongs to data, access or money. Add your own paths to `sensible` in
+  `.project-os/gate.json`;
+- no literal credential in the texts of the change;
 - no open Blocker or Major recorded by the change, if debt control is configured. Record a real finding with
   `project-os debt capture`; there is nothing to declare when there is none.
 
-Nothing written by an author counts as evidence. A `WARN` does not block, but read it: it names what no machine
-checked. `--run-local` also runs `sync --check`, `opsx-check` and `doctor`.
+A declaration does not count as evidence. A test marked `manual` does, because nobody else can check it, and it
+leaves a `WARN`. A `WARN` does not block, but read it: it names what no machine checked. `--run-local` also runs
+`sync --check`, `opsx-check` and `doctor`.
 
 A change opened with the former files closes the same way: add `## Pedido` and `## Alcance` to `proposal.md`,
 and to each scenario its request, as `(P1)`, and one `PRUEBA` line. The former files are ignored.

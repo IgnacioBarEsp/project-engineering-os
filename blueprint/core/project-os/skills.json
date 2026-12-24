@@ -26,10 +26,10 @@
     {
       "id": "issue-enrichment",
       "enabled": false,
-      "description": "Enrich an issue without replacing its original text.",
+      "description": "Complete an issue without replacing its original text.",
       "instructions": [
-        "Append context, observable criteria, dependencies, surfaces, risks, evidence, rollback, and non-goals.",
-        "Record owner, state, and manual gates.",
+        "Append what is missing of the four facts: request, scope, criteria, and what is excluded.",
+        "Name any decision that a person still has to make.",
         "Search for duplicates before proposing a change."
       ]
     }

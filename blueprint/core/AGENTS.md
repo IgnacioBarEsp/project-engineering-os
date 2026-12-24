@@ -15,7 +15,7 @@ Abre solo si hace falta: [flujo completo](docs/engineering/SDD_WORKFLOW.md), [qu
 
 1. **Pedido.** Anota cada cosa que pidió la persona, con sus palabras y un id: `P1`, `P2`. Si se te ocurre algo más, proponlo; no lo construyas.
 2. **Cambio.** Un ajuste de hasta 80 líneas que no toque datos, acceso ni dinero se hace directamente. Para todo lo demás, antes de programar abre un cambio con `node .project-constructor/openspec.mjs new change <id>`; no uses una OpenSpec global.
-   - En `proposal.md`, `## Pedido` con una línea por pedido (`- P1: «…»`), `## Alcance` con las rutas que vas a tocar, entre comillas invertidas, `## Criterios` y `## Qué no`.
+   - En `proposal.md`, `## Pedido` con una línea por pedido (`- P1: «…»`), `## Alcance` con las rutas que vas a tocar, entre comillas invertidas, `## Criterios` (o ya los escenarios) y `## Qué no`.
    - En `specs/`, al menos un escenario por pedido, con su id en el título.
    - Si toca datos, acceso o dinero, `design.md` con qué puede salir mal y cómo se deshace.
    - Enseña pedido y alcance, y espera un «sí». Basta uno por cambio.

@@ -11,7 +11,7 @@ npm run check:debt
 node bin/project-os.mjs readiness-check --phase archive --change nombre-del-change --target .
 ```
 
-La fase archive corre `npm test` y va antes de fusionar. `--run-local` añade controles que requieren un
+La fase archive corre `npm test` y va antes de archivar y de fusionar. `--run-local` añade controles que requieren un
 consumidor bootstrapeado; ejecútalos en el fixture, no sobre el upstream. Para OPSX:
 
 ```sh

@@ -77,8 +77,9 @@ instalan ni autentican. Rollback sí modifica archivos propios tras comparar has
 
 `readiness-check` tiene dos momentos. Antes de proponer exige pedido, alcance, criterios y qué no, en
 `proposal.md` o en un issue (`--issue 123`). Al cerrar corre la [compuerta](#compuerta-de-cambios) con
-`--cierre --run` y además revisa OpenSpec, las tareas, la deuda grave y, si el cambio toca datos, acceso o
-dinero, que exista `design.md`. Hazlo antes de fusionar: en la rama principal ya no hay con qué comparar.
+`--cierre --run` y además revisa OpenSpec, las tareas, la deuda grave, que no haya claves escritas y, si según el
+nombre de la ruta el cambio toca datos, acceso o dinero, que exista `design.md`. Hazlo antes de archivar. Si el
+trabajo ya está en la rama principal, añade `--base <commit anterior al cambio>`; el error te da el comando.
 
 ### Proyectos web
 

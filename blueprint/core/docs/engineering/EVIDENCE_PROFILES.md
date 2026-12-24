@@ -56,9 +56,6 @@ them for an optional cold read of a new screen, a landing page or a button label
 
 It is a signal, never a gate. Do not send screenshots with real user data to an external service.
 
-`N/A` is accepted only when a declared condition is true and the issue or pull request records the
-justification. It cannot hide an applicable required check.
-
 Signals tied to a particular framework, browser, design source, provider, data system or deployment
 platform are conditional. They begin advisory when appropriate and become blocking only after a stable
 baseline and explicit policy.

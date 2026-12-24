@@ -43,7 +43,7 @@
       ],
       "start": "<!-- PROJECT_OS_MANAGED:PROPOSE:START -->",
       "end": "<!-- PROJECT_OS_MANAGED:PROPOSE:END -->",
-      "content": "### Project OS — cuatro datos antes de proponer\n\nEscribe en proposal.md `## Pedido`, `## Alcance`, `## Criterios` y `## Qué no`, ejecuta `npm run sdd:ready:propose -- --change <id>` y no continúes ante FAIL. Después, specs y tasks. Crea design.md solo si el cambio toca datos, acceso o dinero, o si una decisión lo necesita.",
+      "content": "### Project OS — cuatro datos antes de proponer\n\nEscribe en proposal.md `## Pedido`, `## Alcance`, `## Criterios` y `## Qué no`, ejecuta `npm run sdd:ready:propose -- --change <id>` y no continúes ante FAIL. Después, specs y tasks. design.md es opcional: si OpenSpec marca tasks como bloqueado por design, sigue sin él y no preguntes, salvo que el cambio toque datos, acceso o dinero, o que una decisión lo necesite.",
       "required": true
     },
     {
