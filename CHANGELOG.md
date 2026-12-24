@@ -11,6 +11,9 @@
 - `sync --check` y `doctor` ya no fallan por trabajar normal: instalar una dependencia, editar el README u
   otro archivo del proyecto, o clonar en Windows con `core.autocrlf=true`. Editar un archivo gobernado, como
   `AGENTS.md`, sigue siendo un conflicto. No hace falta añadir ni cambiar un `.gitattributes` (#232).
+- Los proyectos nuevos reciben `cross-spawn` 7.1.2 mediante `overrides`: OpenSpec 1.6.0 fija 7.0.6, que tiene
+  un aviso crítico y dos altos (#228). `upgrade` no lo agrega a proyectos existentes: añade
+  `"overrides": { "cross-spawn": "7.1.2" }` a su `package.json` y ejecuta `npm install`.
 
 ## 1.0.0 - 2026-09-23
 

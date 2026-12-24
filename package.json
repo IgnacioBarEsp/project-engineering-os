@@ -81,6 +81,9 @@
   "allowScripts": {
     "@fission-ai/openspec@1.6.0": true
   },
+  "overrides": {
+    "cross-spawn": "7.1.2"
+  },
   "scripts": {
     "check": "npm run check:package && npm run check:neutrality && npm run check:docs && npm run check:workflows && npm run check:debt && npm run check:upstream-doctor && npm test",
     "check:audit": "node ./scripts/check-audit.mjs",
