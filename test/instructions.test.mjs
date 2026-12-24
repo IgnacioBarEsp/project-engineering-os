@@ -189,7 +189,7 @@ test('una spec en español escrita como dice AGENTS.md pasa la validación de Op
   const root = await project(t);
   const agents = await read(root, 'AGENTS.md');
   const mark = (text) => (agents.includes(`\`${text}\``) ? `${text} ` : '');
-  assert.ok(agents.indexOf('sdd:ready:propose') < agents.indexOf('new change'), 'el control previo se nombra antes de abrir el cambio');
+  assert.ok(agents.indexOf('new change') < agents.indexOf('sdd:ready:propose -- --change'), 'el control previo lee proposal.md: se nombra después de abrir el cambio');
   await put(root, 'openspec/changes/carrito/proposal.md', '## Why\n\nHace falta un carrito que sume los productos elegidos.\n\n## What Changes\n\n- Carrito.\n\n## Pedido\n\n- P1: «que sume»\n\n## Alcance\n\n- `src/carrito/**`\n');
   await put(root, 'openspec/changes/carrito/specs/carrito/spec.md', [
     '## ADDED Requirements', '', '### Requirement: Total del carrito', `El carrito ${mark('SHALL')}mostrar la suma.`, '',
