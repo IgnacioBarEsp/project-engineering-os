@@ -14,6 +14,10 @@
   [árbol público de documentación](https://github.com/IgnacioBarEsp/project-engineering-os/tree/main/docs).
 - Las nuevas evidencias de release incluyen cantidad de archivos y bytes sin comprimir del tarball,
   además de su tamaño comprimido existente.
+- `sync --check` y `doctor` ya no fallan por instalar una dependencia, editar el README o clonar en Windows
+  con `core.autocrlf=true`. Siguen avisando al editar un archivo gobernado como `AGENTS.md`, borrar uno
+  sembrado o cambiar la configuración de PEOS. No hace falta un `.gitattributes` (#232). Los recibos de
+  perfiles técnicos aún comparan bytes exactos y fallan en un clon con CRLF.
 - Los proyectos nuevos reciben `cross-spawn` 7.1.2 mediante `overrides`: OpenSpec 1.6.0 fija 7.0.6, que tiene
   un aviso crítico y dos altos (#228). `upgrade` no lo agrega a proyectos existentes: añade
   `"overrides": { "cross-spawn": "7.1.2" }` a su `package.json` y ejecuta `npm install`.
@@ -21,6 +25,12 @@
   acceso o dinero, y con `--cierre` si un pedido no llega a una prueba (#241). Todavía no se ejecuta solo;
   consulta [qué revisa y qué no puede ver](docs/CLI_GUIDE.md#compuerta-de-cambios). Los proyectos nuevos
   reciben `.project-os/gate.json` y las reglas de OpenSpec que piden `## Pedido` y `## Alcance`.
+- `debt capture` reabre un hallazgo cerrado que reaparece, y un menor aceptado que se confirma como más grave.
+  Antes el bloqueador pasaba `debt check`. Lo capturado con versiones anteriores no se reabre solo (#219).
+- `debt check` ya no da FAIL por «captura interrumpida» cuando un flujo posterior resuelve una excepción. Si la
+  renueva, vale para lo capturado desde esta versión (#219).
+- `project-os debt` acepta `--target` igual que `--root`. Una opción desconocida, un valor vacío (salvo en
+  `--labels`) o una carpeta que no existe termina con código 2; antes parecía sano (#219).
 
 ## 1.0.0 - 2026-09-23
 
