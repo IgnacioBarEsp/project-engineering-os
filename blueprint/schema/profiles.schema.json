@@ -293,6 +293,9 @@
         "automaticValidations": {
           "$ref": "#/$defs/nonEmptyStringArray"
         },
+        "projectScripts": {
+          "$ref": "#/$defs/nonEmptyStringArray"
+        },
         "manualEvidence": {
           "$ref": "#/$defs/nonEmptyStringArray"
         },
