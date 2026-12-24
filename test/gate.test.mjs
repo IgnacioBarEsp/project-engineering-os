@@ -444,6 +444,16 @@ test('la política se lee de la rama base y sus rutas sensibles se aplican', asy
   strict.write('src/precios/lista.ts', 'x\n');
   strict.write('src/x.ts', lines(10));
   expect(await strict.gate(), 'FALLA', /11 líneas[^\n]+máximo 10/, /src\/precios\/lista\.ts tiene que ver con algo que marcaste como sensible/);
+
+  // Vale la de hoy en `main`, no la del día en que nació la rama.
+  const late = repository();
+  const branch = late.git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+  late.git('checkout', '-q', 'main');
+  late.write('.project-os/gate.json', '{"lineas":10}');
+  late.commit();
+  late.git('checkout', '-q', branch);
+  late.write('src/x.ts', lines(20));
+  expect(await late.gate(), 'FALLA', /máximo 10/);
 });
 
 test('una política rota no se puede proponer y, si ya está en la rama base, se avisa', async () => {
@@ -899,7 +909,9 @@ test('un commit vacío o solo de documentos no tiene nada que cerrar, y un cambi
   repo.change('guia', ['docs/**'], { scenarios: SCENARIO.replace(/`test.*/, 'manual: se entiende') });
   repo.commit();
   expect(await repo.gate({ base: 'main', closure: true, run: true }), 'PASA', /nada que cerrar/);
-  expect(await repo.gate({ base: 'main', changeId: 'guia', closure: true, run: true }), 'PASA', /SIN PROBAR POR MÁQUINA/, /no corrí ningún comando/);
+  const asked = await repo.gate({ base: 'main', changeId: 'guia', closure: true, run: true });
+  expect(asked, 'PASA', /SIN PROBAR POR MÁQUINA/, /no corrí ningún comando/);
+  assert.doesNotMatch(asked.text, /nada que cerrar/, 'con --cambio sí se revisa el cierre');
 });
 
 test('el proyecto puede decir cuál es su rama principal, y --base avisa de lo que no mira', async () => {
@@ -937,6 +949,10 @@ test('un cambio que este trabajo no toca no cubre código ni se exige cerrarlo, 
   expect(await repo.gate(), 'FALLA', /cambiaron 901 líneas/, /«viejo» cubre esta ruta, pero este trabajo no lo actualiza: marca en su tasks\.md lo que avanzaste o anota ahí el pedido/);
   repo.write('openspec/changes/viejo/tasks.md', '- [x] 1\n');
   expect(await repo.gate(), 'PASA', /viejo cubre 901 líneas/);
+  // Nombrarlo con --cambio tampoco lo vuelve de este trabajo.
+  repo.git('checkout', '-q', '--', 'openspec');
+  repo.git('clean', '-qfd', 'openspec');
+  expect(await repo.gate({ changeId: 'viejo' }), 'FALLA', /cambiaron 901 líneas/);
 });
 
 test('para cubrir hace falta al menos un pedido y un escenario nuevo con título', async () => {
@@ -1092,7 +1108,7 @@ test('una cita vale solo si es una prueba que corre', async () => {
     `test.describe('grupo', () => { test('suma', async ({ page }) => { await expect(page).toHaveTitle(/x/); }); });`,
     `const re = /['"\`]/;\ntest('suma', { timeout: 5 }, (t) => { t.assert.ok(1); });`,
     `test('suma', () => { ${run} });\ntest.skip('otra', () => {});`,
-    "const x = `${lista.map((a) => `el \"${a}\" d'or`).join('')}`;\ntest('suma', () => { expect(x).toBe(1); });",
+    "const x = `${a ? `http://x` : ''}\n`;\ntest('suma', () => { expect(x).toBe(1); });",
     "const limpio = (a) => /['\"`]/.test(a);\ntest('suma', () => { expect(limpio(1)).toBe(true); });",
   ];
   for (const text of off.slice(0, 9)) assert.deepEqual([testShape(text).names.includes('suma'), testShape(text).off.includes('suma')], [false, true], text);
@@ -1112,6 +1128,10 @@ test('una cita vale solo si es una prueba que corre', async () => {
     repo.change('carrito', ['src/cart/**'], { scenarios: SCENARIO.replace('test/cart.test.js', file).replace('suma dos productos', title) });
     expect(await repo.gate({ closure: true }), 'FALLA', message);
   }
+  // El mismo título en otro grupo desactivado no invalida la que sí corre.
+  repo.write('test/cart.test.js', `${TEST_FILE}describe.skip('viejas', () => { ${TEST_FILE.trim()} });\n`);
+  repo.change('carrito', ['src/cart/**']);
+  expect(await repo.gate({ closure: true }), 'PASA');
 });
 
 test('citar una prueba que ya existía y no cambió se avisa a la persona', async () => {
