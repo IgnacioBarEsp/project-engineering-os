@@ -138,11 +138,11 @@ function parseScope(lines) {
   for (const line of lines) {
     // «Fuera: `src/auth`» o «no toca `src/auth`» no amplían el alcance; un título «Fuera:» excluye lo que sigue.
     const [included] = line.split(/(?<![\p{L}\d`/._-])(?:fuera|no|sin|salvo|excepto|not|except|out)(?![\p{L}\d`/._-])/iu);
-    const words = [...included.matchAll(/`([^`]+)`|[^\s`,;:«»"']+/g)].map(([text, quoted]) => quoted ?? clean(text))
-      .filter((word) => included.includes(`\`${word}\``) || /\/|\.[a-z]\w*$/i.test(word));
+    const words = [...included.matchAll(/`([^`]+)`|[^\s`,;:«»"']+/g)].map(([text, quoted]) => ({ quoted, word: quoted ?? clean(text) }))
+      .filter(({ quoted, word }) => quoted !== undefined || /\/|\.[a-z]\w*$/i.test(word));
     outside ||= included !== line && !/[`/]/.test(line) && /^\s*#|[:*]\s*$|fuera/i.test(line);
     if (words.length === 0 || outside) unread.push(line.trim());
-    else scope.push(...words);
+    else for (const { word } of words) scope.push(word);
   }
   return { scope, unread };
 }

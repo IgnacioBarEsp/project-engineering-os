@@ -1237,15 +1237,25 @@ test('la salida de un comando no puede fingir otra línea, y si falla sin decir 
 });
 
 test('un archivo enorme o hostil no cuelga la lectura', () => {
-  const started = Date.now();
+  const readers = {
+    parseProposal: (text) => parseProposal(`## Pedido\n- P1: ${text}x\n${text}\n## Alcance\n- ${text}/x\n${text}`),
+    parseScenarios: (text) => parseScenarios(`#### Scenario: ${text}\n${text}`),
+    stableText: (text) => stableText(`${text}x`),
+    testShape,
+  };
+  // Un tope en segundos depende de la máquina. Cuadruplicar el texto cuesta ~4 veces más; si se relee entero, ~16.
+  const cost = (read, text) => Math.min(...[1, 2].map(() => {
+    const before = process.cpuUsage();
+    read(text);
+    const { system, user } = process.cpuUsage(before);
+    return (system + user) / 1000;
+  }));
   for (const unit of ['\n', ' ', '<!--', '```\n', '`', '(', '.', '*', 'P1: a; ', '«', 'no ', "test('", 'test(', "'", '/', '@a ', 'descartado:(', '=/[', '${`']) {
-    const text = unit.repeat(200_000 / unit.length);
-    testShape(text);
-    parseProposal(`## Pedido\n- P1: ${text}x\n${text}\n## Alcance\n- ${text}/x\n${text}`);
-    parseScenarios(`#### Scenario: ${text}\n${text}`);
-    stableText(`${text}x`);
+    for (const [name, read] of Object.entries(readers)) {
+      const [small, large] = [100_000, 400_000].map((size) => cost(read, unit.repeat(size / unit.length)));
+      assert.ok(large < 300 || large < small * 9, `${name} con ${JSON.stringify(unit)}: ${small} ms y ${large} ms`);
+    }
   }
-  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
 });
 
 // --- Funciones puras -------------------------------------------------------------------------------------
