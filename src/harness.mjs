@@ -1344,7 +1344,10 @@ export async function materializeHarnessBlueprint({
           `project-os=${canonical.profiles.active.join(',')}`,
         ],
         remediation:
-          'Registre una decisión y actualice ambas superficies en una migración explícita antes de sincronizar.',
+          `Ejecute ${[...new Set([...configuredProfiles, ...canonical.profiles.active])]
+            .filter((id) => configuredProfiles.includes(id) !== canonical.profiles.active.includes(id))
+            .map((id) => `project-os profile enable ${id} o project-os profile disable ${id}`)
+            .join('; ')}. Cualquiera de los dos deja ambos archivos de acuerdo.`,
       },
     );
   }

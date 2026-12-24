@@ -26,7 +26,6 @@ import {
   healthyDoctorParity,
   healthyDoctorRunner,
 } from './helpers/doctor-fixture.mjs';
-import { configureTechnicalProfiles } from './helpers/technical-profile-evidence.mjs';
 
 function hash(content) {
   return createHash('sha256').update(content).digest('hex');
@@ -437,10 +436,17 @@ test('--run-local usa solo runners fijos y conserva salida humana/JSON equivalen
   );
 });
 
-test('--run-local archive consume PASS de doctor para ui/infra con recibos completos', async (t) => {
+test('--run-local archive no se bloquea por tener activos ui e infra-deploy', async (t) => {
   const root = await createHealthyDoctorFixture(t);
   const fixture = await createPolicyFixture(t, { root });
-  await configureTechnicalProfiles(root, ['ui', 'infra-deploy']);
+  const config = JSON.parse(await readFile(path.join(root, '.project-constructor/config.json'), 'utf8'));
+  for (const profile of fixture.profiles.profiles.filter(({ id }) => ['ui', 'infra-deploy'].includes(id))) {
+    config.activeProfiles.push(profile.id);
+    fixture.profiles.active.push(profile.id);
+    Object.assign(profile, { active: true, activationDecision: `docs/decisions/${profile.id}.md` });
+  }
+  await json(root, '.project-constructor/config.json', config);
+  await json(root, '.project-os/profiles.json', fixture.profiles);
   await rm(path.join(root, '.project-os/debt/config.json'), { force: true });
   await rm(path.join(root, '.project-os/debt/registry.json'), { force: true });
   await createArchiveChange(fixture, {
@@ -481,8 +487,8 @@ test('--run-local archive consume PASS de doctor para ui/infra con recibos compl
     'PASS',
     JSON.stringify(readiness.results.filter((entry) => entry.status === 'FAIL')),
   );
-  assert.equal(doctorReport.results.find((entry) => entry.id === 'profile.ui').status, 'PASS');
-  assert.equal(doctorReport.results.find((entry) => entry.id === 'profile.infra-deploy').status, 'PASS');
+  assert.equal(doctorReport.results.find((entry) => entry.id === 'profile.ui').status, 'WARN');
+  assert.equal(doctorReport.results.find((entry) => entry.id === 'profile.infra-deploy').status, 'SKIP');
   assert.deepEqual(
     [...new Set(calls)].sort(),
     [

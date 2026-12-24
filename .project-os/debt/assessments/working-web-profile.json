@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "flow": "working-web-profile",
+  "date": "2026-12-24",
+  "kind": "remediation",
+  "result": "clean",
+  "candidates": [],
+  "notes": "Sin deuda nueva. La carpeta de transacción sin journal ya fallaba antes de este cambio y tiene dueño en #247."
+}
