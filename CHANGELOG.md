@@ -18,9 +18,14 @@
   un aviso crítico y dos altos (#228). `upgrade` no lo agrega a proyectos existentes: añade
   `"overrides": { "cross-spawn": "7.1.2" }` a su `package.json` y ejecuta `npm install`.
 - Nuevo comando `project-os gate`: falla si el código que ningún cambio cubre pasa de 80 líneas o toca datos,
-  acceso o dinero, y con `--cierre` si un pedido no llega a una prueba (#241). Todavía no se ejecuta solo;
+  acceso o dinero, y con `--cierre` si un pedido no llega a una prueba (#241);
   consulta [qué revisa y qué no puede ver](docs/CLI_GUIDE.md#compuerta-de-cambios). Los proyectos nuevos
   reciben `.project-os/gate.json` y las reglas de OpenSpec que piden `## Pedido` y `## Alcance`.
+- El agente recibe el pedido, lo que falta y lo decidido al empezar cada sesión y, en Claude Code y Codex, después de
+  compactar (#233). Es el texto de `project-os status`; las decisiones van en el nuevo `DECISIONES.md`.
+- La CI sembrada corre la compuerta en todo PR y en cada push a la rama principal, y `project-os hooks` la activa en
+  cada commit. Si ya usas husky, lefthook u otros hooks no los toca y dice qué línea agregar. Consulta
+  [estado y hooks](docs/CLI_GUIDE.md#estado-y-hooks).
 
 ## 1.0.0 - 2026-09-23
 

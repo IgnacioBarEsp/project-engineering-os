@@ -1,0 +1,4 @@
+#!/bin/sh
+# Rechaza el commit si trae código que ningún cambio declara. Se activa con: npx --no -- project-os hooks
+# Este archivo es tuyo: agrega debajo tus propios controles.
+node .project-constructor/project-os.mjs gate --staged || exit 1

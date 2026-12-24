@@ -1,3 +1,10 @@
 # Generated mirror. Canonical sources: .project-os/mcp.json and .project-os/permissions.json.
 {{PROJECT_OS_MCP}}
 {{PROJECT_OS_PERMISSIONS}}
+
+# Entrega el pedido y lo que falta al empezar, reanudar y compactar. Codex pide aprobarlo una vez con /hooks.
+[[hooks.SessionStart]]
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = 'git -c "alias.peos=!node .project-constructor/project-os.mjs session-start" peos'
+timeout = 15

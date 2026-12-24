@@ -19,6 +19,15 @@
       "required": true
     },
     {
+      "id": "project-os-runner",
+      "source": "core/project-constructor/project-os.mjs",
+      "target": ".project-constructor/project-os.mjs",
+      "owner": "constructor",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
       "id": "claude-settings",
       "source": "core/harness/claude/settings.json",
       "target": ".claude/settings.json",
@@ -122,6 +131,42 @@
       "source": "core/github/workflows/project-constructor.yml",
       "target": ".github/workflows/project-constructor.yml",
       "owner": "constructor",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
+      "id": "gate-ci",
+      "source": "core/github/workflows/project-os-gate.yml",
+      "target": ".github/workflows/project-os-gate.yml",
+      "owner": "project",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
+      "id": "antigravity-hooks",
+      "source": "core/harness/antigravity/hooks.json",
+      "target": ".agents/hooks.json",
+      "owner": "project",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
+      "id": "pre-commit",
+      "source": "core/githooks/pre-commit",
+      "target": ".githooks/pre-commit",
+      "owner": "project",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
+      "id": "decisions",
+      "source": "core/DECISIONES.md",
+      "target": "DECISIONES.md",
+      "owner": "project",
       "mode": "text",
       "lineEndings": "lf",
       "required": true

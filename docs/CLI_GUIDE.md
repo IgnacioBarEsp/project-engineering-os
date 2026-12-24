@@ -20,6 +20,8 @@ npm run project-os:check
 npm run project-os:doctor
 ```
 
+Para que cada commit se revise, activa además el pre-commit de tu copia: consulta [estado y hooks](#estado-y-hooks).
+
 El bootstrap prepara el método de ingeniería; la elección de producto y tecnología viene después.
 Los wrappers `openspec:*` usan telemetría apagada por defecto, salvo una elección explícita mediante
 `OPENSPEC_TELEMETRY`. No cambian tu configuración global. Una invocación directa de OpenSpec tiene el
@@ -63,6 +65,7 @@ project-os freshness --target . --json
 project-os onboarding-plan --target . --json
 project-os readiness-check --phase propose --issue 123 --target .
 project-os readiness-check --phase archive --change mi-change --target .
+project-os status --target .
 project-os gate --target .
 project-os debt check --root .
 project-os upgrade --target . --check
@@ -84,7 +87,7 @@ cambio de configuración invalida el recibo aunque su fecha siga vigente.
 
 `project-os gate` compara tu trabajo con la rama principal. Falla si el código que ningún cambio de
 `openspec/changes` cubre pasa de 80 líneas, o si toca datos, acceso o dinero sin un cambio con escenarios.
-La documentación, las pruebas y las imágenes no cuentan. No escribe nada y nadie la ejecuta por ti.
+La documentación, las pruebas y las imágenes no cuentan. No escribe nada. La ejecutan el pre-commit, si lo activas, y la CI.
 
 | Opción | Qué hace |
 | --- | --- |
@@ -106,6 +109,40 @@ rama principal: subirlos en la misma propuesta no sirve para pasar.
 útil, un pedido que nadie anotó o código que hace otra cosa. Si un pedido se marca como descartado o una
 prueba como manual, solo avisa. Por eso no reemplaza la revisión.
 
+## Estado y hooks
+
+`project-os status` dice en 2 KB como máximo qué cambio está en vuelo, qué se pidió, qué falta según la compuerta
+y qué se decidió o rechazó en `DECISIONES.md`. Si algo no cabe, dice cuánto dejó fuera. Siempre sale con `0`.
+Termina con una línea `/goal` para que tu agente repita hasta que la compuerta pase; pégala tú si quieres ese bucle.
+
+El agente recibe ese texto solo, si admite un hook de inicio de sesión:
+
+| Agente | Archivo sembrado | Cuándo llega | Límite del agente | Fuente |
+| --- | --- | --- | --- | --- |
+| Claude Code | `.claude/settings.json` | Al empezar, reanudar, limpiar y compactar | 10 000 caracteres | [hooks](https://code.claude.com/docs/en/hooks) |
+| Codex | `.codex/config.toml` | Al empezar, reanudar, limpiar y compactar. Apruébalo una vez con `/hooks` | Unos 2500 tokens | [hooks](https://developers.openai.com/codex/hooks) |
+| Cursor | Lee el de Claude Code | Al empezar una conversación | No publicado | [hooks de terceros](https://cursor.com/docs/reference/third-party-hooks) |
+| Copilot CLI | Lee el de Claude Code | Al empezar y reanudar | 10 MiB | [hooks](https://docs.github.com/en/copilot/reference/hooks-reference) |
+| Antigravity | `.agents/hooks.json` | Al empezar una conversación | No publicado | [hooks](https://antigravity.google/docs/hooks) |
+| OpenCode | Ninguno: solo admite plugins con código | Lo pide `AGENTS.md` | — | [plugins](https://opencode.ai/docs/plugins) |
+
+Leído en la documentación oficial el 24 de diciembre de 2026. Solo Claude Code y Codex avisan después de compactar;
+en los demás, y en Copilot en la nube, `AGENTS.md` pide ejecutar `status`. Si PEOS no está instalado, falla o tarda
+más de 8 segundos, el hook copia el pedido tal como está escrito y dice por qué. Nunca detiene al agente.
+
+`project-os hooks` hace dos cosas en tu copia, una sola vez por clon:
+
+- Activa `.githooks/pre-commit`, que corre `gate --staged`. Para ello cambia `core.hooksPath`. Si ya usas husky,
+  lefthook, pre-commit u otros hooks no toca nada: dice qué línea agregar y en qué archivo, y sale con `1`.
+  Para quitarlo: `git config --unset core.hooksPath`.
+- Si tu `.claude/settings.json` o tu `.agents/hooks.json` son propios, les suma el hook y conserva lo demás. Para
+  `.codex/config.toml` muestra qué agregar.
+
+La CI sembrada, `.github/workflows/project-os-gate.yml`, corre `gate --cierre --run` en todo PR y en cada push a la
+rama principal. En un PR en borrador no exige `--cierre`. El archivo es tuyo: agrega los servicios o variables que
+necesiten tus pruebas. Para que un fallo impida fusionar, marca «Compuerta» como check obligatorio en la protección de
+la rama; eso solo lo puedes hacer tú en GitHub.
+
 ## Resultados y códigos de salida
 
 `sync --check` distingue tres resultados:
@@ -121,7 +158,7 @@ La salida `--json` incluye `plan.stateChanges`, una lista con `field`, `saved` y
 campo de estado cambiado. La salida humana nombra los mismos campos y valores; no deja un `state=update`
 sin explicar qué cambió.
 
-Los códigos de salida del CLI, salvo los de `gate`, son:
+Los códigos de salida del CLI, salvo los de `gate` y `hooks`, son:
 
 | Código | Significado |
 | --- | --- |

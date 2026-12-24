@@ -27,6 +27,8 @@ import {
 import { runReadinessCheck } from './readiness.mjs';
 import { freshnessText, runFreshness } from './freshness.mjs';
 import { gateText, runGate } from './gate.mjs';
+import { runHooks } from './hooks.mjs';
+import { runStatus } from './status.mjs';
 import {
   runToolCatalog,
   toolCatalogText,
@@ -45,6 +47,8 @@ Uso:
   project-os readiness-check --phase propose --issue <n> [--target <ruta>] [--json]
   project-os readiness-check --phase archive --change <slug> [--run-local] [--target <ruta>] [--json]
   project-os gate [--staged|--base <ref>] [--cierre] [--cambio <id>] [--run] [--target <ruta>] [--json]
+  project-os status [--target <ruta>] [--json]
+  project-os hooks [--target <ruta>] [--json]
   project-os rollback --target <ruta> --transaction <id> [--json]
   project-os github-plan [--target <ruta>] [--json]
   project-os tracker <plan|apply|verify|rollback> [opciones]
@@ -72,7 +76,11 @@ Sale con 0 si pasa, 1 si lo arregla el agente, 2 si no pudo comparar y 3 si falt
 No sabe si el código es bueno, si la prueba prueba algo ni si falta un pedido en la lista: eso lo revisa
 una persona.
 
-doctor, freshness, gate, github-plan, onboarding-plan, tool-catalog, opsx-check y readiness-check son read-only. opsx-adapt muta
+status: qué cambio está en vuelo, qué se pidió, qué falta y qué se decidió, en 2 KB. Siempre sale con 0.
+hooks: activa el pre-commit de este clon (core.hooksPath) y completa el hook de inicio de sesión. Si ya usas husky,
+lefthook u otros hooks no los toca: dice qué línea agregar y sale con 1.
+
+doctor, freshness, gate, status, github-plan, onboarding-plan, tool-catalog, opsx-check y readiness-check son read-only. opsx-adapt muta
 solo archivos generados por OpenSpec bajo su contrato separado. sync --check no escribe ni repara.
 tool-catalog describe herramientas sin activarlas y solo acepta rutas locales: no descarga contenido.
 freshness reporta pines y recibos con fecha; no contacta servicios ni ejecuta comandos de renovación.
@@ -232,11 +240,13 @@ function parseArguments(argv) {
     'freshness',
     'gate',
     'github-plan',
+    'hooks',
     'onboarding-plan',
     'opsx-adapt',
     'opsx-check',
     'readiness-check',
     'rollback',
+    'status',
     'sync',
     'tool-catalog',
     'upgrade',
@@ -484,6 +494,12 @@ export async function runCli(argv = process.argv.slice(2)) {
         break;
       case 'gate':
         result = await runGate(parsed.options);
+        break;
+      case 'status':
+        result = await runStatus(parsed.options);
+        break;
+      case 'hooks':
+        result = runHooks(parsed.options);
         break;
       case 'readiness-check':
         result = await runReadinessCheck(parsed.options);

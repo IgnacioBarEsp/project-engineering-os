@@ -1,0 +1,36 @@
+# Corre la compuerta de PEOS en cada PR y en cada push a la rama principal. Este archivo es tuyo: agrega los
+# servicios o variables que necesiten tus pruebas. Para que un fallo impida fusionar, marca «Compuerta» como
+# check obligatorio en la protección de la rama.
+name: Compuerta
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Compuerta
+    # El primer push de una rama no tiene con qué compararse.
+    if: ${{ !github.event.created }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: npm
+      - run: npm ci
+      - run: node .project-constructor/project-os.mjs gate --base "$BASE" $CIERRE --run
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          # Un borrador es trabajo a medias: se revisa el alcance y se corren las pruebas, pero no se exige terminar.
+          CIERRE: ${{ !github.event.pull_request.draft && '--cierre' || '' }}
