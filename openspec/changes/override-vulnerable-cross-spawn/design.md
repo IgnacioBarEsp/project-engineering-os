@@ -11,7 +11,7 @@ Alternativas descartadas:
 - Subir OpenSpec: la versión 2 elimina los comandos `/opsx:*` que este núcleo adapta. Es otro cambio.
 - Excepción en la política de auditoría: apaga la alarma y sigue entregando la versión vulnerable.
 
-**La comprobación vive en `check:package`.** Ahí ya se reproduce sin red la regla de `npm ci` para dependencias y `allowScripts`. Si alguien quita el override, lo detecta `check:audit`.
+**La comprobación vive en `check:package`.** Ahí ya se reproduce sin red la regla de `npm ci` para dependencias y `allowScripts`. Si alguien quita el override y conserva el lock, ni ese control ni `check:audit` lo notan; lo detecta la prueba que exige el override en los dos manifiestos.
 
 ## Risks
 

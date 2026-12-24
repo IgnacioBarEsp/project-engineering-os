@@ -24,4 +24,6 @@ Ninguna.
 
 Solo afecta el árbol de desarrollo; `npm audit --omit=dev` ya daba 0. No cambian OpenSpec, la política de auditoría, Node ni CI.
 
-Los proyectos ya creados no reciben el override: `upgrade` solo actualiza su propia dependencia. Se registra en #223 y no se resuelve aquí. La copia de OpenSpec que empaqueta el Companion también fija 7.0.6 y pertenece a su propio cambio.
+Llega a proyectos nuevos con la próxima versión publicada; la 1.0.0 de npm sigue sembrando 7.0.6. Los proyectos ya creados no lo reciben con `upgrade`, que solo actualiza su propia dependencia: queda registrado en #223, con el arreglo manual en el CHANGELOG.
+
+El Companion conserva 7.0.6 en dos locks, `apps/companion/package-lock.json` y `apps/companion/runtime/toolchain/toolchain-lock.json`. Pertenecen a su propio cambio.

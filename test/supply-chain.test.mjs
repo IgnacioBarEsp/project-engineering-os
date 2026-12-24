@@ -639,6 +639,7 @@ test('los dos manifiestos sacan cross-spawn del rango vulnerable y sus locks lo 
   for (const directory of [packageRoot, path.join(packageRoot, 'blueprint', 'core')]) {
     const manifest = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'));
     const lock = JSON.parse(await readFile(path.join(directory, 'package-lock.json'), 'utf8'));
+    assert.ok(manifest.overrides?.['cross-spawn'], `falta el override en ${directory}`);
     // GHSA-w3gc-668g-rf8f es el último de los tres avisos en quedar corregido: 7.1.1.
     const [major, minor, patch] = manifest.overrides['cross-spawn'].split('.').map(Number);
     assert.ok(major === 7 && (minor > 1 || (minor === 1 && patch >= 1)));
@@ -663,5 +664,30 @@ test('check:package rechaza un override que el lock no cumple, flotante o sin us
   ]);
   assert.deepEqual(checkOverrides({ overrides: { 'cross-spawn': '^7.1.2' } }, lock('7.1.2'), 'x'), [
     'x override cross-spawn: exact version required',
+  ]);
+});
+
+test('check:package aplica la regla de overrides a la raíz y a la plantilla', async () => {
+  const stale = async (directory) => {
+    const lockPath = path.join(directory, 'package-lock.json');
+    const lock = JSON.parse(await readFile(lockPath, 'utf8'));
+    lock.packages['node_modules/cross-spawn'].version = '7.0.6';
+    await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+  };
+  const root = await packageFixture('package-override-negative');
+  await stale(root);
+  assert.ok((await checkPackageRoot(root)).includes(
+    'package override cross-spawn: node_modules/cross-spawn is 7.0.6 != 7.1.2',
+  ));
+
+  const seed = path.join(root, 'seed');
+  await mkdir(seed);
+  for (const file of ['package.json', 'package-lock.json']) {
+    await cp(path.join(packageRoot, 'blueprint', 'core', file), path.join(seed, file));
+  }
+  assert.deepEqual(await checkSeededIdentity(seed, CONSTRUCTOR_VERSION), []);
+  await stale(seed);
+  assert.deepEqual(await checkSeededIdentity(seed, CONSTRUCTOR_VERSION), [
+    'blueprint override cross-spawn: node_modules/cross-spawn is 7.0.6 != 7.1.2',
   ]);
 });

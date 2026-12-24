@@ -3,11 +3,11 @@
 ### Requirement: Security overrides are exact and match their lockfile
 
 When a pinned upstream dependency resolves a transitive package with a high or critical advisory and a
-corrected release exists, the repository SHALL replace that transitive version through an exact `overrides`
-entry in every manifest whose lockfile resolves it, including the consumer blueprint. The package gate
-SHALL reject an override that is not an exact version, that no locked package uses, or that any locked copy
-of the package does not satisfy. An override SHALL NOT change the version of the pinned upstream dependency
-or add an audit exception.
+corrected release exists, the root and consumer-blueprint manifests SHALL replace that transitive version
+through an exact `overrides` entry whenever their lockfile resolves it. The package gate SHALL reject, for
+those two manifests, an override that is not an exact version, that no locked package uses, or that any
+locked copy of the package does not satisfy. An override SHALL NOT change the version of the pinned
+upstream dependency or add an audit exception. The Companion lockfiles are governed by their own audit.
 
 #### Scenario: A consumer installs the seeded lockfile
 
