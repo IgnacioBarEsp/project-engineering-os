@@ -113,28 +113,43 @@ cambio de configuración invalida el recibo aunque su fecha siga vigente.
 ## Compuerta de cambios
 
 `project-os gate` compara tu trabajo con la rama principal. Falla si el código que ningún cambio de
-`openspec/changes` cubre pasa de 80 líneas, o si toca datos, acceso o dinero sin un cambio con escenarios.
-La documentación, las pruebas y las imágenes no cuentan. No escribe nada y nadie la ejecuta por ti.
+`openspec/changes` cubre pasa de 80 líneas cambiadas, o si está en un archivo sensible. La documentación, las
+pruebas y las imágenes no cuentan. No escribe nada y nadie la ejecuta por ti.
 
 | Opción | Qué hace |
 | --- | --- |
-| `--staged` | Revisa lo que va a entrar en el commit. |
-| `--base <ref>` | Revisa los commits desde esa rama. Es el modo para la CI y necesita el historial completo (`fetch-depth: 0`). |
-| `--cierre` | Exige que cada punto de `## Pedido` tenga un escenario y que cada escenario cite una prueba que exista. |
+| `--staged` | Revisa solo lo que va a entrar en el commit. Avisa si la rama ya suma más de 80 líneas sin anotar. |
+| `--base <ref>` | Revisa todos los commits desde esa rama. Es el modo para la CI y necesita el historial completo (`fetch-depth: 0`). |
+| `--cierre` | Exige que cada punto de `## Pedido` tenga un escenario y que cada escenario cite una prueba que exista y corra. |
 | `--cambio <id>` | Lo mismo para un cambio concreto. Si nadie trabajó en él, falla. |
 | `--run` | Corre `typecheck`, `lint`, `test` y `build` si están en `package.json`. |
 
 Sale con `0` si pasa, `1` si lo puede arreglar el agente, `2` si no pudo comparar y `3` si hace falta que
-una persona mire: se quitaron pruebas o cambió un script de comprobación. Con `--staged` y `--base` ese
-caso es solo un aviso. Para un agente que trabaja en bucle, solo `0` significa «terminado», y una `huella`
-igual dos veces en `--json` significa que no avanzó.
+una persona mire: se quitó una prueba o un pedido, o cambió un comando de comprobación. Con `--staged` y
+`--base` ese caso es solo un aviso. Para un agente que trabaja en bucle, solo `0` con `--cambio <id>` significa
+«terminado», y una `huella` igual dos veces en `--json` significa que no avanzó.
 
-El límite, los minutos por comando y tus rutas sensibles están en `.project-os/gate.json`. Se leen de la
-rama principal: subirlos en la misma propuesta no sirve para pasar.
+**Qué cubre un cambio.** Las rutas de su `## Alcance`, si tiene al menos un pedido y un escenario nuevo con
+título, y si tu trabajo actualizó algo en su carpeta. Un cambio viejo que nadie tocó no cubre código nuevo. Al
+copiar un requisito ya publicado, solo piden prueba los escenarios nuevos o distintos.
+
+**Qué es sensible.** Se decide por el nombre del archivo, no por lo que hace: base de datos, acceso,
+contraseñas, pagos, facturas y `.env`. Los estilos y las traducciones quedan fuera. En una pantalla (`.tsx`,
+`.jsx`, `.vue`, `.svelte`, `.astro`, `.html`), hasta 10 líneas es un aviso. «Precio», «carrito», «usuarios» y
+«admin» no están en la lista porque son ambiguos: si en tu proyecto importan, agrega sus rutas a `sensible`.
+
+**Sin pruebas automáticas.** Un ajuste suelto solo avisa. Un cambio declarado falla con `--run`, salvo que todos
+sus escenarios digan qué se mira a mano. Un comando que no comprueba nada (`exit 0`) o esconde los fallos
+(`|| true`) no vale.
+
+`.project-os/gate.json` guarda el límite (`lineas`), los minutos por comando (`minutos`), tus rutas sensibles
+(`sensible`) y, si no se llama `main` o `master`, tu rama principal (`rama`). Se lee de la rama principal: subir
+el límite en la misma propuesta no sirve para pasar.
 
 **Lo que no puede ver:** un alcance escrito después de programar, una prueba que pasa sin comprobar nada
-útil, un pedido que nadie anotó o código que hace otra cosa. Si un pedido se marca como descartado o una
-prueba como manual, solo avisa. Por eso no reemplaza la revisión.
+útil, un pedido que nadie anotó, un archivo sensible con nombre inocente o código que hace otra cosa. Si un
+pedido se marca como descartado o una prueba como manual, en el commit y en la CI solo avisa. Por eso no
+reemplaza la revisión.
 
 ## Resultados y códigos de salida
 
