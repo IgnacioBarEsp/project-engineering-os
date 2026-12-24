@@ -101,7 +101,7 @@ function parseManifest(content) {
   try {
     const manifest = JSON.parse(content.toString('utf8'));
     const sections = ['scripts', 'overrides', 'resolutions', ...DEPENDENCY_FIELDS];
-    const wrong = [manifest, ...sections.map((field) => manifest?.[field] ?? {})]
+    const wrong = [manifest, ...sections.filter((field) => manifest?.[field] !== undefined).map((field) => manifest[field])]
       .some((value) => value === null || typeof value !== 'object' || Array.isArray(value));
     if (!wrong) return manifest;
     throw new Error('El archivo y sus secciones de scripts y dependencias deben ser objetos.');
@@ -109,7 +109,7 @@ function parseManifest(content) {
     throw new ConstructorError('ADOPTION_PACKAGE_INVALID', 'Tu package.json no se puede leer; no se escribió nada.', {
       cause: error,
       details: error.message,
-      remediation: 'Corrige package.json hasta que `npm pkg get name` funcione y vuelve a ejecutar el comando.',
+      remediation: 'Corrige el JSON de package.json, guárdalo en UTF-8 sin BOM y vuelve a ejecutar el comando.',
     });
   }
 }

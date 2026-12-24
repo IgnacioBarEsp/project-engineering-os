@@ -82,6 +82,8 @@ test('una web de Vite con lock adopta PEOS en un paso y vuelve byte a byte', { t
   assert.deepEqual(manifest.overrides, seed.overrides);
   assert.equal(manifest.name, 'mi-web');
   assert.equal(await read(root, 'package-lock.json'), viteLock);
+  const ignored = ['transactions/', 'opsx-transactions/', '**/*.tmp', 'evidence/private/'].map((line) => `.project-constructor/${line}\n`);
+  assert.equal(await read(root, '.gitignore'), `${vite['.gitignore']}${ignored.join('')}`, 'solo se suma lo que PEOS genera');
   assert.equal(applied.adoption.next, 'npm install');
   assert.deepEqual(applied.adoption.notes, []);
 
@@ -252,6 +254,9 @@ test('los casos inseguros se detienen sin escribir nada', { timeout: 120_000 }, 
   const cases = [
     ['ADOPTION_PACKAGE_INVALID', { 'package.json': '{ "name": "x", }' }],
     ['ADOPTION_PACKAGE_INVALID', { 'package.json': '{ "scripts": [] }' }],
+    ['ADOPTION_PACKAGE_INVALID', { 'package.json': '{ "scripts": null }' }],
+    ['ADOPTION_PACKAGE_INVALID', { 'package.json': 'null' }],
+    ['ADOPTION_PACKAGE_INVALID', { 'package.json': `\ufeff${viteManifest}` }],
     ['ADOPTION_ENCODING_UNSUPPORTED', { 'AGENTS.md': Buffer.from('\ufeffReglas', 'utf16le') }],
     ['PLAN_CONFLICT', { 'AGENTS.md': `a\n${ADOPTED_SECTION.start}\nb\n` }],
     ['ADOPTION_LINK_UNSAFE', {}, (root) => link(path.join(outside, 'package.json'), path.join(root, 'package.json'))],

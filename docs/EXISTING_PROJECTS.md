@@ -62,7 +62,7 @@ Si ya habías instalado, ejecuta `npm install` otra vez para limpiar el lock. Lo
 | Código | Qué hacer |
 |---|---|
 | `ADOPTION_REPO_DIRTY` | Haz commit de tus cambios |
-| `ADOPTION_PACKAGE_INVALID` | Corrige el JSON de `package.json` |
+| `ADOPTION_PACKAGE_INVALID` | Corrige el JSON de `package.json` y guárdalo en UTF-8 sin BOM |
 | `ADOPTION_LINK_UNSAFE`, `SYMLINK_ESCAPE`, `TARGET_COLLISION_NOT_FILE` | Reemplaza el enlace por un archivo normal |
 | `ADOPTION_ENCODING_UNSUPPORTED` | Guarda el archivo en UTF-8 |
 
