@@ -924,6 +924,12 @@ test('el proyecto puede decir cuál es su rama principal, y --base avisa de lo q
   repo.commit();
   repo.write('src/sin-guardar.ts', lines(500));
   expect(await repo.gate({ base: 'desarrollo' }), 'PASA', /AVISO Hay trabajo sin commit y esta revisión no lo mira\./);
+  // Tras un `git clone` la rama se nombra como la conoce la persona, no `origin/HEAD`.
+  const cloned = repository();
+  cloned.git('update-ref', 'refs/remotes/origin/principal', 'main');
+  cloned.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/principal');
+  cloned.write('src/x.ts', lines(90));
+  expect(await cloned.gate(), 'FALLA', /Desde origin\/principal cambiaron 90 líneas/);
   // Manda lo que dice la rama base, no lo que proponga el trabajo.
   const other = repository();
   other.git('branch', 'vieja');
@@ -1206,6 +1212,9 @@ test('la huella mira todas las líneas de fallo, en cualquier orden, y el archiv
   assert.equal(await run(7), first, 'otro orden, con más líneas de las que se muestran');
   assert.equal(await run(1, 60, 'servidor en http://localhost:51234'), first, 'un puerto no es un fallo');
   assert.notEqual(await run(1, 59), first, 'un fallo menos es avanzar');
+  // Miles de fallos no pueden terminar en «no evaluada».
+  repo.write('salida.cjs', "require('fs').writeSync(1, Array.from({ length: 150000 }, (_, i) => `✖ prueba ${i}\\n`).join('')); process.exitCode = 1;");
+  expect(await repo.gate({ run: true }), 'FALLA', /✖ prueba 149999/);
   // Dos fallas de la compuerta en otro archivo tampoco son la misma falla.
   const lost = repository();
   lost.write('src/a.ts', lines(200));

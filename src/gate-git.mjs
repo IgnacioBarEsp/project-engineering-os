@@ -44,8 +44,9 @@ export function findBase({ git, shallow }, requested, mainBranch) {
     shallow ? cannotCompare(code, `${message} Este clon es superficial.`, `${FULL_HISTORY} ${remediation}`) : cannotCompare(code, message, remediation)
   );
   // Con nombre completo: una etiqueta llamada `main` tiene prioridad sobre la rama y permitiría compararse consigo mismo.
-  const branches = new Map(git(['for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads', 'refs/remotes'])
-    .toString('utf8').split('\n').map((line) => line.split(' ')));
+  const refs = git(['for-each-ref', '--format=%(refname) %(objectname) %(symref)', 'refs/heads', 'refs/remotes'])
+    .toString('utf8').split('\n').map((line) => line.split(' '));
+  const branches = new Map(refs);
   const pick = (...names) => names.find((name) => branches.has(name));
   const commitOf = (name) => git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${name}^{commit}`], { allowed: [0, 1, 128] })
     .toString('utf8').trim() || null;
@@ -56,6 +57,7 @@ export function findBase({ git, shallow }, requested, mainBranch) {
     : pick(`refs/remotes/${requested}`, `refs/heads/${requested}`) ?? requested;
   const declared = requested === null ? mainBranch(branches.get(found)) : null;
   if (declared) found = pick(`refs/remotes/origin/${declared}`, `refs/heads/${declared}`);
+  found = refs.find(([name]) => name === found)?.[2] || found; // Que diga `origin/main`, no `origin/HEAD`.
   const tip = branches.get(found) ?? (requested && commitOf(requested));
   const head = commitOf('HEAD');
   if (!tip && !head && !requested && !declared) return null;
@@ -94,13 +96,12 @@ export function parseDiff(raw) {
 }
 
 export function changedFiles({ git, root }, mode, from) {
-  const files = parseDiff(git([...DIFF, '--raw', '-z', '--ignore-cr-at-eol', ...range(mode, from), '--']).toString('utf8'));
-  if (mode === 'worktree') {
+  const untracked = mode === 'worktree' ? splitNul(git(['ls-files', '-z', '--others', '--exclude-standard'])) : [];
+  const files = [
+    ...parseDiff(git([...DIFF, '--raw', '-z', '--ignore-cr-at-eol', ...range(mode, from), '--']).toString('utf8')),
     // Con barra final lista git un repositorio dentro de otro.
-    files.push(...splitNul(git(['ls-files', '-z', '--others', '--exclude-standard'])).map((file) => ({
-      file, previous: null, repository: file.endsWith('/'), status: 'A', untracked: path.join(root, file),
-    })));
-  }
+    ...untracked.map((file) => ({ file, previous: null, repository: file.endsWith('/'), status: 'A', untracked: path.join(root, file) })),
+  ];
   const strange = files.find(({ file }) => /["\\\p{Cc}\uFFFD]/u.test(file));
   if (strange) {
     throw cannotCompare('GATE_PATH_UNREADABLE', `El nombre de «${strange.file}» tiene caracteres que no puedo medir.`, 'Renómbralo.');

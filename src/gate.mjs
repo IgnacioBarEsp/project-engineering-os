@@ -434,7 +434,7 @@ async function runScripts(root, minutes, changes) {
     ...when(test === undefined, report(!byHand, 'GATE_TEST_MISSING', 'Este proyecto no tiene pruebas automáticas. No inventes una: pregunta a la persona si quiere agregarlas.', 'si la persona no quiere, escribe en cada escenario - **PRUEBA** manual: qué se mira.')),
     ...when(hollow, report(changes.length > 0, 'GATE_TEST_HOLLOW', `El comando de pruebas ${hollow}: «${test}».`, 'pon el que corre las pruebas de verdad. Si no hay pruebas, quítalo y dilo.')),
   ];
-  const failures = [];
+  let failures = [];
   const ran = ['typecheck', 'lint', 'test', 'build'].filter((name) => command(manifest, name) && !(name === 'test' && hollow));
   for (const name of ran) {
     const { failures: seen, status, tail, timedOut } = await runCommand(`npm run -s ${name}`, { cwd: root, timeoutMs: minutes * 60_000 });
@@ -443,7 +443,7 @@ async function runScripts(root, minutes, changes) {
     const failure = timedOut
       ? fail('GATE_RUN_TIMEOUT', `npm run ${name} no terminó en ${minutes} min y lo corté.${silent}`, `busca qué se queda esperando; si de verdad tarda más, sube «minutos» en ${POLICY}.`)
       : fail('GATE_RUN_FAILED', `npm run ${name} terminó con ${status ?? 'una interrupción'}.${silent}`, 'arréglalo y repite.');
-    failures.push(name, ...seen);
+    failures = [...failures, name, ...seen]; // Con `push(...seen)`, miles de fallos desbordan la pila.
     findings.push({ ...failure, salida: tail });
   }
   return { failures, findings, ran };
