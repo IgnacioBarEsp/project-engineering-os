@@ -77,6 +77,19 @@ function mirroredInstructions(target, text, context = {}) {
   return missing.length > 0 ? [`canonical-instructions-not-mirrored:${missing.length}`] : [];
 }
 
+const GUIDE_PARTS = Object.freeze([
+  '## Flujo', '## Verifica', '## Pregunta antes de', '## Nunca',
+  'git push --force', 'guardar un secreto', 'omitir una prueba',
+]);
+
+// AGENTS.md lleva las reglas del proyecto y la guía de trabajo: con solo las primeras no enseña a trabajar.
+function agentsGuide(target, text, context) {
+  return [
+    ...mirroredInstructions(target, text, context),
+    ...GUIDE_PARTS.filter((part) => !text.includes(part)).map((part) => `missing-guide:${part}`),
+  ];
+}
+
 // Claude Code expande la importación al cargar el archivo; cualquier otra línea sería texto repetido.
 function claudeImport(target, text) {
   return text.trim() === '@AGENTS.md' ? [] : ['agents-import-not-exact'];
@@ -168,13 +181,13 @@ export const HARNESS_FIXTURES = Object.freeze({
   'path-rule-collection': pathRuleCollection,
   'agent-skill-frontmatter': agentSkillFrontmatter,
   'claude-instructions': claudeImport,
-  'codex-instructions': mirroredInstructions,
+  'codex-instructions': agentsGuide,
   'codex-toml-mcp-servers': codexTomlMcpServers,
-  'copilot-instructions': mirroredInstructions,
+  'copilot-instructions': agentsGuide,
   'copilot-pointer': agentsPointer,
-  'cursor-instructions': mirroredInstructions,
+  'cursor-instructions': agentsGuide,
   'json-mcp-servers': jsonMcpServers,
-  'opencode-instructions': mirroredInstructions,
+  'opencode-instructions': agentsGuide,
   'opencode-mcp-servers': opencodeMcpServers,
 });
 

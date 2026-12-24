@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -91,7 +91,7 @@ async function legacyProject(t, { instructions = retiredGuide, edit = async () =
 test('un proyecto nuevo recibe un AGENTS.md corto y un CLAUDE.md que solo lo importa', async (t) => {
   const root = await project(t);
   const agents = await read(root, 'AGENTS.md');
-  assert.ok(Buffer.byteLength(agents) <= 6144, `AGENTS.md pesa ${Buffer.byteLength(agents)} bytes`);
+  assert.ok(Buffer.byteLength(agents) <= 5120, `AGENTS.md pesa ${Buffer.byteLength(agents)} bytes`);
   assert.equal(await read(root, 'CLAUDE.md'), '@AGENTS.md\n');
   assert.match(await read(root, '.github/copilot-instructions.md'), /AGENTS\.md/);
   for (const copy of RETIRED_COPIES) assert.equal(await read(root, copy), null, copy);
@@ -137,36 +137,96 @@ test('los enlaces y scripts que nombra AGENTS.md existen', async (t) => {
   for (const script of scripts) assert.ok(declared[script], script);
 });
 
-// Frases que solo valen el primer día. Un agente que lee una regla falsa desconfía de las demás.
+// Frases del primer día que ya se sembraron, o que se parecen. Es una red contra recaídas, no una garantía:
+// una afirmación falsa escrita de otra forma pasa.
 const FIRST_DAY_ONLY = [
-  /bootstrap stage|environment[- ]bootstrap|current stage|during this stage|etapa de (?:arranque|bootstrap)/i,
-  /(?:before|until|start\w*) (?:the )?(?:product )?discovery|antes (?:del|de la) discovery/i,
-  /\b(?:has|have|is) (?:not|yet to) (?:been )?(?:started|selected|chosen|built)|\bno (?:product|framework|database|application|code)\b[^.\n]*\b(?:selected|exists?|yet)\b/i,
-  /do not (?:select|choose) a (?:framework|database|stack)|no (?:elijas|selecciones) (?:un |una )?(?:framework|base de datos)/i,
-  /(?:todavía|aún) no (?:hay|existe|se ha)|\bningun[oa]? todavía/i,
+  /bootstrap stage|environment[- ]bootstrap|current stage|during this stage|(?:etapa|fase) (?:de (?:arranque|bootstrap)|inicial)/i,
+  /(?:before|until|wait for|start\w*) (?:the )?(?:product )?discovery|discovery (?:is pending|has not)|(?:antes|termina) (?:del?|el|de la) discovery/i,
+  /\b(?:has|have|is) (?:not|yet to) (?:been )?(?:started|selected|chosen|built)|\bno (?:product|framework|database|application|code)\b[^.\n]*\b(?:selected|exists?|yet)\b|does not exist yet/i,
+  /do not (?:select|choose|pick) (?:a|any) (?:framework|database|stack)|\bno (?:elijas|selecciones) (?:un |una |ning[uú]na? )?(?:framework|base de datos)/i,
+  /(?:todavía|aún) no\b|\bningun[oa]? todavía|por definirse/i,
 ];
 // Guías del primer día: se abren a propósito y su título lo dice.
 const FIRST_DAY_GUIDES = /^docs\/engineering\/(?:PROMPT_|RUNBOOK_BOOTSTRAP|GUIA_MANUAL)/;
 
-test('ninguna frase sembrada deja de ser cierta cuando el proyecto ya tiene código', async (t) => {
+const expired = (line) => FIRST_DAY_ONLY.some((pattern) => pattern.test(line));
+
+test('lo sembrado no contiene frases conocidas que caducan cuando el proyecto ya tiene código', async (t) => {
   const root = await project(t);
-  // openspec/config.yaml conserva el texto viejo y lo corrige el cambio de la compuerta.
   const texts = Object.keys(await files(root)).filter((file) => (
-    /\.(?:md|mdc)$/.test(file) && !FIRST_DAY_GUIDES.test(file) && !file.startsWith('openspec/')
+    (/\.(?:md|mdc)$/.test(file) || file === 'openspec/config.yaml') && !FIRST_DAY_GUIDES.test(file)
   ));
-  assert.ok(texts.includes('AGENTS.md') && texts.length > 15, texts.join(', '));
-  const expired = [];
+  assert.ok(texts.includes('AGENTS.md') && texts.includes('openspec/config.yaml') && texts.length > 15, texts.join(', '));
+  const found = [];
   for (const file of texts) {
     for (const [index, line] of (await read(root, file)).split('\n').entries()) {
       // Un enlace a una guía del primer día no afirma nada sobre el estado del proyecto.
-      if (!/\]\([^)]*PROMPT_/.test(line) && FIRST_DAY_ONLY.some((pattern) => pattern.test(line))) {
-        expired.push(`${file}:${index + 1}: ${line.trim()}`);
-      }
+      if (!/\]\([^)]*PROMPT_/.test(line) && expired(line)) found.push(`${file}:${index + 1}: ${line.trim()}`);
     }
   }
-  assert.deepEqual(expired, []);
-  // Los patrones reconocen el texto que sembraba 1.0.0.
-  assert.ok(retiredGuide.split('\n').filter((line) => FIRST_DAY_ONLY.some((pattern) => pattern.test(line))).length >= 3);
+  assert.deepEqual(found, []);
+});
+
+test('la lista de frases reconoce las que caducan y respeta las que no', () => {
+  for (const line of [
+    'This repository is in the environment-bootstrap stage.', 'Product discovery has not started,',
+    'product will be built. Do not select a framework, database, cloud provider,', 'Do not pick a framework.',
+    'Do not choose any database now.', 'Wait for discovery before writing code.', 'Discovery is pending.',
+    'This project has no code yet.', 'The application does not exist yet.', 'Todavía no hay pruebas.',
+    'Este proyecto todavía no tiene código.', 'Aún no se eligió framework.', 'No elijas una base de datos.',
+  ]) assert.ok(expired(line), line);
+  for (const line of [
+    'Elegir o cambiar framework, base de datos o proveedor. Da opciones con costo y licencia, y recomienda una.',
+    'Si la carpeta está recién creada, empieza por clasificar el proyecto.',
+    'Do not select a product technology through a requirement unless an approved technical decision already exists.',
+    'Do not implement until all applicable items are evidenced:', 'No code is merged without a review.',
+    'An installed tool does not activate a profile.', 'If something is not decided there, ask instead of assuming it.',
+  ]) assert.ok(!expired(line), line);
+});
+
+// Escribe la spec solo con las marcas que nombra la guía: si falta una, OpenSpec la rechaza.
+test('una spec en español escrita como dice AGENTS.md pasa la validación de OpenSpec', async (t) => {
+  const root = await project(t);
+  const agents = await read(root, 'AGENTS.md');
+  const mark = (text) => (agents.includes(`\`${text}\``) ? `${text} ` : '');
+  assert.ok(agents.indexOf('sdd:ready:propose') < agents.indexOf('new change'), 'el control previo se nombra antes de abrir el cambio');
+  await put(root, 'openspec/changes/carrito/proposal.md', '## Why\n\nHace falta un carrito que sume los productos elegidos.\n\n## What Changes\n\n- Carrito.\n\n## Pedido\n\n- P1: «que sume»\n\n## Alcance\n\n- `src/carrito/**`\n');
+  await put(root, 'openspec/changes/carrito/specs/carrito/spec.md', [
+    '## ADDED Requirements', '', '### Requirement: Total del carrito', `El carrito ${mark('SHALL')}mostrar la suma.`, '',
+    '#### Scenario: Suma dos productos (P1)', `- ${mark('**WHEN**')}hay dos productos`, `- ${mark('**THEN**')}muestra la suma`,
+    '- **PRUEBA** `test/carrito.test.js` :: suma dos productos', '',
+  ].join('\n'));
+  const openspec = path.join(packageRoot, 'node_modules/@fission-ai/openspec/bin/openspec.js');
+  const result = spawnSync(process.execPath, [openspec, 'validate', 'carrito', '--strict'], {
+    cwd: root, encoding: 'utf8', env: { ...process.env, OPENSPEC_TELEMETRY: '0' }, windowsHide: true,
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok(mark('**WHEN**') && mark('**THEN**'));
+});
+
+test('los permisos del proyecto mandan y sus prohibiciones propias se nombran', async (t) => {
+  const root = await project(t);
+  const never = async () => (await read(root, 'AGENTS.md')).split('## Nunca')[1].split('\n## ')[0];
+  const seeded = await never();
+  assert.match(seeded, /`\.project-os\/permissions\.json`[^\n]*manda ese archivo/);
+  assert.doesNotMatch(seeded, /Prohibido en este proyecto/);
+  // La evidencia se pide por lo que toca el cambio, no por todos los perfiles activos.
+  assert.match(await read(root, 'AGENTS.md'), /solo de los perfiles activos que el cambio toque: /);
+  const file = '.project-os/permissions.json';
+  const permissions = JSON.parse(await read(root, file));
+  permissions.rules.push({ id: 'deny-own', effect: 'deny', commands: ['git:push', 'db:migrate-production', 'git:push-force'], reason: 'Solo la persona.' });
+  await put(root, file, JSON.stringify(permissions));
+  await runBootstrapOrSync({ command: 'sync', targetRoot: root });
+  // git:push-force ya venía prohibido: solo se nombra lo que agregó el proyecto.
+  assert.match(await never(), /\n- Prohibido en este proyecto, aunque arriba diga que preguntes: `db:migrate-production`, `git:push`\.\n/);
+});
+
+test('la skill de revisión no remite a una lista que AGENTS.md no tiene', async (t) => {
+  const root = await project(t);
+  assert.match(await read(root, 'AGENTS.md'), /\*\*Revisión limpia\.\*\*/);
+  for (const file of ['.claude/skills/project-os/SKILL.md', '.agents/skills/project-os/SKILL.md', '.project-os/skills.json']) {
+    assert.doesNotMatch(await read(root, file), /checklist in AGENTS\.md/, file);
+  }
 });
 
 test('una regla propia no convive con un aviso de que no hay reglas', async (t) => {
@@ -195,7 +255,7 @@ test('upgrade retira las copias intactas de 1.0.0 y rollback devuelve los mismos
   const upgraded = await runUpgrade({ apply: true, targetRoot: root });
   for (const copy of RETIRED_COPIES) assert.equal(await read(root, copy), null, copy);
   const agents = await read(root, 'AGENTS.md');
-  assert.ok(Buffer.byteLength(agents) <= 6144);
+  assert.ok(Buffer.byteLength(agents) <= 5120);
   assert.doesNotMatch(agents, /Do not select a framework/);
   assert.equal(await read(root, 'CLAUDE.md'), '@AGENTS.md\n');
   assert.equal((await runUpgrade({ check: true, targetRoot: root })).status, 'IN_SYNC');
@@ -225,11 +285,36 @@ test('lo que se añadió al final pasa tal cual, sin heredar el último título 
   assert.equal((await read(root, 'AGENTS.md')).split('## Reglas de este proyecto\n\n')[1], block);
 });
 
-test('una regla propia igual a una vieja se respeta si el archivo no viene de 1.0.0', async (t) => {
+test('la guía vieja se reconoce aunque se editen su título y su primer párrafo', async (t) => {
+  const instructions = retiredGuide.replace(/^# Universal[\s\S]*?(?=## Required)/, '# Reglas de la tienda\n\nVendemos zapatos.\n\n');
+  const root = await legacyProject(t, { instructions });
+  await runUpgrade({ apply: true, targetRoot: root });
+  assert.equal((await read(root, 'AGENTS.md')).split('## Reglas de este proyecto\n\n')[1], '# Reglas de la tienda\n\nVendemos zapatos.\n');
+});
+
+test('una excepción anidada conserva la regla de la que cuelga', async (t) => {
+  const instructions = retiredGuide.replace('- Do not auto-delete dead code.\n', '- Do not auto-delete dead code.\n  - Excepto en `legacy/`.\n  - Y en `tmp/`.\n');
+  const root = await legacyProject(t, { instructions });
+  await runUpgrade({ apply: true, targetRoot: root });
+  assert.equal(
+    (await read(root, 'AGENTS.md')).split('## Reglas de este proyecto\n\n')[1],
+    '## Safety and evidence\n- Do not auto-delete dead code.\n  - Excepto en `legacy/`.\n  - Y en `tmp/`.\n',
+  );
+});
+
+test('una regla propia con signos de dólar llega sin cambios', async (t) => {
   const root = await project(t);
-  await put(root, '.project-os/instructions.md', '- Do not auto-delete dead code.\n');
+  await put(root, '.project-os/instructions.md', "- Escribe los precios como $$ o $& y nunca como $'.\n");
   await runBootstrapOrSync({ command: 'sync', targetRoot: root });
-  assert.match(await read(root, 'AGENTS.md'), /- Do not auto-delete dead code\.\n$/);
+  assert.ok((await read(root, 'AGENTS.md')).endsWith("- Escribe los precios como $$ o $& y nunca como $'.\n"));
+});
+
+test('unas reglas propias que repiten frases viejas se respetan enteras', async (t) => {
+  const root = await project(t);
+  const own = '# Mis reglas\n\n- Do not auto-delete dead code.\n- Keep one large change active at a time.\n- Read before writing; preserve unrelated work and stop on overlapping changes.\n- Precios en centavos.\n';
+  await put(root, '.project-os/instructions.md', own);
+  await runBootstrapOrSync({ command: 'sync', targetRoot: root });
+  assert.ok((await read(root, 'AGENTS.md')).endsWith(own));
 });
 
 test('una copia retirada con texto de la persona detiene upgrade sin escribir nada', async (t) => {

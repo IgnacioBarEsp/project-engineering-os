@@ -34,7 +34,7 @@
             ],
             "unsupportedSurfaces": [],
             "fallback": "AGENTS.md",
-            "degradation": "CLAUDE.md solo importa AGENTS.md: Claude Code lee AGENTS.md por su cuenta unicamente cuando no hay un CLAUDE.md en la carpeta ni por encima. Es contexto y no configuracion forzada; la fixture prueba el archivo, no la adherencia del modelo. Sin version minima publicada."
+            "degradation": "CLAUDE.md solo importa AGENTS.md. Desde v2.1.277 Claude Code lee AGENTS.md por su cuenta si no hay CLAUDE.md ni CLAUDE.local.md en la carpeta o por encima; el CLAUDE.md de usuario y el administrado no cuentan. La importacion cubre los demas casos, y para ella no hay version minima publicada. Es contexto y no configuracion forzada; la fixture prueba el archivo, no la adherencia del modelo."
           }
         },
         "pathRules": {
@@ -329,7 +329,7 @@
             ],
             "unsupportedSurfaces": [],
             "fallback": "AGENTS.md",
-            "degradation": "Cada regla se escribe en su propio archivo con selector; no hay un indice agregado. La fixture verifica selectores y cuerpos, no carga ni adherencia del modelo. Sin version minima publicada."
+            "degradation": "Cada regla se escribe en su propio archivo con selector; no hay un indice agregado. En la terminal, Cursor carga completos en cada sesion los .md de .claude/rules, tambien los que se generan para Claude Code. La fixture verifica selectores y cuerpos, no carga ni adherencia del modelo. Sin version minima publicada."
           }
         },
         "skills": {
@@ -445,7 +445,7 @@
               "copilot-jetbrains"
             ],
             "fallback": ".github/copilot-instructions.md",
-            "degradation": "El chat de GitHub.com, Visual Studio, JetBrains, Xcode y Eclipse no leen AGENTS.md; .github/copilot-instructions.md se conserva como puntero hacia el. Copilot es un servicio: el repositorio no puede observar una version minima."
+            "degradation": "El chat de GitHub.com, Visual Studio, JetBrains, Xcode y Eclipse no leen AGENTS.md; .github/copilot-instructions.md se conserva como puntero: solo pide abrir AGENTS.md, no lo carga, y GitHub no documenta que esas superficies lo sigan. Copilot es un servicio: el repositorio no puede observar una version minima."
           }
         },
         "pathRules": {
