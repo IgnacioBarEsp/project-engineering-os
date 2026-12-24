@@ -7,4 +7,4 @@
 ## 2. Verificación
 
 - [x] 2.1 Suite completa, controles, fixture normal, punto 2a de la aceptación y medida por agente.
-- [ ] 2.2 Revisión adversarial en contexto limpio, con sus hallazgos resueltos.
+- [x] 2.2 Revisión adversarial en contexto limpio: 0 Blockers, 5 Majors, 6 Minors, corregidos.

@@ -9,7 +9,7 @@
         "Review from an independent or clean context.",
         "Classify findings as Blocker, Major, Minor, or Question.",
         "Correct all Blockers and Majors before closure.",
-        "Use the adversarial checklist in AGENTS.md when the harness cannot invoke this skill."
+        "Follow the clean-review step in AGENTS.md when the harness cannot invoke this skill."
       ]
     },
     {
