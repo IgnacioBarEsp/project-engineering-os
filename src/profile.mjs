@@ -1,14 +1,15 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { access, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { runBootstrapOrSync } from './commands.mjs';
-import { CONFIG_RELATIVE_PATH, EXIT_CODES } from './constants.mjs';
+import { CONFIG_RELATIVE_PATH, DEFAULT_BLUEPRINT_ROOT, EXIT_CODES } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { readJsonFile, stableStringify } from './json.mjs';
 import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
 
 const CATALOG_RELATIVE_PATH = '.project-os/profiles.json';
+const WEB_CHECK_RELATIVE_PATH = '.project-os/web-check.mjs';
 const CORE_PROFILES = ['documentation', 'harness-tooling'];
 const USAGE = 'project-os profile <enable|disable> <perfil> [--target <ruta>] [--json]';
 
@@ -22,6 +23,14 @@ async function readProjectJson(root, relative) {
     });
   }
   return { absolute, relative, raw: await readFile(absolute), value };
+}
+
+/** Escribe el JSON con la sangría, los fines de línea y el final que ya tenía el archivo. */
+function formatLike(raw, value) {
+  const text = raw.toString('utf8');
+  const indent = text.match(/^[ \t]+(?=")/m)?.[0] ?? '';
+  const json = JSON.stringify(value, null, indent) + (text.endsWith('\n') ? '\n' : '');
+  return text.includes('\r\n') ? json.replaceAll('\n', '\r\n') : json;
 }
 
 /** Cambia los dos archivos que declaran perfiles y sincroniza; si sync no puede aplicar, los deja como estaban. */
@@ -40,30 +49,36 @@ export async function runProfile({ active, id, targetRoot = process.cwd() }) {
     });
   }
 
-  const toggle = (list = []) => (
-    active ? [...new Set([...list, id])] : list.filter((entry) => entry !== id)
-  );
-  config.value.activeProfiles = toggle(config.value.activeProfiles ?? catalog.value.active);
-  catalog.value.active = toggle(catalog.value.active);
-  profile.active = active;
-  const decision = `project-os profile enable ${id}`;
-  if (active) profile.activationDecision ??= decision;
-  else if (profile.activationDecision === decision) delete profile.activationDecision;
+  // Un perfil declarado en un solo archivo cuenta como activo: así un comando basta aunque haya varios a medias.
+  const selected = new Set([...config.value.activeProfiles ?? [], ...catalog.value.active ?? []]);
+  if (active) selected.add(id);
+  else selected.delete(id);
+  config.value.activeProfiles = [...selected];
+  catalog.value.active = [...selected];
+  for (const entry of profiles) {
+    const decision = `project-os profile enable ${entry.id}`;
+    entry.active = selected.has(entry.id);
+    if (entry.active && !CORE_PROFILES.includes(entry.id)) entry.activationDecision ??= decision;
+    else if (entry.activationDecision === decision) delete entry.activationDecision;
+  }
 
   const changed = [config, catalog].filter(({ raw, value }) => (
     JSON.stringify(JSON.parse(raw)) !== JSON.stringify(value)
   ));
   try {
-    for (const { absolute, value } of changed) {
-      await writeFile(absolute, `${JSON.stringify(value, null, 2)}\n`);
-    }
+    for (const { absolute, raw, value } of changed) await writeFile(absolute, formatLike(raw, value));
     const sync = await runBootstrapOrSync({ command: 'sync', targetRoot: root });
+    const targets = (operation) => (
+      sync.plan.operations.filter((item) => item.operation === operation).map((item) => item.target)
+    );
     return {
       command: `profile ${active ? 'enable' : 'disable'}`,
-      created: sync.plan.operations.filter((item) => item.operation === 'create').map((item) => item.target),
+      created: targets('create'),
       profile: id,
       status: changed.length > 0 || sync.mutationPerformed ? 'APPLIED' : 'IN_SYNC',
       transaction: sync.transaction.transactionId,
+      updated: [...changed.map(({ relative }) => relative), ...targets('update')],
+      webCheck: await access(join(root, WEB_CHECK_RELATIVE_PATH)).then(() => true, () => false),
     };
   } catch (error) {
     for (const { absolute, raw } of changed) await writeFile(absolute, raw);
@@ -71,12 +86,21 @@ export async function runProfile({ active, id, targetRoot = process.cwd() }) {
   }
 }
 
-function profileText({ command, created, profile, status }) {
-  const lines = [`[${status}] ${command} ${profile}`, ...created.map((target) => `Creado: ${target}`)];
+function profileText({ command, created, profile, status, updated, webCheck }) {
+  const lines = [
+    `[${status}] ${command} ${profile}`,
+    ...created.map((target) => `Creado: ${target}`),
+    ...updated.map((target) => `Actualizado: ${target}`),
+  ];
   if (command === 'profile enable') {
     lines.push('Comprueba el resultado con project-os doctor.');
-    if (profile === 'ui') {
-      lines.push('Opcional: declara tus rutas en .project-os/web-check.mjs y, con la web en marcha, ejecuta node .project-os/web-check.mjs');
+    if (profile === 'ui' && webCheck) {
+      lines.push(`Opcional: con la web en marcha, ejecuta node ${WEB_CHECK_RELATIVE_PATH} http://localhost:3000 con tu dirección.`);
+    } else if (profile === 'ui') {
+      lines.push(
+        `No está ${WEB_CHECK_RELATIVE_PATH}: el proyecto lo quitó y sync no lo repone. Si lo quieres, cópialo de`,
+        `  ${join(DEFAULT_BLUEPRINT_ROOT, 'core', 'project-os', 'web-check.mjs')}`,
+      );
     }
   }
   return `${lines.join('\n')}\n`;

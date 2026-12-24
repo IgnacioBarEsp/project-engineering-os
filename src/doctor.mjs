@@ -285,6 +285,12 @@ function declaresScript(manifest, name) {
   return typeof script === "string" && script.trim() !== "" && !script.includes("no test specified");
 }
 
+// Qué escribir cuando falta un comando cuyo contenido no es evidente. Sin nombrar un framework.
+const SCRIPT_HINTS = Object.freeze({
+  test: 'test: el comando que corre tus pruebas una vez y termina; con el corredor de Node, "node --test".',
+  typecheck: "typecheck: el comando de tu lenguaje que revisa los tipos sin generar archivos.",
+});
+
 function technicalEvidenceReadCause(error) {
   if (error?.code === "PATH_TRAVERSAL") return "La ruta intenta salir de la raíz del repositorio.";
   if (error?.code === "PATH_INVALID") return "La ruta no es relativa o no usa una forma admitida.";
@@ -717,11 +723,24 @@ export async function collectDoctorReport({
     ".project-os/profiles/catalog.json",
   ]);
   const config = location?.configuration ?? null;
-  const active = activeProfiles(config, profileData.value);
+  const catalogReadable = Array.isArray(profileData.value?.profiles)
+    && (profileData.value.active === undefined || Array.isArray(profileData.value.active));
+  const catalogBroken = !catalogReadable && await exists(path.join(root, profileData.relative));
+  if (catalogBroken) {
+    results.push(result({
+      id: "profiles.catalog",
+      status: "FAIL",
+      summary: "No se pudo leer el catálogo de perfiles",
+      cause: `${profileData.relative} existe, pero no es JSON válido o no declara la lista profiles. No se sabe qué perfiles están activos.`,
+      remediation: `Corrige ${profileData.relative} o recupéralo de Git.`,
+      evidence: { catalog: profileData.relative },
+    }));
+  }
+  const active = catalogBroken ? new Set() : activeProfiles(config, profileData.value);
   const canonicalProfileCatalog = await readJson(
     path.join(PACKAGE_ROOT, "blueprint/core/project-os/profiles.json"),
   );
-  for (const profile of TECHNICAL_PROFILES) {
+  for (const profile of catalogBroken ? [] : TECHNICAL_PROFILES) {
     if (!active.has(profile)) {
       results.push(result({
         id: `profile.${profile}`,
@@ -761,7 +780,7 @@ export async function collectDoctorReport({
         ? `package.json no declara: ${missing.join(", ")}.`
         : `package.json declara ${scripts.join(", ")}. El doctor no los ejecuta.`,
       remediation: missing.length > 0
-        ? `Agrega ${missing.join(", ")} a scripts en package.json, o deja en projectScripts de ${profileData.relative} solo los que el proyecto usa.`
+        ? `Agrega ${missing.join(", ")} a scripts en package.json, o deja en projectScripts de ${profileData.relative} solo los que el proyecto usa. ${missing.map((name) => SCRIPT_HINTS[name]).filter(Boolean).join(" ")}`.trim()
         : "Ninguna.",
       evidence: { active: true, catalog: profileData.relative, missing, scripts },
     }));

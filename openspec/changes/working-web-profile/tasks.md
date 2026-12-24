@@ -6,6 +6,6 @@
 
 ## 2. Verificación
 
-- [x] 2.1 Cada prueba nueva falla al quitar su arreglo.
-- [x] 2.2 Suite completa, fixture y controles del repositorio.
-- [ ] 2.3 Revisión adversarial en contexto limpio.
+- [ ] 2.1 Cada comportamiento nuevo tiene una prueba que falla al quitarlo.
+- [ ] 2.2 Suite completa, fixture y controles del repositorio.
+- [ ] 2.3 Revisión adversarial en contexto limpio y corrección de sus hallazgos.

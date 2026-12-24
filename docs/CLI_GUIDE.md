@@ -78,19 +78,25 @@ instalan ni autentican. Rollback sí modifica archivos propios tras comparar has
 
 `profile enable ui` activa el perfil web en un solo paso. Desde entonces `doctor` avisa si tu `package.json` no
 declara `lint`, `typecheck`, `test` o `build`; no los ejecuta. Si tu proyecto no usa alguno, deja en
-`projectScripts` de `.project-os/profiles.json` solo los que sí usa. `profile disable ui` lo revierte.
+`projectScripts` de `.project-os/profiles.json` solo los que sí usa. `profile disable ui` lo revierte; `rollback` por sí solo no, porque el perfil sigue
+declarado, y te dice qué comando falta.
 
 También crea `.project-os/web-check.mjs`, una comprobación opcional que es tuya para editar. Declara tus rutas
 en `ROUTES` y, con la web en marcha, ejecútala con su dirección:
 
 ```sh
-node .project-os/web-check.mjs http://localhost:5173
+node .project-os/web-check.mjs http://localhost:3000
 ```
 
 Abre cada ruta a 360 y 1280 px y falla si hay desborde horizontal, errores de consola o problemas de
-accesibilidad serios o críticos según axe. Necesita `playwright` y `@axe-core/playwright` en tu proyecto: si
-faltan, imprime el comando para instalarlos y sale con `2`. No reemplaza una revisión con teclado, con lector
-de pantalla ni en un teléfono real.
+accesibilidad serios o críticos según axe. Si la dirección trae ruta, comprueba solo esa. Cada línea muestra la
+URL final y el título, para que confirmes que miró la página correcta. Lo que puede quedar cortado y lo que axe
+no pudo decidir salen como aviso y no fallan.
+
+Sale con `2` si no pudo comprobar: falta la dirección, la web no responde, la página está vacía o faltan
+`playwright` y `@axe-core/playwright` en tu proyecto. En ese caso imprime el comando para instalarlos. No prueba
+clics, contenido que aparece más tarde ni páginas tras iniciar sesión, y no reemplaza una revisión con teclado,
+con lector de pantalla ni en un teléfono real.
 
 También guarda las capturas en `.project-os/web-check/`, que Git ignora. Sirven para una lectura en frío: alguien
 sin contexto mira solo la imagen y dice para qué sirve la página. Los pasos están en

@@ -57,7 +57,7 @@ consumidor para verificar el blueprint. La omisión no aplica a `sync --dry-run`
 En un consumidor, `project-os profile enable <perfil> --target .` activa un perfil técnico y
 `profile disable` lo desactiva. El comando cambia `.project-constructor/config.json` y
 `.project-os/profiles.json` a la vez y sincroniza; si `sync` encuentra un conflicto, deja ambos como
-estaban. En este upstream, que no tiene ese `config.json`, los perfiles se editan a mano en
+estaban. Un perfil declarado en uno solo de los dos cuenta como activo. En este upstream, que no tiene ese `config.json`, los perfiles se editan a mano en
 `.project-os/profiles.json`: flag `active`, lista `active` y `activationDecision`. Los dos perfiles de base
 permanecen activos.
 
@@ -67,7 +67,8 @@ permanecen activos.
   `package.json` de la raíz los declara todos y `WARN` si falta alguno, con su nombre y cómo agregarlo. El
   proyecto puede acortar la lista en su catálogo.
 - Sin `projectScripts`: `SKIP`. El doctor no puede verificar un modelo de amenazas o una migración, y no los
-  da por cumplidos.
+  da por cumplidos. Los nombra bajo el veredicto, en «Activos sin comprobar».
+- Si `.project-os/profiles.json` existe y no se puede leer: `FAIL` en `profiles.catalog`.
 
 Un `PASS` significa que los comandos existen, no que pasaron: el doctor es de solo lectura y no los ejecuta.
 

@@ -25,16 +25,26 @@ An installed tool does not activate a profile. Activate one after discovery, whe
 npx project-os profile enable ui --target .
 ```
 
-`profile disable` reverts it. Neither installs dependencies nor edits `package.json`.
+`profile disable` reverts it; `rollback` alone does not, because the profile stays declared. Neither installs dependencies nor edits `package.json`.
 
 With `ui` active, `doctor` warns when `package.json` does not declare a script listed in the profile's
 `projectScripts`. It never runs them; keep in that list only the scripts the project uses. The
-other profiles have no automatic check, so `doctor` reports them as `SKIP`, never as `PASS`.
+other profiles have no automatic check, so `doctor` reports them as `SKIP`, never as `PASS`, and lists them
+under the verdict.
 
 Enabling `ui` also seeds `.project-os/web-check.mjs`, an optional project-owned check. List your routes in
-`ROUTES` and run it while the site is up: `node .project-os/web-check.mjs http://localhost:5173`. It fails on
-horizontal overflow at 360 or 1280 px, console errors, and serious or critical axe findings. Playwright and
-axe are dependencies of the project; when they are missing, it prints the install command and exits with `2`.
+`ROUTES` and run it with the address of your running site, for example
+`node .project-os/web-check.mjs http://localhost:3000`. An address with a path checks only that path. Each line
+shows the final URL and title: read them to confirm it checked the page you meant.
+
+| Exit | Meaning |
+|---|---|
+| `1` | Horizontal overflow at 360 or 1280 px, a console error, or a serious or critical axe finding. |
+| `2` | It could not check: no address, no answer, an empty page, or missing Playwright or axe. |
+| `0` | None of the above. Clipped content and what axe could not decide are printed as notes. |
+
+It does not test clicks, content that appears later, or pages behind a login. Playwright and axe are
+dependencies of the project; when they are missing, it prints the install command.
 
 It also saves a full-page screenshot per route and width in `.project-os/web-check/`, which Git ignores. Use
 them for an optional cold read of a new screen, a landing page or a button label, not for color or spacing:

@@ -10,6 +10,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 
 import { runBootstrapOrSync } from '../src/commands.mjs';
 import { collectDoctorReport } from '../src/doctor.mjs';
+import { formatHuman } from '../src/report.mjs';
 
 const CLI = fileURLToPath(new URL('../bin/project-os.mjs', import.meta.url));
 const CONFIG = '.project-constructor/config.json';
@@ -53,7 +54,9 @@ test('profile enable ui activa el perfil con un comando y repetirlo no cambia na
 
   const enabled = cli(root, 'profile', 'enable', 'ui');
   assert.equal(enabled.code, 0, enabled.out);
-  assert.match(enabled.out, /web-check\.mjs/);
+  assert.match(enabled.out, /^Creado: \.project-os\/web-check\.mjs$/m);
+  for (const file of [CONFIG, CATALOG, 'AGENTS.md']) assert.ok(enabled.out.includes(`Actualizado: ${file}\n`), enabled.out);
+  assert.match(enabled.out, /node \.project-os\/web-check\.mjs http:\/\/localhost:3000/);
 
   const catalog = await json(root, CATALOG);
   assert.ok((await json(root, CONFIG)).activeProfiles.includes('ui'));
@@ -107,10 +110,59 @@ test('profile enable repara una activación hecha a medias', async (t) => {
   const config = await json(root, CONFIG);
   config.activeProfiles.push('ui');
   await writeFile(path.join(root, CONFIG), `${JSON.stringify(config, null, 2)}\n`);
-  assert.match(cli(root, 'sync').out, /PROJECT_OS_PROFILE_SELECTION_DRIFT/);
+  const drift = cli(root, 'sync').out;
+  assert.match(drift, /PROJECT_OS_PROFILE_SELECTION_DRIFT/);
+  assert.match(drift, /profile enable ui[\s\S]*profile disable ui/);
 
   assert.equal(cli(root, 'profile', 'enable', 'ui').code, 0);
   assert.equal(cli(root, 'sync', '--check').code, 0);
+
+  // Con dos perfiles a medias, arreglar uno no puede chocar con el otro.
+  config.activeProfiles.push('ai', 'infra-deploy');
+  await writeFile(path.join(root, CONFIG), `${JSON.stringify(config, null, 2)}\n`);
+  const disabled = cli(root, 'profile', 'disable', 'ai');
+  assert.equal(disabled.code, 0, disabled.out);
+  assert.equal(cli(root, 'sync', '--check').code, 0);
+  assert.deepEqual((await json(root, CATALOG)).active, (await json(root, CONFIG)).activeProfiles);
+  assert.deepEqual((await json(root, CATALOG)).active, ['documentation', 'harness-tooling', 'ui', 'infra-deploy']);
+});
+
+test('profile conserva la sangría y los fines de línea de los dos archivos', async (t) => {
+  const root = await governedProject(t);
+  const written = {};
+  for (const [file, indent, tail] of [[CONFIG, '\t', ''], [CATALOG, '    ', '\r\n']]) {
+    written[file] = JSON.stringify(await json(root, file), null, indent).replaceAll('\n', '\r\n') + tail;
+    await writeFile(path.join(root, file), written[file]);
+  }
+  assert.equal(cli(root, 'profile', 'enable', 'ui').code, 0);
+  assert.match(await bytes(root, CONFIG), /\r\n\t\t"ui"\r\n/);
+  assert.match(await bytes(root, CATALOG), /\r\n {8}"ui"\r\n/);
+  assert.equal(cli(root, 'profile', 'disable', 'ui').code, 0);
+  for (const file of [CONFIG, CATALOG]) assert.equal(await bytes(root, file), written[file]);
+});
+
+test('profile enable ui no manda ejecutar un web-check que el proyecto borró', async (t) => {
+  const root = await governedProject(t);
+  cli(root, 'profile', 'enable', 'ui');
+  await rm(path.join(root, WEB_CHECK));
+  const again = cli(root, 'profile', 'enable', 'ui');
+  assert.equal(again.code, 0, again.out);
+  assert.match(again.out, /No está \.project-os\/web-check\.mjs/);
+  assert.doesNotMatch(again.out, /ejecuta node/);
+});
+
+test('rollback dice que el perfil sigue declarado y con qué comando se resuelve', async (t) => {
+  const root = await governedProject(t);
+  const { transaction } = JSON.parse(cli(root, 'profile', 'enable', 'ui', '--json').out);
+  const undone = cli(root, 'rollback', '--transaction', transaction);
+  assert.equal(undone.code, 0, undone.out);
+  assert.match(undone.out, /ui[\s\S]*project-os profile enable ui[\s\S]*project-os profile disable ui/);
+  assert.equal(cli(root, 'profile', 'disable', 'ui').code, 0);
+  assert.equal(cli(root, 'sync', '--check').code, 0);
+
+  await rm(path.join(root, '.claude/rules/project-os.md'));
+  const repaired = JSON.parse(cli(root, 'sync', '--json').out).transaction.transactionId;
+  assert.doesNotMatch(cli(root, 'rollback', '--transaction', repaired).out, /project-os profile/);
 });
 
 test('si sync no puede aplicar, profile enable no deja el perfil a medias', async (t) => {
@@ -156,6 +208,8 @@ test('doctor avisa qué script falta y cómo agregarlo, sin FAIL', async (t) => 
   assert.deepEqual(missing.evidence.missing, ['test']);
   assert.match(missing.cause, /test/);
   assert.match(missing.remediation, /package\.json/);
+  assert.match(missing.remediation, /node --test/);
+  assert.doesNotMatch(missing.remediation, /tipos/);
 
   await setScripts(root, { test: 'echo "Error: no test specified" && exit 1' });
   assert.deepEqual((await profileResult(root)).evidence.missing, ['test'], 'el relleno de npm init no es una prueba');
@@ -168,6 +222,7 @@ test('el proyecto puede acortar su lista y un catálogo anterior usa la del paqu
   const root = await governedProject(t, { lint: 'eslint .', test: 'node --test', build: 'vite build' });
   cli(root, 'profile', 'enable', 'ui');
   assert.deepEqual((await profileResult(root)).evidence.missing, ['typecheck']);
+  assert.match((await profileResult(root)).remediation, /tipos/);
 
   const catalog = await json(root, CATALOG);
   const ui = catalog.profiles.find((entry) => entry.id === 'ui');
@@ -188,4 +243,23 @@ test('un perfil sin comprobación automática queda SKIP y nunca PASS', async (t
   assert.equal(entry.status, 'SKIP');
   assert.equal(entry.evidence.active, true);
   assert.match(entry.cause, /no puede verificar/);
+
+  const report = await collectDoctorReport({ target: root });
+  assert.equal(formatHuman(report).split('\n')[2], 'Activos sin comprobar: auth-security');
+  assert.equal(cli(root, 'profile', 'disable', 'auth-security').code, 0);
+  assert.doesNotMatch(formatHuman(await collectDoctorReport({ target: root })), /Activos sin comprobar/);
+});
+
+test('doctor falla si el catálogo de perfiles existe y no se puede leer', async (t) => {
+  const root = await governedProject(t, ALL_SCRIPTS);
+  const catalog = async () => (await collectDoctorReport({ target: root })).results.filter((entry) => entry.id.startsWith('profile'));
+  assert.ok((await catalog()).every((entry) => entry.status === 'SKIP'));
+  for (const broken of ['{roto', '[]', '{"profiles": 3}', '{"active": "ui", "profiles": []}']) {
+    await writeFile(path.join(root, CATALOG), broken);
+    const [entry, ...rest] = await catalog();
+    assert.equal(entry.id, 'profiles.catalog', broken);
+    assert.equal(entry.status, 'FAIL');
+    assert.match(entry.cause, /profiles\.json/);
+    assert.deepEqual(rest, [], 'sin catálogo no se sabe qué perfiles están activos');
+  }
 });

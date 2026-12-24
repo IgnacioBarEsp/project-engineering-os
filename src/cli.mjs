@@ -337,6 +337,9 @@ function humanRollback(result) {
     `[${result.status}] rollback`,
     `Transacción: ${result.transactionId}`,
     `Restauraciones: ${result.restored}`,
+    ...result.pendingProfiles.map((id) => (
+      `Falta decidir el perfil ${id}: el rollback no cambia los perfiles declarados. Ejecuta project-os profile enable ${id} para aplicarlo o project-os profile disable ${id} para quitarlo.`
+    )),
     '',
   ].join('\n');
 }
