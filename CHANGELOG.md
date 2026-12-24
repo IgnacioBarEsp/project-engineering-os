@@ -8,6 +8,10 @@
   [árbol público de documentación](https://github.com/IgnacioBarEsp/project-engineering-os/tree/main/docs).
 - Las nuevas evidencias de release incluyen cantidad de archivos y bytes sin comprimir del tarball,
   además de su tamaño comprimido existente.
+- `sync --check` y `doctor` ya no fallan por instalar una dependencia, editar el README o clonar en Windows
+  con `core.autocrlf=true`. Siguen avisando al editar un archivo gobernado como `AGENTS.md`, borrar uno
+  sembrado o cambiar la configuración de PEOS. No hace falta un `.gitattributes` (#232). Los recibos de
+  perfiles técnicos aún comparan bytes exactos y fallan en un clon con CRLF.
 - Los proyectos nuevos reciben `cross-spawn` 7.1.2 mediante `overrides`: OpenSpec 1.6.0 fija 7.0.6, que tiene
   un aviso crítico y dos altos (#228). `upgrade` no lo agrega a proyectos existentes: añade
   `"overrides": { "cross-spawn": "7.1.2" }` a su `package.json` y ejecuta `npm install`.
