@@ -14,8 +14,8 @@ No exige al usuario instalar el Node de esta tabla. [Estado de entregas en GitHu
 | Sistema | Node probado en CI | Contrato |
 |---|---|---|
 | Ubuntu | 22.22.0, 24.x, 26.x | suite, fixture y tarball |
-| Windows | 22.22.0, 26.x | misma CLI sin dependencia Bash |
-| macOS | 22.22.0, 26.x | misma CLI y rutas portables |
+| Windows | 22.22.0, 24.x, 26.x | misma CLI sin dependencia Bash |
+| macOS | 22.22.0, 24.x, 26.x | misma CLI y rutas portables |
 
 Rango soportado: `^22.22.0 || ^24.18.0 || ^26.13.0`. Node 24 LTS es la línea recomendada y `.nvmrc` fija
 24.18.0. La versión 1.0.0 no acepta Node 26; las posteriores sí.

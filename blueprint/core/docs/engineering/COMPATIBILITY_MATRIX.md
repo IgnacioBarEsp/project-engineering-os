@@ -77,8 +77,8 @@ the six capabilities. Resemblance to an already supported surface never promotes
 | Environment | Runtime configured in advisory CI | Contract |
 |---|---|---|
 | Ubuntu | Node 22.22.0, 24.x and 26.x | Locked install, parity check, OPSX check, doctor JSON, and OpenSpec validation |
-| Windows | Node 22.22.0 and 26.x | Same commands through npm and the Node runtime; no Bash dependency in the constructor |
-| macOS | Node 22.22.0 and 26.x | Same commands through npm and the Node runtime |
+| Windows | Node 24.x | Same commands through npm and the Node runtime; no Bash dependency in the constructor |
+| macOS | Node 24.x | Same commands through npm and the Node runtime |
 
 The supported Node range is `^22.22.0 || ^24.18.0 || ^26.13.0`; Node 24 is recommended. Support
 follows upstream LTS lines: a line enters once it is LTS, and the minimum advances when a supported line

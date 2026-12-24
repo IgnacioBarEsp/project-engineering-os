@@ -31,11 +31,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The recommended line on every system, the other supported lines on Linux, where minutes cost less.
         os: [ubuntu-latest, windows-latest, macos-latest]
-        node: ["22.22.0", "26.x"]
+        node: ["24.x"]
         include:
           - os: ubuntu-latest
-            node: "24.x"
+            node: "22.22.0"
+          - os: ubuntu-latest
+            node: "26.x"
     env:
       CI: "true"
       DO_NOT_TRACK: "1"

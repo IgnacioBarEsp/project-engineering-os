@@ -1,15 +1,15 @@
 ## MODIFIED Requirements
 
 ### Requirement: The core and generated consumer support only declared maintained Node LTS lines
-The upstream core and generated consumer SHALL declare the identical Node engine range `^22.22.0 || ^24.18.0 || ^26.13.0`. The project SHALL test the exact Node 22 minimum and the newest supported line on Ubuntu, Windows and macOS, and every other supported line on at least one of them. Runtime checks and active compatibility guidance SHALL identify Node 24 as recommended, explain that Node 20 reached EOL on 2026-04-30, and state the next dated support-policy review. A Node line SHALL NOT be included until it is LTS and a policy review approves it; its minimum SHALL NOT precede its first LTS release.
+The upstream core and generated consumer SHALL declare the identical Node engine range `^22.22.0 || ^24.18.0 || ^26.13.0`. Core CI SHALL test the exact Node 22 minimum and every other supported line on Ubuntu, Windows and macOS. The generated consumer workflow SHALL test the recommended line on those three systems and the other supported lines on Ubuntu. Runtime checks and active compatibility guidance SHALL identify Node 24 as recommended, explain that Node 20 reached EOL on 2026-04-30, and state the next dated support-policy review. A Node line SHALL NOT be included until it is LTS and a policy review approves it; its minimum SHALL NOT precede its first LTS release.
 
 #### Scenario: Supported minimum and recommended runtimes are reported consistently
 - **WHEN** the root package, generated package, doctor, CLI and compatibility guidance are inspected
 - **THEN** they agree on `^22.22.0 || ^24.18.0 || ^26.13.0`
-- **AND** core CI and the generated consumer workflow run Node 22.22.0 and Node 26 on all three operating systems and Node 24 on Ubuntu
+- **AND** core CI runs Node 22.22.0, 24 and 26 on all three operating systems, and the generated consumer workflow runs Node 24 on all three and Node 22.22.0 and 26 on Ubuntu
 
 #### Scenario: An active file declares a different range
-- **WHEN** a manifest, lockfile, seeded file or active guide states a range other than the one the runtime check enforces
+- **WHEN** a file outside the historical records, the app and the tests states a range other than the one the runtime check enforces
 - **THEN** the test suite fails and names that file
 
 #### Scenario: EOL or unsupported Node versions are rejected

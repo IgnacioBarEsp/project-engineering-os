@@ -8,7 +8,7 @@ Refs [#240](https://github.com/IgnacioBarEsp/project-engineering-os/issues/240),
 
 - El rango soportado pasa a `^22.22.0 || ^24.18.0 || ^26.13.0` en la CLI, `doctor`, los manifiestos, los locks y lo que recibe un proyecto nuevo.
 - El rango se define en `src/runtime-support.mjs`; una prueba falla si otro archivo declara uno distinto.
-- La CI del núcleo y la sembrada prueban 22.22.0 y 26.x en tres sistemas, y 24.x en Linux.
+- La CI del núcleo prueba 22.22.0, 24.x y 26.x en tres sistemas. La sembrada prueba 24.x en tres sistemas y las otras dos en Linux.
 - La política de compatibilidad explica cada mínimo y fija la próxima revisión para el 30 de abril de 2027, fin de vida de Node 22.
 
 ## Capabilities

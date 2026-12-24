@@ -14,9 +14,11 @@ El rango estaba escrito a mano en código, manifiestos, locks, metadata sembrada
 
 No se suben 22 ni 24: quitaría soporte sin una razón comprobada.
 
-**Un solo módulo define el rango.** `runtime-support.mjs` lo arma desde una lista de mínimos, y de ahí salen la comprobación, los mensajes y la entrada del lock sembrado. JSON y Markdown no pueden importarlo, así que una prueba recorre los archivos activos y compara.
+**Un solo módulo define el rango.** `runtime-support.mjs` lo arma desde una lista de mínimos, y de ahí salen la comprobación, los mensajes y la entrada del lock sembrado. JSON y Markdown no pueden importarlo, así que una prueba recorre los archivos del repositorio y compara. Quedan fuera los históricos, la app y las propias pruebas. Reconoce rangos que empiezan por `^22`; no entiende una frase como «Node 22 o superior».
 
-**Matriz: extremos en tres sistemas, línea intermedia en Linux.** Un fallo exclusivo de Node 24 que no aparezca en 22 ni en 26 es el caso menos probable. Son 7 trabajos en vez de 9. La matriz sembrada usa la misma combinación.
+**Matriz del núcleo: las tres líneas en los tres sistemas.** Son 9 trabajos. El repositorio es público, así que no cuestan, y ninguno tarda tanto como el de la app en Linux. Dejar 24.x solo en Linux quitaba de Windows la línea recomendada.
+
+**Matriz sembrada: 24.x en tres sistemas y las otras en Linux.** Son 5 trabajos, uno menos que hoy. Un proyecto privado paga los minutos, y los de macOS son los más caros.
 
 **Node 24 sigue recomendada.** Es la que fijan `.nvmrc` y la app. Cambiarla es otra decisión.
 

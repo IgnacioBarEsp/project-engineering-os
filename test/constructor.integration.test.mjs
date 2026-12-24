@@ -419,7 +419,7 @@ test("bootstrap prepara un repositorio Git vacío sin copiar un runtime editable
     path.join(baselineRoot, ".github", "workflows", "project-constructor.yml"),
     "utf8",
   );
-  assert.match(consumerWorkflow, /node: \["22\.22\.0", "26\.x"\]/);
+  assert.match(consumerWorkflow, /node: \["24\.x"\]/);
   assert.doesNotMatch(consumerWorkflow, /20\.20\.0/);
   assert.equal(await exists(path.join(baselineRoot, "AGENTS.md")), true);
   assert.equal(await exists(path.join(baselineRoot, "openspec", "config.yaml")), true);

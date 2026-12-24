@@ -9,4 +9,4 @@
 
 - [x] 2.1 `npm ci`, suite y fixtures normal y aislado con Node 26 real, en 26.13.0 y en la última versión.
 - [x] 2.2 Suite completa con Node 24.18.0 y controles del repositorio.
-- [ ] 2.3 Revisión adversarial en contexto limpio.
+- [x] 2.3 Revisión adversarial en contexto limpio: un Major y dos Minors, corregidos.

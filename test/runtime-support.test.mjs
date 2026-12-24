@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -82,39 +84,46 @@ test('manifests, lockfiles and seeded metadata declare the enforced range', asyn
   });
 });
 
-// ADRs, the changelog and archived changes keep the range that was true when they were written.
-test('active guides and seeded documents never state another range', async () => {
-  const guides = ['README.md'];
-  for (const directory of ['docs', 'blueprint']) {
-    for (const file of await readdir(path.join(root, directory), { recursive: true })) {
-      const relative = `${directory}/${file.split(path.sep).join('/')}`;
-      if (relative.endsWith('.md') && !relative.startsWith('docs/adr/')) guides.push(relative);
-    }
-  }
+// ADRs, the changelog and archived changes keep the range that was true when they were written. Tests
+// assert ranges on purpose, and apps/ has its own runtime.
+const HISTORICAL = /^(?:apps\/|docs\/adr\/|openspec\/|test\/|CHANGELOG\.md$)/;
+
+test('no tracked or new file states another range', async () => {
+  const listed = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' });
   const stated = [];
-  for (const guide of guides) {
-    for (const [range] of (await read(guide)).matchAll(/\^22\.\d+\.\d+(?: \|\| [\^~>=]*\d+(?:\.\d+)*)*/g)) {
-      stated.push(guide);
-      assert.equal(range, SUPPORTED_NODE_RANGE, guide);
+  for (const file of listed.split('\n').filter((name) => name && !HISTORICAL.test(name) && existsSync(path.join(root, name)))) {
+    for (const [range] of (await read(file)).matchAll(/\^22\.\d+\.\d+(?: \|\| [\^~>=]*\d+(?:\.\d+)*)*/g)) {
+      stated.push(file);
+      assert.equal(range, SUPPORTED_NODE_RANGE, file);
     }
   }
   assert.ok(stated.includes('docs/COMPATIBILITY.md') && stated.includes('README.md'), 'the guides state the range');
+  assert.equal(isSupportedNode((await read('.nvmrc')).trim()), true, '.nvmrc');
 });
 
-test('core CI and the seeded workflow run both ends of the range on three systems and the rest on Linux', async () => {
-  const floors = SUPPORTED_NODE_RANGE.split(' || ').map((line) => line.slice(1));
-  const floating = (floor) => `${floor.split('.')[0]}.x`;
-  const matrix = [
-    '        os: [ubuntu-latest, windows-latest, macos-latest]',
-    `        node: ["${floors[0]}", "${floating(floors.at(-1))}"]`,
-    '        include:',
-    ...floors.slice(1, -1).flatMap((floor) => [
-      '          - os: ubuntu-latest',
-      `            node: "${floating(floor)}"`,
-    ]),
-    '',
-  ].join('\n');
-  for (const workflow of ['.github/workflows/ci.yml', 'blueprint/core/github/workflows/project-constructor.yml']) {
-    assert.ok((await read(workflow)).includes(matrix), `${workflow} must run:\n${matrix}`);
+test('core CI runs every line on three systems and the seeded workflow runs the recommended one', async () => {
+  const [oldest, recommended, newest] = SUPPORTED_NODE_RANGE.split(' || ')
+    .map((line, index) => (index === 0 ? line.slice(1) : `${line.slice(1).split('.')[0]}.x`));
+  const systems = '        os: [ubuntu-latest, windows-latest, macos-latest]';
+  const expected = {
+    '.github/workflows/ci.yml': [systems, `        node: ["${oldest}", "${recommended}", "${newest}"]`, '    steps:', ''],
+    'blueprint/core/github/workflows/project-constructor.yml': [
+      systems, `        node: ["${recommended}"]`, '        include:',
+      ...[oldest, newest].flatMap((node) => ['          - os: ubuntu-latest', `            node: "${node}"`]), '    env:', '',
+    ],
+  };
+  for (const [workflow, lines] of Object.entries(expected)) {
+    assert.ok((await read(workflow)).includes(lines.join('\n')), `${workflow} must run:\n${lines.join('\n')}`);
+  }
+  const all = `${oldest}, ${recommended}, ${newest}`;
+  const documented = {
+    'docs/COMPATIBILITY.md': ['Ubuntu', 'Windows', 'macOS'].map((system) => `| ${system} | ${all} |`),
+    'blueprint/core/docs/engineering/COMPATIBILITY_MATRIX.md': [
+      `| Ubuntu | Node ${oldest}, ${recommended} and ${newest} |`, `| Windows | Node ${recommended} |`, `| macOS | Node ${recommended} |`,
+    ],
+  };
+  for (const [guide, rows] of Object.entries(documented)) {
+    const text = await read(guide);
+    for (const row of rows) assert.ok(text.includes(row), `${guide} must state: ${row}`);
   }
 });
