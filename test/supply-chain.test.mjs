@@ -16,6 +16,7 @@ import test from 'node:test';
 import {
   checkPackageAllowlist,
   checkCoreNoticeCoverage,
+  checkOverrides,
   checkPackageRoot,
   checkPackedFiles,
   checkRelativeMarkdownLinks,
@@ -631,5 +632,36 @@ test('release pack acepta solo estados LF coherentes con índice y worktree', ()
     { path: 'data/removed-lines.json', worktreeEol: 'none' },
     { path: 'data/added-line.json', worktreeEol: 'lf' },
     { path: 'unknown-state.txt', worktreeEol: 'unknown' },
+  ]);
+});
+
+test('los dos manifiestos sacan cross-spawn del rango vulnerable y sus locks lo respetan', async () => {
+  for (const directory of [packageRoot, path.join(packageRoot, 'blueprint', 'core')]) {
+    const manifest = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'));
+    const lock = JSON.parse(await readFile(path.join(directory, 'package-lock.json'), 'utf8'));
+    // GHSA-w3gc-668g-rf8f es el último de los tres avisos en quedar corregido: 7.1.1.
+    const [major, minor, patch] = manifest.overrides['cross-spawn'].split('.').map(Number);
+    assert.ok(major === 7 && (minor > 1 || (minor === 1 && patch >= 1)));
+    assert.deepEqual(checkOverrides(manifest, lock, 'lock'), []);
+    assert.equal(lock.packages['node_modules/@fission-ai/openspec'].version, '1.6.0');
+  }
+});
+
+test('check:package rechaza un override que el lock no cumple, flotante o sin uso', () => {
+  const manifest = { overrides: { 'cross-spawn': '7.1.2' } };
+  const lock = (version, location = 'node_modules/cross-spawn') => ({ packages: { [location]: { version } } });
+  assert.deepEqual(checkOverrides(manifest, lock('7.1.2'), 'x'), []);
+  assert.deepEqual(checkOverrides({}, lock('7.0.6'), 'x'), []);
+  assert.deepEqual(checkOverrides(manifest, lock('7.0.6'), 'x'), [
+    'x override cross-spawn: node_modules/cross-spawn is 7.0.6 != 7.1.2',
+  ]);
+  assert.deepEqual(checkOverrides(manifest, {
+    packages: { ...lock('7.1.2').packages, ...lock('7.0.6', 'node_modules/a/node_modules/cross-spawn').packages },
+  }, 'x'), ['x override cross-spawn: node_modules/a/node_modules/cross-spawn is 7.0.6 != 7.1.2']);
+  assert.deepEqual(checkOverrides(manifest, lock('7.1.2', 'node_modules/not-cross-spawn'), 'x'), [
+    'x override cross-spawn: unused',
+  ]);
+  assert.deepEqual(checkOverrides({ overrides: { 'cross-spawn': '^7.1.2' } }, lock('7.1.2'), 'x'), [
+    'x override cross-spawn: exact version required',
   ]);
 });
