@@ -941,9 +941,9 @@ test("un clon y un worktree con autocrlf no son deriva y conservan la detección
 
   await append(clone, "AGENTS.md", "\r\nEdición ajena.\r\n");
   await assertOnlyConflict(clone, "AGENTS.md", "AGENTS.md editado con CRLF");
-  const cursorRule = path.join(worktree, ".cursor", "rules", "project-os.mdc");
+  const cursorRule = path.join(worktree, ".cursor", "rules", "project-os-tests.mdc");
   await writeFile(cursorRule, (await readFile(cursorRule, "utf8")).replace("\r\n", "\r"));
-  await assertOnlyConflict(worktree, ".cursor/rules/project-os.mdc", "CR suelto");
+  await assertOnlyConflict(worktree, ".cursor/rules/project-os-tests.mdc", "CR suelto");
 });
 
 test("github-plan produce un plan remoto neutral y permanece estrictamente read-only", { timeout: 120_000 }, async () => {

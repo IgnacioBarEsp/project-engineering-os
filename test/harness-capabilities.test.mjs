@@ -210,7 +210,14 @@ test('un adaptador que pierde o repite las instrucciones falla el contrato', asy
   const context = { instructions: blueprint.canonical.instructions };
   const broken = (target, text) => checkInstalledAdapters(new Map(contents).set(target, text), context);
 
-  assert.deepEqual(broken('AGENTS.md', '# Guía\n\nTexto generado.\n'), ['AGENTS.md: canonical-instructions-not-mirrored:1']);
+  const hollow = broken('AGENTS.md', '# Guía\n\nTexto generado.\n');
+  assert.ok(hollow.includes('AGENTS.md: canonical-instructions-not-mirrored:1'));
+  // Repetir las reglas propias no basta: la guía de trabajo tiene que estar.
+  const onlyOwnRules = broken('AGENTS.md', context.instructions);
+  for (const part of ['## Flujo', '## Verifica', '## Pregunta antes de', '## Nunca', 'git push --force', 'guardar un secreto', 'omitir una prueba']) {
+    assert.ok(onlyOwnRules.includes(`AGENTS.md: missing-guide:${part}`), part);
+    assert.deepEqual(broken('AGENTS.md', contents.get('AGENTS.md').replaceAll(part, '')), [`AGENTS.md: missing-guide:${part}`]);
+  }
   assert.deepEqual(broken('CLAUDE.md', contents.get('AGENTS.md')), ['CLAUDE.md: agents-import-not-exact']);
   assert.deepEqual(broken('.github/copilot-instructions.md', 'Sigue las reglas.\n'), ['.github/copilot-instructions.md: missing-agents-pointer']);
   assert.deepEqual(broken('.github/copilot-instructions.md', contents.get('AGENTS.md').concat('AGENTS.md')), ['.github/copilot-instructions.md: pointer-repeats-instructions']);

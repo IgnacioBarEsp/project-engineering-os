@@ -34,9 +34,10 @@ and the surfaces that cannot consume the target. Agents do not load it with thei
 ### One instruction file
 
 `AGENTS.md` is the only file with instructions. Codex, Cursor, OpenCode and Antigravity read it natively.
-`CLAUDE.md` imports it, because Claude Code ignores `AGENTS.md` when any `CLAUDE.md` applies.
-`.github/copilot-instructions.md` points to it for the Copilot surfaces that do not read it: GitHub.com chat,
-Visual Studio, JetBrains, Xcode and Eclipse.
+`CLAUDE.md` imports it. Since v2.1.277 Claude Code reads `AGENTS.md` by itself, but only when no `CLAUDE.md`
+or `CLAUDE.local.md` exists in the folder or above it; the user and managed `CLAUDE.md` do not count.
+`.github/copilot-instructions.md` asks to open it on the Copilot chats that do not read it: GitHub.com,
+Visual Studio, JetBrains, Xcode and Eclipse. It does not load the file.
 
 ### What each rendered cell must declare
 
@@ -56,7 +57,8 @@ that scan more than one directory.
 ### Declared degradations
 
 Rules by path are `generated` for Claude Code, Cursor and Copilot CLI: each canonical rule becomes a file
-with its selector, and no aggregate file is generated. The offline fixture checks selectors and bodies;
+with its selector, and no aggregate file is generated. In the terminal, Cursor loads every
+`.claude/rules/*.md` in full, whatever file is open. The offline fixture checks selectors and bodies;
 it does not prove model adherence. Codex and OpenCode are `documented`: `AGENTS.md` sends them to
 `.project-os/path-rules.json`. Use portable
 lowercase IDs and relative slash-separated globs with `*`, `**` or `?`; list multiple patterns separately.

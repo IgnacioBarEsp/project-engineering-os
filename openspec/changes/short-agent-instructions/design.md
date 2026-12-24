@@ -1,17 +1,17 @@
 ## Decisions
 
-**Un texto y dos punteros.** Codex, Cursor, OpenCode y Antigravity leen `AGENTS.md`; las fuentes, consultadas el 24 de diciembre de 2026, están en `docs/COMPATIBILITY.md`. Claude Code lo ignora si hay un `CLAUDE.md` en la carpeta o por encima, así que se importa. El puntero de Copilot cubre las superficies que no lo leen.
+**Un texto y dos punteros.** Codex, Cursor, OpenCode y Antigravity leen `AGENTS.md`; las fuentes, consultadas el 24 de diciembre de 2026, están en `docs/COMPATIBILITY.md`. Claude Code lo lee por su cuenta desde v2.1.277, salvo que haya un `CLAUDE.md` en la carpeta o por encima: la importación cubre ese caso y las versiones anteriores. El puntero de Copilot solo pide abrir el archivo.
 
-**La guía es de PEOS; las reglas propias son del proyecto.** Antes iban juntas en `.project-os/instructions.md`, que `upgrade` no puede tocar. Al generar `AGENTS.md` se descartan los párrafos y viñetas idénticos a los que publicó 1.0.0; lo que la persona agregó o cambió pasa entero. El texto viejo se guarda en el paquete para compararlo.
+**La guía es de PEOS; las reglas propias son del proyecto.** Al generar `AGENTS.md` se descartan los elementos de `.project-os/instructions.md` idénticos a los de 1.0.0, solo si queda al menos la mitad de ellos. Con menos son reglas que alguien eligió, y repetir texto viejo cuesta menos que perder una. Lo conservado lleva la viñeta de la que cuelga.
 
-**Nada que caduque.** En 2 de 2 corridas, un agente real notó que la etapa de arranque ya no era cierta y siguió sin especificación. Es indicio, no prueba. La prueba busca esas frases en lo sembrado, salvo las guías del primer día y `openspec/config.yaml`.
+**Los permisos mandan.** Se nombran solo los `deny` que la semilla no trae: son los que la guía podría ablandar con un «pregunta antes».
+
+**Nada que caduque.** En 2 de 2 corridas, un agente real notó que la etapa de arranque ya no era cierta y siguió sin especificación. Es indicio, no prueba. La prueba busca frases conocidas; no garantiza que otra redacción falsa se detecte.
 
 Descartado: borrar `stage` del esquema, porque rechazaría la configuración de 1.0.0; y una máquina de etapas, porque nadie la pidió.
 
-## Risks
+## Risks and rollback
 
-Un proyecto actualizado conserva en disco el `.project-os/instructions.md` viejo. Ningún agente lo carga, pero uno que lo abra verá el texto anterior.
+Un proyecto actualizado conserva en disco su `README.md`, `openspec/config.yaml` y `.project-os/instructions.md` viejos, que son suyos y todavía hablan de la etapa de arranque. `docs/COMPATIBILITY.md` lo avisa.
 
-## Rollback
-
-En un proyecto, `project-os rollback` con la transacción del `upgrade`. En este repositorio, revertir el commit.
+Para volver atrás en un proyecto, `project-os rollback` con la transacción del `upgrade`; en este repositorio, revertir el commit.
