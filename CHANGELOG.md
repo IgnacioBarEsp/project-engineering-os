@@ -14,6 +14,10 @@
 - Los proyectos nuevos reciben `cross-spawn` 7.1.2 mediante `overrides`: OpenSpec 1.6.0 fija 7.0.6, que tiene
   un aviso crítico y dos altos (#228). `upgrade` no lo agrega a proyectos existentes: añade
   `"overrides": { "cross-spawn": "7.1.2" }` a su `package.json` y ejecuta `npm install`.
+- `bootstrap --adopt` agrega PEOS a una web existente en un paso: suma a `package.json` lo que falta, conserva
+  tu lock y el texto de tu `AGENTS.md`, y muestra cómo deshacerlo. Un proyecto con su propio `package.json`
+  ya no recibe un `package-lock.json` ajeno por ninguna vía (#234). Consulta la
+  [guía](docs/EXISTING_PROJECTS.md).
 
 ## 1.0.0 - 2026-09-23
 

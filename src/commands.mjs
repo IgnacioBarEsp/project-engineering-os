@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile, rmdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import {
@@ -7,6 +7,7 @@ import {
   DEFAULT_BLUEPRINT_ROOT,
   EXIT_CODES,
   PACKAGE_NAME,
+  TRANSACTIONS_RELATIVE_PATH,
 } from './constants.mjs';
 import { exactPackageEntry, loadBlueprint } from './blueprint.mjs';
 import { ConstructorError } from './errors.mjs';
@@ -21,16 +22,18 @@ import {
   buildPlan,
   publicPlan,
 } from './plan.mjs';
-import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
-import { preflightTarget } from './preflight.mjs';
+import { assertNoSymlinkEscape, parentDirectories, resolveInside } from './paths.mjs';
+import { assertCleanForAdoption, preflightTarget } from './preflight.mjs';
 import { resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 import {
   readInstalledStateWithMigrations,
   stateNeedsWrite,
 } from './state.mjs';
 import {
+  atomicWrite,
   executePlan,
   findIncompleteTransaction,
+  readTransaction,
   rollbackTransaction,
 } from './transaction.mjs';
 
@@ -311,6 +314,7 @@ async function materializeUpgradeIdentity({
 }
 
 async function preparePlan({
+  adopt = false,
   adoptProjectSeeds = [],
   blueprintRoot,
   readOnly,
@@ -352,6 +356,7 @@ async function preparePlan({
   }
   const incompleteTransaction = await findIncompleteTransaction(preflight.target);
   const plan = await buildPlan({
+    adopt,
     adoptProjectSeeds,
     blueprint,
     configuration,
@@ -403,6 +408,7 @@ async function preparePlan({
 }
 
 export async function runBootstrapOrSync({
+  adopt = false,
   adoptProjectSeeds = [],
   blueprintRoot = DEFAULT_BLUEPRINT_ROOT,
   check = false,
@@ -423,6 +429,7 @@ export async function runBootstrapOrSync({
   }
 
   const prepared = await preparePlan({
+    adopt,
     adoptProjectSeeds,
     blueprintRoot: resolve(blueprintRoot),
     readOnly: check || dryRun,
@@ -448,6 +455,7 @@ export async function runBootstrapOrSync({
       }
       : { ...planView, hasDrift };
     return {
+      ...(adopt ? { adoption: prepared.plan.adoption } : {}),
       command,
       dryRun: true,
       exitCode: check && hasDrift ? EXIT_CODES.drift : EXIT_CODES.success,
@@ -459,7 +467,17 @@ export async function runBootstrapOrSync({
     };
   }
 
+  if (adopt && prepared.previousState === null && incomplete === null) {
+    assertCleanForAdoption(prepared.preflight);
+  }
   await assertPlanWritable(prepared.preflight.target, prepared.plan);
+  if (adopt && prepared.plan.hasDrift) {
+    // El registro se ignora a sí mismo: ni un commit ni un rollback lo dejan a la vista de Git.
+    await atomicWrite(
+      resolveInside(prepared.preflight.target, `${TRANSACTIONS_RELATIVE_PATH}/.gitignore`),
+      Buffer.from('*\n'),
+    );
+  }
   const transaction = await executePlan({
     command,
     injectFailureAfter,
@@ -470,6 +488,7 @@ export async function runBootstrapOrSync({
   const isInSync = transaction.transactionId === null;
 
   return {
+    ...(adopt ? { adoption: prepared.plan.adoption } : {}),
     command,
     exitCode: EXIT_CODES.success,
     incompleteTransaction: null,
@@ -580,6 +599,19 @@ export async function runUpgrade({
   };
 }
 
+// Una carpeta que solo existía para archivos retirados no debe quedar vacía. rmdir nunca borra contenido.
+async function removeEmptyParents(targetRoot, target) {
+  for (const directory of parentDirectories(target)) {
+    const absolute = resolveInside(targetRoot, directory);
+    try {
+      if (!(await lstat(absolute)).isDirectory()) return;
+      await rmdir(absolute);
+    } catch {
+      return;
+    }
+  }
+}
+
 export async function runRollback({
   targetRoot = process.cwd(),
   transactionId,
@@ -598,6 +630,10 @@ export async function runRollback({
     targetRoot: preflight.target,
     transactionId,
   });
+  const { operations } = await readTransaction(preflight.target, transactionId);
+  for (const { target } of operations.filter(({ beforeHash }) => beforeHash === null)) {
+    await removeEmptyParents(preflight.target, target);
+  }
 
   return {
     command: 'rollback',

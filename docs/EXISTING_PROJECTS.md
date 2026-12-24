@@ -1,69 +1,75 @@
-# Preparar un proyecto existente
+# Agregar PEOS a un proyecto existente
 
-El constructor puede adoptar archivos de semilla cuyo propietario sea el proyecto, como `README.md` o
-`package.json`, conservando todos sus bytes. Esta opción es explícita: una colisión no da permiso para
-reescribir archivos. La opción se incorpora al núcleo 0.4.0; no está en la versión 0.3.0.
+Para una web que ya tienes: Vite, Next, Astro o HTML suelto. Necesitas Git y Node 24 LTS. El comando existe
+desde la versión 1.1.0 de PEOS.
 
-## Revisar antes de aplicar
-
-Desde una carpeta Git, solicita el plan con el constructor instalado:
+Haz un commit con tu trabajo y ejecuta, en la raíz del proyecto:
 
 ```sh
-project-os bootstrap --target . --dry-run --json
+npx --yes create-project-engineering-os@1.1.0 bootstrap --adopt
 ```
 
-`plan.adoptionCandidates` contiene las rutas elegibles y sus hashes SHA-256. Revisa cuáles pertenecen a tu
-proyecto y copia solamente esas entradas a un archivo JSON local, por ejemplo `adoption.json`:
+El comando muestra lo que cambia, lo aplica y te dice cómo seguir y cómo deshacerlo. Para ver el plan sin
+escribir nada, agrega `--dry-run`.
 
-```json
-[
-  {
-    "target": "README.md",
-    "hash": "REEMPLAZAR_POR_EL_SHA256_DE_64_CARACTERES_DEL_PLAN"
-  }
-]
-```
+## Qué hace con tus archivos
 
-El hash ilustrativo debe reemplazarse; no es consentimiento válido. Guarda el archivo fuera de las rutas
-que el constructor administra. Revisa el nuevo plan y aplica la misma lista:
+| Si ya tienes | PEOS |
+|---|---|
+| `package.json` | Agrega los scripts, `devDependencies` y `overrides` que falten. Conserva sangría, orden y fin de línea |
+| Un script o versión con el mismo nombre | Conserva lo tuyo y te avisa |
+| `package-lock.json` | No lo toca. Si no existe, no lo crea |
+| `.gitignore` | Agrega solo `node_modules/` y las carpetas temporales de PEOS |
+| `AGENTS.md`, `CLAUDE.md` u otro Markdown que PEOS también use | Conserva tu texto y agrega un bloque al final, entre `project-os:start` y `project-os:end` |
+| Otra configuración que PEOS también use, como `.mcp.json` | No la toca, no la gestiona y te avisa |
+| Cualquier otro archivo | No lo toca |
+
+Escribe fuera del bloque marcado: lo de dentro se regenera. Las reglas propias también pueden ir en
+`.project-os/instructions.md`.
+
+## Después
 
 ```sh
-project-os bootstrap --target . --adopt-project-seeds ../adoption.json --dry-run --json
-project-os bootstrap --target . --adopt-project-seeds ../adoption.json --json
-project-os sync --target . --check --json
+npm install
+npm run openspec:init
+npm run project-os:opsx:adapt
+npm run project-os:check
 ```
 
-La ruta del ejemplo supone que guardaste `adoption.json` en la carpeta superior. La API equivalente usa
-`runBootstrapOrSync({ command: 'bootstrap', targetRoot, adoptProjectSeeds: [{ target, hash }] })`.
-También se acepta la opción en `sync`; `sync --check` continúa siendo solo lectura.
+`npm install` actualiza tu lock; desde ahí `npm ci` funciona. Revisa todo con `git diff` y haz commit.
 
-## Qué significa el resultado
+**Con pnpm, yarn o bun**, usa el comando de instalación que imprime PEOS. Todavía hay un límite: `doctor` y
+`upgrade` esperan `package-lock.json` y fallan sin él. En pnpm, agrega además esto a `pnpm-workspace.yaml`:
 
-`adopt` registra el archivo existente sin escribirlo; `create` instala una semilla o un archivo nuevo.
-El estado de una adopción contiene `owner: "project"`, `seeded: false` y `adopted: true`. Después puedes
-editarlo y ejecutar sync normalmente. No necesitas volver a proporcionar una lista para mantenerlo.
-Una segunda ejecución sin cambios es idempotente.
-
-Adoptar un `package.json` conserva scripts, dependencias, nombre y licencia. No instala dependencias ni
-añade los scripts del constructor. No demuestra que OpenSpec o un índice estén activos. La activación
-del entorno requiere su propio plan; Companion la resuelve en el flujo de herramientas del programa #66.
-El [entorno local separado](ISOLATED_TOOLCHAIN.md) permite verificar herramientas fuera del manifiesto del
-producto cuando la release instalada incorpora ese soporte.
-
-No son adoptables mediante esta opción los archivos del constructor, overlays humanos ni archivos de
-OpenSpec. No se aceptan rutas desconocidas, ausentes, duplicadas o enlazadas. El archivo de consentimiento
-admite hasta 64 KiB y 256 entradas, cada una con una ruta relativa normalizada y un hash SHA-256.
-
-## Si algo cambió o se interrumpió
-
-Un hash distinto exige revisar de nuevo. Para reanudar una transacción incompleta, conserva la misma lista
-revisada y sus archivos; el constructor comprueba los originales antes de escribir y antes de guardar
-el estado. Si necesitas abandonar esa transacción, usa su identificador:
-
-```sh
-project-os rollback --target . --transaction ID_DE_LA_TRANSACCION --json
+```yaml
+overrides:
+  cross-spawn: 7.1.2
+allowBuilds:
+  "@fission-ai/openspec": true
 ```
 
-Rollback verifica sus propias escrituras y recupera el estado anterior. No borra ni restaura los archivos
-adoptados, incluso cuando los editaste después. Consulta [recuperación](RECOVERY.md) y el
-[modelo de ownership](architecture/OWNERSHIP.md) para las demás colisiones.
+## Deshacer
+
+Usa el comando `rollback` que imprimió la adopción. Tus archivos vuelven byte a byte y los de PEOS se
+retiran. Si editaste después alguno de los que PEOS cambió, se detiene sin tocar nada; consulta
+[recuperación](RECOVERY.md). Solo queda el registro en `.project-constructor/transactions/`, que Git ignora.
+
+Si ya habías instalado, ejecuta `npm install` otra vez para limpiar el lock. Los archivos que creó
+`openspec:init` no son parte de la adopción: `git status` los muestra y los puedes borrar.
+
+## Si se detiene
+
+| Código | Qué hacer |
+|---|---|
+| `ADOPTION_REPO_DIRTY` | Haz commit de tus cambios |
+| `ADOPTION_PACKAGE_INVALID` | Corrige el JSON de `package.json` |
+| `ADOPTION_LINK_UNSAFE`, `SYMLINK_ESCAPE`, `TARGET_COLLISION_NOT_FILE` | Reemplaza el enlace por un archivo normal |
+| `ADOPTION_ENCODING_UNSUPPORTED` | Guarda el archivo en UTF-8 |
+
+Ninguno de estos casos escribe algo. Si la adopción se interrumpe a medias, repite el mismo comando.
+
+## Aprobar archivo por archivo
+
+Las integraciones pueden pasar una lista de rutas y hashes SHA-256 con `--adopt-project-seeds <json>` o
+`adoptProjectSeeds` en la API. Esa vía solo registra los archivos: no agrega scripts ni dependencias.
+Quién manda en cada archivo está en el [modelo de ownership](architecture/OWNERSHIP.md).

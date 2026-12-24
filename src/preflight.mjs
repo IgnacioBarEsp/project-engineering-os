@@ -106,3 +106,13 @@ export async function preflightTarget(targetRoot, { writable = true } = {}) {
     target,
   };
 }
+
+// Con el trabajo guardado, `git diff` muestra solo lo que agregó PEOS.
+export function assertCleanForAdoption({ gitDirty }) {
+  if (!gitDirty) return;
+  throw new ConstructorError(
+    'ADOPTION_REPO_DIRTY',
+    'Hay cambios sin guardar en Git; no se escribió nada.',
+    { remediation: 'Haz un commit con tu trabajo y vuelve a ejecutar el comando. Con --dry-run puedes ver el plan antes.' },
+  );
+}
