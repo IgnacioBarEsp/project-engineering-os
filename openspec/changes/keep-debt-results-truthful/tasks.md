@@ -9,4 +9,4 @@
 
 - [x] 2.1 Cada parte del arreglo tiene una prueba que falla al quitarla.
 - [x] 2.2 `check:debt` en PASS sin editar `.project-os/debt`, y suite completa.
-- [ ] 2.3 Revisión adversarial en contexto limpio, con sus hallazgos resueltos.
+- [x] 2.3 Revisión adversarial en contexto limpio, con sus hallazgos resueltos: dos Majors y cinco Minors.

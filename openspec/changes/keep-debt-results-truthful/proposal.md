@@ -10,9 +10,9 @@ Refs [#219](https://github.com/IgnacioBarEsp/project-engineering-os/issues/219),
 
 ## What Changes
 
-- Un item cerrado que un flujo nuevo confirma, o marca como duplicado, vuelve a `open`.
+- Un item cerrado que un flujo nuevo confirma, o marca como duplicado, vuelve a `open`. También el que confirma como más grave de lo registrado, aunque tuviera una excepción.
 - `capture` anota en `registry.superseded` los flujos cuyo cierre o excepción dejó atrás; `debt check` ya no se los exige.
-- `project-os debt` acepta `--target` igual que `--root` y termina en 2 ante una opción desconocida, un valor ausente o un argumento de más.
+- `project-os debt` acepta `--target` igual que `--root` y termina en 2 ante una opción desconocida, un valor ausente, un argumento de más o una carpeta que no existe.
 
 ## Capabilities
 
@@ -26,6 +26,6 @@ Ninguna.
 
 ## Impact
 
-`src/debt/capture.mjs`, `schema.mjs` y `cli.mjs`, con sus pruebas y la guía. Los assessments no cambian de formato y el registro de este repositorio sigue en PASS sin editarlo. Un script que pasaba opciones inexistentes a `project-os debt` ahora falla en vez de recibir un resultado equivocado.
+`src/debt/capture.mjs`, `schema.mjs`, `gates.mjs` y `cli.mjs`, con sus pruebas y la guía. Los assessments no cambian de formato y el registro de este repositorio sigue en PASS sin editarlo. Un script que pasaba opciones inexistentes a `project-os debt` ahora falla en vez de recibir un resultado equivocado.
 
 Fuera: reabrir lo capturado con versiones anteriores y editar items del registro propio.

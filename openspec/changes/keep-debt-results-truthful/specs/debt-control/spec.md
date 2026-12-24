@@ -3,8 +3,10 @@
 ### Requirement: A reappearing finding reopens its item
 
 When a newly captured assessment confirms a finding, or declares it a duplicate of an item, and that item is
-closed, the capture SHALL reopen the item. A confirmed finding SHALL give the reopened item its own
-classification and evidence. Capturing again an assessment that is already reflected SHALL NOT reopen anything.
+closed, the capture SHALL reopen the item. It SHALL also reopen an open or excepted item confirmed with a
+higher severity. A confirmed finding SHALL give the reopened item its own classification and evidence. A
+candidate already resolved SHALL NOT reopen an item, and the order of the candidates SHALL NOT change the
+result. Capturing again an assessment that is already reflected SHALL NOT reopen anything.
 
 #### Scenario: A resolved blocker comes back
 
@@ -14,14 +16,14 @@ classification and evidence. Capturing again an assessment that is already refle
 
 #### Scenario: A minor finding comes back as a blocker
 
-- **WHEN** a resolved minor item is confirmed again as a blocker
+- **WHEN** a minor item that is open, excepted or resolved is confirmed as a blocker
 - **THEN** the reopened item is a blocker and pauses its plan
 
 ### Requirement: Later decisions do not invalidate captured history
 
 `debt check` SHALL report an interrupted capture only when an assessment was recorded without its registry
-update. A capture that changes what earlier assessments closed or excepted SHALL record their flows as
-superseded in the registry, without editing those assessments. The findings of a superseded assessment SHALL
+update. When a capture leaves an earlier assessment no longer reflected, it SHALL record that flow as
+superseded in the registry, without editing the assessment. The findings of a superseded assessment SHALL
 still be required in the registry.
 
 #### Scenario: An accepted exception is later resolved or renewed
@@ -39,8 +41,8 @@ still be required in the registry.
 ### Requirement: The debt CLI rejects input it does not understand
 
 Every `project-os debt` command SHALL accept `--target` as an equivalent of `--root`. An unknown option, a
-missing or empty value, or an unexpected argument SHALL end with the usage exit code before reading or writing
-any debt state.
+missing or empty value, an unexpected argument or a target that does not exist SHALL end with the usage exit code before reading or writing
+any debt state. An empty `--labels` SHALL mean an issue without labels.
 
 #### Scenario: Another project is checked by its path
 

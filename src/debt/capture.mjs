@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 
-import { DEBT_CATEGORIES, MAX_EXCEPTION_DAYS } from './constants.mjs';
+import { DEBT_CATEGORIES, MAX_EXCEPTION_DAYS, SEVERITIES } from './constants.mjs';
 import { contentHash, fingerprint } from './fingerprint.mjs';
 import { formatErrors, validateAssessment } from './schema.mjs';
 import {
@@ -56,15 +56,22 @@ function classification(candidate) {
 }
 
 // Solo muta cuando de verdad agrega: la deteccion de ejecuciones parciales re-simula la aplicacion
-// del assessment y depende de que una re-aplicacion sea un no-op byte a byte. Un item cerrado que un
-// flujo nuevo vuelve a encontrar se reabre, con la clasificacion nueva si el hallazgo la trae.
-function addOccurrence(item, flow, date, finding = {}) {
+// del assessment y depende de que una re-aplicacion sea un no-op byte a byte. Un flujo nuevo reabre el
+// item cerrado que vuelve a encontrar, y tambien el que confirma como mas grave de lo que se acepto.
+function addOccurrence(item, flow, date, finding) {
   if (item.occurrences.some((occurrence) => occurrence.flow === flow)) return 'occurrence';
   item.occurrences.push({ flow, date });
   item.updatedAt = date;
-  if (!isClosed(item)) return 'occurrence';
-  Object.assign(item, finding, { status: 'open', exception: null, resolution: null });
+  const worse = finding?.severity && SEVERITIES.indexOf(finding.severity) < SEVERITIES.indexOf(item.severity);
+  if (!finding || (!isClosed(item) && !worse)) return 'occurrence';
+  Object.assign(item, finding, { status: 'open', issue: null, exception: null, resolution: null });
   return 'reopened';
+}
+
+// Dentro de un assessment, lo que confirma se aplica antes que lo que cierra: el orden de la lista no
+// puede dejar abierto un item que el mismo flujo cerro.
+function closesItem({ category, resolvedPreviously }) {
+  return category === 'false-positive' || (category !== 'duplicate' && resolvedPreviously === true);
 }
 
 // `replay` indica que el assessment ya estaba guardado: se reaplica historia, no una decision nueva.
@@ -75,7 +82,8 @@ export function applyAssessmentToRegistry({ registry, assessment, now = new Date
   const superseded = registry.superseded?.includes(flow) ?? false;
   const changes = [];
 
-  for (const candidate of assessment.candidates ?? []) {
+  const candidates = [...(assessment.candidates ?? [])].sort((a, b) => closesItem(a) - closesItem(b));
+  for (const candidate of candidates) {
     const existing = findMatchingItem(registry, candidate);
 
     if (candidate.category === 'duplicate') {
@@ -85,7 +93,7 @@ export function applyAssessmentToRegistry({ registry, assessment, now = new Date
           recovery: 'Corrige duplicateOf con el id vigente del registro.',
         });
       }
-      changes.push({ action: addOccurrence(target, flow, date), id: target.id });
+      changes.push({ action: addOccurrence(target, flow, date, candidate.resolvedPreviously === true ? null : {}), id: target.id });
       continue;
     }
 
@@ -217,8 +225,7 @@ export function capture({ root, flow, input, now = new Date() }) {
   if (wroteRegistry) {
     // Lo que estaba reflejado y deja de estarlo por esta captura no se interrumpio: quedo atras.
     const superseded = listAssessments(root)
-      .filter((entry) => entry.flow !== flow
-        && assessmentReflected({ registry: previous, assessment: entry.assessment })
+      .filter((entry) => assessmentReflected({ registry: previous, assessment: entry.assessment })
         && !assessmentReflected({ registry, assessment: entry.assessment }))
       .map((entry) => entry.assessment.flow);
     if (superseded.length) registry.superseded = [...(registry.superseded ?? []), ...superseded];

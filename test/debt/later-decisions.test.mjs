@@ -132,6 +132,57 @@ test('un duplicate de un bloqueador cerrado lo reabre con su clasificacion', () 
   assert.equal(debt.gate('reaparece'), 'FAIL');
 });
 
+test('cerrar un item y duplicarlo en el mismo flujo no depende del orden de la lista', () => {
+  for (const closing of [{ category: 'false-positive' }, { resolvedPreviously: true }]) {
+    for (const flip of [false, true]) {
+      const debt = project();
+      debt.report('encuentra', { severity: 'blocker' });
+      const candidates = [debt.found(closing), debt.found({ title: 'Otro titulo', category: 'duplicate', duplicateOf: debt.item().id })];
+      debt.save('cierra', { candidates: flip ? candidates.reverse() : candidates });
+      assert.notEqual(debt.item().status, 'open');
+      assert.deepEqual(debt.failures(), []);
+      assertRecaptureIsNoop(debt, 'cierra');
+    }
+  }
+});
+
+test('un duplicate ya resuelto no reabre el item', () => {
+  const debt = project();
+  debt.report('encuentra', { severity: 'blocker' });
+  debt.resolve('resuelve');
+  debt.save('menciona', { candidates: [debt.found({ title: 'Otro titulo', category: 'duplicate', duplicateOf: debt.item().id, resolvedPreviously: true })] });
+  assert.equal(debt.item().status, 'resolved');
+  assert.deepEqual(debt.failures(), []);
+});
+
+test('un menor abierto o exceptuado que se confirma como bloqueador deja de contar como menor', () => {
+  for (const excepted of [false, true]) {
+    const debt = project();
+    debt.report('encuentra', { severity: 'minor' });
+    if (excepted) debt.except('acepta', '2026-09-30');
+    assert.deepEqual(debt.failures(), []);
+    debt.report('confirma', { severity: 'blocker' });
+    assert.deepEqual([debt.item().severity, debt.item().status], ['blocker', 'open']);
+    assert.deepEqual(debt.failures(), ['plan-plan-a']);
+    assert.equal(debt.gate('confirma'), 'FAIL');
+    assertRecaptureIsNoop(debt, 'encuentra');
+
+    debt.report('otra-vez', { severity: 'minor' });
+    assert.equal(debt.item().severity, 'blocker');
+  }
+});
+
+test('un item reabierto no conserva el issue de saneamiento anterior', () => {
+  const debt = project();
+  debt.report('encuentra', { severity: 'blocker' });
+  const registry = debt.registry();
+  registry.items[0].issue = 41;
+  debt.restore(JSON.stringify(registry));
+  debt.resolve('resuelve');
+  debt.report('reaparece', { severity: 'blocker' });
+  assert.equal(debt.item().issue, null);
+});
+
 test('al reabrir manda la clasificacion nueva y la excepcion vieja no la cubre', () => {
   const debt = project();
   debt.report('encuentra', { category: 'optional-improvement' });
@@ -212,6 +263,8 @@ test('una captura que no supera a nadie no agrega el campo superseded', () => {
 test('superseded con formato invalido se rechaza', () => {
   const debt = project();
   debt.report('encuentra');
-  debt.restore(JSON.stringify({ ...debt.registry(), superseded: 'encuentra' }));
-  assert.deepEqual(debt.failures(), ['debt-config']);
+  for (const superseded of ['encuentra', [1]]) {
+    debt.restore(JSON.stringify({ ...debt.registry(), superseded }));
+    assert.deepEqual(debt.failures(), ['debt-config']);
+  }
 });

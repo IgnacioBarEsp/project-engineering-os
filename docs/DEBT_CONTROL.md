@@ -23,8 +23,13 @@ permite modos GitHub `required`, `advisory` y `off`. Indisponibilidad nunca se p
 redactado. Los assessments y excepciones no se borran como forma de recuperación.
 
 Si un hallazgo cerrado vuelve a aparecer en otro flujo, `capture` reabre su item con la clasificación nueva.
-Cuando una captura cambia lo que un flujo anterior cerró o aceptó, el registro anota ese flujo en
-`superseded` y `debt check` deja de exigírselo. No edites ese campo a mano.
+También reabre un menor abierto o aceptado que se confirma como más grave. Cuando una captura deja atrás lo
+que decidió un flujo anterior, el registro puede anotarlo en `superseded` y `debt check` deja de
+exigírselo. No edites ese campo a mano.
+
+Si `debt check` avisa de una captura interrumpida en un registro de una versión anterior, o tras fusionar dos
+ramas, recaptura el flujo que indica y revisa el item. Si otro flujo decidió después algo distinto, repite esa
+decisión en un flujo nuevo: recapturar puede haber restaurado la vieja.
 
 ## Comandos esenciales
 

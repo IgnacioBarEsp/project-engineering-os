@@ -143,6 +143,7 @@ test('lo que la CLI no entiende termina en uso invalido y no captura nada', () =
     [['--root='], /--root= requiere un valor/],
     [['--target', '--json'], /--target requiere un valor/],
     [['otra-carpeta'], /Argumento inesperado: otra-carpeta/],
+    [['--target', 'no-existe'], /No existe la carpeta: .*no-existe/],
   ]) {
     const result = run([...valid, ...extra], root);
     assert.equal(result.code, 2, extra.join(' '));
@@ -151,6 +152,13 @@ test('lo que la CLI no entiende termina en uso invalido y no captura nada', () =
     assert.equal(existsSync(path.join(root, '.project-os/debt/assessments/change-uno.json')), false);
   }
   assert.equal(run(valid, root).code, 0);
+});
+
+test('un issue sin etiquetas es una entrada valida', () => {
+  const root = tempCopy('second-run');
+  for (const labels of [['--labels', ''], ['--labels=']]) {
+    assert.equal(run(['gate', '--phase', 'pre-propose', ...labels], root).code, 0);
+  }
 });
 
 test('--help imprime el uso sin ejecutar el comando', () => {

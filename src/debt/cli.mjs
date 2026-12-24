@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { EXIT_CODES } from './constants.mjs';
@@ -45,7 +45,8 @@ function parseArgs(argv) {
     const name = VALUE_OPTIONS.find((option) => flag === `--${option}`);
     if (!name) throw new DebtError(`Opcion desconocida: ${argument}.`, { recovery: USAGE });
     const value = inline ?? argv[index += 1];
-    if (!value || (inline === undefined && value.startsWith('--'))) {
+    // Un issue sin etiquetas es una entrada valida; en las demas opciones, vacio es un error.
+    if (value === undefined || (value === '' && name !== 'labels') || (inline === undefined && value.startsWith('--'))) {
       throw new DebtError(`${argument} requiere un valor.`, { recovery: USAGE });
     }
     args[name === 'target' ? 'root' : name] = value;
@@ -76,6 +77,7 @@ export function runCli(argv, { cwd = process.cwd(), runner = defaultRunner, writ
     const args = parseArgs(argv);
     command = args.command;
     const root = path.resolve(cwd, args.root ?? '.');
+    if (!existsSync(root)) throw new DebtError(`No existe la carpeta: ${root}.`, { recovery: USAGE });
     const now = nowFrom(args);
 
     if (command === 'check') {
