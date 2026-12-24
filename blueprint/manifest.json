@@ -262,15 +262,6 @@
       "required": true
     },
     {
-      "id": "technical-profile-evidence-schema",
-      "source": "schema/technical-profile-evidence.schema.json",
-      "target": ".project-constructor/schema/technical-profile-evidence.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
       "id": "pre-propose-readiness-schema",
       "source": "schema/pre-propose-readiness.schema.json",
       "target": ".project-constructor/schema/pre-propose-readiness.schema.json",
@@ -467,6 +458,18 @@
       "mode": "json",
       "lineEndings": "lf",
       "required": true
+    },
+    {
+      "id": "web-check",
+      "source": "core/project-os/web-check.mjs",
+      "target": ".project-os/web-check.mjs",
+      "owner": "project",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true,
+      "profiles": [
+        "ui"
+      ]
     },
     {
       "id": "tool-catalog",

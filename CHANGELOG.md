@@ -9,6 +9,14 @@
 - Las nuevas evidencias de release incluyen cantidad de archivos y bytes sin comprimir del tarball,
   además de su tamaño comprimido existente.
 
+- `project-os profile enable ui` activa el perfil web con un comando y `profile disable ui` lo revierte. Antes
+  había que editar dos JSON a mano y `doctor` quedaba en `FAIL` (#235).
+- Con un perfil técnico activo, `doctor` ya no falla de forma permanente: con `ui` avisa qué comando falta
+  (`lint`, `typecheck`, `test` o `build`) y los demás perfiles quedan en `SKIP`, porque no puede comprobarlos.
+- El perfil web agrega `.project-os/web-check.mjs`, opcional: busca desborde horizontal a 360 y 1280 px, errores
+  de consola y fallos serios de accesibilidad, y guarda una captura de cada ruta. Usa Playwright y axe si tu
+  proyecto los tiene.
+
 ## 1.0.0 - 2026-09-23
 
 - **BREAKING:** require maintained Node LTS lines `^22.22.0 || ^24.18.0`; Node 24 is recommended. Node 20

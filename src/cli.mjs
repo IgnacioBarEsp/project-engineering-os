@@ -38,6 +38,7 @@ Uso:
   project-os sync [--target <ruta>] [--check|--dry-run] [--json]
   project-os upgrade [--target <ruta>] <--check|--apply> [--open-pr] [--json]
   project-os doctor [--target <ruta>] [--json]
+  project-os profile <enable|disable> <perfil> [--target <ruta>] [--json]
   project-os freshness [--target <ruta>] [--json]
   project-os opsx-adapt [--target <ruta>] [--json]
   project-os opsx-check [--target <ruta>] [--json]
@@ -390,6 +391,10 @@ export async function runCli(argv = process.argv.slice(2)) {
       }
       const { runCli: runDebtCli } = await import('./debt/cli.mjs');
       return runDebtCli(argv.slice(1));
+    }
+    if (argv[0] === 'profile') {
+      const { runProfileCli } = await import('./profile.mjs');
+      return await runProfileCli(argv.slice(1));
     }
     const parsed = parseArguments(argv);
     jsonRequested = parsed.options.json;
