@@ -5,7 +5,7 @@ Archivo generado: no lo edites. Para cambiar las reglas de este proyecto, edita 
 ## Lee primero
 
 1. La petición completa de la persona.
-2. En qué va el trabajo: `npx --no -- project-os status` dice qué se pidió, qué falta y qué se decidió. Ejecútalo al empezar y después de compactar, salvo que ya veas ese texto en la conversación. Si un cambio abierto cubre lo pedido, síguelo en vez de abrir otro.
+2. En qué va el trabajo: `node .project-constructor/project-os.mjs status` dice qué se pidió, qué falta y qué se decidió. Ejecútalo al empezar y después de compactar, salvo que ya veas ese texto en la conversación. Si un cambio abierto cubre lo pedido, síguelo en vez de abrir otro.
 3. El código, las pruebas y la spec (`openspec/specs/`) de lo que vas a tocar.
 4. Si eres Codex, OpenCode o Antigravity: las reglas de `.project-os/path-rules.json` que apliquen a esos archivos.
 
@@ -13,7 +13,7 @@ Abre solo si hace falta: [flujo completo](docs/engineering/SDD_WORKFLOW.md), [qu
 
 ## Flujo: pedido → cambio → prueba → revisión limpia
 
-1. **Pedido.** Anota cada cosa que pidió la persona, con sus palabras y un id: `P1`, `P2`. Si se te ocurre algo más, proponlo; no lo construyas. Lo que decida o rechace va en `DECISIONES.md`, una línea por decisión.
+1. **Pedido.** Anota cada cosa que pidió la persona, con sus palabras y un id: `P1`, `P2`. Si se te ocurre algo más, proponlo; no lo construyas. Lo que decida o rechace va al final de su lista en `DECISIONES.md`, una línea por decisión.
 2. **Cambio.** Un ajuste de hasta 80 líneas que no toque datos, acceso ni dinero se hace directamente. Para todo lo demás, antes de programar abre un cambio con `node .project-constructor/openspec.mjs new change <id>`; no uses una OpenSpec global.
    - En `proposal.md`, `## Pedido` con una línea por pedido (`- P1: «…»`) y `## Alcance` con las rutas que vas a tocar, entre comillas invertidas.
    - En `specs/`, al menos un escenario por pedido, con su id en el título.

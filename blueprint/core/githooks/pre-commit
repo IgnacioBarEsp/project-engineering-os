@@ -1,4 +1,9 @@
 #!/bin/sh
-# Rechaza el commit si trae código que ningún cambio declara. Se activa con: npx --no -- project-os hooks
+# Rechaza el commit si trae código que ningún cambio declara.
+# Se activa con: node .project-constructor/project-os.mjs hooks
 # Este archivo es tuyo: agrega debajo tus propios controles.
-node .project-constructor/project-os.mjs gate --staged || exit 1
+if command -v node >/dev/null 2>&1; then
+  node .project-constructor/project-os.mjs gate --staged || exit 1
+else
+  echo 'AVISO No encuentro node: este commit no se revisó; lo hará la CI.' >&2
+fi

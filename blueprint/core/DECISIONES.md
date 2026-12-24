@@ -1,6 +1,7 @@
 # Decisiones
 
-Una línea por decisión, con su motivo. El agente las recibe al empezar cada sesión y no vuelve a proponer lo rechazado.
+Una línea por decisión, con su motivo; las nuevas, al final. El agente recibe las que quepan en 2 KB, de la más nueva a la más
+vieja, y no vuelve a proponer lo rechazado.
 
 ## Vigentes
 

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { openRepository } from './gate-git.mjs';
 import { parseProposal, runGate } from './gate.mjs';
-import { commitGuard } from './hooks.mjs';
+import { CLI, commitGuard } from './hooks.mjs';
 import { stableStringify } from './json.mjs';
 
 // Lo que un agente necesita para seguir: qué se pidió, qué falta y qué se decidió. Qué falta lo dice la
@@ -12,19 +12,18 @@ import { stableStringify } from './json.mjs';
 const MAX_BYTES = 2048;
 const CHANGES = 'openspec/changes';
 const DECISIONS = 'DECISIONES.md';
-const GATE = 'npx --no -- project-os gate';
-// Ancho y cantidad del pedido, y ancho y cantidad del resto. Se usa el primero que quepa: el pedido se recorta al final.
-const LEVELS = [
-  [Infinity, Infinity, Infinity, Infinity], [Infinity, Infinity, 200, 6], [Infinity, Infinity, 100, 3], [Infinity, Infinity, 60, 1],
-  [600, 12, 60, 1], [240, 10, 60, 1], [120, 8, 60, 1], [60, 6, 50, 1], [30, 3, 30, 1],
-];
+// Un nombre con otros caracteres no entra en ninguna orden: alguien la va a pegar en su terminal.
+const SAFE_ID = /^[a-z0-9][a-z0-9-]*$/;
 
-const clean = (text) => text.replace(/[\s\p{Cc}\u202A-\u202E\u2066-\u2069]+/gu, ' ').trim();
+// Quita lo que no se ve, que podría esconder instrucciones. El ZWJ solo se queda si une dos emojis.
+const clean = (text) => text.replace(/[\s\p{Cc}]+/gu, ' ')
+  .replace(/(\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*\u200D(?=\p{Extended_Pictographic}))|\p{Cf}/gu, '$1').trim();
 // Markdown permite partir una viñeta en varias líneas con sangría, y la compuerta solo lee la primera.
 const joinBullets = (text) => text.replaceAll('\r\n', '\n').replace(/\n[ \t]+(?=[^\s*+-])/g, ' ');
+const proposalOf = (id) => `${CHANGES}/${id}/proposal.md`;
 
 function readChange(root, id) {
-  const file = `${CHANGES}/${id}/proposal.md`;
+  const file = proposalOf(id);
   try {
     const text = readFileSync(path.join(root, file), 'utf8');
     const requests = parseProposal(joinBullets(text)).requests.map((request) => request.text);
@@ -37,42 +36,75 @@ function readChange(root, id) {
   }
 }
 
+// Las nuevas se agregan al final; aquí van primero, para que lo que no quepa sea lo más viejo.
 function readDecisions(root) {
+  const found = { rechazadas: [], vigentes: [] };
   let text;
   try {
     text = joinBullets(readFileSync(path.join(root, DECISIONS), 'utf8')).replace(/<!--[\s\S]*?-->/g, '');
   } catch {
-    return { avisos: [`${DECISIONS} no existe: ahí va una línea por cada decisión vigente o rechazada.`], rechazadas: [], vigentes: [] };
+    return { ...found, avisos: [`${DECISIONS} no existe: ahí va una línea por cada decisión vigente o rechazada.`] };
   }
-  const under = (title) => (text.split(/^## /m).find((part) => part.toLowerCase().startsWith(title)) ?? '')
-    .split('\n').flatMap((line) => line.match(/^[-*+]\s+(.+)$/)?.[1] ?? []);
-  return { avisos: [], rechazadas: under('rechazadas'), vigentes: under('vigentes') };
+  const [intro, ...sections] = text.split(/^## /m);
+  const written = (lines) => lines.filter((line) => line.trim() && !line.startsWith('#'));
+  // Sin secciones, lo que parece una introducción es todo lo que hay.
+  let ignored = sections.length === 0 ? written(intro.split('\n')).length : 0;
+  for (const section of sections) {
+    const [title, ...lines] = section.split('\n');
+    const list = /^rechazad/i.test(title) ? found.rechazadas : /^vigente/i.test(title) ? found.vigentes : null;
+    for (const line of written(lines)) {
+      const decision = line.match(/^\s*(?:[-*+]|\d+[.)])\s+(.+)$/)?.[1];
+      if (list && decision) list.unshift(decision);
+      else ignored += 1;
+    }
+  }
+  return {
+    ...found,
+    avisos: ignored === 0 ? [] : [`En ${DECISIONS} hay ${ignored} línea(s) que no entiendo ni muestro: cada decisión es una viñeta bajo «## Vigentes» o «## Rechazadas».`],
+  };
 }
 
-function goal(changes) {
-  const command = `${GATE} --cierre${changes.length === 1 ? ` --cambio ${changes[0]}` : ''} --run`;
-  return `/goal «${command}» sale con 0 y su salida se ve aquí. No cambies pruebas existentes ni .project-os. `
-    + 'Para si sale 3, a las 5 rondas o si la misma huella sale dos veces, y dime qué falta.';
+// Desde dónde comparar para ver los cambios enteros. Quien trabaja en la rama principal mueve el punto de comparación
+// con cada commit y lo hecho deja de verse: ahí se compara desde antes del cambio. '' si no hace falta; null si no se puede.
+function startOf(git, base, ids) {
+  const ask = (...args) => git(args, { allowed: [0, 1, 128] }).toString('utf8').trim();
+  if (base && !`/${base.name}`.endsWith(`/${ask('symbolic-ref', '-q', '--short', 'HEAD')}`)) return '';
+  const starts = ids.map((id) => {
+    const added = ask('log', '-1', '--no-show-signature', '--diff-filter=A', '--format=%H', '--', proposalOf(id));
+    return added ? `${added}^` : 'HEAD';
+  });
+  return ask('merge-base', '--octopus', ...starts).slice(0, 12) || null;
 }
 
-async function describe(targetRoot) {
+const target = (ids) => (ids.length === 1 && SAFE_ID.test(ids[0]) ? `--cambio ${ids[0]}` : '--cierre');
+
+async function describe(targetRoot, session) {
   const repository = openRepository(targetRoot);
-  const { root } = repository;
+  const { git, root } = repository;
   const folder = path.join(root, CHANGES);
   const open = existsSync(folder)
     ? readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory() && entry.name !== 'archive').map(({ name }) => name).sort()
     : [];
-  // Qué cambio se está trabajando también lo decide la compuerta: los demás abiertos se nombran aparte.
-  const review = await runGate({ closure: open.length > 0, targetRoot: root });
-  const active = open.filter((id) => review.cambios?.includes(id));
+  // Con un solo cambio abierto no hay duda de cuál es. Con varios, cuál se está trabajando lo dice la compuerta.
+  const single = open.length === 1;
+  const review = await runGate({ changeId: single ? open[0] : null, closure: open.length > 1, targetRoot: root });
+  const active = single ? open : open.filter((id) => review.cambios?.includes(id));
   const idle = open.filter((id) => !active.includes(id));
   const shown = (active.length > 0 ? active : open).map((id) => ({ id, ...readChange(root, id) }));
   const tag = (id, text) => (shown.length > 1 ? `${id} · ${text}` : text);
 
-  // Sin un cambio en curso no hay nada que cerrar: esa falla sobra.
-  const missing = review.fallas.filter(({ codigo }) => active.length > 0 || codigo !== 'GATE_NO_WORK')
-    .map(({ accion, texto }) => `${texto.replace(/\.$/, '')} → ${accion}`);
-  if (missing.length === 0 && active.length > 0) missing.push('nada que se vea sin correr las pruebas; confírmalo con --run.');
+  const start = active.length > 0 ? startOf(git, review.base, active) : null;
+  const command = `${CLI} gate ${start ? `--base ${start} ` : ''}${target(active)} --run`;
+  const committed = start ? ' Haz commit antes: solo mira lo que ya lo tiene.' : '';
+
+  // «Nadie trabajó en él» no es algo que falte: tras un commit en la rama principal sale siempre.
+  const isMissing = ({ codigo }) => codigo !== 'GATE_NO_WORK';
+  const missing = review.fallas.filter(isMissing).map(({ accion, texto }) => {
+    // Esa opción es de la compuerta; `status` no la tiene.
+    const advice = accion.split(/(?<=\.)\s+/).filter((sentence) => !sentence.includes('--base')).join(' ');
+    return `${review.veredicto === 'NO_EVALUADA' ? 'No pude comparar tu trabajo: ' : ''}${texto.replace(/\.$/, '')}${advice && ` → ${advice}`}`;
+  });
+  if (missing.length === 0 && active.length > 0) missing.push(`Nada a la vista. Confírmalo con: ${command}.${committed}`);
 
   let state = `Cambio${active.length > 1 ? 's' : ''} en vuelo: ${active.join(', ')} (${CHANGES}/).`
     + (idle.length > 0 ? ` Siguen abiertos, sin trabajo en esta rama: ${idle.join(', ')}.` : '');
@@ -80,12 +112,15 @@ async function describe(targetRoot) {
     state = `No hay ningún cambio abierto. Un ajuste ${review.limite ? `de hasta ${review.limite} líneas` : 'pequeño'} que no toque datos, acceso ni dinero se hace directo; `
       + 'para algo mayor, `node .project-constructor/openspec.mjs new change <id>` y anota en su proposal.md «## Pedido» y «## Alcance».';
   } else if (active.length === 0) {
-    state = `Sin archivar, pero la compuerta no ve trabajo de esta rama ahí: ${open.join(', ')} (${CHANGES}/). Pregunta si toca seguirlo.`;
+    state = `Cambios abiertos: ${open.join(', ')} (${CHANGES}/). Cualquiera puede ser el trabajo en curso: pregunta cuál toca.`;
+  } else if (!review.fallas.every(isMissing)) {
+    state = `Cambio abierto: ${active.join(', ')} (${CHANGES}/). No veo código suyo fuera de la rama principal: falta hacerlo, o ya está ahí.`;
   }
 
   const { avisos, rechazadas, vigentes } = readDecisions(root);
-  if (existsSync(path.join(root, '.project-constructor')) && !commitGuard(repository).active) {
-    avisos.push('El commit no se revisa: la persona puede activarlo con `npx --no -- project-os hooks`.');
+  // Lo que solo puede hacer la persona no va en el texto que recibe el agente.
+  if (!session && existsSync(path.join(root, '.project-constructor')) && !commitGuard(repository).active) {
+    avisos.push(`El commit no se revisa. Para activarlo: ${CLI} hooks`);
   }
   return {
     alcance: active.length > 0 ? shown.flatMap(({ id, scope }) => scope.map((item) => tag(id, item))) : [],
@@ -93,32 +128,70 @@ async function describe(targetRoot) {
     cambios: active,
     estado: state,
     falta: missing,
-    meta: active.length > 0 ? goal(active) : null,
-    pedido: shown.flatMap(({ id, requests }) => (active.length > 0 || open.length === 1 ? requests : requests.slice(0, 1)).map((text) => tag(id, text))),
+    meta: session || start === null ? null : `/goal «${command}» sale con 0 y su salida se ve aquí.${committed} No cambies pruebas existentes ni .project-os. `
+      + 'Para si sale 3, a las 5 rondas o si la misma huella sale dos veces, y dime qué falta.',
+    pedido: shown.flatMap(({ id, requests }) => requests.map((text) => tag(id, text))),
     rechazadas,
     vigentes,
   };
 }
 
-function shorten(model, [requestWidth, requestCount, width, count]) {
-  const cut = (items, itemWidth, limit, source) => [
-    ...items.slice(0, limit).map(clean).map((item) => (
-      [...item].length > itemWidth ? `${[...item].slice(0, itemWidth - 1).join('')}…` : item
-    )),
-    ...(items.length > limit ? [`y ${items.length - limit} más en ${source}`] : []),
-  ];
-  const proposal = model.cambios.length === 1 ? `${CHANGES}/${model.cambios[0]}/proposal.md` : `los proposal.md de ${CHANGES}/`;
+// `tail` son las letras del final que se conservan.
+function cut(text, width, tail = 0) {
+  const letters = [...text];
+  if (letters.length <= width) return text;
+  return `${letters.slice(0, width - 1 - tail).join('')}…${letters.slice(letters.length - tail).join('')}`;
+}
+
+// Los primeros que quepan en `room` caracteres, y al menos uno.
+function take(items, room) {
+  let used = 0;
+  const end = items.findIndex((item) => (used += item.length) > room);
+  return end < 0 ? items : items.slice(0, Math.max(1, end)).map((item) => cut(item, room));
+}
+
+function shorten(model, { count, room, width }) {
+  const { cambios } = model;
+  const proposal = cambios.length === 1 && SAFE_ID.test(cambios[0]) ? proposalOf(cambios[0]) : `el proposal.md de cada cambio en ${CHANGES}/`;
+  const part = (items, shorter, hint) => {
+    const all = items.map(clean);
+    const kept = shorter(all);
+    const hidden = all.length - kept.length;
+    if (hidden === 0 && kept.every((item, index) => item === all[index])) return kept;
+    return [...kept, `${hidden > 0 ? `y ${hidden} más` : 'Hay texto cortado'}: ${hint}`];
+  };
+  const rest = (items) => take(items, room);
+  // Un pedido se corta por el medio: lo que la persona deja para el final suele ser un límite.
+  const shortRequests = (items) => items.slice(0, count).map((item) => cut(item, width, Math.floor(width / 2)));
+  const read = (file) => `lee ${file} completo antes de seguir.`;
   return {
     ...model,
-    alcance: cut(model.alcance, width, count, proposal),
-    avisos: cut(model.avisos, 160, 3, 'project-os doctor'),
-    cambios: cut(model.cambios, 255, count, `${CHANGES}/`),
-    estado: cut([model.estado], Math.max(width, 330), 1)[0],
-    falta: cut(model.falta, width, count, `${GATE} --cierre`),
-    pedido: cut(model.pedido, requestWidth, requestCount, proposal),
-    rechazadas: cut(model.rechazadas, width, count, DECISIONS),
-    vigentes: cut(model.vigentes, width, count, DECISIONS),
+    alcance: part(model.alcance, rest, read(proposal)),
+    cambios: rest(cambios.map(clean)),
+    estado: cut(clean(model.estado), Math.max(room, 300)),
+    falta: part(model.falta, rest, `lo ves todo con ${CLI} gate ${target(cambios)}`),
+    pedido: part(model.pedido, shortRequests, read(proposal)),
+    rechazadas: part(model.rechazadas, rest, read(DECISIONS)),
+    vigentes: part(model.vigentes, rest, read(DECISIONS)),
   };
+}
+
+// Llena los 2 KB: primero cede lo que no es el pedido, después se acortan los pedidos largos y solo al final se
+// deja fuera alguno. En cada paso busca el valor más grande que cabe.
+function fit(model, print) {
+  const size = { count: Infinity, room: Infinity, width: Infinity };
+  const fits = (change) => Buffer.byteLength(print(shorten(model, { ...size, ...change }))) <= MAX_BYTES;
+  for (const [key, least] of [['room', 60], ['width', 40], ['count', 1]]) {
+    if (fits()) break;
+    let [low, high] = [least, MAX_BYTES];
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (fits({ [key]: middle })) low = middle;
+      else high = middle - 1;
+    }
+    size[key] = low;
+  }
+  return print(shorten(model, size));
 }
 
 function toText({ alcance, avisos, estado, falta, meta, pedido, rechazadas, vigentes }) {
@@ -128,17 +201,17 @@ function toText({ alcance, avisos, estado, falta, meta, pedido, rechazadas, vige
     ...list('Se pidió, con sus palabras:', pedido),
     ...list('Alcance:', alcance),
     ...list('Falta, según la compuerta:', falta),
-    ...list('Decisiones vigentes:', vigentes),
+    ...list('Decisiones vigentes, la más nueva primero:', vigentes),
     ...list('Rechazado, no lo propongas otra vez:', rechazadas),
     ...avisos.map((text) => `AVISO ${text}`),
     ...(meta ? ['Para repetir hasta terminar, la persona puede pegar:', meta] : []),
   ].join('\n')}\n`;
 }
 
-export async function runStatus({ json = false, targetRoot }) {
+export async function runStatus({ json = false, session = false, targetRoot }) {
   let model;
   try {
-    model = await describe(targetRoot);
+    model = await describe(targetRoot, session);
   } catch (error) {
     const reason = [error.message, ...(error.details ?? []), error.remediation].filter(Boolean).join(' ');
     model = {
@@ -146,10 +219,5 @@ export async function runStatus({ json = false, targetRoot }) {
     };
   }
   const print = json ? (value) => stableStringify({ command: 'status', ...value, mutationPerformed: false }) : toText;
-  let output = '';
-  for (const level of LEVELS) {
-    output = print(shorten(model, level));
-    if (Buffer.byteLength(output) <= MAX_BYTES) break;
-  }
-  return { exitCode: 0, output };
+  return { exitCode: 0, output: fit(model, print) };
 }

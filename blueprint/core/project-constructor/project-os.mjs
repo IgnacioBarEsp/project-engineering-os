@@ -15,6 +15,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHANGES = 'openspec/changes';
 const STATUS_LIMIT_MS = 8000;
 const MAX_BYTES = 2048;
+const MAX_CHANGES = 6;
 // Cada agente se reconoce por un campo que solo él envía. Claude Code y Codex leen texto sin formato.
 const ANSWERS = [
   ['cursor_version', (text) => ({ additional_context: text })],
@@ -22,10 +23,19 @@ const ANSWERS = [
   ['timestamp', (text) => ({ additionalContext: text })], // Copilot
 ];
 
+// Lo mismo que quita `status`, línea por línea. Va repetido porque aquí PEOS puede no estar instalado.
+const clean = (text) => text.split(/\r?\n/).map((line) => line.replace(/[\s\p{Cc}]+/gu, ' ')
+  .replace(/(\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*\u200D(?=\p{Extended_Pictographic}))|\p{Cf}/gu, '$1').trimEnd()).join('\n');
+const cut = (text, bytes) => Buffer.from(text).subarray(0, bytes).toString('utf8').replace(/\uFFFD$/, '');
+
 function projectOs(args, options) {
-  const { directory } = resolveLocalToolchain(ROOT);
+  const { directory, isolated, relative } = resolveLocalToolchain(ROOT);
   const binary = path.join(directory, 'node_modules', 'create-project-engineering-os', 'bin', 'project-os.mjs');
-  if (!existsSync(binary)) throw new Error('PEOS no está instalado en esta carpeta; ejecuta `npm install`.');
+  if (!existsSync(binary)) {
+    throw new Error(isolated
+      ? `PEOS no está instalado en ${relative}; ejecuta \`npm ci --ignore-scripts --prefix "${relative}"\`.`
+      : 'PEOS no está instalado en esta carpeta; ejecuta `npm install`.');
+  }
   const result = spawnSync(process.execPath, [binary, ...args], { cwd: ROOT, windowsHide: true, ...options });
   if (result.error) throw result.error;
   return result;
@@ -36,17 +46,28 @@ function rawRequests(reason) {
   const folder = path.join(ROOT, CHANGES);
   const files = (existsSync(folder) ? readdirSync(folder) : []).filter((id) => id !== 'archive')
     .map((id) => `${CHANGES}/${id}/proposal.md`).filter((file) => existsSync(path.join(ROOT, file)));
-  const parts = files.map((file) => {
-    const proposal = readFileSync(path.join(ROOT, file), 'utf8');
-    return `${file} dice:\n${proposal.slice(Math.max(0, proposal.search(/^## Pedido/m))).slice(0, Math.floor(1500 / files.length))}`;
+  const shown = files.slice(0, MAX_CHANGES);
+  const parts = shown.map((file) => {
+    let proposal;
+    try {
+      proposal = clean(readFileSync(path.join(ROOT, file), 'utf8'));
+    } catch (error) {
+      return `No puedo leer ${file} (${error.code}).`;
+    }
+    const request = proposal.slice(Math.max(0, proposal.search(/^## Pedido/m))).trimEnd();
+    const part = cut(request, Math.max(40, Math.floor(1700 / shown.length) - 2 * Buffer.byteLength(file) - 60));
+    return `${file} dice:\n${part === request ? part : `${part}…\nTexto cortado: lee ${file} completo antes de seguir.`}`;
   });
-  const text = [`No pude calcular qué falta: ${reason}`, ...parts, 'Lee completo el cambio que toque, y DECISIONES.md.'].join('\n\n');
-  return `${Buffer.from(text).subarray(0, MAX_BYTES - 4).toString('utf8').replace(/\uFFFD$/, '')}\n`;
+  return `${cut([
+    clean(`No pude calcular qué falta: ${reason}`),
+    `Lee completo el cambio que toque${files.length > shown.length ? ` (hay ${files.length - shown.length} más en ${CHANGES}/)` : ''}, y DECISIONES.md.`,
+    ...parts,
+  ].join('\n\n'), MAX_BYTES - 1)}\n`;
 }
 
 function sessionText() {
   try {
-    const { status, stderr, stdout } = projectOs(['status'], { encoding: 'utf8', timeout: STATUS_LIMIT_MS });
+    const { status, stderr, stdout } = projectOs(['status', '--sesion'], { encoding: 'utf8', timeout: STATUS_LIMIT_MS });
     if (status === 0 && stdout) return stdout;
     return rawRequests(stderr.trim().split('\n')[0] || `project-os status terminó con ${status}.`);
   } catch (error) {
@@ -55,6 +76,9 @@ function sessionText() {
 }
 
 async function sessionStart() {
+  // Apagarlo en la configuración de Git no cambia ningún archivo: `sync --check` sigue en orden.
+  const setting = spawnSync('git', ['config', '--type=bool', '--get', 'project-os.sesion'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+  if (setting.stdout?.trim() === 'false') process.exit(0);
   const received = process.stdin.isTTY ? '' : await Promise.race([readAll(process.stdin), wait(1000, '')]);
   let input = {};
   try {
@@ -74,7 +98,9 @@ if (args[0] === 'session-start') {
   try {
     process.exitCode = projectOs(args, { stdio: 'inherit' }).status ?? 1;
   } catch (error) {
-    process.stderr.write(`FALLA ${error.message}\n`);
-    process.exitCode = 1;
+    // Un worktree nuevo no tiene node_modules: ahí el commit no se detiene. En la CI sí falla.
+    const commit = args.includes('--staged');
+    process.stderr.write(commit ? `AVISO Este commit no se revisó; lo hará la CI. ${error.message}\n` : `FALLA ${error.message}\n`);
+    process.exitCode = commit ? 0 : 1;
   }
 }
