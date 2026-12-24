@@ -19,6 +19,12 @@
   tu lock y el texto de tu `AGENTS.md`, y muestra cómo deshacerlo. Un proyecto con su propio `package.json`
   ya no recibe un `package-lock.json` ajeno por ninguna vía (#234). Consulta la
   [guía](docs/EXISTING_PROJECTS.md).
+- `debt capture` reabre un hallazgo cerrado que reaparece, y un menor aceptado que se confirma como más grave.
+  Antes el bloqueador pasaba `debt check`. Lo capturado con versiones anteriores no se reabre solo (#219).
+- `debt check` ya no da FAIL por «captura interrumpida» cuando un flujo posterior resuelve una excepción. Si la
+  renueva, vale para lo capturado desde esta versión (#219).
+- `project-os debt` acepta `--target` igual que `--root`. Una opción desconocida, un valor vacío (salvo en
+  `--labels`) o una carpeta que no existe termina con código 2; antes parecía sano (#219).
 
 ## 1.0.0 - 2026-09-23
 

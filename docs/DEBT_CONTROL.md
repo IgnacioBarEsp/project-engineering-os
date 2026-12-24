@@ -22,6 +22,15 @@ permite modos GitHub `required`, `advisory` y `off`. Indisponibilidad nunca se p
 `debt handoff` recomienda continuar o cambiar de chat según el alcance/contexto y genera un prompt
 redactado. Los assessments y excepciones no se borran como forma de recuperación.
 
+Si un hallazgo cerrado vuelve a aparecer en otro flujo, `capture` reabre su item con la clasificación nueva.
+También reabre un menor abierto o aceptado que se confirma como más grave. Cuando una captura deja atrás lo
+que decidió un flujo anterior, el registro puede anotarlo en `superseded` y `debt check` deja de
+exigírselo. No edites ese campo a mano.
+
+Si `debt check` avisa de una captura interrumpida en un registro de una versión anterior, o tras fusionar dos
+ramas, recaptura el flujo que indica y revisa el item. Si otro flujo decidió después algo distinto, repite esa
+decisión en un flujo nuevo: recapturar puede haber restaurado la vieja.
+
 ## Comandos esenciales
 
 ```sh
@@ -30,6 +39,8 @@ project-os debt sync --root .
 project-os debt check --root .
 project-os debt handoff --root . --plan mi-plan
 ```
+
+`--target` y `--root` son la misma opción. Una opción que no existe o un valor que falta termina con código 2.
 
 Si una operación se interrumpe, no borres el registro: sigue la [guía de recuperación](RECOVERY.md).
 
