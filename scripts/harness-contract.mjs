@@ -6,7 +6,7 @@
 // y ninguna función de este archivo puede declararlos.
 
 import { HARNESS_CAPABILITY_SCHEMA, HARNESS_RUNTIME_SIGNALS } from '../src/harness.mjs';
-import { PATH_RULE_SURFACES } from '../src/path-rules.mjs';
+import { PATH_RULE_SURFACES, pathRuleTarget } from '../src/path-rules.mjs';
 
 const FRONTMATTER = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;
 
@@ -57,45 +57,6 @@ function agentSkillFrontmatter(target, text) {
   return failures;
 }
 
-function cursorRuleFrontmatter(target, text) {
-  const failures = [];
-  if (!target.endsWith('.mdc')) {
-    failures.push('cursor-rule-extension');
-  }
-  const { fields, body, failure } = parseFrontmatter(text);
-  if (failure) {
-    return [failure];
-  }
-  if (!fields.description) {
-    failures.push('missing-description');
-  }
-  if (!('alwaysApply' in fields) && !('globs' in fields)) {
-    failures.push('missing-scope');
-  }
-  if (body.trim() === '') {
-    failures.push('empty-body');
-  }
-  return failures;
-}
-
-function copilotPathInstructions(target, text) {
-  const failures = [];
-  if (!target.endsWith('.instructions.md')) {
-    failures.push('copilot-instructions-extension');
-  }
-  const { fields, body, failure } = parseFrontmatter(text);
-  if (failure) {
-    return [failure];
-  }
-  if (!fields.applyTo) {
-    failures.push('missing-apply-to');
-  }
-  if (body.trim() === '') {
-    failures.push('empty-body');
-  }
-  return failures;
-}
-
 // El espejo de instrucciones debe contener el texto canónico, no solo existir. Sin esta comprobación una
 // celda `native` quedaría probada por un archivo vacío con encabezado, que es exactamente el sello de goma
 // que este contrato debe impedir.
@@ -116,8 +77,15 @@ function mirroredInstructions(target, text, context = {}) {
   return missing.length > 0 ? [`canonical-instructions-not-mirrored:${missing.length}`] : [];
 }
 
-function nonEmptyMarkdown(target, text) {
-  return text.replace(/\r\n?/g, '\n').trim() === '' ? ['empty-document'] : [];
+// Claude Code expande la importación al cargar el archivo; cualquier otra línea sería texto repetido.
+function claudeImport(target, text) {
+  return text.trim() === '@AGENTS.md' ? [] : ['agents-import-not-exact'];
+}
+
+// Puntero para las superficies de Copilot que no leen AGENTS.md.
+function agentsPointer(target, text) {
+  if (!text.includes('AGENTS.md')) return ['missing-agents-pointer'];
+  return Buffer.byteLength(text) > 300 ? ['pointer-repeats-instructions'] : [];
 }
 
 function jsonMcpServers(target, text) {
@@ -151,21 +119,6 @@ function opencodeMcpServers(target, text) {
   ));
 }
 
-function opencodeInstructions(target, text) {
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return ['invalid-json'];
-  }
-  if (!Array.isArray(parsed.instructions) || parsed.instructions.length === 0) {
-    return ['missing-instructions-array'];
-  }
-  return parsed.instructions.some((entry) => typeof entry !== 'string' || entry.trim() === '')
-    ? ['invalid-instruction-entry']
-    : [];
-}
-
 function codexTomlMcpServers(target, text) {
   const normalized = text.replace(/\r\n?/g, '\n');
   if (!normalized.trim().startsWith('#')) {
@@ -178,7 +131,7 @@ function codexTomlMcpServers(target, text) {
 }
 
 function pathRuleCollection(target, _text, context = {}) {
-  const surface = PATH_RULE_SURFACES.find((item) => item.anchor === target);
+  const surface = PATH_RULE_SURFACES.find((item) => pathRuleTarget(item, { id: '*' }) === target);
   if (!surface || !context.contents) return ['path-rule-context-unavailable'];
   let raw;
   try { raw = JSON.parse(context.contents.get('.project-os/path-rules.json')); }
@@ -188,7 +141,7 @@ function pathRuleCollection(target, _text, context = {}) {
   const failures = [];
   const expected = new Set();
   for (const rule of rules) {
-    const file = `${surface.directory}/project-os-${rule.id}${surface.extension}`;
+    const file = pathRuleTarget(surface, rule);
     expected.add(file);
     const source = context.contents.get(file);
     if (!source) { failures.push(`missing-rule:${rule.id}`); continue; }
@@ -214,30 +167,25 @@ function pathRuleCollection(target, _text, context = {}) {
 export const HARNESS_FIXTURES = Object.freeze({
   'path-rule-collection': pathRuleCollection,
   'agent-skill-frontmatter': agentSkillFrontmatter,
-  'claude-instructions': mirroredInstructions,
+  'claude-instructions': claudeImport,
   'codex-instructions': mirroredInstructions,
   'codex-toml-mcp-servers': codexTomlMcpServers,
   'copilot-instructions': mirroredInstructions,
-  'copilot-path-instructions': copilotPathInstructions,
-  'generated-fallback': nonEmptyMarkdown,
-  'cursor-rule-frontmatter': cursorRuleFrontmatter,
+  'copilot-pointer': agentsPointer,
+  'cursor-instructions': mirroredInstructions,
   'json-mcp-servers': jsonMcpServers,
-  'opencode-instructions': opencodeInstructions,
+  'opencode-instructions': mirroredInstructions,
   'opencode-mcp-servers': opencodeMcpServers,
 });
 
 // Static adapters remain checked even when a consumer keeps a legacy capability matrix.
 export const ADAPTER_CONTRACTS = Object.freeze({
   '.agents/skills/project-os/SKILL.md': 'agent-skill-frontmatter',
-  '.claude/rules/project-os.md': 'generated-fallback',
   '.claude/skills/project-os/SKILL.md': 'agent-skill-frontmatter',
   '.codex/config.toml': 'codex-toml-mcp-servers',
   '.cursor/mcp.json': 'json-mcp-servers',
-  '.cursor/rules/project-os.mdc': 'cursor-rule-frontmatter',
-  '.github/copilot-instructions.md': 'copilot-instructions',
-  '.github/instructions/project-os.instructions.md': 'copilot-path-instructions',
+  '.github/copilot-instructions.md': 'copilot-pointer',
   '.mcp.json': 'json-mcp-servers',
-  '.opencode/project-os.md': 'generated-fallback',
   'AGENTS.md': 'codex-instructions',
   'CLAUDE.md': 'claude-instructions',
   'opencode.json': 'opencode-mcp-servers',
@@ -259,9 +207,9 @@ export function checkInstalledAdapters(contents, context = {}) {
     }
   }
   for (const surface of PATH_RULE_SURFACES) {
-    if (!contents.has(surface.anchor)) continue;
-    for (const failure of pathRuleCollection(surface.anchor, '', { ...context, contents })) {
-      failures.push(`${surface.anchor}: ${failure}`);
+    const target = pathRuleTarget(surface, { id: '*' });
+    for (const failure of pathRuleCollection(target, '', { ...context, contents })) {
+      failures.push(`${target}: ${failure}`);
     }
   }
   return failures.sort((left, right) => left.localeCompare(right));
@@ -304,7 +252,8 @@ export function checkCapabilityContract({ capability, harnessId, contract, conte
     return failures;
   }
 
-  const text = contents.get(contract.target);
+  // La colección de reglas por ruta es un patrón: la fixture recorre sus archivos, no hay uno que leer.
+  const text = fixture === pathRuleCollection ? '' : contents.get(contract.target);
   if (text === undefined) {
     failures.push(`${label}: target-not-installed:${contract.target}`);
     return failures;
