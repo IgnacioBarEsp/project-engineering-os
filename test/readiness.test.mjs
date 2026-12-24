@@ -322,7 +322,7 @@ test('quien trabaja en la rama principal cierra con --base, y el error da el com
 
   web.write('src/cart/total.js', 'export const total = () => 0;\n');
   expectFail(await web.close({ base }), 'change.uncommitted');
-  web.write('src/cart/pay.js', 'export const pay = () => {};\n');
+  web.write('src/cart/checkout/pay.js', 'export const pay = () => {};\n');
   web.commit();
   expectFail(await web.close({ base }), 'change.design');
 });
