@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "flow": "accept-node-26-lts",
+  "date": "2026-12-24",
+  "kind": "remediation",
+  "result": "clean",
+  "candidates": [],
+  "notes": "Sin deuda nueva. Que upgrade no lleve engines.node ni overrides a proyectos existentes tiene dueño en #236."
+}

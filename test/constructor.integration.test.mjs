@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import test, { after, before } from "node:test";
 
 import { CONSTRUCTOR_VERSION, PACKAGE_NAME } from "../src/constants.mjs";
+import { SUPPORTED_NODE_RANGE } from "../src/runtime-support.mjs";
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sourceCli = path.join(packageRoot, "bin", "project-os.mjs");
 const stateRelative = path.join(".project-constructor", "state.json");
@@ -411,15 +412,14 @@ test("bootstrap prepara un repositorio Git vacío sin copiar un runtime editable
   );
   const consumerPackage = await readJson(path.join(baselineRoot, "package.json"));
   assert.equal(consumerPackage.devDependencies["create-project-engineering-os"], CONSTRUCTOR_VERSION);
-  assert.equal(consumerPackage.engines.node, "^22.22.0 || ^24.18.0");
+  assert.equal(consumerPackage.engines.node, SUPPORTED_NODE_RANGE);
   const consumerLock = await readJson(path.join(baselineRoot, "package-lock.json"));
   assert.equal(consumerLock.packages[""].engines.node, consumerPackage.engines.node);
   const consumerWorkflow = await readFile(
     path.join(baselineRoot, ".github", "workflows", "project-constructor.yml"),
     "utf8",
   );
-  assert.equal((consumerWorkflow.match(/node: "22\.22\.0"/g) ?? []).length, 3);
-  assert.equal((consumerWorkflow.match(/node: "24\.x"/g) ?? []).length, 3);
+  assert.match(consumerWorkflow, /node: \["24\.x"\]/);
   assert.doesNotMatch(consumerWorkflow, /20\.20\.0/);
   assert.equal(await exists(path.join(baselineRoot, "AGENTS.md")), true);
   assert.equal(await exists(path.join(baselineRoot, "openspec", "config.yaml")), true);
