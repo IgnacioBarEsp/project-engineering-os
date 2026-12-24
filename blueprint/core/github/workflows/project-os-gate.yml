@@ -1,6 +1,6 @@
 # Corre la compuerta de PEOS en cada PR y en cada push a la rama principal. Este archivo es tuyo: agrega los
-# servicios o variables que necesiten tus pruebas. Para que un fallo impida fusionar, marca «Compuerta» como
-# check obligatorio en la protección de la rama.
+# servicios o variables que necesiten tus pruebas y, si tu rama principal tiene otro nombre, cámbialo abajo.
+# Para que un fallo impida fusionar, marca «Compuerta» como check obligatorio en la protección de la rama.
 name: Compuerta
 
 on:

@@ -1,7 +1,7 @@
 ## Decisions
 
 - **`status` pregunta a la compuerta qué falta**; no tiene reglas propias. Siempre sale con 0. Si no cabe en 2 KB recorta primero decisiones y faltas, después el pedido, y dice cuánto dejó fuera.
-- **Un solo hook para cuatro agentes.** Cursor y Copilot CLI también leen `.claude/settings.json`; un archivo propio daría el texto dos veces. El script reconoce a cada uno por los campos que envía y contesta en su formato. Codex va en su `config.toml` y Antigravity en `.agents/hooks.json`.
+- **Un solo hook para cuatro agentes.** Cursor y Copilot CLI también leen `.claude/settings.json`; un archivo propio daría el texto dos veces. El script reconoce a cada uno por los campos que envía y contesta en su formato. Codex lo recibe en `.codex/hooks.json` y Antigravity en `.agents/hooks.json`.
 - **OpenCode, y todo agente que no avisa al compactar, se queda con la instrucción de `AGENTS.md`.** OpenCode solo ofrece plugins con código propio.
 - **El comando del hook pasa por un alias de git.** El agente lo corre desde la carpeta donde esté, con cmd, sh o PowerShell; un alias corre siempre desde la raíz y se escribe igual en los tres.
 - **Si PEOS falta, falla o tarda más de 8 s**, el hook copia el pedido tal como está escrito y dice por qué no calculó lo demás. Un worktree nuevo no tiene `node_modules`, y ahí es donde más falta hace.

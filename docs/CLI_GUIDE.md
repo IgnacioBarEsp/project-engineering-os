@@ -121,7 +121,7 @@ El agente recibe ese texto solo, si admite un hook de inicio de sesión:
 | Agente | Archivo sembrado | Cuándo llega | Límite del agente | Fuente |
 | --- | --- | --- | --- | --- |
 | Claude Code | `.claude/settings.json` | Al empezar, reanudar, limpiar y compactar | 10 000 caracteres | [hooks](https://code.claude.com/docs/en/hooks) |
-| Codex | `.codex/config.toml` | Al empezar, reanudar, limpiar y compactar. Apruébalo una vez con `/hooks` | Unos 2500 tokens | [hooks](https://developers.openai.com/codex/hooks) |
+| Codex | `.codex/hooks.json` | Al empezar, reanudar, limpiar y compactar. Apruébalo una vez con `/hooks` | Unos 2500 tokens | [hooks](https://developers.openai.com/codex/hooks) |
 | Cursor | Lee el de Claude Code | Al empezar una conversación | No publicado | [hooks de terceros](https://cursor.com/docs/reference/third-party-hooks) |
 | Copilot CLI | Lee el de Claude Code | Al empezar y reanudar | 10 MiB | [hooks](https://docs.github.com/en/copilot/reference/hooks-reference) |
 | Antigravity | `.agents/hooks.json` | Al empezar una conversación | No publicado | [hooks](https://antigravity.google/docs/hooks) |
@@ -136,8 +136,8 @@ más de 8 segundos, el hook copia el pedido tal como está escrito y dice por qu
 - Activa `.githooks/pre-commit`, que corre `gate --staged`. Para ello cambia `core.hooksPath`. Si ya usas husky,
   lefthook, pre-commit u otros hooks no toca nada: dice qué línea agregar y en qué archivo, y sale con `1`.
   Para quitarlo: `git config --unset core.hooksPath`.
-- Si tu `.claude/settings.json` o tu `.agents/hooks.json` son propios, les suma el hook y conserva lo demás. Para
-  `.codex/config.toml` muestra qué agregar.
+- Si alguno de esos tres archivos es tuyo y no tiene el hook, se lo suma y conserva lo demás. Si no puede leerlo,
+  muestra qué agregar.
 
 La CI sembrada, `.github/workflows/project-os-gate.yml`, corre `gate --cierre --run` en todo PR y en cada push a la
 rama principal. En un PR en borrador no exige `--cierre`. El archivo es tuyo: agrega los servicios o variables que

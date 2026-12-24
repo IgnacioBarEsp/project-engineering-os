@@ -94,16 +94,13 @@ function completeSession(root, managed, file, source) {
   const { hash, owner } = managed[file] ?? {};
   const intact = current === null ? owner !== 'project' : owner === 'constructor' && matchesInstalledHash(Buffer.from(current), hash);
   if (intact) return { done: false, text: `Sesión: falta el hook en ${file}; ${SYNC}.` };
-  if (file.endsWith('.json')) {
-    try {
-      writeFileSync(path.join(root, file), `${JSON.stringify(merge(current === null ? undefined : JSON.parse(current), JSON.parse(seed)), null, 2)}\n`);
-      return { changed: true, done: true, text: `Sesión: agregué el hook a ${file} y conservé lo demás.` };
-    } catch {
-      // No es JSON o usa otra forma: se dice qué agregar.
-    }
+  try {
+    writeFileSync(path.join(root, file), `${JSON.stringify(merge(current === null ? undefined : JSON.parse(current), JSON.parse(seed)), null, 2)}\n`);
+    return { changed: true, done: true, text: `Sesión: agregué el hook a ${file} y conservé lo demás.` };
+  } catch {
+    // No es JSON o usa otra forma: se dice qué agregar.
+    return { done: false, text: `Sesión: agrega esto a ${file}:\n${seed.trimEnd().replace(/^/gm, '  ')}` };
   }
-  const block = file.endsWith('.json') ? seed : seed.slice(seed.indexOf('[[hooks.SessionStart]]'));
-  return { done: false, text: `Sesión: agrega esto a ${file}:\n${block.trimEnd().replace(/^/gm, '  ')}` };
 }
 
 export function runHooks({ json = false, targetRoot }) {
@@ -118,7 +115,7 @@ export function runHooks({ json = false, targetRoot }) {
   const steps = [
     activateCommit(repository),
     completeSession(root, managed, '.claude/settings.json', 'claude/settings.json'),
-    completeSession(root, managed, '.codex/config.toml', 'codex/config.toml'),
+    completeSession(root, managed, '.codex/hooks.json', 'claude/settings.json'),
     completeSession(root, managed, '.agents/hooks.json', 'antigravity/hooks.json'),
   ];
   const result = {

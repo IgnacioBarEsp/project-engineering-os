@@ -14,7 +14,7 @@ Refs [#233](https://github.com/IgnacioBarEsp/project-engineering-os/issues/233),
 
 - `src/status.mjs`, `src/hooks.mjs`, `src/cli.mjs`
 - `blueprint/manifest.json`, `blueprint/core/DECISIONES.md`, `blueprint/core/AGENTS.md`, `blueprint/core/githooks`
-- `blueprint/core/harness/claude/settings.json`, `blueprint/core/harness/codex/config.toml`, `blueprint/core/harness/antigravity/hooks.json`
+- `blueprint/core/harness/claude/settings.json`, `blueprint/core/harness/antigravity/hooks.json`
 - `blueprint/core/project-constructor/project-os.mjs`, `blueprint/core/github/workflows/project-os-gate.yml`
 - `test/status.test.mjs`, `test/hooks.test.mjs`
 

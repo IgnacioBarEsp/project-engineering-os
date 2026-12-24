@@ -94,8 +94,7 @@ test('el hook lee el worktree en el que está el agente', () => {
 
 test('cada agente recibe el texto en su formato', () => {
   const repo = project();
-  const command = repo.json('.claude/settings.json').hooks.SessionStart[0].hooks[0].command;
-  assert.ok(repo.read('.codex/config.toml').includes(`[[hooks.SessionStart]]\n[[hooks.SessionStart.hooks]]\ntype = "command"\ncommand = '${command}'\n`));
+  assert.match(session(repo, { file: '.codex/hooks.json' }), /^Cambio en vuelo: carrito/);
   const answer = (input, file) => JSON.parse(session(repo, { file, input }));
   assert.match(answer({ cursor_version: '3', hook_event_name: 'sessionStart' }).additional_context, /que recuerde el carrito/);
   assert.match(answer({ hook_event_name: 'SessionStart', source: 'new', timestamp: '2026-12-24T00:00:00Z' }).additionalContext, /que recuerde el carrito/);
@@ -185,6 +184,11 @@ test('si ya hay husky, lefthook u otros hooks no los toca y dice qué línea agr
     assert.equal(repo.read(file), '# mío\n');
   }
 
+  const theirs = project();
+  theirs.write('.githooks/pre-commit', '#!/bin/sh\nnpm run lint\n');
+  assert.match(theirs.hooks().out, /agrega esta línea a \.githooks\/pre-commit y repite:\n {2}node /);
+  assert.equal(theirs.hooksPath(), '');
+
   const own = project();
   own.git('config', 'core.hooksPath', 'mis-hooks');
   assert.match(own.hooks().out, /Agrega esta línea a mis-hooks\/pre-commit:\n {2}node /);
@@ -199,7 +203,7 @@ test('hooks suma el inicio de sesión a un archivo propio sin perder nada', () =
   const repo = project();
   const mine = { hooks: { SessionStart: [{ hooks: [{ command: 'echo hola', type: 'command' }] }], Stop: [] }, permissions: { allow: ['Bash(ls)'] } };
   repo.write('.claude/settings.json', JSON.stringify(mine));
-  repo.write('.codex/config.toml', 'model = "x"\n');
+  repo.write('.codex/hooks.json', '{"hooks": []}');
   repo.write('.agents/hooks.json', 'esto no es JSON');
   const { code: exit, out } = repo.hooks();
   const settings = repo.json('.claude/settings.json');
@@ -208,9 +212,9 @@ test('hooks suma el inicio de sesión a un archivo propio sin perder nada', () =
   assert.deepEqual(settings.hooks.SessionStart[0], mine.hooks.SessionStart[0]);
   assert.match(settings.hooks.SessionStart[1].hooks[0].command, /project-os\.mjs session-start/);
   assert.equal(exit, 1);
-  assert.match(out, /agrega esto a \.codex\/config\.toml:\n {2}\[\[hooks\.SessionStart\]\]/);
+  assert.match(out, /agrega esto a \.codex\/hooks\.json:\n {2}\{/);
   assert.match(out, /agrega esto a \.agents\/hooks\.json:/);
-  assert.equal(repo.read('.codex/config.toml'), 'model = "x"\n');
+  assert.equal(repo.read('.codex/hooks.json'), '{"hooks": []}');
   assert.equal(repo.read('.agents/hooks.json'), 'esto no es JSON');
 
   const text = repo.read('.claude/settings.json');

@@ -145,6 +145,15 @@
       "required": true
     },
     {
+      "id": "codex-hooks",
+      "source": "core/harness/claude/settings.json",
+      "target": ".codex/hooks.json",
+      "owner": "project",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
       "id": "antigravity-hooks",
       "source": "core/harness/antigravity/hooks.json",
       "target": ".agents/hooks.json",
