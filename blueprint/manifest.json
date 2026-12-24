@@ -361,6 +361,15 @@
       "required": true
     },
     {
+      "id": "gate-policy",
+      "source": "core/project-os/gate.json",
+      "target": ".project-os/gate.json",
+      "owner": "project",
+      "mode": "json",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
       "id": "discovery-issues",
       "source": "core/project-os/github/discovery-issues.json",
       "target": ".project-os/github/discovery-issues.json",

@@ -19,9 +19,13 @@ rules:
     - "State why, observable outcome, impact, dependencies, risks, rollback and explicit non-goals."
     - "Create one TLDR.md, one bounded brownfield-baseline.md and readiness metadata for every versionable change."
     - "Do not propose before `npm run sdd:ready:propose -- --issue <number>` passes without FAIL."
+    - "Add a `## Pedido` section with one item per thing the person asked for, in their own words: `- P1: «...»`, `- P2: «...»`. Never leave one out; when it will not be done, keep it as `- P2 (descartado: reason): «...»`."
+    - "Add a `## Alcance` section that lists the paths this change touches, one per line and in backticks: - `src/cart/**`. `project-os gate` treats code outside them as undeclared."
   specs:
     - "Write observable requirements with SHALL and scenarios with WHEN/THEN."
     - "Include applicable negative, degraded, permission, recovery and no-evidence cases."
+    - "End the title of a scenario with the request it answers, such as `#### Scenario: Cart adds up (P1)`. Every request needs at least one scenario."
+    - "Give every scenario one line that cites its test: - **PRUEBA** `test/cart.test.js` :: exact test title. When no machine can check it: - **PRUEBA** manual: what a person checks."
     - "Do not select a product technology through a requirement unless an approved technical decision already exists."
   design:
     - "Name the bounded context, owners, invariants and cross-context contracts that are actually affected."

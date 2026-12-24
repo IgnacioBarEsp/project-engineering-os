@@ -63,6 +63,7 @@ project-os freshness --target . --json
 project-os onboarding-plan --target . --json
 project-os readiness-check --phase propose --issue 123 --target .
 project-os readiness-check --phase archive --change mi-change --target .
+project-os gate --target .
 project-os debt check --root .
 project-os upgrade --target . --check
 project-os rollback --target . --transaction <id>
@@ -79,6 +80,32 @@ renovación son instrucciones para una persona; el CLI no los ejecuta, no autent
 El estado `fresh` también exige que el hash del recibo coincida con el manifiesto Product OS local; un
 cambio de configuración invalida el recibo aunque su fecha siga vigente.
 
+## Compuerta de cambios
+
+`project-os gate` compara tu trabajo con la rama principal. Falla si el código que ningún cambio de
+`openspec/changes` cubre pasa de 80 líneas, o si toca datos, acceso o dinero sin un cambio con escenarios.
+La documentación, las pruebas y las imágenes no cuentan. No escribe nada y nadie la ejecuta por ti.
+
+| Opción | Qué hace |
+| --- | --- |
+| `--staged` | Revisa lo que va a entrar en el commit. |
+| `--base <ref>` | Revisa los commits desde esa rama. Es el modo para la CI y necesita el historial completo (`fetch-depth: 0`). |
+| `--cierre` | Exige que cada punto de `## Pedido` tenga un escenario y que cada escenario cite una prueba que exista. |
+| `--cambio <id>` | Lo mismo para un cambio concreto. Si nadie trabajó en él, falla. |
+| `--run` | Corre `typecheck`, `lint`, `test` y `build` si están en `package.json`. |
+
+Sale con `0` si pasa, `1` si lo puede arreglar el agente, `2` si no pudo comparar y `3` si hace falta que
+una persona mire: se quitaron pruebas o cambió un script de comprobación. Con `--staged` y `--base` ese
+caso es solo un aviso. Para un agente que trabaja en bucle, solo `0` significa «terminado», y una `huella`
+igual dos veces en `--json` significa que no avanzó.
+
+El límite, los minutos por comando y tus rutas sensibles están en `.project-os/gate.json`. Se leen de la
+rama principal: subirlos en la misma propuesta no sirve para pasar.
+
+**Lo que no puede ver:** un alcance escrito después de programar, una prueba que pasa sin comprobar nada
+útil, un pedido que nadie anotó o código que hace otra cosa. Si un pedido se marca como descartado o una
+prueba como manual, solo avisa. Por eso no reemplaza la revisión.
+
 ## Resultados y códigos de salida
 
 `sync --check` distingue tres resultados:
@@ -94,7 +121,7 @@ La salida `--json` incluye `plan.stateChanges`, una lista con `field`, `saved` y
 campo de estado cambiado. La salida humana nombra los mismos campos y valores; no deja un `state=update`
 sin explicar qué cambió.
 
-Los códigos de salida del CLI son:
+Los códigos de salida del CLI, salvo los de `gate`, son:
 
 | Código | Significado |
 | --- | --- |

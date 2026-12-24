@@ -1,0 +1,5 @@
+- [x] 1.1 Comando, ayuda, política sembrada y reglas de OpenSpec.
+- [x] 1.2 Los 25 casos de #227, las siete situaciones de un bucle y los intentos de esquivarla, con 40 piezas del código quitadas una por una para ver fallar su prueba.
+- [x] 1.3 Puntos 3c y 4a a 4e de la prueba de aceptación, y menos de un segundo en este repositorio sin `--run`.
+- [x] 1.4 Suite completa, comprobaciones del repositorio y los dos fixtures.
+- [ ] 1.5 Revisión adversarial en contexto limpio, con sus hallazgos resueltos.
