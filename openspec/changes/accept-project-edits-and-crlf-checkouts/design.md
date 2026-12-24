@@ -4,7 +4,9 @@ El estado instalado guarda un hash por archivo. Para los archivos gobernados es 
 
 ## Decisions
 
-**Solo el hash de archivos `constructor` entra en la comparación.** Es el mismo criterio que ya usa `doctor`. En un overlay humano, el bloque administrado sigue protegido por `managedHash`.
+**Solo el hash de archivos `constructor` entra en la comparación.** Es el mismo criterio que ya usa `doctor`. En un overlay humano, el bloque administrado sigue protegido por `managedHash`, que ya normalizaba también el `CR` suelto; el paquete no siembra ninguno.
+
+**Un archivo del proyecto que falta sigue siendo deriva.** Borrar `.project-os/debt/config.json` apaga el control de deuda, y sin esta señal todo quedaba en verde. Un `sync` acepta el borrado, como antes.
 
 **Ignorar el fin de línea al comparar, en vez de sembrar `.gitattributes`.** Sembrarlo con `* text=auto eol=lf` también deja 0 conflictos en un proyecto nuevo, pero:
 
@@ -20,7 +22,7 @@ Comparar sin distinguir CRLF de LF cubre los tres casos sin archivos, avisos ni 
 
 Convertir a mano un archivo gobernado de LF a CRLF ya no se informa. No cambia su contenido y Git lo hace por su cuenta.
 
-Los recibos de perfiles técnicos siguen comparando bytes exactos de sus artefactos; quedan fuera de este cambio.
+Los recibos de perfiles técnicos comparan bytes exactos de sus artefactos, así que fallan en un clon con CRLF. `upgrade --check` sigue dando `DRIFT` tras `npm install`. Los dos ya pasaban y quedan fuera de este cambio.
 
 ## Rollback
 

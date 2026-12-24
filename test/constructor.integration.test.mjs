@@ -847,7 +847,9 @@ test("segundo bootstrap, sync --check y doctor reutilizan la release exacta sin 
 
 async function assertParity(target, expected, label) {
   const doctor = parseJson(await runInstalled(target, "doctor"), `doctor ${label}`);
-  assert.equal(doctor.results.find((result) => result.id === "harness.parity").status, expected, label);
+  const parity = doctor.results.find((result) => result.id === "harness.parity");
+  assert.equal(parity.status, expected, label);
+  return parity;
 }
 
 async function assertOnlyConflict(target, relative, label) {
@@ -859,7 +861,8 @@ async function assertOnlyConflict(target, relative, label) {
     [relative],
     label,
   );
-  await assertParity(target, "FAIL", label);
+  const parity = await assertParity(target, "FAIL", label);
+  assert.deepEqual(parity.evidence.mismatches, [relative], label);
 }
 
 test("editar archivos del proyecto no es deriva y editar uno gobernado sí", { timeout: 120_000 }, async () => {
@@ -871,7 +874,7 @@ test("editar archivos del proyecto no es deriva y editar uno gobernado sí", { t
     owner.dependencies = { "una-dependencia": "1.0.0" };
     await writeFile(path.join(target, relative), `${JSON.stringify(manifest, null, 2)}\n`);
   }
-  await rm(path.join(target, "openspec", "config.yaml"));
+  await append(target, "openspec/config.yaml", "\n# Nota del proyecto.\n");
 
   const before = await exactSnapshot(target);
   const check = await runInstalled(target, "sync", ["--check"]);
@@ -882,6 +885,15 @@ test("editar archivos del proyecto no es deriva y editar uno gobernado sí", { t
   assertSuccessfulConstructor(sync, "sync tras trabajo normal");
   assert.equal(parseJson(sync, "sync tras trabajo normal").mutationPerformed, false);
   assert.deepEqual(await exactSnapshot(target), before);
+
+  // Borrar sí se informa, hasta que un sync lo acepta: esta configuración enciende el control de deuda.
+  await rm(path.join(target, ".project-os", "debt", "config.json"));
+  const removed = await runInstalled(target, "sync", ["--check"]);
+  assert.equal(removed.exitCode, 1);
+  assert.equal(parseJson(removed, "archivo del proyecto borrado").status, "DRIFT");
+  await assertParity(target, "FAIL", "archivo del proyecto borrado");
+  assertSuccessfulConstructor(await runInstalled(target, "sync"), "sync acepta el borrado");
+  assertSuccessfulConstructor(await runInstalled(target, "sync", ["--check"]), "borrado aceptado");
 
   await append(target, "AGENTS.md", "\nEdición ajena.\n");
   await assertOnlyConflict(target, "AGENTS.md", "AGENTS.md editado");

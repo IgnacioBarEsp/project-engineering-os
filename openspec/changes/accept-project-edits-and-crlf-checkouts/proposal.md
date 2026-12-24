@@ -6,7 +6,7 @@ Refs [#232](https://github.com/IgnacioBarEsp/project-engineering-os/issues/232),
 
 ## What Changes
 
-- El hash de los archivos que PEOS no gobierna deja de contar como deriva.
+- Editar un archivo que PEOS no gobierna deja de contar como deriva. Borrarlo sí se informa, y cambiar la configuración o las fuentes del harness también.
 - `sync`, `upgrade` y `doctor` comparan los archivos gobernados sin distinguir CRLF de LF.
 - El `.gitignore` sembrado cubre también `.project-constructor/opsx-transactions/`.
 

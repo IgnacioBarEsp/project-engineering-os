@@ -241,12 +241,13 @@ export function comparableState(state) {
   const { lastTransaction: _lastTransaction, ...comparable } = state;
   // Solo el hash de un archivo constructor es un contrato. En los demás owners registra la última
   // observación, y contarla como deriva convertiría cada edición legítima del proyecto en una alarma.
+  // Que el archivo falte sí cuenta: sin él, un control sembrado puede apagarse sin aviso.
   const files = Object.fromEntries(Object.entries(comparable.files).map(([target, record]) => {
     if (record.owner === 'constructor') {
       return [target, record];
     }
-    const { hash: _hash, ...rest } = record;
-    return [target, rest];
+    const { hash, ...rest } = record;
+    return [target, { ...rest, missing: hash === null }];
   }));
   return sortJson({ ...comparable, files });
 }
