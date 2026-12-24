@@ -1,5 +1,6 @@
 node_modules/
 .project-constructor/transactions/
+.project-constructor/opsx-transactions/
 .project-constructor/**/*.tmp
 .project-constructor/evidence/private/
 .env
