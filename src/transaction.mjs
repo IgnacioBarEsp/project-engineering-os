@@ -6,6 +6,7 @@ import {
   readdir,
   rename,
   rm,
+  rmdir,
   unlink,
   writeFile,
 } from 'node:fs/promises';
@@ -23,9 +24,11 @@ import { normalizeAdoptionConsent, verifyAdoptionGuards } from './adoption.mjs';
 import {
   assertNoSymlinkEscape,
   normalizeRelativePath,
+  parentDirectories,
+  pathExists,
   resolveInside,
 } from './paths.mjs';
-import { stateAbsolutePath } from './state.mjs';
+import { matchesInstalledHash, stateAbsolutePath } from './state.mjs';
 
 const JOURNAL_FORMAT_VERSION = 1;
 const SAFE_TRANSACTION_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
@@ -193,11 +196,16 @@ async function createTransaction({
     status: 'pending',
     target: item.target,
   }));
+  const createdDirectories = [];
+  for (const directory of new Set(operations.flatMap(({ target }) => parentDirectories(target)))) {
+    if (!await pathExists(resolveInside(targetRoot, directory))) createdDirectories.push(directory);
+  }
   const journal = {
     adoptionGuards: normalizeAdoptionConsent(plan.adoptionGuards),
     blueprintHash: plan.blueprintHash,
     command,
     configurationHash: plan.configurationHash,
+    createdDirectories,
     id,
     journalFormatVersion: JOURNAL_FORMAT_VERSION,
     lastError: null,
@@ -541,13 +549,13 @@ async function assertRollbackFile(targetRoot, operation) {
     if (current.exists) {
       throw new ConstructorError(
         'ROLLBACK_CONFLICT',
-        `${operation.target} reapareció después de la eliminación registrada.`,
+        `${operation.target} reapareció.`,
       );
     }
-  } else if (current.hash !== operation.afterHash) {
+  } else if (!current.exists || !matchesInstalledHash(current.content, operation.afterHash)) {
     throw new ConstructorError(
       'ROLLBACK_CONFLICT',
-      `${operation.target} cambió después de la transacción.`,
+      `${operation.target} cambió.`,
       {
         details: `esperado=${operation.afterHash}, actual=${current.hash ?? '<missing>'}`,
       },
@@ -585,15 +593,27 @@ async function restoreOperation(targetRoot, operation) {
   await atomicWrite(absolute, backup);
 }
 
+// Solo las carpetas que creó la transacción, y solo si quedaron vacías: rmdir nunca borra contenido.
+async function removeCreatedDirectories(targetRoot, directories = []) {
+  for (const directory of [...directories].sort((left, right) => right.length - left.length)) {
+    const absolute = resolveInside(targetRoot, directory);
+    try {
+      if ((await lstat(absolute)).isDirectory()) await rmdir(absolute);
+    } catch {
+      // Una carpeta con contenido propio, o que ya no está, se queda como la dejó la persona.
+    }
+  }
+}
+
 async function assertRollbackState(targetRoot, journal) {
   if (journal.state.status !== 'applied') {
     return;
   }
   const current = await readFileSnapshot(stateAbsolutePath(targetRoot));
-  if (current.hash !== journal.state.afterHash) {
+  if (!current.exists || !matchesInstalledHash(current.content, journal.state.afterHash)) {
     throw new ConstructorError(
       'ROLLBACK_STATE_CONFLICT',
-      `${STATE_RELATIVE_PATH} cambió después de la transacción.`,
+      `${STATE_RELATIVE_PATH} cambió. Si hubo un sync o upgrade posterior, revierte primero ese.`,
     );
   }
 
@@ -659,12 +679,13 @@ export async function rollbackTransaction({
   }
 
   if (conflicts.length > 0) {
+    const adopted = journal.command === 'bootstrap';
     throw new ConstructorError(
       'ROLLBACK_CONFLICT',
-      'El rollback se detuvo antes de modificar archivos porque hay cambios posteriores.',
+      `Cambiaste estos archivos después de ${adopted ? 'agregar PEOS' : `ese ${journal.command}`}. No se tocó nada.`,
       {
         details: conflicts,
-        remediation: 'Preserve las ediciones, restaure los hashes esperados o revierta manualmente.',
+        remediation: `Guarda una copia, devuélvelos a como quedaron ${adopted ? 'al adoptar' : 'entonces'} y repite.`,
       },
     );
   }
@@ -682,6 +703,7 @@ export async function rollbackTransaction({
     operation.status = 'rolled-back';
     await writeJournal(targetRoot, journal);
   }
+  await removeCreatedDirectories(targetRoot, journal.createdDirectories);
   journal.status = 'rolled-back';
   journal.lastError = null;
   await writeJournal(targetRoot, journal);

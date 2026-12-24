@@ -17,8 +17,11 @@
   `"overrides": { "cross-spawn": "7.1.2" }` a su `package.json` y ejecuta `npm install`.
 - `bootstrap --adopt` agrega PEOS a una web existente en un paso: suma a `package.json` lo que falta, conserva
   tu lock y el texto de tu `AGENTS.md`, y muestra cómo deshacerlo. Un proyecto con su propio `package.json`
-  ya no recibe un `package-lock.json` ajeno por ninguna vía (#234). Consulta la
-  [guía](docs/EXISTING_PROJECTS.md).
+  ya no recibe un `package-lock.json` ajeno por ninguna vía. Con pnpm, yarn o bun instala las herramientas en
+  `.project-os/toolchain/`; ahí todavía fallan `upgrade` y el workflow `project-constructor`, que esperan
+  `package-lock.json` en la raíz (#234). Consulta la [guía](docs/EXISTING_PROJECTS.md).
+- `rollback` ya no se detiene porque Git convirtió los fines de línea al cambiar de rama, y conserva las
+  carpetas vacías que ya tenías. `doctor` deja de recomendar `npm ci` en proyectos con otro gestor (#234).
 - Acepta Node 26 LTS desde 26.13.0; el rango pasa a `^22.22.0 || ^24.18.0 || ^26.13.0` y Node 24 sigue
   recomendado (#240). La 1.0.0 publicada conserva su rango. En un proyecto existente `upgrade` no cambia
   `engines.node` y npm avisa con Node 26: edítalo en tu `package.json` para quitar el aviso.

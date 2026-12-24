@@ -8,7 +8,8 @@ El camino normal de una web es que el proyecto ya exista. Hoy sumarle PEOS exige
 - `package.json` recibe los scripts, `devDependencies` y `overrides` que le falten. Lo demás no se reescribe.
 - Un proyecto con su propio `package.json` nunca recibe `package-lock.json`, por ninguna vía.
 - Un Markdown propio en una ruta de PEOS conserva su texto y recibe un bloque marcado.
-- `rollback` retira también las carpetas que quedan vacías.
+- Con pnpm, yarn o bun, las herramientas van en `.project-os/toolchain/` y la raíz solo recibe scripts.
+- `rollback` retira las carpetas que creó la adopción y acepta fines de línea convertidos por Git.
 
 ## Capabilities
 
@@ -18,4 +19,4 @@ El camino normal de una web es que el proyecto ya exista. Hoy sumarle PEOS exige
 
 ## Impact
 
-Cambian `src/adoption.mjs`, `src/plan.mjs`, `src/preflight.mjs`, `src/commands.mjs`, `src/diff.mjs`, `src/cli.mjs` y `docs/EXISTING_PROJECTS.md`. La lista de hashes sigue funcionando: la usan la API y el Companion. No cambia el formato del estado.
+Cambian `src/adoption.mjs`, `src/plan.mjs`, `src/preflight.mjs`, `src/commands.mjs`, `src/transaction.mjs`, `src/doctor.mjs`, `src/opsx-check.mjs`, `src/diff.mjs`, `src/cli.mjs`, los dos módulos sembrados y las guías. La lista de hashes sigue funcionando: la usan la API y el Companion. No cambia el formato del estado.

@@ -9,8 +9,8 @@ Haz un commit con tu trabajo y ejecuta, en la raíz del proyecto:
 npx --yes create-project-engineering-os@1.1.0 bootstrap --adopt
 ```
 
-El comando muestra lo que cambia, lo aplica y te dice cómo seguir y cómo deshacerlo. Para ver el plan sin
-escribir nada, agrega `--dry-run`.
+El comando aplica los cambios, los muestra y te dice cómo seguir y cómo deshacerlos. Para ver antes el plan
+completo sin escribir nada, agrega `--dry-run`.
 
 ## Qué hace con tus archivos
 
@@ -18,14 +18,21 @@ escribir nada, agrega `--dry-run`.
 |---|---|
 | `package.json` | Agrega los scripts, `devDependencies` y `overrides` que falten. Conserva sangría, orden y fin de línea |
 | Un script o versión con el mismo nombre | Conserva lo tuyo y te avisa |
-| `package-lock.json` | No lo toca. Si no existe, no lo crea |
+| `README.md`, `package-lock.json` | No los toca. Si no existen, no los crea |
 | `.gitignore` | Agrega solo `node_modules/` y las carpetas temporales de PEOS |
 | `AGENTS.md`, `CLAUDE.md` u otro Markdown que PEOS también use | Conserva tu texto y agrega un bloque al final, entre `project-os:start` y `project-os:end` |
 | Otra configuración que PEOS también use, como `.mcp.json` | No la toca, no la gestiona y te avisa |
+| Prettier | Agrega a `.prettierignore` las rutas de PEOS |
 | Cualquier otro archivo | No lo toca |
 
 Escribe fuera del bloque marcado: lo de dentro se regenera. Las reglas propias también pueden ir en
 `.project-os/instructions.md`.
+
+**En GitHub empiezan a actuar tres cosas:**
+
+- El workflow `project-constructor` corre en los PR que toquen archivos de PEOS o `package.json`.
+- Los issues y PR nuevos usan las plantillas de PEOS, y GitHub deja de ofrecer issues en blanco.
+- Si publicas tu sitio desde la carpeta `docs/`, también se publica `docs/engineering/`.
 
 ## Después
 
@@ -36,40 +43,76 @@ npm run project-os:opsx:adapt
 npm run project-os:check
 ```
 
-`npm install` actualiza tu lock; desde ahí `npm ci` funciona. Revisa todo con `git diff` y haz commit.
+`npm install` actualiza tu lock; desde ahí `npm ci` funciona. Revisa con `git status` y `git diff`, y guarda
+todo con un commit. Si PEOS avisa que tu `.gitignore` excluye alguna de sus carpetas, quita esa regla: sin
+esos archivos, otra copia del proyecto falla.
 
-**Con pnpm, yarn o bun**, usa el comando de instalación que imprime PEOS. Todavía hay un límite: `doctor` y
-`upgrade` esperan `package-lock.json` y fallan sin él. En pnpm, agrega además esto a `pnpm-workspace.yaml`:
+## Con pnpm, yarn o bun
 
-```yaml
-overrides:
-  cross-spawn: 7.1.2
-allowBuilds:
-  "@fission-ai/openspec": true
+Las herramientas de PEOS necesitan un lock de npm. Para no mezclarlo con el tuyo, el comando las deja en
+`.project-os/toolchain/` y a tu `package.json` solo le agrega scripts. El primer paso cambia; los demás son
+iguales con tu gestor:
+
+```sh
+npm ci --ignore-scripts --prefix .project-os/toolchain
+pnpm run openspec:init
+pnpm run project-os:opsx:adapt
+pnpm run project-os:check
 ```
+
+No hace falta cambiar `pnpm-workspace.yaml`. Todavía fallan dos cosas, porque esperan `package-lock.json` en
+la raíz: `project-os upgrade` y el workflow `project-constructor`. Con bun solo se probó la detección.
+
+Si agregaste PEOS antes sin esa carpeta, prepárala según [herramientas separadas](ISOLATED_TOOLCHAIN.md).
+
+## ESLint, Prettier y Biome
+
+- **ESLint**: los archivos de PEOS pasan la configuración recomendada.
+- **Prettier**: no hay que hacer nada.
+- **Biome**: PEOS no edita tu configuración. Copia en `files` la línea `includes` que imprime el comando.
+
+Si un formateador ya cambió archivos de PEOS, `sync` y `rollback` se detienen. Recupéralos desde tu último
+commit. Esto descarta lo que no hayas guardado en esas rutas:
+
+```sh
+git restore .agents .claude .codex .cursor .github .mcp.json .opencode .project-constructor .project-os docs/engineering openspec AGENTS.md CLAUDE.md OPENCODE.md opencode.json
+```
+
+Si aún no habías hecho el commit con PEOS, borra los archivos que marque `npm run project-os:sync` y
+ejecútalo otra vez: los vuelve a crear. Si uno tiene texto tuyo, como `AGENTS.md`, guarda antes una copia.
 
 ## Deshacer
 
 Usa el comando `rollback` que imprimió la adopción. Tus archivos vuelven byte a byte y los de PEOS se
-retiran. Si editaste después alguno de los que PEOS cambió, se detiene sin tocar nada; consulta
-[recuperación](RECOVERY.md). Solo queda el registro en `.project-constructor/transactions/`, que Git ignora.
+retiran. Si cambiaste después alguno de ellos, se detiene sin tocar nada: guarda una copia, devuélvelo a como
+quedó al adoptar y repite. Hay más casos en [recuperación](RECOVERY.md).
 
-Si ya habías instalado, ejecuta `npm install` otra vez para limpiar el lock. Los archivos que creó
-`openspec:init` no son parte de la adopción: `git status` los muestra y los puedes borrar.
+Si ya habías instalado, ejecuta `npm install` otra vez para limpiar el lock. `rollback` no retira lo que se
+generó después. Puedes borrar:
+
+- `.claude/commands/opsx/`, `.cursor/commands/opsx-*`, `.github/prompts/opsx-*` y `.opencode/commands/opsx-*`
+- `skills/openspec-*` dentro de `.claude`, `.codex`, `.cursor`, `.github` y `.opencode`
+- `.project-constructor/`, que guarda el registro, y `.project-os/toolchain/`
+- `openspec/`, solo si no escribiste specs
 
 ## Si se detiene
 
 | Código | Qué hacer |
 |---|---|
 | `ADOPTION_REPO_DIRTY` | Haz commit de tus cambios |
+| `ADOPTION_ALREADY_INSTALLED` | Ya tienes PEOS: usa `upgrade`, o `sync` si cambiaste `.project-os/` |
+| `ADOPTION_TOOLCHAIN_REQUIRED` | Prepara las [herramientas separadas](ISOLATED_TOOLCHAIN.md) y repite |
 | `ADOPTION_PACKAGE_INVALID` | Corrige el JSON de `package.json` y guárdalo en UTF-8 sin BOM |
 | `ADOPTION_LINK_UNSAFE`, `SYMLINK_ESCAPE`, `TARGET_COLLISION_NOT_FILE` | Reemplaza el enlace por un archivo normal |
 | `ADOPTION_ENCODING_UNSUPPORTED` | Guarda el archivo en UTF-8 |
+| `TARGET_READ_ONLY` | Permite escribir en el archivo |
+| `TARGET_PARENT_NOT_DIRECTORY` | Cambia el nombre del archivo: PEOS necesita una carpeta con ese nombre |
 
 Ninguno de estos casos escribe algo. Si la adopción se interrumpe a medias, repite el mismo comando.
 
 ## Aprobar archivo por archivo
 
 Las integraciones pueden pasar una lista de rutas y hashes SHA-256 con `--adopt-project-seeds <json>` o
-`adoptProjectSeeds` en la API. Esa vía solo registra los archivos: no agrega scripts ni dependencias.
-Quién manda en cada archivo está en el [modelo de ownership](architecture/OWNERSHIP.md).
+`adoptProjectSeeds` en la API. Esa vía solo registra los archivos: no agrega scripts ni dependencias. Después
+puedes ejecutar `bootstrap --adopt` para sumarlos. Quién manda en cada archivo está en el
+[modelo de ownership](architecture/OWNERSHIP.md).

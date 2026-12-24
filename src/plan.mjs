@@ -10,10 +10,11 @@ import {
   appendManagedBlock,
   assertAdoptionPath,
   normalizeAdoptionConsent,
-  startAdoption,
+  protectFromFormatters,
   verifyAdoptionGuards,
 } from './adoption.mjs';
 import { ConstructorError } from './errors.mjs';
+import { assertWritableFile } from './preflight.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
 import { sortJson } from './json.mjs';
 import {
@@ -292,17 +293,19 @@ async function planProjectEntry({
     throw new ConstructorError('ADOPTION_INPUT_CHANGED', `${entry.target} cambió durante la planificación de su adopción.`);
   }
 
-  // Sin lock propio, adoptar no lo siembra ni lo registra. Que `npm install` lo cree después no es deriva.
+  // Adoptar no siembra ni registra el lock ni el README que faltan: son del proyecto. Que `npm install` o la
+  // persona los creen después no es deriva.
   if (
-    entry.target === 'package-lock.json' && !stateRecord && !adoptionConsent?.has(entry.target)
-    && (previousState || (!current.exists && (adoption || adoptionConsent?.has('package.json'))))
+    ['README.md', 'package-lock.json'].includes(entry.target) && !stateRecord && !adoptionConsent?.has(entry.target)
+    && (previousState || (!current.exists
+      && (adoption || (entry.target === 'package-lock.json' && adoptionConsent?.has('package.json')))))
   ) {
     return makeItem({
       after: current.content,
       before: current.content,
       entry,
       operation: current.exists ? 'preserve' : 'preserve-missing',
-      reason: 'el lock es del gestor de paquetes del proyecto',
+      reason: 'lo crea y lo mantiene el proyecto',
       stateRecord: null,
     });
   }
@@ -502,7 +505,12 @@ async function planExternalEntry({ current, entry }) {
 function adoptedEntry(entry, stateRecord) {
   if (entry.owner !== 'constructor') return entry;
   if (stateRecord?.owner === 'human-overlay') {
-    return { ...entry, managedSection: ADOPTED_SECTION, owner: 'human-overlay' };
+    return {
+      ...entry,
+      content: Buffer.from(`<!-- prettier-ignore-start -->\n\n${entry.content.toString('utf8').trimEnd()}\n\n<!-- prettier-ignore-end -->\n`, 'utf8'),
+      managedSection: ADOPTED_SECTION,
+      owner: 'human-overlay',
+    };
   }
   return stateRecord?.owner === 'project' && stateRecord.adopted === true
     ? { ...entry, owner: 'project' }
@@ -576,13 +584,35 @@ async function planAdoption({
   );
 }
 
+// Archivos que solo existen al adoptar. El estado no los registra: después son del proyecto.
+async function planAdoptedFile(targetRoot, target, desired) {
+  const current = await readTargetFile(targetRoot, target);
+  if (current.exists) await assertAdoptionPath(targetRoot, target);
+  const before = current.content ?? Buffer.alloc(0);
+  const after = typeof desired === 'function' ? desired(before) : current.content ?? desired;
+  const operation = !current.exists ? 'create' : after.equals(before) ? 'noop' : 'update';
+  return {
+    ...makeItem({
+      after,
+      before: current.content,
+      entry: { owner: 'project', source: null, target },
+      operation,
+      reason: 'lo agrega la adopción y queda a cargo del proyecto',
+      stateRecord: null,
+    }),
+    diff: operation === 'noop' ? null : exactDiff({ after, before, target }),
+  };
+}
+
 async function planActiveEntry(planContext) {
   const { adoption, stateRecord, targetRoot } = planContext;
   const context = { ...planContext, entry: adoptedEntry(planContext.entry, stateRecord) };
   const current = await readTargetFile(targetRoot, context.entry.target);
-  if (adoption && !stateRecord) {
+  // Un proyecto adoptado con la lista de hashes no recibió scripts: --adopt completa su package.json.
+  const completes = context.entry.target === 'package.json' && stateRecord?.adopted === true;
+  if (adoption && (!stateRecord || completes)) {
     const adopted = await planAdoption({ ...context, current });
-    if (adopted) return adopted;
+    if (adopted && (!completes || adopted.material)) return adopted;
   }
   switch (context.entry.owner) {
     case 'constructor':
@@ -680,7 +710,7 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
 }
 
 export async function buildPlan({
-  adopt = false,
+  adoption = null,
   adoptProjectSeeds = [],
   blueprint,
   configuration = null,
@@ -699,7 +729,6 @@ export async function buildPlan({
     }
   }
   await verifyAdoptionGuards(targetRoot, adoptionGuards);
-  const adoption = adopt ? await startAdoption(targetRoot) : null;
   const configurationHash = sha256Json(configuration ?? {
     activeProfiles: blueprint.activeProfiles,
   });
@@ -728,6 +757,13 @@ export async function buildPlan({
         previousState.files[target],
         resumeJournal,
       ));
+    }
+  }
+
+  if (adoption && !previousState) {
+    protectFromFormatters(adoption, items);
+    for (const [target, desired] of Object.entries(adoption.files)) {
+      items.push(await planAdoptedFile(targetRoot, target, desired));
     }
   }
 
@@ -873,6 +909,7 @@ export async function assertPlanWritable(targetRoot, plan) {
   for (const item of plan.materialItems) {
     await assertNoSymlinkEscape(targetRoot, item.target);
     const absolute = resolveInside(targetRoot, item.target);
+    if (item.operation === 'update') await assertWritableFile(absolute, item.target);
     if (item.operation === 'create' && await pathExists(absolute)) {
       throw new ConstructorError(
         'PLAN_CHANGED_AFTER_PREFLIGHT',

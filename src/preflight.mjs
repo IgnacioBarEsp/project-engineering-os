@@ -3,11 +3,13 @@ import {
   access,
   lstat,
   realpath,
+  stat,
 } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
+import { parentDirectories, resolveInside } from './paths.mjs';
 
 function samePath(left, right) {
   const normalizedLeft = resolve(left);
@@ -115,4 +117,37 @@ export function assertCleanForAdoption({ gitDirty }) {
     'Hay cambios sin guardar en Git; no se escribió nada.',
     { remediation: 'Haz un commit con tu trabajo y vuelve a ejecutar el comando. Con --dry-run puedes ver el plan antes.' },
   );
+}
+
+// Una ruta ocupada o protegida se detecta antes de escribir, no a mitad de la transacción.
+export async function assertFoldersAvailable(targetRoot, targets) {
+  for (const directory of new Set(targets.flatMap((target) => parentDirectories(target)))) {
+    const stats = await stat(resolveInside(targetRoot, directory)).catch(() => null);
+    if (stats === null || stats.isDirectory()) continue;
+    throw new ConstructorError('TARGET_PARENT_NOT_DIRECTORY', `${directory} es un archivo y PEOS necesita una carpeta con ese nombre.`, {
+      remediation: 'Cámbiale el nombre y repite el comando. No se escribió nada.',
+    });
+  }
+}
+
+export async function assertWritableFile(absolute, target) {
+  try {
+    await access(absolute, fsConstants.W_OK);
+  } catch (error) {
+    throw new ConstructorError('TARGET_READ_ONLY', `${target} es de solo lectura.`, {
+      cause: error,
+      remediation: 'Permite escribir en él y repite el comando. No se escribió nada.',
+    });
+  }
+}
+
+// Rutas que Git no guardaría por culpa del .gitignore del proyecto.
+export function gitIgnoredTargets(targetRoot, targets) {
+  const result = spawnSync('git', ['-C', targetRoot, 'check-ignore', '-z', '--stdin'], {
+    encoding: 'utf8',
+    input: targets.join('\0'),
+    shell: false,
+    windowsHide: true,
+  });
+  return result.status === 0 ? result.stdout.split('\0').filter(Boolean) : [];
 }

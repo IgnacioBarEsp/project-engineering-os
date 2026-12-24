@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { link, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { ADOPTED_SECTION, adoptProjectFile } from '../src/adoption.mjs';
+import { ADOPTED_SECTION, adoptProjectFile, adoptionText, toolchainRecovery } from '../src/adoption.mjs';
 import { runBootstrapOrSync, runRollback, runUpgrade } from '../src/commands.mjs';
 import { sha256 } from '../src/hash.mjs';
 import { readInstalledState } from '../src/state.mjs';
 import { readTransaction } from '../src/transaction.mjs';
+import { resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 const prefix = path.join(await realpath(tmpdir()), 'project-os-web-test-');
 const ajv = new Ajv2020({ strict: true });
@@ -139,6 +140,7 @@ test('un proyecto de solo HTML se puede adoptar y revertir', { timeout: 120_000 
   const root = await project(t, { 'index.html': '<h1>Hola</h1>\n', 'css/site.css': 'h1{}\n' });
   const before = await snapshot(root);
   const applied = await adopt(root);
+  assert.equal((await snapshot(root))['README.md'], undefined, 'el README sembrado dice que no hay producto');
   assert.deepEqual(JSON.parse(await read(root, 'package.json')).scripts, seed.scripts);
   assert.equal((await snapshot(root))['package-lock.json'], undefined);
   assert.equal(await read(root, 'index.html'), '<h1>Hola</h1>\n');
@@ -209,10 +211,10 @@ test('una configuración de agente propia se conserva y se avisa; una igual a la
 });
 
 test('package.json conserva formato y decisiones propias', () => {
-  const merge = (text, manager = 'npm') => {
-    const adoption = { manager, notes: [] };
+  const merge = (text, options = { manager: 'npm' }) => {
+    const adoption = { ...options, notes: [] };
     const merged = adoptProjectFile('package.json', Buffer.from(text), Buffer.from(JSON.stringify(seed)), adoption).toString('utf8');
-    const again = { manager, notes: [] };
+    const again = { ...options, notes: [] };
     assert.equal(adoptProjectFile('package.json', Buffer.from(merged), Buffer.from(JSON.stringify(seed)), again).toString('utf8'), merged);
     return { ...adoption, json: JSON.parse(merged), text: merged };
   };
@@ -240,27 +242,153 @@ test('package.json conserva formato y decisiones propias', () => {
   assert.equal(own.notes.length, 3);
   assert.match(own.notes[0], new RegExp(`"${script}"`));
 
-  assert.deepEqual(merge(viteManifest, 'yarn').json.resolutions, seed.overrides);
-  const pnpm = merge(viteManifest, 'pnpm');
-  assert.equal(pnpm.json.overrides, undefined);
-  assert.match(pnpm.notes[0], /pnpm-workspace\.yaml/);
+  // Con herramientas separadas solo se agregan scripts, sin npm en la raíz.
+  const isolated = merge(viteManifest, { manager: 'pnpm', toolchainRoot: '.project-os/toolchain' });
+  assert.deepEqual({ ...isolated.json, scripts: undefined }, { ...JSON.parse(viteManifest), scripts: undefined });
+  assert.deepEqual(Object.keys(isolated.json.scripts), ['dev', 'build', ...Object.keys(seed.scripts)]);
+  assert.doesNotMatch(isolated.text, /npm run (?<!pnpm run )|"project-os /);
   const forced = merge('{"overrides":{"cross-spawn":"7.0.5"}}');
   assert.equal(forced.json.overrides['cross-spawn'], '7.0.5');
   assert.equal(forced.notes.length, 1);
 });
 
-test('pnpm, yarn y bun no reciben package-lock.json y se dice', { timeout: 120_000 }, async (t) => {
-  const locks = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lock', 'bun']];
-  for (const [lock, manager] of locks) {
-    const root = await project(t, { ...vite, [lock]: '' });
-    const { adoption, plan } = await adopt(root, { dryRun: true });
-    assert.equal(adoption.next, `${manager} install`);
-    assert.match(adoption.notes[0], /no se escribe package-lock\.json/);
-    assert.equal(adoption.notes.some((note) => note.includes('pnpm approve-builds')), manager === 'pnpm');
-    assert.equal(plan.operations.some((item) => item.target === 'package-lock.json' && item.operation === 'create'), false);
+test('con pnpm, yarn y bun las herramientas quedan aparte y la raíz no recibe nada de npm', { timeout: 120_000 }, async (t) => {
+  const toolchain = '.project-os/toolchain';
+  for (const [lock, manager] of [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lock', 'bun']]) {
+    const root = await project(t, { ...vite, '.gitignore': '/node_modules\n', [lock]: '' });
+    const before = await snapshot(root);
+    const applied = await adopt(root);
+    assert.equal(applied.adoption.next, `npm ci --ignore-scripts --prefix ${toolchain}`);
+    assert.match(applied.adoption.notes.join('\n'), new RegExp(`usa ${manager}:[\\s\\S]*upgrade[\\s\\S]*workflow`));
+    assert.equal((await snapshot(root))['package-lock.json'], undefined);
+    assert.deepEqual(JSON.parse(await read(root, 'package.json')).devDependencies, { vite: '^8.4.5' });
+    assert.match(await read(root, '.gitignore'), /^node_modules\/$/m, 'la carpeta separada también se ignora');
+
+    const location = resolveLocalToolchain(root);
+    assert.deepEqual([location.isolated, location.relative], [true, toolchain]);
+    assert.deepEqual(JSON.parse(await read(root, `${toolchain}/package.json`)).devDependencies, seed.devDependencies);
+    assert.match(await toolchainRecovery(root, location), /--prefix \.project-os\/toolchain/);
+    assert.equal(await check(root), 'IN_SYNC');
+    await runRollback({ targetRoot: root, transactionId: applied.transaction.transactionId });
+    assert.deepEqual(await snapshot(root), before);
   }
-  const declared = await project(t, { ...vite, 'package.json': '{"packageManager":"pnpm@11.15.0"}' });
-  assert.equal((await adopt(declared, { dryRun: true })).adoption.manager, 'pnpm');
+
+  const manager = async (files) => (await adopt(await project(t, { ...vite, ...files }), { dryRun: true })).adoption.manager;
+  assert.equal(await manager({ 'package.json': '{"packageManager":"pnpm@11.15.0"}' }), 'pnpm');
+  assert.equal(await manager({ 'package-lock.json': viteLock, 'yarn.lock': '' }), 'npm', 'un lock viejo de yarn no decide');
+});
+
+test('doctor no manda npm ci a un proyecto que usa otro gestor', { timeout: 120_000 }, async (t) => {
+  const root = await project(t, { ...vite, 'pnpm-lock.yaml': '' });
+  const run = spawnSync(process.execPath, ['bin/project-os.mjs', 'doctor', '--target', root], { encoding: 'utf8', windowsHide: true });
+  assert.match(run.stdout, /usa pnpm: no ejecutes npm en la raíz/);
+  assert.doesNotMatch(run.stdout, /npm ci/);
+  assert.match(await toolchainRecovery(await project(t, { ...vite, 'package-lock.json': viteLock })), /`npm ci` en la raíz/);
+});
+
+test('Prettier no reformatea lo de PEOS y Biome recibe la línea exacta', { timeout: 120_000 }, async (t) => {
+  const root = await project(t, { ...vite, '.prettierrc': '{}\n', 'AGENTS.md': '# Mías\n', 'biome.json': '{}\n' });
+  const before = await snapshot(root);
+  const preview = await adopt(root, { dryRun: true });
+  const applied = await adopt(root);
+  const ignored = (await read(root, '.prettierignore')).split('\n');
+  for (const line of ['/.project-os/', '/.project-constructor/', '/docs/engineering/', '/CLAUDE.md', '/.claude/commands/opsx/*.md']) {
+    assert.equal(ignored.includes(line), true, line);
+  }
+  assert.equal(ignored.includes('/AGENTS.md'), false, 'el texto propio se sigue formateando');
+  assert.match(await read(root, 'AGENTS.md'), /<!-- prettier-ignore-start -->\n\n[\s\S]+\n\n<!-- prettier-ignore-end -->\n<!-- project-os:end -->\n$/);
+  assert.match(adoptionText({ adoption: preview.adoption, dryRun: true, plan: preview.plan }), /\+\/\.project-os\//, 'el diff se muestra antes');
+  assert.match(applied.adoption.notes.join('\n'), /En biome\.json, dentro de "files", deja: "includes": \["\*\*", .*"!AGENTS\.md".*"!docs\/engineering"/);
+  assert.equal(await read(root, 'biome.json'), '{}\n');
+  assert.equal(await check(root), 'IN_SYNC');
+  assert.equal((await readInstalledState(root)).files['.prettierignore'], undefined);
+  await runRollback({ targetRoot: root, transactionId: applied.transaction.transactionId });
+  assert.deepEqual(await snapshot(root), before);
+
+  const own = await project(t, { ...vite, '.prettierignore': 'dist' });
+  await adopt(own);
+  assert.match(await read(own, '.prettierignore'), /^dist\n\n# project-os:start/);
+  const none = await project(t, vite);
+  await adopt(none);
+  assert.equal((await snapshot(none))['.prettierignore'], undefined);
+});
+
+test('rollback acepta fines de línea convertidos por Git, frena una edición real y respeta carpetas vacías', { timeout: 120_000 }, async (t) => {
+  const root = await project(t, vite);
+  await mkdir(path.join(root, 'docs'));
+  await mkdir(path.join(root, '.github/workflows'), { recursive: true });
+  const before = await snapshot(root);
+  const { transaction: { transactionId } } = await adopt(root);
+  const targets = ['CLAUDE.md', 'package.json', '.project-constructor/state.json'];
+  for (const target of targets) {
+    await writeFile(path.join(root, target), (await read(root, target)).replaceAll('\n', '\r\n'));
+  }
+  const intact = await read(root, 'OPENCODE.md');
+  await writeFile(path.join(root, 'OPENCODE.md'), `${intact}mío\n`);
+  const edited = await snapshot(root);
+  await assert.rejects(runRollback({ targetRoot: root, transactionId }), (error) => (
+    error.code === 'ROLLBACK_CONFLICT' && /Cambiaste estos archivos después de agregar PEOS/.test(error.message)
+    && error.details.length === 1 && error.details[0].startsWith('OPENCODE.md')));
+  assert.deepEqual(await snapshot(root), edited);
+  await writeFile(path.join(root, 'OPENCODE.md'), intact);
+  await runRollback({ targetRoot: root, transactionId });
+  assert.deepEqual(await snapshot(root), before);
+});
+
+test('--adopt sobre un proyecto que ya tiene PEOS completa los scripts o se detiene', { timeout: 120_000 }, async (t) => {
+  const listed = async (files) => {
+    const root = await project(t, files);
+    const { plan } = await runBootstrapOrSync({ command: 'bootstrap', dryRun: true, targetRoot: root });
+    await runBootstrapOrSync({ adoptProjectSeeds: plan.adoptionCandidates, command: 'bootstrap', targetRoot: root });
+    return root;
+  };
+  const save = (root) => { git(root, 'add', '-A'); git(root, 'commit', '--quiet', '-m', 'peos'); };
+  const root = await listed(vite);
+  await assert.rejects(adopt(root), { code: 'ADOPTION_REPO_DIRTY' });
+  assert.equal(await read(root, 'package.json'), viteManifest);
+  save(root);
+  assert.equal((await adopt(root)).mutationPerformed, true);
+  assert.deepEqual(JSON.parse(await read(root, 'package.json')).scripts, { dev: 'vite', build: 'vite build', ...seed.scripts });
+  assert.equal(await check(root), 'IN_SYNC');
+  assert.equal((await adopt(root)).mutationPerformed, false, 'sin nada que escribir no exige un commit');
+
+  save(root);
+  await writeFile(path.join(root, '.project-os/instructions.md'), `${await read(root, '.project-os/instructions.md')}\n- Mía.\n`);
+  save(root);
+  const before = await snapshot(root);
+  for (const options of [{}, { dryRun: true }]) await assert.rejects(adopt(root, options), { code: 'ADOPTION_ALREADY_INSTALLED' });
+  assert.deepEqual(await snapshot(root), before);
+
+  const pnpm = await listed({ ...vite, 'pnpm-lock.yaml': '' });
+  save(pnpm);
+  await assert.rejects(adopt(pnpm), { code: 'ADOPTION_TOOLCHAIN_REQUIRED' });
+  assert.equal(await read(pnpm, 'package.json'), viteManifest);
+  const config = JSON.parse(await read(pnpm, '.project-constructor/config.json'));
+  await writeFile(path.join(pnpm, '.project-constructor/config.json'), JSON.stringify({ ...config, toolchainRoot: 'tools/peos' }));
+  save(pnpm);
+  assert.equal((await adopt(pnpm)).adoption.next, 'npm ci --ignore-scripts --prefix tools/peos');
+  assert.match(JSON.parse(await read(pnpm, 'package.json')).scripts['project-os:doctor'], /^node \.\/tools\/peos\/node_modules\//);
+});
+
+test('los módulos sembrados declaran sus globales y pasan el ESLint recomendado', async () => {
+  const folder = new URL('../blueprint/core/project-constructor/', import.meta.url);
+  for (const name of (await readdir(folder)).filter((file) => file.endsWith('.mjs'))) {
+    const source = await readFile(new URL(name, folder), 'utf8');
+    for (const [use, declared] of [[/\bprocess\./, /^import process from 'node:process';$/m], [/\bBuffer\./, /^import \{ Buffer \} from 'node:buffer';$/m]]) {
+      if (use.test(source)) assert.match(source, declared, name);
+    }
+    assert.doesNotMatch(source, /\/[^/\n]*\\(?:x[01]|u00[01])[^/\n]*\/\w*\.test/, `${name}: no-control-regex`);
+  }
+});
+
+const received = ['AGENTS.md', 'CLAUDE.md', 'OPENCODE.md', '.github/copilot-instructions.md', 'openspec/config.yaml', 'docs/engineering/README.md'];
+// #237 reemplaza esos textos; quita `todo` cuando esté integrado.
+test('una web adoptada no le dice al agente que el proyecto está vacío', { timeout: 120_000, todo: 'depende de #237' }, async (t) => {
+  const root = await project(t, vite);
+  await adopt(root);
+  for (const target of received) {
+    assert.doesNotMatch(await read(root, target), /environment[- ]bootstrap|before product discovery|no product, framework|asking what\s+product/i, target);
+  }
 });
 
 test('los casos inseguros se detienen sin escribir nada', { timeout: 120_000 }, async (t) => {
@@ -275,10 +403,12 @@ test('los casos inseguros se detienen sin escribir nada', { timeout: 120_000 }, 
     ['PLAN_CONFLICT', { 'AGENTS.md': `a\n${ADOPTED_SECTION.start}\nb\n` }],
     ['ADOPTION_LINK_UNSAFE', {}, (root) => link(path.join(outside, 'package.json'), path.join(root, 'package.json'))],
     ['SYMLINK_ESCAPE', {}, (root) => symlink(outside, path.join(root, 'docs'), 'junction')],
+    ['TARGET_PARENT_NOT_DIRECTORY', { docs: 'un archivo\n' }],
+    ['TARGET_READ_ONLY', { 'package.json': viteManifest }, (root) => chmod(path.join(root, 'package.json'), 0o444)],
   ];
   for (const [code, files, prepare] of cases) {
     const root = await project(t, { 'index.html': 'hola\n', ...files });
-    if (prepare) { await prepare(root); git(root, 'add', '-A'); git(root, 'commit', '--quiet', '-m', 'enlace'); }
+    if (prepare) { await prepare(root); git(root, 'add', '-A'); git(root, 'commit', '--quiet', '--allow-empty', '-m', 'enlace'); }
     const before = await snapshot(root);
     await assert.rejects(adopt(root), { code }, code);
     assert.deepEqual(await snapshot(root), before, code);
@@ -293,7 +423,7 @@ test('los casos inseguros se detienen sin escribir nada', { timeout: 120_000 }, 
 });
 
 test('una adopción interrumpida se reanuda igual o se revierte completa', { timeout: 120_000 }, async (t) => {
-  const files = { ...vite, 'AGENTS.md': '# Mías\n', '.mcp.json': '{"mio":1}\n' };
+  const files = { ...vite, 'AGENTS.md': '# Mías\n', '.mcp.json': '{"mio":1}\n', '.prettierrc': '{}\n', 'pnpm-lock.yaml': '' };
   const root = await project(t, files);
   const before = await snapshot(root);
   const planned = await adopt(root, { dryRun: true });
@@ -314,7 +444,10 @@ test('una adopción interrumpida se reanuda igual o se revierte completa', { tim
 test('la CLI muestra plan, avisos y siguiente paso, y limita --adopt a bootstrap', { timeout: 120_000 }, async (t) => {
   const cli = (...args) => spawnSync(process.execPath, ['bin/project-os.mjs', ...args], { encoding: 'utf8', windowsHide: true });
   const [script] = Object.keys(seed.scripts);
-  const root = await project(t, { ...vite, 'package.json': viteManifest.replace('"dev": "vite"', `"${script}": "mio"`) });
+  const root = await project(t, {
+    ...vite, '.gitignore': 'node_modules\n.claude\n', 'AGENTS.md': '# Mías\n', 'docs/index.html': 'sitio\n',
+    'package.json': viteManifest.replace('"dev": "vite"', `"${script}": "mio"`),
+  });
   const refused = cli('bootstrap', '--target', root);
   assert.match(refused.stderr, /PLAN_CONFLICT[\s\S]*--adopt/);
   const shown = cli('bootstrap', '--target', root, '--adopt');
@@ -322,7 +455,12 @@ test('la CLI muestra plan, avisos y siguiente paso, y limita --adopt a bootstrap
   assert.match(shown.stdout, /^PEOS quedó agregado a tu proyecto\./);
   assert.match(shown.stdout, /\+ {4}"@fission-ai\/openspec": /);
   assert.match(shown.stdout, new RegExp(`Se conserva tu script "${script}"`));
-  assert.match(shown.stdout, /Sigue con: npm install\nPara deshacer: npx --yes create-project-engineering-os@\S+ rollback --target \. --transaction tx-/);
+  assert.match(shown.stdout, /AGENTS\.md: tu texto queda igual; el bloque de PEOS va entre sus marcas \(\d+ líneas\)\./);
+  assert.equal(shown.stdout.includes(ADOPTED_SECTION.start), false, 'el bloque completo solo sale con --dry-run');
+  for (const notice of [/workflow project-constructor/, /plantillas de PEOS/, /docs\/engineering\/\./, /Tu \.gitignore excluye archivos de PEOS en \.claude\/:/]) {
+    assert.match(shown.stdout, notice);
+  }
+  assert.match(shown.stdout, /Revisa con `git status` y `git diff`\.\nFalta: 1\) npm install 2\) npm run openspec:init 3\) npm run project-os:opsx:adapt 4\) npm run project-os:check 5\) guarda todo con un commit\.\nGuía: https:\S+EXISTING_PROJECTS\.md\nPara deshacer: npx --yes create-project-engineering-os@\S+ rollback --target \. --transaction tx-/);
   assert.equal(JSON.parse(await read(root, 'package.json')).scripts[script], 'mio');
   for (const args of [['sync', '--adopt'], ['bootstrap', '--adopt', '--adopt-project-seeds', 'x.json']]) {
     assert.match(cli(...args, '--target', root).stderr, /CLI_ADOPTION_SCOPE/);
