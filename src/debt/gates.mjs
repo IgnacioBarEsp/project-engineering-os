@@ -215,7 +215,7 @@ export function checkState({ root, now = new Date() }) {
         `assessment-${flow}`,
         'FAIL',
         `El assessment '${flow}' no esta reflejado por completo en el registro (captura interrumpida).`,
-        `Reejecuta: project-os debt capture --flow ${flow} --input ${'.project-os/debt/assessments/' + flow + '.json'} para converger.`,
+        `Reejecuta: project-os debt capture --flow ${flow} --input ${'.project-os/debt/assessments/' + flow + '.json'} para converger. Si otro flujo decidio despues algo distinto sobre el mismo item, repite esa decision en un flujo nuevo.`,
       ));
     }
   }

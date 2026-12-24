@@ -18,6 +18,12 @@
 - Acepta Node 26 LTS desde 26.13.0; el rango pasa a `^22.22.0 || ^24.18.0 || ^26.13.0` y Node 24 sigue
   recomendado (#240). La 1.0.0 publicada conserva su rango. En un proyecto existente `upgrade` no cambia
   `engines.node` y npm avisa con Node 26: edítalo en tu `package.json` para quitar el aviso.
+- `debt capture` reabre un hallazgo cerrado que reaparece, y un menor aceptado que se confirma como más grave.
+  Antes el bloqueador pasaba `debt check`. Lo capturado con versiones anteriores no se reabre solo (#219).
+- `debt check` ya no da FAIL por «captura interrumpida» cuando un flujo posterior resuelve una excepción. Si la
+  renueva, vale para lo capturado desde esta versión (#219).
+- `project-os debt` acepta `--target` igual que `--root`. Una opción desconocida, un valor vacío (salvo en
+  `--labels`) o una carpeta que no existe termina con código 2; antes parecía sano (#219).
 
 ## 1.0.0 - 2026-09-23
 
