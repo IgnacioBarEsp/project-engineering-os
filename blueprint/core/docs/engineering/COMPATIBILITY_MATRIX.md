@@ -24,12 +24,20 @@ file.
 | Claude Code | native | generated | native | documented | native | documented |
 | Codex | native | documented | native | documented | native | documented |
 | Cursor | native | generated | native | documented | native | documented |
-| GitHub Copilot | native | generated | native | documented | generated | documented |
-| OpenCode | generated | documented | native | documented | native | documented |
+| GitHub Copilot | generated | generated | native | documented | generated | documented |
+| OpenCode | native | documented | native | documented | native | documented |
 
-The generated matrix inside `AGENTS.md` carries the full record for every cell: minimum version, the dated
+`.project-os/harness-capabilities.json` carries the full record for every cell: minimum version, the dated
 official source, the fixture that proves the configuration, the three runtime signals, the visible fallback,
-and the surfaces that cannot consume the target.
+and the surfaces that cannot consume the target. Agents do not load it with their instructions.
+
+### One instruction file
+
+`AGENTS.md` is the only file with instructions. Codex, Cursor, OpenCode and Antigravity read it natively.
+`CLAUDE.md` imports it. Since v2.1.277 Claude Code reads `AGENTS.md` by itself, but only when no `CLAUDE.md`
+or `CLAUDE.local.md` exists in the folder or above it; the user and managed `CLAUDE.md` do not count.
+`.github/copilot-instructions.md` asks to open it on the Copilot chats that do not read it: GitHub.com,
+Visual Studio, JetBrains, Xcode and Eclipse. It does not load the file.
 
 ### What each rendered cell must declare
 
@@ -49,16 +57,18 @@ that scan more than one directory.
 ### Declared degradations
 
 Rules by path are `generated` for Claude Code, Cursor and Copilot CLI: each canonical rule becomes a file
-with its selector, while the aggregate files are indexes. The offline fixture checks selectors and bodies;
-it does not prove model adherence. Codex and OpenCode retain `documented` textual fallbacks. Use portable
+with its selector, and no aggregate file is generated. In the terminal, Cursor loads every
+`.claude/rules/*.md` in full, whatever file is open. The offline fixture checks selectors and bodies;
+it does not prove model adherence. Codex and OpenCode are `documented`: `AGENTS.md` sends them to
+`.project-os/path-rules.json`. Use portable
 lowercase IDs and relative slash-separated globs with `*`, `**` or `?`; list multiple patterns separately.
 Ambiguous selectors fail before writes. Existing consumers keep their seed-once matrix until an explicit
 migration, so their declared support can remain conservative even after new files are generated.
 
 Permissions stay `documented` on all five. The canonical vocabulary in `.project-os/permissions.json` is
 abstract capability tokens, not tool names or shell patterns, so deriving enforcement syntax from it would
-invent semantics and claim an enforcement the repository never decided. The policy always appears in
-`AGENTS.md`.
+invent semantics and claim an enforcement the repository never decided. `AGENTS.md` states the
+main limits and links to that file.
 
 Codex reads a project `config.toml` only in trusted projects. The file is written either way; without
 granted trust it exists and is not applied.

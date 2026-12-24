@@ -1,15 +1,1 @@
-# GitHub Copilot project instructions
-
-Generated mirror from `.project-os/`. Do not edit directly.
-
-{{PROJECT_OS_INSTRUCTIONS}}
-
-{{PROJECT_OS_PATH_RULES}}
-
-{{PROJECT_OS_SKILLS}}
-
-{{PROJECT_OS_PERMISSIONS}}
-
-{{PROJECT_OS_PROFILES}}
-
-{{PROJECT_OS_CAPABILITY_MATRIX}}
+Lee `AGENTS.md`, en la raíz del repositorio, y sigue sus instrucciones antes de responder o cambiar algo.

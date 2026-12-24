@@ -10,7 +10,7 @@
 - Authentication, new scopes, paid services, legal acceptance, branch protection, merge and release are
   manual gates.
 - A doctor is read-only and cannot install, repair, authenticate, update, reindex or start processes.
-- Canonical permission policy is always visible in `AGENTS.md`, but a harness capability is marked native
+- `AGENTS.md` states the main limits and links to `.project-os/permissions.json`, but a harness capability is marked native
   or generated only when its official configuration can enforce the same semantics. Claude Code and
   OpenCode receive documented permission fallback in the universal core; empty or omitted configuration
   must not be presented as enforcement.
