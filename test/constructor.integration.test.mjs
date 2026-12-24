@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import test, { after, before } from "node:test";
 
 import { CONSTRUCTOR_VERSION, PACKAGE_NAME } from "../src/constants.mjs";
+import { SUPPORTED_NODE_RANGE } from "../src/runtime-support.mjs";
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sourceCli = path.join(packageRoot, "bin", "project-os.mjs");
 const stateRelative = path.join(".project-constructor", "state.json");
@@ -411,15 +412,14 @@ test("bootstrap prepara un repositorio Git vacío sin copiar un runtime editable
   );
   const consumerPackage = await readJson(path.join(baselineRoot, "package.json"));
   assert.equal(consumerPackage.devDependencies["create-project-engineering-os"], CONSTRUCTOR_VERSION);
-  assert.equal(consumerPackage.engines.node, "^22.22.0 || ^24.18.0");
+  assert.equal(consumerPackage.engines.node, SUPPORTED_NODE_RANGE);
   const consumerLock = await readJson(path.join(baselineRoot, "package-lock.json"));
   assert.equal(consumerLock.packages[""].engines.node, consumerPackage.engines.node);
   const consumerWorkflow = await readFile(
     path.join(baselineRoot, ".github", "workflows", "project-constructor.yml"),
     "utf8",
   );
-  assert.equal((consumerWorkflow.match(/node: "22\.22\.0"/g) ?? []).length, 3);
-  assert.equal((consumerWorkflow.match(/node: "24\.x"/g) ?? []).length, 3);
+  assert.match(consumerWorkflow, /node: \["24\.x"\]/);
   assert.doesNotMatch(consumerWorkflow, /20\.20\.0/);
   assert.equal(await exists(path.join(baselineRoot, "AGENTS.md")), true);
   assert.equal(await exists(path.join(baselineRoot, "openspec", "config.yaml")), true);
@@ -843,6 +843,107 @@ test("segundo bootstrap, sync --check y doctor reutilizan la release exacta sin 
   );
   assert.equal(doctorPayload.results.find((result) => result.id === "harness.parity").status, "PASS");
   assert.deepEqual(await exactSnapshot(baselineRoot), doctorBefore);
+});
+
+async function assertParity(target, expected, label) {
+  const doctor = parseJson(await runInstalled(target, "doctor"), `doctor ${label}`);
+  const parity = doctor.results.find((result) => result.id === "harness.parity");
+  assert.equal(parity.status, expected, label);
+  return parity;
+}
+
+async function assertOnlyConflict(target, relative, label) {
+  const response = await runInstalled(target, "sync", ["--check"]);
+  assert.equal(response.exitCode, 1, label);
+  const { plan } = parseJson(response, label);
+  assert.deepEqual(
+    plan.operations.filter((item) => item.operation === "conflict").map((item) => item.target),
+    [relative],
+    label,
+  );
+  const parity = await assertParity(target, "FAIL", label);
+  assert.deepEqual(parity.evidence.mismatches, [relative], label);
+}
+
+test("editar archivos del proyecto no es deriva y editar uno gobernado sí", { timeout: 120_000 }, async () => {
+  const target = await cloneBaseline("project-edits");
+  await append(target, "README.md", "\nNota del proyecto.\n");
+  for (const relative of ["package.json", "package-lock.json"]) {
+    const manifest = await readJson(path.join(target, relative));
+    const owner = relative === "package.json" ? manifest : manifest.packages[""];
+    owner.dependencies = { "una-dependencia": "1.0.0" };
+    await writeFile(path.join(target, relative), `${JSON.stringify(manifest, null, 2)}\n`);
+  }
+  await append(target, "openspec/config.yaml", "\n# Nota del proyecto.\n");
+
+  const before = await exactSnapshot(target);
+  const check = await runInstalled(target, "sync", ["--check"]);
+  assertSuccessfulConstructor(check, "sync --check tras trabajo normal");
+  assert.equal(parseJson(check, "trabajo normal").status, "IN_SYNC");
+  await assertParity(target, "PASS", "trabajo normal");
+  const sync = await runInstalled(target, "sync");
+  assertSuccessfulConstructor(sync, "sync tras trabajo normal");
+  assert.equal(parseJson(sync, "sync tras trabajo normal").mutationPerformed, false);
+  assert.deepEqual(await exactSnapshot(target), before);
+
+  // Borrar sí se informa, hasta que un sync lo acepta: esta configuración enciende el control de deuda.
+  await rm(path.join(target, ".project-os", "debt", "config.json"));
+  const removed = await runInstalled(target, "sync", ["--check"]);
+  assert.equal(removed.exitCode, 1);
+  assert.equal(parseJson(removed, "archivo del proyecto borrado").status, "DRIFT");
+  await assertParity(target, "FAIL", "archivo del proyecto borrado");
+  assertSuccessfulConstructor(await runInstalled(target, "sync"), "sync acepta el borrado");
+  assertSuccessfulConstructor(await runInstalled(target, "sync", ["--check"]), "borrado aceptado");
+
+  await append(target, "AGENTS.md", "\nEdición ajena.\n");
+  await assertOnlyConflict(target, "AGENTS.md", "AGENTS.md editado");
+});
+
+test("un clon y un worktree con autocrlf no son deriva y conservan la detección", { timeout: 120_000 }, async () => {
+  const source = await cloneBaseline("autocrlf-source");
+  const attributes = "*.png binary\n";
+  await writeFile(path.join(source, ".gitattributes"), attributes);
+  const git = async (...args) => {
+    const response = await run("git", [
+      "-c", "core.autocrlf=true",
+      "-c", "user.name=Prueba",
+      "-c", "user.email=prueba@example.invalid",
+      "-c", "commit.gpgsign=false",
+      ...args,
+    ], { cwd: source });
+    assert.equal(response.exitCode, 0, response.stderr);
+    return response;
+  };
+  await git("check-ignore", ".project-constructor/opsx-transactions/id/journal.json");
+  await git("add", "-A");
+  await git("commit", "--quiet", "-m", "base");
+  const clone = path.join(suiteRoot, "autocrlf-clone");
+  const worktree = path.join(suiteRoot, "autocrlf-worktree");
+  await git("clone", "--quiet", source, clone);
+  await git("worktree", "add", "--quiet", "-b", "otra", worktree);
+
+  for (const checkout of [clone, worktree]) {
+    const label = path.basename(checkout);
+    assert.match(await readFile(path.join(checkout, "AGENTS.md"), "utf8"), /\r\n/, `${label} debe tener CRLF`);
+    const check = await runInstalled(checkout, "sync", ["--check"]);
+    assertSuccessfulConstructor(check, `sync --check en ${label}`);
+    assert.equal(parseJson(check, label).status, "IN_SYNC");
+    await assertParity(checkout, "PASS", label);
+  }
+  assert.equal((await readFile(path.join(clone, ".gitattributes"), "utf8")).replaceAll("\r\n", "\n"), attributes);
+
+  const rulesFile = path.join(clone, ".project-os", "path-rules.json");
+  const rules = await readJson(rulesFile);
+  rules.rules = rules.rules.filter((rule) => rule.id !== "tests");
+  await writeFile(rulesFile, `${JSON.stringify(rules, null, 2)}\n`);
+  assertSuccessfulConstructor(await runInstalled(clone, "sync"), "retirar una regla con CRLF");
+  assert.equal(await exists(path.join(clone, ".claude", "rules", "project-os-tests.md")), false);
+
+  await append(clone, "AGENTS.md", "\r\nEdición ajena.\r\n");
+  await assertOnlyConflict(clone, "AGENTS.md", "AGENTS.md editado con CRLF");
+  const cursorRule = path.join(worktree, ".cursor", "rules", "project-os.mdc");
+  await writeFile(cursorRule, (await readFile(cursorRule, "utf8")).replace("\r\n", "\r"));
+  await assertOnlyConflict(worktree, ".cursor/rules/project-os.mdc", "CR suelto");
 });
 
 test("github-plan produce un plan remoto neutral y permanece estrictamente read-only", { timeout: 120_000 }, async () => {

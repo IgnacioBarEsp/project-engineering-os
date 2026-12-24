@@ -15,6 +15,7 @@ import {
 } from './paths.mjs';
 import {
   createNextState,
+  matchesInstalledHash,
   stateFieldChanges,
   stateNeedsWrite,
 } from './state.mjs';
@@ -255,10 +256,10 @@ async function planConstructorEntry({
   if (stateRecord.owner !== 'constructor') {
     return conflictItem(entry, current, `el estado asigna owner ${stateRecord.owner}`);
   }
-  if (current.hash !== stateRecord.hash) {
+  if (!matchesInstalledHash(current.content, stateRecord.hash)) {
     return conflictItem(entry, current, 'el archivo administrado cambió después del último render');
   }
-  if (current.hash === desiredHash) {
+  if (matchesInstalledHash(current.content, desiredHash)) {
     return makeItem({
       after: current.content,
       before: current.content,
@@ -540,7 +541,7 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
         tracked: false,
       });
     }
-    if (current.hash !== record.hash) {
+    if (!matchesInstalledHash(current.content, record.hash)) {
       return makeItem({
         after: null,
         before: current.content,

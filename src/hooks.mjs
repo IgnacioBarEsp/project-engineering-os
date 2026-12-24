@@ -4,7 +4,7 @@ import path from 'node:path';
 import { DEFAULT_BLUEPRINT_ROOT, STATE_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { openRepository } from './gate-git.mjs';
-import { sha256 } from './hash.mjs';
+import { matchesInstalledHash } from './state.mjs';
 
 // `project-os hooks`: activa el pre-commit y completa el hook de inicio de sesión. Es un comando aparte porque
 // cambia la configuración local de Git. No le quita a nadie los hooks que ya usa: en ese caso dice qué agregar.
@@ -92,7 +92,7 @@ function completeSession(root, managed, file, source) {
   if (current?.includes(SESSION)) return { done: true, text: `Sesión: ${file} ya entrega el pedido al agente.` };
   // Un archivo que PEOS gestiona y nadie editó se completa con sync; escribirlo aquí lo volvería un conflicto.
   const { hash, owner } = managed[file] ?? {};
-  const intact = current === null ? owner !== 'project' : owner === 'constructor' && hash === sha256(current.replaceAll('\r\n', '\n'));
+  const intact = current === null ? owner !== 'project' : owner === 'constructor' && matchesInstalledHash(Buffer.from(current), hash);
   if (intact) return { done: false, text: `Sesión: falta el hook en ${file}; ${SYNC}.` };
   if (file.endsWith('.json')) {
     try {
