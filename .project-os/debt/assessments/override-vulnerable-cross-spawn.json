@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "flow": "override-vulnerable-cross-spawn",
+  "date": "2026-12-24",
+  "kind": "remediation",
+  "result": "clean",
+  "candidates": [],
+  "notes": "Sin deuda nueva. Los límites conocidos, upgrade sin correcciones de dependencias y los locks del Companion, tienen dueño en #236 y #141."
+}
