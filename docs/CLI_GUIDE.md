@@ -142,36 +142,46 @@ prueba como manual, solo avisa. Por eso no reemplaza la revisión.
 ## Estado y hooks
 
 `project-os status` dice en 2 KB como máximo qué cambio está en vuelo, qué se pidió, qué falta según la compuerta
-y qué se decidió o rechazó en `DECISIONES.md`. Si algo no cabe, dice cuánto dejó fuera. Siempre sale con `0`.
-Termina con una línea `/goal` para que tu agente repita hasta que la compuerta pase; pégala tú si quieres ese bucle.
+y qué se decidió o rechazó en `DECISIONES.md`. Si no cabe, acorta los textos antes de quitar alguno, dice cuánto falta y
+qué archivo leer completo. Siempre sale con `0`. Termina con una línea `/goal` para que tu agente repita hasta que la
+compuerta pase; pégala tú si quieres ese bucle. Si trabajas directo en la rama principal, esa línea solo cuenta lo que ya
+tiene commit.
 
-El agente recibe ese texto solo, si admite un hook de inicio de sesión:
+En tu proyecto, corre cualquier comando de esta guía con `node .project-constructor/project-os.mjs <comando>`: encuentra
+PEOS también si sus herramientas están en otra carpeta.
+
+El agente recibe solo ese texto, sin la línea `/goal`, si admite un hook de inicio de sesión:
 
 | Agente | Archivo sembrado | Cuándo llega | Límite del agente | Fuente |
 | --- | --- | --- | --- | --- |
 | Claude Code | `.claude/settings.json` | Al empezar, reanudar, limpiar y compactar | 10 000 caracteres | [hooks](https://code.claude.com/docs/en/hooks) |
-| Codex | `.codex/hooks.json` | Al empezar, reanudar, limpiar y compactar. Apruébalo una vez con `/hooks` | Unos 2500 tokens | [hooks](https://developers.openai.com/codex/hooks) |
-| Cursor | Lee el de Claude Code | Al empezar una conversación | No publicado | [hooks de terceros](https://cursor.com/docs/reference/third-party-hooks) |
+| Codex | `.codex/hooks.json` | Al empezar, reanudar, limpiar y compactar. Apruébalo una vez con `/hooks` | Unos 2500 tokens | [hooks](https://learn.chatgpt.com/docs/hooks) |
+| Cursor | Lee el de Claude Code | Al empezar una conversación | No publicado | [hooks de terceros](https://docs.grok.com/build/agents-window/reference/third-party-hooks) |
 | Copilot CLI | Lee el de Claude Code | Al empezar y reanudar | 10 MiB | [hooks](https://docs.github.com/en/copilot/reference/hooks-reference) |
 | Antigravity | `.agents/hooks.json` | Al empezar una conversación | No publicado | [hooks](https://antigravity.google/docs/hooks) |
 | OpenCode | Ninguno: solo admite plugins con código | Lo pide `AGENTS.md` | — | [plugins](https://opencode.ai/docs/plugins) |
 
 Leído en la documentación oficial el 24 de diciembre de 2026. Solo Claude Code y Codex avisan después de compactar;
 en los demás, y en Copilot en la nube, `AGENTS.md` pide ejecutar `status`. Si PEOS no está instalado, falla o tarda
-más de 8 segundos, el hook copia el pedido tal como está escrito y dice por qué. Nunca detiene al agente.
+más de 8 segundos, el hook copia el principio de cada `proposal.md` desde `## Pedido` y dice por qué no calculó lo que
+falta. Nunca detiene al agente. Para apagarlo en tu copia: `git config project-os.sesion false`.
 
 `project-os hooks` hace dos cosas en tu copia, una sola vez por clon:
 
-- Activa `.githooks/pre-commit`, que corre `gate --staged`. Para ello cambia `core.hooksPath`. Si ya usas husky,
-  lefthook, pre-commit u otros hooks no toca nada: dice qué línea agregar y en qué archivo, y sale con `1`.
-  Para quitarlo: `git config --unset core.hooksPath`.
-- Si alguno de esos tres archivos es tuyo y no tiene el hook, se lo suma y conserva lo demás. Si no puede leerlo,
-  muestra qué agregar.
+- Activa `.githooks/pre-commit`, que corre `gate --staged`. Para ello cambia `core.hooksPath`. No lo cambia si
+  encuentra husky, lefthook, simple-git-hooks, pre-commit, otro `core.hooksPath` o algún hook en `.git/hooks`: dice qué
+  línea agregar y en qué archivo, y sale con `1`. Para quitarlo: `git config --unset core.hooksPath`.
+- Si alguno de los tres archivos de la tabla es tuyo y no tiene el hook de sesión, se lo suma y conserva lo demás. Si no
+  puede leerlo, muestra qué agregar.
 
-La CI sembrada, `.github/workflows/project-os-gate.yml`, corre `gate --cierre --run` en todo PR y en cada push a la
-rama principal. En un PR en borrador no exige `--cierre`. El archivo es tuyo: agrega los servicios o variables que
-necesiten tus pruebas. Para que un fallo impida fusionar, marca «Compuerta» como check obligatorio en la protección de
-la rama; eso solo lo puedes hacer tú en GitHub.
+Si en tu copia falta `node` o PEOS no está instalado, el commit pasa con un aviso y lo revisa la CI.
+
+La CI sembrada, `.github/workflows/project-os-gate.yml`, corre `gate --run` en todo PR y en cada push a la rama
+principal. Con `--cierre`, que exige terminar, solo en un PR listo para revisar. Un push forzado no tiene con qué
+compararse: avisa y no se revisa. Instala con `npm ci` si hay `package-lock.json` y, si PEOS tiene sus herramientas en otra
+carpeta, también ahí. Si usas pnpm, yarn o bun, agrega el paso que instala tus dependencias. El archivo es tuyo: suma
+también los servicios o variables que necesiten tus pruebas. Para que un fallo impida fusionar, marca «Compuerta» como
+check obligatorio en la protección de la rama; eso solo lo puedes hacer tú en GitHub.
 
 ## Resultados y códigos de salida
 

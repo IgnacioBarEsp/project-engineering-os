@@ -1,7 +1,7 @@
 # Decisiones
 
-Una línea por decisión, con su motivo; las nuevas, al final. El agente recibe las que quepan en 2 KB, de la más nueva a la más
-vieja, y no vuelve a proponer lo rechazado.
+Una línea por decisión, con su motivo; las nuevas, al final. El agente recibe las que quepan, empezando por la más
+nueva, para no volver a proponer lo rechazado.
 
 ## Vigentes
 

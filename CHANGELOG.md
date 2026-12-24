@@ -26,10 +26,11 @@
   acceso o dinero, y con `--cierre` si un pedido no llega a una prueba (#241);
   consulta [qué revisa y qué no puede ver](docs/CLI_GUIDE.md#compuerta-de-cambios). Los proyectos nuevos
   reciben `.project-os/gate.json` y las reglas de OpenSpec que piden `## Pedido` y `## Alcance`.
-- El agente recibe el pedido, lo que falta y lo decidido al empezar cada sesión y, en Claude Code y Codex, después de
-  compactar (#233). Es el texto de `project-os status`; las decisiones van en el nuevo `DECISIONES.md`.
+- Nuevo comando `project-os status`: resume en 2 KB qué se pidió, qué falta y qué se decidió en el nuevo
+  `DECISIONES.md`. Claude Code, Codex, Cursor, Copilot CLI y Antigravity lo reciben al empezar una sesión; Claude Code y
+  Codex, también después de compactar (#233).
 - La CI sembrada corre la compuerta en todo PR y en cada push a la rama principal, y `project-os hooks` la activa en
-  cada commit. Si ya usas husky, lefthook u otros hooks no los toca y dice qué línea agregar. Consulta
+  cada commit. Si encuentra husky, lefthook u otro gestor de hooks, no lo reemplaza: dice qué línea agregar. Consulta
   [estado y hooks](docs/CLI_GUIDE.md#estado-y-hooks).
 - `project-os profile enable ui` activa el perfil web con un comando y `profile disable ui` lo revierte. Antes
   había que editar dos JSON a mano y `doctor` quedaba en `FAIL` (#235).
