@@ -195,3 +195,66 @@ The `check:package` gate SHALL fail closed when a production package redistribut
 - **WHEN** production package records have license metadata and their committed notices match the current inventories
 - **THEN** `check:package` passes the third-party notice checks
 
+### Requirement: Security overrides are exact and match their lockfile
+
+When a pinned upstream dependency resolves a transitive package with a high or critical advisory and a
+corrected release exists, the root and consumer-blueprint manifests SHALL replace that transitive version
+through an exact `overrides` entry whenever their lockfile resolves it. The package gate SHALL reject, for
+those two manifests, an override that is not an exact version, that no locked package uses, or that any
+locked copy of the package does not satisfy. An override SHALL NOT change the version of the pinned
+upstream dependency or add an audit exception. The Companion lockfiles are governed by their own audit.
+
+#### Scenario: A consumer installs the seeded lockfile
+
+- **WHEN** a new project runs `npm ci` with the seeded manifest and lockfile
+- **THEN** the installation succeeds with `cross-spawn` outside the ranges of GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f
+- **AND** the local OpenSpec still reports version `1.6.0`
+
+#### Scenario: A lockfile keeps the replaced version
+
+- **WHEN** any copy of an overridden package in a lockfile differs from the override
+- **THEN** the package gate fails and names the location, the locked version and the expected version
+
+#### Scenario: An override is floating or unused
+
+- **WHEN** an override declares a range or names a package absent from the lockfile
+- **THEN** the package gate fails and names the override
+
+### Requirement: Companion dependency risk blocks the Companion only
+
+CI SHALL audit the production dependencies of the Companion on every change and SHALL require that job. A
+`high` or `critical` advisory SHALL fail the job when the change touches the application or its release
+workflow, and SHALL remain visible as a warning otherwise. The release workflow of the Companion SHALL
+run its own blocking audit before it builds. The job SHALL fail when it cannot determine what the change
+touches or when the base of the pull request is not `main`, and SHALL NOT report a warning as a clean audit.
+
+#### Scenario: A core change meets an open Companion advisory (P1)
+
+- **WHEN** a change that touches neither the application nor its release workflow is checked
+- **THEN** the job succeeds, shows the finding as a warning and does not claim a clean audit
+- **PRUEBA** `test/companion-audit.test.mjs` :: un aviso del Companion frena los cambios de la app y solo avisa en los demás
+
+#### Scenario: An application change meets an open Companion advisory (P1)
+
+- **WHEN** a change touches the application or its release workflow while a high advisory is open
+- **THEN** the job fails and names files of the change
+- **PRUEBA** `test/companion-audit.test.mjs` :: un aviso del Companion frena los cambios de la app y solo avisa en los demás
+
+#### Scenario: A stacked pull request hides an application change (P1)
+
+- **WHEN** a pull request targets a branch other than `main` while a high advisory is open
+- **THEN** the job fails, so its result cannot be reused after changing the base to `main`
+- **PRUEBA** `test/companion-audit.test.mjs` :: un PR apilado no obtiene el aviso en lugar del bloqueo
+
+#### Scenario: The release audit is removed or masked (P1)
+
+- **WHEN** the Companion release workflow loses its audit, moves it after the build or runs another command after it in the same step
+- **THEN** the workflow check fails
+- **PRUEBA** `test/companion-audit.test.mjs` :: la publicación de la app conserva su auditoría antes de construir
+
+#### Scenario: The change cannot be computed (P1)
+
+- **WHEN** the previous commit is unavailable
+- **THEN** the job fails instead of assuming that the application is untouched
+- **PRUEBA** `test/companion-audit.test.mjs` :: el alcance sale del diff real y falla cerrado si no se puede calcular
+

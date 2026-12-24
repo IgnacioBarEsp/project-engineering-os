@@ -5,5 +5,5 @@
 
 ## 2. Verificación
 
-- [ ] 2.1 CI de un PR del núcleo en verde con la advertencia visible.
-- [ ] 2.2 Revisión en contexto limpio, con sus hallazgos resueltos.
+- [x] 2.1 CI de un PR del núcleo en verde con la advertencia visible.
+- [x] 2.2 Revisión en contexto limpio, con sus hallazgos resueltos.

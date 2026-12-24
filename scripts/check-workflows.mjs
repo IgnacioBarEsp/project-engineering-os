@@ -4,7 +4,9 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { checkReleaseWorkflow, checkPinnedClient, checkPublishedVerificationWorkflow } from './release-workflow-policy.mjs';
+import {
+  checkCompanionReleaseAudit, checkReleaseWorkflow, checkPinnedClient, checkPublishedVerificationWorkflow,
+} from './release-workflow-policy.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const workflowRoots = [
@@ -31,6 +33,7 @@ for (const workflowRoot of workflowRoots) {
 }
 const releaseWorkflow = await readFile(path.join(root, '.github', 'workflows', 'release.yml'), 'utf8');
 const ciWorkflow = await readFile(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
+const companionReleaseWorkflow = await readFile(path.join(root, '.github', 'workflows', 'companion-release.yml'), 'utf8');
 const publishedWorkflow = await readFile(path.join(root, '.github', 'workflows', 'verify-published.yml'), 'utf8');
 failures.push(...checkPublishedVerificationWorkflow(publishedWorkflow)
   .map((message) => `.github/workflows/verify-published.yml: ${message}`));
@@ -42,12 +45,18 @@ if (
   || !ciWorkflow.includes('AUDIT_RESULT: ${{ needs.dependency-audit.result }}')
   || !ciWorkflow.includes('COMPANION_RESULT: ${{ needs.companion.result }}')
   || !ciWorkflow.includes('test "$COMPANION_RESULT" = "success"')
-  || !ciWorkflow.includes('run: node scripts/check-companion-audit.mjs')
+  || !/^        run: node scripts\/check-companion-audit\.mjs$/m.test(ciWorkflow)
   || !ciWorkflow.includes('COMPANION_AUDIT_RESULT: ${{ needs.companion-audit.result }}')
   || !ciWorkflow.includes('test "$COMPANION_AUDIT_RESULT" = "success"')
 ) {
   failures.push('.github/workflows/ci.yml: dependency audit required gate missing');
 }
+// A skipped required check counts as passed, and a tolerated failure hides one.
+if (!/^  required:\r?\n    name: CI \/ required\r?\n    if: \$\{\{ always\(\) \}\}$/m.test(ciWorkflow) || ciWorkflow.includes('continue-on-error')) {
+  failures.push('.github/workflows/ci.yml: the required check can be skipped or tolerate a failure');
+}
+failures.push(...checkCompanionReleaseAudit(companionReleaseWorkflow)
+  .map((message) => `.github/workflows/companion-release.yml: ${message}`));
 for (const failure of checkReleaseWorkflow(releaseWorkflow)) {
   failures.push(`.github/workflows/release.yml: ${failure}`);
 }
