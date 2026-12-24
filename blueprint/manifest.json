@@ -19,15 +19,6 @@
       "required": true
     },
     {
-      "id": "claude-rules",
-      "source": "core/harness/claude/project-os.md",
-      "target": ".claude/rules/project-os.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
       "id": "claude-settings",
       "source": "core/harness/claude/settings.json",
       "target": ".claude/settings.json",
@@ -67,15 +58,6 @@
       "id": "cursor-mcp",
       "source": "core/harness/cursor/mcp.json",
       "target": ".cursor/mcp.json",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "cursor-rules",
-      "source": "core/harness/cursor/project-os.mdc",
-      "target": ".cursor/rules/project-os.mdc",
       "owner": "constructor",
       "mode": "text",
       "lineEndings": "lf",
@@ -136,15 +118,6 @@
       "required": true
     },
     {
-      "id": "copilot-path-instructions",
-      "source": "core/harness/copilot/project-os.instructions.md",
-      "target": ".github/instructions/project-os.instructions.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
       "id": "constructor-ci",
       "source": "core/github/workflows/project-constructor.yml",
       "target": ".github/workflows/project-constructor.yml",
@@ -166,15 +139,6 @@
       "id": "mcp-project-config",
       "source": "core/harness/common/mcp.json",
       "target": ".mcp.json",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "opencode-guide",
-      "source": "core/harness/opencode/project-os.md",
-      "target": ".opencode/project-os.md",
       "owner": "constructor",
       "mode": "text",
       "lineEndings": "lf",
@@ -508,15 +472,6 @@
       "id": "claude",
       "source": "core/CLAUDE.md",
       "target": "CLAUDE.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "opencode",
-      "source": "core/OPENCODE.md",
-      "target": "OPENCODE.md",
       "owner": "constructor",
       "mode": "text",
       "lineEndings": "lf",

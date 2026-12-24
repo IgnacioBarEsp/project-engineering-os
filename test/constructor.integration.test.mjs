@@ -1030,7 +1030,7 @@ test("rollback rechaza una edición humana sin aplicar una restauración parcial
   assert.equal(journal.status, "completed");
 });
 
-test("editar la fuente canónica actualiza determinísticamente todos sus espejos", { timeout: 120_000 }, async () => {
+test("editar las reglas del proyecto las lleva a AGENTS.md y a ningún otro archivo", { timeout: 120_000 }, async () => {
   const target = await cloneBaseline("canonical-sync");
   const marker = "PROJECT_OS_CANONICAL_MARKER_2026";
   await append(target, ".project-os/instructions.md", `\n${marker}\n`);
@@ -1039,21 +1039,11 @@ test("editar la fuente canónica actualiza determinísticamente todos sus espejo
   const payload = parseJson(response, "sync de fuente canónica");
   assertSuccessfulConstructor(response, "sync de fuente canónica");
   assert.equal(payload.status, "APPLIED");
-  assert.ok(payload.plan.summary.updates >= 6);
-
-  const mirrors = [
-    "AGENTS.md",
-    "CLAUDE.md",
-    "OPENCODE.md",
-    ".cursor/rules/project-os.mdc",
-    ".github/copilot-instructions.md",
-    ".opencode/project-os.md",
-  ];
-  for (const mirror of mirrors) {
-    assert.match(await readFile(path.join(target, mirror), "utf8"), new RegExp(marker), mirror);
-  }
-  const opencodeConfig = JSON.parse(await readFile(path.join(target, "opencode.json"), "utf8"));
-  assert.equal(opencodeConfig.instructions.includes(".opencode/project-os.md"), true);
+  assert.deepEqual(
+    payload.plan.operations.filter((operation) => operation.operation === "update").map((operation) => operation.target),
+    ["AGENTS.md"],
+  );
+  assert.match(await readFile(path.join(target, "AGENTS.md"), "utf8"), new RegExp(marker));
   const check = await runInstalled(target, "sync", ["--check"]);
   assertSuccessfulConstructor(check, "check posterior al render");
   assert.equal(parseJson(check, "check posterior al render").plan.hasDrift, false);
@@ -1197,9 +1187,9 @@ test("drift en cada harness hace fallar --check sin mutar la fixture", { timeout
   const harnesses = [
     ["claude-code", "CLAUDE.md"],
     ["codex", "AGENTS.md"],
-    ["cursor", ".cursor/rules/project-os.mdc"],
+    ["cursor", ".cursor/rules/project-os-universal.mdc"],
     ["github-copilot", ".github/copilot-instructions.md"],
-    ["opencode", "OPENCODE.md"],
+    ["opencode", "opencode.json"],
   ];
 
   await Promise.all(harnesses.map(async ([harness, relative]) => {
