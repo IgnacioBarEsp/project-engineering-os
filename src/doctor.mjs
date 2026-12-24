@@ -23,6 +23,7 @@ import {
   supportedNodeRemediation,
   unsupportedNodeCause,
 } from "./runtime-support.mjs";
+import { matchesInstalledHash } from "./state.mjs";
 import { checkState as checkDebtState } from "./debt/gates.mjs";
 import { isConfigured as debtConfigured } from "./debt/store.mjs";
 import {
@@ -202,7 +203,7 @@ async function checkInstalledHashes(target, state) {
     try {
       const content = await readFile(absolute);
       checked.push(relative.split("\\").join("/"));
-      if (sha256(content) !== expected) {
+      if (!matchesInstalledHash(content, expected)) {
         mismatches.push(relative.split("\\").join("/"));
       }
     } catch {
