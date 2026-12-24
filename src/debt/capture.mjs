@@ -7,6 +7,7 @@ import {
   DebtError,
   assessmentPath,
   emptyRegistry,
+  listAssessments,
   loadAssessment,
   loadConfig,
   loadRegistry,
@@ -35,18 +36,43 @@ export function findMatchingItem(registry, candidate) {
   return null;
 }
 
-// Solo muta cuando de verdad agrega: la deteccion de ejecuciones parciales re-simula la aplicacion
-// del assessment y depende de que una re-aplicacion sea un no-op byte a byte.
-function addOccurrence(item, flow, date) {
-  if (!item.occurrences.some((occurrence) => occurrence.flow === flow)) {
-    item.occurrences.push({ flow, date });
-    item.updatedAt = date;
-  }
+function isClosed(item) {
+  return item.status !== 'open' && item.status !== 'accepted-exception';
 }
 
-export function applyAssessmentToRegistry({ registry, assessment, now = new Date() }) {
+function classification(candidate) {
+  return {
+    description: candidate.description ?? candidate.title,
+    category: candidate.category,
+    severity: candidate.severity,
+    transversal: candidate.transversal ?? false,
+    critical: candidate.critical ?? false,
+    planOwner: candidate.planOwner,
+    artifact: candidate.artifact,
+    consequence: candidate.consequence ?? '',
+    remediation: candidate.remediation ?? '',
+    evidence: candidate.evidence,
+  };
+}
+
+// Solo muta cuando de verdad agrega: la deteccion de ejecuciones parciales re-simula la aplicacion
+// del assessment y depende de que una re-aplicacion sea un no-op byte a byte. Un item cerrado que un
+// flujo nuevo vuelve a encontrar se reabre, con la clasificacion nueva si el hallazgo la trae.
+function addOccurrence(item, flow, date, finding = {}) {
+  if (item.occurrences.some((occurrence) => occurrence.flow === flow)) return 'occurrence';
+  item.occurrences.push({ flow, date });
+  item.updatedAt = date;
+  if (!isClosed(item)) return 'occurrence';
+  Object.assign(item, finding, { status: 'open', exception: null, resolution: null });
+  return 'reopened';
+}
+
+// `replay` indica que el assessment ya estaba guardado: se reaplica historia, no una decision nueva.
+export function applyAssessmentToRegistry({ registry, assessment, now = new Date(), replay = false }) {
   const date = isoDate(now);
   const flow = assessment.flow;
+  // Una captura posterior dejo atras los cierres y excepciones de este flujo; sus hallazgos no.
+  const superseded = registry.superseded?.includes(flow) ?? false;
   const changes = [];
 
   for (const candidate of assessment.candidates ?? []) {
@@ -59,13 +85,12 @@ export function applyAssessmentToRegistry({ registry, assessment, now = new Date
           recovery: 'Corrige duplicateOf con el id vigente del registro.',
         });
       }
-      addOccurrence(target, flow, date);
-      changes.push({ action: 'occurrence', id: target.id });
+      changes.push({ action: addOccurrence(target, flow, date), id: target.id });
       continue;
     }
 
     if (candidate.category === 'false-positive') {
-      if (existing && existing.status === 'open') {
+      if (existing && existing.status === 'open' && !superseded) {
         existing.status = 'refuted';
         existing.resolution = { flow, evidence: candidate.verification.result };
         existing.updatedAt = date;
@@ -77,7 +102,7 @@ export function applyAssessmentToRegistry({ registry, assessment, now = new Date
     }
 
     if (candidate.resolvedPreviously === true) {
-      if (existing && existing.status === 'open') {
+      if (existing && existing.status === 'open' && !superseded) {
         existing.status = 'resolved';
         existing.resolution = { flow, evidence: candidate.verification.result };
         existing.updatedAt = date;
@@ -90,24 +115,14 @@ export function applyAssessmentToRegistry({ registry, assessment, now = new Date
 
     // Categorias de deuda y mejoras opcionales: crear item nuevo o registrar reaparicion.
     if (existing) {
-      addOccurrence(existing, flow, date);
-      changes.push({ action: 'occurrence', id: existing.id });
+      changes.push({ action: addOccurrence(existing, flow, date, classification(candidate)), id: existing.id });
       continue;
     }
     const id = candidateId(candidate);
     registry.items.push({
       id,
       title: candidate.title,
-      description: candidate.description ?? candidate.title,
-      category: candidate.category,
-      severity: candidate.severity,
-      transversal: candidate.transversal ?? false,
-      critical: candidate.critical ?? false,
-      planOwner: candidate.planOwner,
-      artifact: candidate.artifact,
-      consequence: candidate.consequence ?? '',
-      remediation: candidate.remediation ?? '',
-      evidence: candidate.evidence,
+      ...classification(candidate),
       occurrences: [{ flow, date }],
       issue: null,
       status: 'open',
@@ -119,6 +134,8 @@ export function applyAssessmentToRegistry({ registry, assessment, now = new Date
     changes.push({ action: 'created', id });
   }
 
+  if (superseded) return changes;
+
   for (const entry of assessment.resolves ?? []) {
     const item = registry.items.find((candidate) => candidate.id === entry.id);
     if (!item) {
@@ -126,7 +143,7 @@ export function applyAssessmentToRegistry({ registry, assessment, now = new Date
         recovery: 'Corrige el id o elimina la resolucion del assessment.',
       });
     }
-    if (item.status === 'open' || item.status === 'accepted-exception') {
+    if (!isClosed(item)) {
       item.status = 'resolved';
       item.resolution = { flow, evidence: entry.evidence };
       item.exception = item.exception ?? null;
@@ -142,7 +159,8 @@ export function applyAssessmentToRegistry({ registry, assessment, now = new Date
         recovery: 'Corrige el id o elimina la excepcion del assessment.',
       });
     }
-    if (item.status !== 'open' && item.status !== 'accepted-exception') {
+    if (isClosed(item)) {
+      if (replay) continue;
       throw new DebtError(`El item ${entry.id} no esta abierto; no admite excepcion.`, {
         recovery: 'Solo items abiertos aceptan excepciones.',
       });
@@ -193,13 +211,21 @@ export function capture({ root, flow, input, now = new Date() }) {
   }
 
   const registry = existsSync(registryPath(root)) ? loadRegistry(root, config) : emptyRegistry();
-  const before = contentHash(registry);
-  const changes = applyAssessmentToRegistry({ registry, assessment, now });
-  const after = contentHash(registry);
+  const previous = structuredClone(registry);
+  const changes = applyAssessmentToRegistry({ registry, assessment, now, replay: Boolean(existing) });
+  const wroteRegistry = contentHash(previous) !== contentHash(registry);
+  if (wroteRegistry) {
+    // Lo que estaba reflejado y deja de estarlo por esta captura no se interrumpio: quedo atras.
+    const superseded = listAssessments(root)
+      .filter((entry) => entry.flow !== flow
+        && assessmentReflected({ registry: previous, assessment: entry.assessment })
+        && !assessmentReflected({ registry, assessment: entry.assessment }))
+      .map((entry) => entry.assessment.flow);
+    if (superseded.length) registry.superseded = [...(registry.superseded ?? []), ...superseded];
+  }
 
   const wroteAssessment = !existing;
   if (wroteAssessment) writeJsonAtomic(assessmentPath(root, flow), assessment);
-  const wroteRegistry = before !== after;
   if (wroteRegistry) writeJsonAtomic(registryPath(root), registry);
 
   return {
@@ -218,7 +244,7 @@ export function assessmentReflected({ registry, assessment }) {
   const copy = JSON.parse(JSON.stringify(registry));
   const before = contentHash(copy);
   try {
-    applyAssessmentToRegistry({ registry: copy, assessment, now: new Date(`${assessment.date}T00:00:00.000Z`) });
+    applyAssessmentToRegistry({ registry: copy, assessment, now: new Date(`${assessment.date}T00:00:00.000Z`), replay: true });
   } catch {
     return false;
   }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -116,4 +116,47 @@ test('comando desconocido imprime uso con exit 2', () => {
   const result = run(['nada'], fixtureRoot('under-budget'));
   assert.equal(result.code, 2);
   assert.match(result.text, /Uso: project-os debt/);
+});
+
+test('--target equivale a --root y no revisa la carpeta actual', () => {
+  const healthy = fixtureRoot('under-budget');
+  const failing = fixtureRoot('threshold-reached');
+  const now = ['--now', '2026-07-20'];
+  assert.equal(run(['check', ...now], healthy).code, 0);
+  const expected = run(['check', '--root', failing, ...now], healthy);
+  assert.equal(expected.code, 1);
+  for (const option of [['--target', failing], [`--target=${failing}`], ['--root', '.', '--target', failing]]) {
+    assert.deepEqual(run(['check', ...option, ...now], healthy), expected, option.join(' '));
+  }
+});
+
+test('lo que la CLI no entiende termina en uso invalido y no captura nada', () => {
+  const root = tempCopy('second-run');
+  const valid = ['capture', '--flow', 'change-uno', '--input', 'input/assessment.json', '--now', '2026-07-20'];
+  for (const [extra, reason] of [
+    [['--foo'], /Opcion desconocida: --foo/],
+    [['--roots', '.'], /Opcion desconocida: --roots/],
+    [['-x'], /Opcion desconocida: -x/],
+    [['--json=no'], /Opcion desconocida: --json=no/],
+    [['--target'], /--target requiere un valor/],
+    [['--target', ''], /--target requiere un valor/],
+    [['--root='], /--root= requiere un valor/],
+    [['--target', '--json'], /--target requiere un valor/],
+    [['otra-carpeta'], /Argumento inesperado: otra-carpeta/],
+  ]) {
+    const result = run([...valid, ...extra], root);
+    assert.equal(result.code, 2, extra.join(' '));
+    assert.match(result.text, reason);
+    assert.match(result.text, /Uso: project-os debt/);
+    assert.equal(existsSync(path.join(root, '.project-os/debt/assessments/change-uno.json')), false);
+  }
+  assert.equal(run(valid, root).code, 0);
+});
+
+test('--help imprime el uso sin ejecutar el comando', () => {
+  for (const argv of [['--help'], ['check', '-h']]) {
+    const result = run(argv, fixtureRoot('threshold-reached'));
+    assert.equal(result.code, 0);
+    assert.match(result.text, /^Uso: project-os debt/);
+  }
 });

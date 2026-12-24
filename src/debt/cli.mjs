@@ -22,24 +22,33 @@ Comandos que mutan estado (explicitos):
   sync                                  Sincroniza issues de saneamiento segun github.mode.
   postfinish                            Red de seguridad tras merge: check + sync.
 
-Opciones comunes: --root <dir> (default cwd), --json, --now <YYYY-MM-DD> (pruebas).`;
+Opciones comunes: --target <dir> (o --root; default cwd), --json, --now <YYYY-MM-DD> (pruebas).`;
 
+const VALUE_OPTIONS = ['target', 'root', 'now', 'phase', 'labels', 'change', 'plan', 'context', 'flow', 'input'];
+
+// Una opcion ignorada en silencio devuelve el veredicto de otra carpeta: todo lo que no se entiende
+// termina en uso invalido antes de leer o escribir estado.
 function parseArgs(argv) {
-  const args = { _: [] };
+  const args = {};
   for (let index = 0; index < argv.length; index += 1) {
-    const value = argv[index];
-    if (value.startsWith('--')) {
-      const key = value.slice(2);
-      const next = argv[index + 1];
-      if (next === undefined || next.startsWith('--')) {
-        args[key] = true;
-      } else {
-        args[key] = next;
-        index += 1;
-      }
-    } else {
-      args._.push(value);
+    const argument = argv[index];
+    if (!argument.startsWith('-')) {
+      if (args.command) throw new DebtError(`Argumento inesperado: ${argument}.`, { recovery: USAGE });
+      args.command = argument;
+      continue;
     }
+    if (argument === '--json') {
+      args.json = true;
+      continue;
+    }
+    const [flag, inline] = argument.split(/=(.*)/s, 2);
+    const name = VALUE_OPTIONS.find((option) => flag === `--${option}`);
+    if (!name) throw new DebtError(`Opcion desconocida: ${argument}.`, { recovery: USAGE });
+    const value = inline ?? argv[index += 1];
+    if (!value || (inline === undefined && value.startsWith('--'))) {
+      throw new DebtError(`${argument} requiere un valor.`, { recovery: USAGE });
+    }
+    args[name === 'target' ? 'root' : name] = value;
   }
   return args;
 }
@@ -57,11 +66,16 @@ function emit(report, args, write) {
 }
 
 export function runCli(argv, { cwd = process.cwd(), runner = defaultRunner, write = (text) => process.stdout.write(`${text}\n`) } = {}) {
-  const args = parseArgs(argv);
-  const command = args._[0];
-  const root = path.resolve(cwd, args.root ?? '.');
+  if (argv.includes('--help') || argv.includes('-h')) {
+    write(USAGE);
+    return EXIT_CODES.ok;
+  }
+  let command = argv[0];
 
   try {
+    const args = parseArgs(argv);
+    command = args.command;
+    const root = path.resolve(cwd, args.root ?? '.');
     const now = nowFrom(args);
 
     if (command === 'check') {

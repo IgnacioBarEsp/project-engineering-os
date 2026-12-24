@@ -8,6 +8,12 @@
   [árbol público de documentación](https://github.com/IgnacioBarEsp/project-engineering-os/tree/main/docs).
 - Las nuevas evidencias de release incluyen cantidad de archivos y bytes sin comprimir del tarball,
   además de su tamaño comprimido existente.
+- `debt capture` reabre un hallazgo cerrado que reaparece: antes un bloqueador resuelto que volvía pasaba el
+  gate y `debt check`. Lo capturado con versiones anteriores no se reabre solo (#219).
+- `debt check` ya no da FAIL por «captura interrumpida» cuando un flujo posterior resuelve o renueva una
+  excepción (#219).
+- `project-os debt` acepta `--target` igual que `--root` y termina con código 2 ante una opción desconocida.
+  Antes la ignoraba y revisaba la carpeta actual (#219).
 
 ## 1.0.0 - 2026-09-23
 

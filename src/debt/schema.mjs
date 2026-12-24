@@ -206,6 +206,10 @@ export function validateRegistry(registry, config) {
   if (registry.schemaVersion !== REGISTRY_SCHEMA_VERSION) {
     push(errors, 'registry.schemaVersion', `debe ser ${REGISTRY_SCHEMA_VERSION}`);
   }
+  const { superseded = [] } = registry;
+  if (!Array.isArray(superseded) || superseded.some((flow) => typeof flow !== 'string')) {
+    push(errors, 'registry.superseded', 'debe ser una lista de flujos');
+  }
   if (!Array.isArray(registry.items)) {
     push(errors, 'registry.items', 'debe ser una lista');
     return errors;
