@@ -5,8 +5,9 @@ Para usar Companion, empieza por su [guía visual en el repositorio](https://git
 
 ## Carpeta nueva
 
-Requisitos del núcleo 1.0.0: Git, npm y Node `^22.22.0 || ^24.18.0`; se recomienda Node 24 LTS. Para
-migrar desde Node 20, consulta la [guía de compatibilidad](COMPATIBILITY.md#migrar-desde-node-20).
+Requisitos: Git, npm y Node `^22.22.0 || ^24.18.0 || ^26.13.0`; se recomienda Node 24 LTS. La versión 1.0.0
+no acepta Node 26; las posteriores sí. Para migrar desde Node 20, consulta la
+[guía de compatibilidad](COMPATIBILITY.md#migrar-desde-node-20).
 
 ```sh
 mkdir mi-proyecto

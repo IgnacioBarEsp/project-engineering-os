@@ -33,6 +33,9 @@
 - Un cambio abierto con el formato anterior se cierra al añadir `## Pedido` y `## Alcance` a `proposal.md`, y a
   cada escenario su pedido y una línea `PRUEBA`. Los issues con los 16 campos siguen sirviendo. Consulta
   [qué queda de tu proyecto 1.0.0](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100).
+- Acepta Node 26 LTS desde 26.13.0; el rango pasa a `^22.22.0 || ^24.18.0 || ^26.13.0` y Node 24 sigue
+  recomendado (#240). La 1.0.0 publicada conserva su rango. En un proyecto existente `upgrade` no cambia
+  `engines.node` y npm avisa con Node 26: edítalo en tu `package.json` para quitar el aviso.
 - `debt capture` reabre un hallazgo cerrado que reaparece, y un menor aceptado que se confirma como más grave.
   Antes el bloqueador pasaba `debt check`. Lo capturado con versiones anteriores no se reabre solo (#219).
 - `debt check` ya no da FAIL por «captura interrumpida» cuando un flujo posterior resuelve una excepción. Si la

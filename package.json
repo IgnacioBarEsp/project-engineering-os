@@ -13,7 +13,7 @@
   "author": "Ignacio Barboza Espinoza",
   "type": "module",
   "engines": {
-    "node": "^22.22.0 || ^24.18.0"
+    "node": "^22.22.0 || ^24.18.0 || ^26.13.0"
   },
   "bin": {
     "create-project-engineering-os": "bin/project-os.mjs",
