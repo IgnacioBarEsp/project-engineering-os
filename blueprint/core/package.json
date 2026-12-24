@@ -9,6 +9,9 @@
   "allowScripts": {
     "@fission-ai/openspec@1.6.0": true
   },
+  "overrides": {
+    "cross-spawn": "7.1.2"
+  },
   "scripts": {
     "project-os:bootstrap": "project-os bootstrap --target .",
     "project-os:check": "npm run project-os:sync:check && npm run project-os:opsx:check && npm run debt:check",

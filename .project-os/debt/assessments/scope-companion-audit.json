@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "flow": "scope-companion-audit",
+  "date": "2026-12-24",
+  "kind": "remediation",
+  "result": "clean",
+  "candidates": [],
+  "notes": "Sin deuda nueva. Los avisos del npm empaquetado siguen abiertos, visibles en cada PR y bloqueantes para la app; se atienden al retomar el Companion (#141)."
+}
