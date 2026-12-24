@@ -13,9 +13,7 @@ export const FULL_HISTORY = 'En GitHub Actions usa `fetch-depth: 0` en actions/c
 const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=dirty', '-M'];
 const range = (mode, from) => ({ base: [from, 'HEAD'], staged: ['--cached', from], worktree: [from] })[mode];
 
-export function cannotCompare(code, message, remediation, details = []) {
-  return new ConstructorError(code, message, { details, remediation });
-}
+export const cannotCompare = (code, message, remediation, details = []) => new ConstructorError(code, message, { details, remediation });
 
 function createGit(cwd) {
   return (args, { allowed = [0], input, message = `git ${args[0]} no terminó bien.` } = {}) => {
@@ -190,14 +188,11 @@ export function readFiles(repository, mode, files) {
 }
 
 function killTree({ pid }) {
-  if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true });
-    return;
-  }
+  if (process.platform === 'win32') return spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true });
   try {
-    process.kill(-pid, 'SIGKILL');
+    return process.kill(-pid, 'SIGKILL');
   } catch {
-    // El grupo ya terminó.
+    return null; // El grupo ya terminó.
   }
 }
 

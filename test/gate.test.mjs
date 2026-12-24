@@ -533,7 +533,8 @@ test('tocar workflows o hooks se avisa', async () => {
   const repo = repository();
   repo.write('.github/workflows/ci.yml', lines(3));
   repo.write('.claude/settings.json', '{}');
-  expect(await repo.gate(), 'PASA', /CONTROL MODIFICADO: \.claude\/settings\.json, \.github\/workflows\/ci\.yml/);
+  repo.write('.agents/hooks.json', '{}');
+  expect(await repo.gate(), 'PASA', /CONTROL MODIFICADO: \.agents\/hooks\.json, \.claude\/settings\.json, \.github\/workflows\/ci\.yml/);
 });
 
 test('ampliar un cambio ya archivado no cubre código nuevo', async () => {
@@ -1059,6 +1060,7 @@ test('el alcance acepta las formas naturales, no amplía lo excluido y dice qué
     ['### Alcance\n- El total (src/cart/total.ts)', ['src/cart/total.ts']],
     ['## Alcance\n- app/(shop)/[id]/page.tsx', ['app/(shop)/[id]/page.tsx']],
     ['## Alcance\n- `src/no-tocar/**`, `src/sin/a.ts`', ['src/no-tocar/**', 'src/sin/a.ts']],
+    ['## Alcance\n- src/auth/log-out', ['src/auth/log-out']],
     ['## Alcance\n- `src/cart/**` sin tocar `src/auth/**`', ['src/cart/**']],
     ['## Alcance\n- `src/cart`\n- Fuera: `src/auth`', ['src/cart'], ['- Fuera: `src/auth`']],
     ['## Alcance\n- `src/cart`\n- Fuera:\n  - `src/auth`', ['src/cart'], ['- Fuera:', '- `src/auth`']],
@@ -1312,6 +1314,8 @@ test('qué cuenta como producto y qué toca zona sensible', () => {
     ['src/context/AuthContext.tsx', ACCESS], ['src/hooks/useSession.ts', ACCESS], ['src/sesión/a.ts', ACCESS],
     ['middleware.ts', ACCESS], ['firestore.rules', DATA], ['db/init.sql', DATA], ['src/lib/stripe.ts', MONEY],
     ['src/pagos/a.ts', MONEY], ['src/author.ts', null], ['src/paginas/a.ts', null], ['src/controles/a.ts', null],
+    ['src/lib/jwt.ts', ACCESS], ['src/tokens.ts', null], ['src/users/a.ts', null], ['src/precio.ts', null], ['src/reembolsos.ts', MONEY],
+    ['src/contraseña.ts', ACCESS], ['.env.local', 'las claves de tu web'], ['src/login.css', null], ['src/locales/login.json', null],
   ]) assert.equal(sensitiveZone(file), zone, file);
 });
 

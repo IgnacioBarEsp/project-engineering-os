@@ -571,11 +571,12 @@ async function review({ base: requested = null, changeId = null, closure = false
 
   // Un .skip lo quita el agente; mientras siga ahí no se puede saber si además falta algo.
   const disabled = new Set(findings.filter(({ codigo }) => codigo === 'GATE_TEST_DISABLED').map(({ archivo }) => archivo));
-  // Frente al último commit aún se puede decidir; lo que ya tiene commit se decidió, salvo un pedido que falta.
+  // Quitar una prueba o cambiar un comando a veces es legítimo: detiene el trabajo en curso, no el commit ni la CI.
+  // Lo que ya tiene commit se decidió, salvo un pedido que falta.
   const undecided = mode === 'worktree' ? reviewRemovals(repository, mode, base.head, pending, known).filter(({ arregla }) => arregla) : [];
   const decided = reviewRemovals(repository, mode, from, files, known)
     .filter(({ texto }) => !undecided.some((item) => item.texto === texto))
-    .map((item) => (item.codigo === 'GATE_REQUEST_LOST' ? item : forThePerson(item)));
+    .map((item) => (mode === 'worktree' && item.codigo === 'GATE_REQUEST_LOST' ? item : forThePerson(item)));
   findings.push(...[...undecided, ...decided].filter(({ archivo }) => !disabled.has(archivo)));
 
   const control = files.filter(({ file, previous }) => CONTROL.some((pattern) => pattern.test(file) || pattern.test(previous))).map(({ file }) => file);
@@ -589,8 +590,7 @@ async function review({ base: requested = null, changeId = null, closure = false
     ...when(skip, warn('GATE_RUN_SKIPPED', 'No cambió código: no corrí ningún comando.')),
     ...execution.findings,
   );
-  // Quitar una prueba o cambiar un comando a veces es legítimo: detiene el trabajo en curso, no el commit ni la CI.
-  return buildResult(mode === 'worktree' ? findings : findings.map(forThePerson), {
+  return buildResult(findings, {
     base: { commit: from, name: mode === 'staged' ? 'HEAD' : base.name },
     cambios: changes.map(({ id }) => id),
     corrio: execution.ran,
