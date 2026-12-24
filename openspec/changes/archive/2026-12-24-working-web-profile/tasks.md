@@ -8,4 +8,4 @@
 
 - [x] 2.1 Cada comportamiento nuevo tiene una prueba que falla al quitarlo.
 - [x] 2.2 Suite completa, fixture y controles del repositorio.
-- [ ] 2.3 Revisión adversarial en contexto limpio y corrección de sus hallazgos.
+- [x] 2.3 Revisión adversarial en contexto limpio: 0 Blockers, 3 Majors y 7 Minors, corregidos y comprobados de nuevo.
