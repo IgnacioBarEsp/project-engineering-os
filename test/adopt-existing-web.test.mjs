@@ -323,14 +323,14 @@ test('rollback acepta fines de línea convertidos por Git, frena una edición re
   for (const target of targets) {
     await writeFile(path.join(root, target), (await read(root, target)).replaceAll('\n', '\r\n'));
   }
-  const intact = await read(root, 'OPENCODE.md');
-  await writeFile(path.join(root, 'OPENCODE.md'), `${intact}mío\n`);
+  const intact = await read(root, 'CLAUDE.md');
+  await writeFile(path.join(root, 'CLAUDE.md'), `${intact}mío\n`);
   const edited = await snapshot(root);
   await assert.rejects(runRollback({ targetRoot: root, transactionId }), (error) => (
     error.code === 'ROLLBACK_CONFLICT' && /Cambiaste estos archivos después de agregar PEOS/.test(error.message)
-    && error.details.length === 1 && error.details[0].startsWith('OPENCODE.md')));
+    && error.details.length === 1 && error.details[0].startsWith('CLAUDE.md')));
   assert.deepEqual(await snapshot(root), edited);
-  await writeFile(path.join(root, 'OPENCODE.md'), intact);
+  await writeFile(path.join(root, 'CLAUDE.md'), intact);
   await runRollback({ targetRoot: root, transactionId });
   assert.deepEqual(await snapshot(root), before);
 });
@@ -385,13 +385,14 @@ test('los módulos sembrados declaran sus globales y pasan el ESLint recomendado
   }
 });
 
-const received = ['AGENTS.md', 'CLAUDE.md', 'OPENCODE.md', '.github/copilot-instructions.md', 'openspec/config.yaml', 'docs/engineering/README.md'];
-// #237 reemplaza esos textos; quita `todo` cuando esté integrado.
-test('una web adoptada no le dice al agente que el proyecto está vacío', { timeout: 120_000, todo: 'depende de #237' }, async (t) => {
+test('una web adoptada no le dice al agente que el proyecto está vacío', { timeout: 120_000 }, async (t) => {
   const root = await project(t, vite);
-  await adopt(root);
+  const { plan } = await adopt(root);
+  const received = plan.operations.map(({ target }) => target)
+    .filter((target) => /\.(?:mdc?|ya?ml)$/.test(target) && !['README.md', 'docs/engineering/CONTEXT_ENGINEERING.md'].includes(target));
+  for (const target of ['AGENTS.md', 'openspec/config.yaml', '.project-os/instructions.md']) assert.equal(received.includes(target), true, target);
   for (const target of received) {
-    assert.doesNotMatch(await read(root, target), /environment[- ]bootstrap|before product discovery|no product, framework|asking what\s+product/i, target);
+    assert.doesNotMatch(await read(root, target), /environment[- ]bootstrap|product discovery|no product, framework|asking what\s+product/i, target);
   }
 });
 

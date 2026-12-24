@@ -75,7 +75,7 @@ Si un formateador ya cambió archivos de PEOS, `sync` y `rollback` se detienen. 
 commit. Esto descarta lo que no hayas guardado en esas rutas:
 
 ```sh
-git restore .agents .claude .codex .cursor .github .mcp.json .opencode .project-constructor .project-os docs/engineering openspec AGENTS.md CLAUDE.md OPENCODE.md opencode.json
+git restore .agents .claude .codex .cursor .github .mcp.json .opencode .project-constructor .project-os docs/engineering openspec AGENTS.md CLAUDE.md opencode.json
 ```
 
 Si aún no habías hecho el commit con PEOS, borra los archivos que marque `npm run project-os:sync` y
