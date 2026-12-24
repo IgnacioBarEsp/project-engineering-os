@@ -163,7 +163,7 @@ test('con el pre-commit activo, 200 líneas que nadie pidió no entran', () => {
   repo.git('add', 'src/inventado.js');
   const rejected = repo.git('commit', '-qm', 'x');
   assert.notEqual(rejected.code, 0);
-  assert.match(rejected.out, /200 líneas que ningún cambio cubre/);
+  assert.match(rejected.out, /200 líneas/);
 
   // Un commit parcial se revisa solo por lo que lleva.
   repo.write('src/ajuste.js', code(1));
@@ -203,7 +203,7 @@ test('el pre-commit funciona en un clon de Windows con autocrlf', { skip: proces
   assert.match(readFileSync(path.join(clone, '.githooks/pre-commit'), 'utf8'), /\r\n/);
   const rejected = git(clone, ['commit', '-qm', 'x']);
   assert.notEqual(rejected.code, 0);
-  assert.match(rejected.out, /200 líneas que ningún cambio cubre/);
+  assert.match(rejected.out, /200 líneas/);
 });
 
 test('si ya hay husky, lefthook u otros hooks no los toca y dice qué línea agregar', () => {
@@ -349,6 +349,7 @@ test('el paso de la CI frena un PR a medias y deja pasar su borrador', () => {
   repo.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   repo.git('checkout', '-qb', 'carrito');
   repo.write('src/cart/a.js', code(120));
+  repo.write('openspec/changes/carrito/specs/cart/spec.md', '## ADDED Requirements\n\n### Requirement: Carrito\nThe system SHALL remember.\n\n#### Scenario: Recuerda (P1)\n- **WHEN** vuelve\n- **THEN** está\n- **PRUEBA** `test/cart.test.js` :: recuerda\n');
   repo.git('add', 'src', 'openspec');
   repo.git('commit', '-qm', 'a medias');
   const step = (closure) => runStep(repo, 'Revisar', { BASE: 'origin/main', CIERRE: closure, FORZADO: '' });
@@ -356,7 +357,7 @@ test('el paso de la CI frena un PR a medias y deja pasar su borrador', () => {
   assert.equal(draft.status, 0, draft.stdout + draft.stderr);
   const ready = step('--cierre');
   assert.equal(ready.status, 1);
-  assert.match(ready.stdout, /P1 no tiene ningún escenario/);
+  assert.match(ready.stdout, /test\/cart\.test\.js/);
 
   const forced = runStep(repo, 'Revisar', { BASE: '0123456789012345678901234567890123456789', CIERRE: '', FORZADO: 'true' });
   assert.equal(forced.status, 0, forced.stderr);

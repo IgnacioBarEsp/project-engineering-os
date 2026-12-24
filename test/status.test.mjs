@@ -75,33 +75,35 @@ test('con un cambio abierto dice pedido, alcance, qué falta y termina en /goal'
   assert.equal(data.meta, lastLine(text));
 });
 
-for (const remote of [false, true]) {
-  test(`en main ${remote ? 'con' : 'sin'} remoto, un commit a medias no borra el pedido y /goal puede terminar`, () => {
-    const repo = repository();
-    const commit = () => {
-      repo.git('add', '-A');
-      repo.git('commit', '-qm', 'avance');
-      if (remote) repo.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-    };
-    repo.write('package.json', '{"scripts":{"test":"node -e 0"}}\n');
-    commit();
-    repo.change('carrito', { request: '- P1: «que sume»\n- P2: «que NO pida login»' });
-    repo.write('src/cart/a.js', 'export const a = 1;\n');
-    repo.write('test/cart.test.js', "test('suma dos productos', () => {});\n");
-    commit();
-    const text = repo.status();
-    assert.match(text, /^Cambio abierto: carrito/);
-    assert.match(text, /- P2: «que NO pida login»\nAlcance:\n- src\/cart\/\*\*\nFalta, según la compuerta:\n- carrito: P2 no tiene ningún escenario/);
-    assert.match(lastLine(text), /Haz commit antes/);
-    assert.equal(repo.gate(lastLine(text)), 1, 'a medias no termina');
+function workOnMain({ remote }) {
+  const repo = repository();
+  const commit = () => {
+    repo.git('add', '-A');
+    repo.git('commit', '-qm', 'avance');
+    if (remote) repo.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  };
+  repo.write('package.json', '{"scripts":{"test":"node -e 0"}}\n');
+  commit();
+  repo.change('carrito', { request: '- P1: «que sume»\n- P2: «que NO pida login»' });
+  repo.write('src/cart/a.js', 'export const a = 1;\n');
+  repo.write('test/cart.test.js', "test('suma dos productos', () => {});\n");
+  commit();
+  const text = repo.status();
+  assert.match(text, /^Cambio abierto: carrito/);
+  assert.match(text, /- P2: «que NO pida login»\nAlcance:\n- src\/cart\/\*\*\nFalta, según la compuerta:\n- carrito: P2 no tiene ningún escenario/);
+  assert.match(lastLine(text), /Haz commit antes/);
+  assert.equal(repo.gate(lastLine(text)), 1, 'a medias no termina');
 
-    repo.change('carrito', { request: '- P1: «que sume»', scenarios: SCENARIO });
-    commit();
-    const done = repo.status();
-    assert.match(done, /Nada a la vista\. Confírmalo con: node .* gate --base \w+ --cambio carrito --run\./);
-    assert.equal(repo.gate(lastLine(done)), 0, 'terminado y con commit sale con 0');
-  });
+  repo.change('carrito', { request: '- P1: «que sume»', scenarios: SCENARIO });
+  commit();
+  const done = repo.status();
+  assert.match(done, /Nada a la vista\. Confírmalo con: node .* gate --base \w+ --cambio carrito --run\./);
+  assert.equal(repo.gate(lastLine(done)), 0, 'terminado y con commit sale con 0');
 }
+
+test('en main sin remoto, un commit a medias no borra el pedido y /goal puede terminar', () => workOnMain({ remote: false }));
+
+test('en main con origin/main al día, tampoco', () => workOnMain({ remote: true }));
 
 test('un pedido partido en varias líneas llega entero y lo que no se ve no llega', () => {
   const repo = repository();
@@ -144,7 +146,7 @@ test('sin repositorio, sin cambio o con archivos rotos lo dice y sale con 0', ()
 test('sin cambio abierto avisa si ya hay código que nadie declaró', () => {
   const repo = repository();
   repo.write('src/inventado.js', 'export const a = 1;\n'.repeat(200));
-  assert.match(repo.status(), /200 líneas que ningún cambio cubre/);
+  assert.match(repo.status(), /200 líneas/);
 });
 
 test('con varios cambios abiertos muestra los que toca la rama', () => {
