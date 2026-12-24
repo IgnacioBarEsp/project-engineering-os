@@ -21,7 +21,8 @@ manifiestos y metadatos de paquetes se leen como objetos JSON regulares de hasta
 
 Seleccionar una carpeta no instala nada. Prepárala con su propio `package.json` y `package-lock.json`,
 fijando exactamente `@fission-ai/openspec` a `1.6.0` y `create-project-engineering-os` a la misma release
-del estado del constructor. Revisa el lockfile, licencias y política de instalación antes de ejecutar
+del estado del constructor. Copia también el bloque `overrides` del `package.json` sembrado: sustituye
+dependencias internas de OpenSpec con avisos de seguridad. Revisa el lockfile, licencias y política de instalación antes de ejecutar
 `npm ci --ignore-scripts` **desde esa subcarpeta**. No ejecutes este paso en el manifiesto del producto.
 Companion ya proporciona esa preparación visual; consulta [el entorno de la app en GitHub](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/companion/ENVIRONMENT.md).
 
