@@ -7,7 +7,7 @@ import {
   STATE_RELATIVE_PATH,
 } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
-import { sha256Json } from './hash.mjs';
+import { sha256, sha256Json } from './hash.mjs';
 import { readJsonFile, sortJson } from './json.mjs';
 import { resolveInside } from './paths.mjs';
 
@@ -239,7 +239,23 @@ export function comparableState(state) {
     return null;
   }
   const { lastTransaction: _lastTransaction, ...comparable } = state;
-  return sortJson(comparable);
+  // Solo el hash de un archivo constructor es un contrato. En los demás owners registra la última
+  // observación, y contarla como deriva convertiría cada edición legítima del proyecto en una alarma.
+  const files = Object.fromEntries(Object.entries(comparable.files).map(([target, record]) => {
+    if (record.owner === 'constructor') {
+      return [target, record];
+    }
+    const { hash: _hash, ...rest } = record;
+    return [target, rest];
+  }));
+  return sortJson({ ...comparable, files });
+}
+
+// Git con core.autocrlf reescribe LF como CRLF al clonar. Solo esa diferencia se ignora, y sobre bytes
+// (latin1 es reversible), para que cualquier otra edición siga detectándose.
+export function matchesInstalledHash(content, expectedHash) {
+  return sha256(content) === expectedHash
+    || sha256(Buffer.from(content.toString('latin1').replaceAll('\r\n', '\n'), 'latin1')) === expectedHash;
 }
 
 export function stateNeedsWrite(previousState, nextState) {

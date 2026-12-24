@@ -8,6 +8,9 @@
   [árbol público de documentación](https://github.com/IgnacioBarEsp/project-engineering-os/tree/main/docs).
 - Las nuevas evidencias de release incluyen cantidad de archivos y bytes sin comprimir del tarball,
   además de su tamaño comprimido existente.
+- `sync --check` y `doctor` ya no fallan por trabajar normal: instalar una dependencia, editar el README u
+  otro archivo del proyecto, o clonar en Windows con `core.autocrlf=true`. Editar un archivo gobernado, como
+  `AGENTS.md`, sigue siendo un conflicto. No hace falta añadir ni cambiar un `.gitattributes` (#232).
 
 ## 1.0.0 - 2026-09-23
 
