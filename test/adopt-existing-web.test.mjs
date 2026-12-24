@@ -335,6 +335,60 @@ test('rollback acepta fines de línea convertidos por Git, frena una edición re
   assert.deepEqual(await snapshot(root), before);
 });
 
+test('rollback termina aunque el original ya haya vuelto o la operación se haya cortado', { timeout: 120_000 }, async (t) => {
+  const files = { ...vite, 'AGENTS.md': '# Mías\n' };
+  const adopted = async () => {
+    const root = await project(t, files);
+    const before = await snapshot(root);
+    const { transaction: { transactionId } } = await adopt(root);
+    return { before, root, transactionId };
+  };
+  const edit = async (root, transactionId, change) => {
+    const file = path.join(root, `.project-constructor/transactions/${transactionId}/journal.json`);
+    const journal = JSON.parse(await readFile(file, 'utf8'));
+    change(journal);
+    await writeFile(file, JSON.stringify(journal));
+  };
+
+  // `git restore .` ya devolvió los archivos propios.
+  const restored = await adopted();
+  git(restored.root, 'restore', '.');
+  await runRollback({ targetRoot: restored.root, transactionId: restored.transactionId });
+  assert.deepEqual(await snapshot(restored.root), restored.before);
+
+  // Rollback cortado: hizo el cambio, pero no llegó a anotarlo.
+  const cut = await adopted();
+  await writeFile(path.join(cut.root, 'package.json'), files['package.json']);
+  await rm(path.join(cut.root, 'CLAUDE.md'));
+  await rm(path.join(cut.root, '.project-constructor/state.json'));
+  await edit(cut.root, cut.transactionId, (journal) => { journal.status = 'rolling-back'; });
+  await runRollback({ targetRoot: cut.root, transactionId: cut.transactionId });
+  assert.deepEqual(await snapshot(cut.root), cut.before);
+  assert.equal((await readdir(path.join(cut.root, '.project-constructor'))).includes('state.json'), false);
+
+  // Adopción cortada: escribió el último archivo y el estado, pero no llegó a anotarlos.
+  const half = await adopted();
+  await edit(half.root, half.transactionId, (journal) => {
+    journal.status = 'applying';
+    journal.operations.at(-1).status = 'pending';
+    Object.assign(journal.state, { afterHash: null, status: 'pending' });
+  });
+  const temporary = '.claude/.settings.json.project-constructor-123-7f8c7f04-9d75-4b07-a13e-60844bce42c5.tmp';
+  await writeFile(path.join(half.root, temporary), '{');
+  await runRollback({ targetRoot: half.root, transactionId: half.transactionId });
+  assert.deepEqual(await snapshot(half.root), half.before);
+  assert.equal((await readdir(path.join(half.root, '.project-constructor'))).includes('state.json'), false);
+
+  // Con otra operación encima, el mensaje da el id que hay que revertir primero.
+  const stacked = await adopted();
+  await writeFile(path.join(stacked.root, '.project-os/instructions.md'), `${await read(stacked.root, '.project-os/instructions.md')}\n- Mía.\n`);
+  const later = (await runBootstrapOrSync({ command: 'sync', targetRoot: stacked.root })).transaction.transactionId;
+  await assert.rejects(runRollback({ targetRoot: stacked.root, transactionId: stacked.transactionId }), (error) => (
+    error.code === 'ROLLBACK_CONFLICT' && error.remediation.includes(`--transaction ${later}`)));
+  await assert.rejects(runRollback({ targetRoot: stacked.root }), (error) => (
+    error.code === 'ROLLBACK_TRANSACTION_REQUIRED' && error.remediation.endsWith(`--transaction ${later}`)));
+});
+
 test('--adopt sobre un proyecto que ya tiene PEOS completa los scripts o se detiene', { timeout: 120_000 }, async (t) => {
   const listed = async (files) => {
     const root = await project(t, files);
@@ -434,6 +488,7 @@ test('una adopción interrumpida se reanuda igual o se revierte completa', { tim
   const planned = await adopt(root, { dryRun: true });
   const total = planned.plan.operations.filter((item) => item.diff).length;
   await assert.rejects(adopt(root, { injectFailureAfter: total - 1 }), { code: 'INJECTED_FAILURE' });
+  await writeFile(path.join(root, '.claude/.x.project-constructor-1-7f8c7f04-9d75-4b07-a13e-60844bce42c5.tmp'), '{');
   const resumed = await adopt(root);
   assert.equal(resumed.transaction.resumed, true);
 

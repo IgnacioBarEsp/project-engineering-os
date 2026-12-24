@@ -668,16 +668,16 @@ export async function runRollback({
   targetRoot = process.cwd(),
   transactionId,
 }) {
-  if (!transactionId) {
-    throw new ConstructorError(
-      'ROLLBACK_TRANSACTION_REQUIRED',
-      'rollback requiere --transaction <id>.',
-    );
-  }
-
   const preflight = await preflightTarget(resolve(targetRoot), {
     writable: true,
   });
+  if (!transactionId) {
+    const last = (await findIncompleteTransaction(preflight.target))?.id
+      ?? (await readJsonFile(resolveInside(preflight.target, STATE_RELATIVE_PATH), { optional: true }).catch(() => null))?.lastTransaction;
+    throw new ConstructorError('ROLLBACK_TRANSACTION_REQUIRED', 'rollback requiere --transaction <id>.', {
+      remediation: last ? `La última es: --transaction ${last}` : 'No hay ninguna operación de PEOS que revertir aquí.',
+    });
+  }
   const result = await rollbackTransaction({
     targetRoot: preflight.target,
     transactionId,

@@ -504,6 +504,7 @@ export async function executePlan({
       }
     }
 
+    if (resumed) await removeTemporaries(targetRoot, journal);
     journal.lastError = null;
     journal.status = 'completed';
     await writeJournal(targetRoot, journal);
@@ -538,6 +539,41 @@ export async function executePlan({
           `Reejecute el mismo comando para reanudar o use rollback --transaction ${journal.id}.`,
       },
     );
+  }
+}
+
+const hasHash = ({ content, exists }, hash) => (
+  hash === null ? !exists : exists && matchesInstalledHash(content, hash)
+);
+
+function lastTransactionIn({ content }) {
+  try {
+    return JSON.parse(content).lastTransaction ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// El original puede haber vuelto ya, por Git o por un rollback cortado. Y una operación cortada pudo escribir sin
+// llegar a anotarlo. Decide lo que hay en el disco, no solo el journal.
+async function needsRollback(targetRoot, operation) {
+  if (operation.status === 'rolled-back') return false;
+  const current = await readFileSnapshot(resolveInside(targetRoot, operation.target));
+  if (current.hash === operation.afterHash) return true;
+  return !hasHash(current, operation.beforeHash)
+    && (operation.status === 'applied' || hasHash(current, operation.afterHash));
+}
+
+async function settleStateStatus(targetRoot, journal) {
+  const current = await readFileSnapshot(stateAbsolutePath(targetRoot));
+  if (journal.state.status === 'pending' && lastTransactionIn(current) === journal.id) {
+    Object.assign(journal.state, { afterHash: current.hash, status: 'applied' });
+  } else if (
+    journal.state.status === 'applied'
+    && current.hash !== journal.state.afterHash
+    && hasHash(current, journal.state.beforeHash)
+  ) {
+    journal.state.status = 'rolled-back';
   }
 }
 
@@ -593,6 +629,16 @@ async function restoreOperation(targetRoot, operation) {
   await atomicWrite(absolute, backup);
 }
 
+// Un corte entre escribir y renombrar deja junto al destino el temporal de atomicWrite.
+async function removeTemporaries(targetRoot, { operations }) {
+  const targets = [STATE_RELATIVE_PATH, ...operations.map(({ target }) => target)];
+  for (const folder of new Set(targets.map((target) => dirname(resolveInside(targetRoot, target))))) {
+    for (const name of await readdir(folder).catch(() => [])) {
+      if (/^\..+\.project-constructor-\d+-[\da-f-]{36}\.tmp$/.test(name)) await rm(join(folder, name), { force: true });
+    }
+  }
+}
+
 // Solo las carpetas que creó la transacción, y solo si quedaron vacías: rmdir nunca borra contenido.
 async function removeCreatedDirectories(targetRoot, directories = []) {
   for (const directory of [...directories].sort((left, right) => right.length - left.length)) {
@@ -611,10 +657,7 @@ async function assertRollbackState(targetRoot, journal) {
   }
   const current = await readFileSnapshot(stateAbsolutePath(targetRoot));
   if (!current.exists || !matchesInstalledHash(current.content, journal.state.afterHash)) {
-    throw new ConstructorError(
-      'ROLLBACK_STATE_CONFLICT',
-      `${STATE_RELATIVE_PATH} cambió. Si hubo un sync o upgrade posterior, revierte primero ese.`,
-    );
+    throw new ConstructorError('ROLLBACK_STATE_CONFLICT', `${STATE_RELATIVE_PATH} cambió.`);
   }
 
   if (journal.state.beforeHash !== null) {
@@ -663,11 +706,22 @@ export async function rollbackTransaction({
     );
   }
 
-  const applied = journal.operations.filter((operation) => operation.status === 'applied');
+  await settleStateStatus(targetRoot, journal);
+  const later = lastTransactionIn(await readFileSnapshot(stateAbsolutePath(targetRoot)));
+  if (journal.state.status === 'applied' && later && later !== transactionId) {
+    throw new ConstructorError('ROLLBACK_CONFLICT', 'PEOS hizo otra operación después de esa. No se tocó nada.', {
+      details: `última=${later}`,
+      remediation: `Revierte primero la última con rollback --transaction ${later} y repite.`,
+    });
+  }
+
+  const applied = [];
   const conflicts = [];
-  for (const operation of applied) {
+  for (const operation of journal.operations) {
     try {
+      if (!await needsRollback(targetRoot, operation)) continue;
       await assertRollbackFile(targetRoot, operation);
+      applied.push(operation);
     } catch (error) {
       conflicts.push(error.message);
     }
@@ -693,8 +747,9 @@ export async function rollbackTransaction({
   journal.status = 'rolling-back';
   await writeJournal(targetRoot, journal);
 
+  const restoresState = journal.state.status === 'applied';
   await restoreState(targetRoot, journal);
-  if (journal.state.status === 'applied') {
+  if (restoresState) {
     journal.state.status = 'rolled-back';
     await writeJournal(targetRoot, journal);
   }
@@ -703,13 +758,14 @@ export async function rollbackTransaction({
     operation.status = 'rolled-back';
     await writeJournal(targetRoot, journal);
   }
+  await removeTemporaries(targetRoot, journal);
   await removeCreatedDirectories(targetRoot, journal.createdDirectories);
   journal.status = 'rolled-back';
   journal.lastError = null;
   await writeJournal(targetRoot, journal);
 
   return {
-    restored: applied.length + (journal.state.status === 'rolled-back' ? 1 : 0),
+    restored: applied.length + (restoresState ? 1 : 0),
     transactionId,
     wasAlreadyRolledBack: false,
   };
