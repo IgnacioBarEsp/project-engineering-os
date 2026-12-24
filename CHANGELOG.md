@@ -15,6 +15,12 @@
 - Los proyectos nuevos reciben `cross-spawn` 7.1.2 mediante `overrides`: OpenSpec 1.6.0 fija 7.0.6, que tiene
   un aviso crítico y dos altos (#228). `upgrade` no lo agrega a proyectos existentes: añade
   `"overrides": { "cross-spawn": "7.1.2" }` a su `package.json` y ejecuta `npm install`.
+- `debt capture` reabre un hallazgo cerrado que reaparece, y un menor aceptado que se confirma como más grave.
+  Antes el bloqueador pasaba `debt check`. Lo capturado con versiones anteriores no se reabre solo (#219).
+- `debt check` ya no da FAIL por «captura interrumpida» cuando un flujo posterior resuelve una excepción. Si la
+  renueva, vale para lo capturado desde esta versión (#219).
+- `project-os debt` acepta `--target` igual que `--root`. Una opción desconocida, un valor vacío (salvo en
+  `--labels`) o una carpeta que no existe termina con código 2; antes parecía sano (#219).
 
 ## 1.0.0 - 2026-09-23
 
