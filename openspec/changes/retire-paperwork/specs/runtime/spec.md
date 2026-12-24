@@ -1,6 +1,12 @@
-## MODIFIED Requirements
+## REMOVED Requirements
 
 ### Requirement: Readiness phases are observable and read-only
+**Reason**: It accepted any declared evidence, so a change without work could be closed.
+**Migration**: Use «Readiness trusts results, not declarations». Issues with the former metadata remain valid; an open change is converted as its last scenarios describe.
+
+## ADDED Requirements
+
+### Requirement: Readiness trusts results, not declarations
 Before propose, the CLI SHALL require four facts: the request, the scope, the criteria and what is excluded. It SHALL read them from an open GitHub issue or from the `proposal.md` of a change, and the second source SHALL NOT need a remote or GitHub. Before archive, it SHALL require a passing change gate closure that ran the project's checks, strict OpenSpec validation, WHEN and THEN in every scenario, completed tasks and no serious open debt; it SHALL require `design.md` only when the diff of the change touches data, access or money. No statement written by an author SHALL count as evidence. It SHALL NOT write files or execute commands supplied by an issue or a change.
 
 #### Scenario: A change without work is closed (P2)

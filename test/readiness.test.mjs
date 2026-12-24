@@ -136,7 +136,7 @@ test('distingue texto normal de plantillas sin rellenar y claves pegadas', async
   const web = project();
   const propose = (text) => web.propose({ issue: 7, runner: github(FACTS.replace('Muestra el total.', () => text)) });
   for (const text of [
-    'El input muestra un placeholder y `<dialog>` se cierra con Escape.',
+    'El input muestra un placeholder y `<dialog open>` se cierra con Escape.',
     'Reemplaza con un carrusel la galería de [todo el catálogo](https://example.test).',
     'password: mínimo 8 caracteres; token: se guarda en una cookie httpOnly.',
     'API_KEY=$STRIPE_KEY y token=env:SESSION_TOKEN.',
@@ -240,6 +240,14 @@ test('tareas pendientes, escenarios incompletos y specs inválidas fallan sin es
   assert.match(find(incomplete, 'change.scenarios').cause, /Two products/);
   web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('SHALL', 'does'));
   expectFail(await web.close(), 'change.openspec');
+});
+
+test('otro cambio a medias en la misma rama también impide cerrar', async () => {
+  const web = finished();
+  web.write('openspec/changes/otro/proposal.md', PROPOSAL.replace('un carrito que sume', 'un descuento'));
+  const report = await web.close();
+  assert.ok(failures(report).includes('gate.GATE_CLOSURE'), JSON.stringify(report.results));
+  assert.match(find(report, 'gate.GATE_CLOSURE').cause, /otro/);
 });
 
 test('quitar una prueba espera a la persona hasta el commit y después queda a la vista', async () => {

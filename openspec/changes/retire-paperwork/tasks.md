@@ -1,6 +1,6 @@
-- [ ] 1.1 Pruebas que fallan primero: cambio inventado, entrada sin remoto, cierre con tres archivos, `design.md` según el diff.
-- [ ] 1.2 Entrada y cierre en `src/readiness.mjs`; deuda sin assessment vacío.
-- [ ] 1.3 Retirar política, schemas, ejemplos y textos que los piden.
-- [ ] 1.4 Actualizar un proyecto 1.0.0 y revertirlo; issues reales de 16 campos; cambio con formato viejo.
-- [ ] 1.5 Mutaciones, suite completa, comprobaciones del repositorio, fixture y prueba de aceptación.
+- [x] 1.1 Pruebas que fallan primero: cambio inventado, entrada sin remoto, cierre con tres archivos, `design.md` según el diff.
+- [x] 1.2 Entrada y cierre en `src/readiness.mjs`; deuda sin assessment vacío.
+- [x] 1.3 Retirar política, schemas, ejemplos y textos que los piden.
+- [x] 1.4 Actualizar un proyecto 1.0.0 y revertirlo; issues reales de 16 campos; cambio con formato viejo.
+- [x] 1.5 Mutaciones, suite completa, comprobaciones del repositorio, fixture y prueba de aceptación.
 - [ ] 1.6 Revisión adversarial en contexto limpio, con sus hallazgos resueltos.
