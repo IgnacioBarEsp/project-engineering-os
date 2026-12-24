@@ -371,11 +371,15 @@ test('--adopt sobre un proyecto que ya tiene PEOS completa los scripts o se deti
 });
 
 test('los módulos sembrados declaran sus globales y pasan el ESLint recomendado', async () => {
-  const folder = new URL('../blueprint/core/project-constructor/', import.meta.url);
-  for (const name of (await readdir(folder)).filter((file) => file.endsWith('.mjs'))) {
-    const source = await readFile(new URL(name, folder), 'utf8');
-    for (const [use, declared] of [[/\bprocess\./, /^import process from 'node:process';$/m], [/\bBuffer\./, /^import \{ Buffer \} from 'node:buffer';$/m]]) {
-      if (use.test(source)) assert.match(source, declared, name);
+  const core = new URL('../blueprint/core/', import.meta.url);
+  const modules = (await readdir(core, { recursive: true })).filter((file) => file.endsWith('.mjs'));
+  assert.equal(modules.length >= 3, true);
+  for (const name of modules) {
+    const source = await readFile(new URL(name.replaceAll('\\', '/'), core), 'utf8');
+    const code = source.replace(/^\s*\/\/.*$/gm, '');
+    const declared = [...source.matchAll(/^(?:\/\* global (.+) \*\/|import \{?(.+?)\}? from .+)$/gm)].flatMap((match) => (match[1] ?? match[2]).split(',').map((item) => item.trim()));
+    for (const name of ['Buffer', 'URL', 'clearTimeout', 'console', 'document', 'fetch', 'getComputedStyle', 'process', 'setTimeout']) {
+      if (new RegExp(`(?<![\\w.:'])${name}(?=[.(])`).test(code)) assert.equal(declared.includes(name), true, `${name} en un módulo sembrado`);
     }
     assert.doesNotMatch(source, /\/[^/\n]*\\(?:x[01]|u00[01])[^/\n]*\/\w*\.test/, `${name}: no-control-regex`);
   }

@@ -683,10 +683,20 @@ export async function runRollback({
     transactionId,
   });
 
+  // Los perfiles se declaran fuera de la transacción: revertirla no los desactiva.
+  const [declared, applied] = await Promise.all([CONFIG_RELATIVE_PATH, STATE_RELATIVE_PATH].map(async (relative) => {
+    const value = await readJsonFile(resolveInside(preflight.target, relative), { optional: true }).catch(() => null);
+    return Array.isArray(value?.activeProfiles) ? value.activeProfiles : null;
+  }));
+  const pendingProfiles = declared && applied
+    ? [...new Set([...declared, ...applied])].filter((id) => declared.includes(id) !== applied.includes(id))
+    : [];
+
   return {
     command: 'rollback',
     exitCode: EXIT_CODES.success,
     mutationPerformed: !result.wasAlreadyRolledBack,
+    pendingProfiles,
     status: result.wasAlreadyRolledBack ? 'ALREADY_ROLLED_BACK' : 'ROLLED_BACK',
     ...result,
   };

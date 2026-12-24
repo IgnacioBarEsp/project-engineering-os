@@ -107,6 +107,10 @@ export function formatHuman(report) {
     `Project Constructor Doctor ${report.schemaVersion}`,
     `Veredicto: ${report.verdict} | PASS ${report.counts.PASS} | FAIL ${report.counts.FAIL} | WARN ${report.counts.WARN} | SKIP ${report.counts.SKIP}`,
   ];
+  const unchecked = report.results
+    .filter((entry) => entry.status === "SKIP" && entry.id.startsWith("profile.") && entry.evidence.active === true)
+    .map((entry) => entry.profile);
+  if (unchecked.length > 0) lines.push(`Activos sin comprobar: ${unchecked.join(", ")}`);
   for (const entry of report.results) {
     lines.push(
       "",

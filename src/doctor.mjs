@@ -49,11 +49,6 @@ const TECHNICAL_PROFILES = [
   "infra-deploy",
   "library-cli",
 ];
-const TECHNICAL_PROFILE_EVIDENCE_SCHEMA_VERSION = "1.0.0";
-const MAX_TECHNICAL_PROFILE_RECEIPT_BYTES = 256 * 1024;
-const MAX_TECHNICAL_PROFILE_ARTIFACT_BYTES = 10 * 1024 * 1024;
-const MAX_TECHNICAL_PROFILE_TOTAL_ARTIFACT_BYTES = 50 * 1024 * 1024;
-const MAX_TECHNICAL_PROFILE_EVIDENCE_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 const SAFE_COMMANDS = Object.freeze({
   nodeVersion: { command: process.execPath, args: ["--version"], timeoutMs: 5_000 },
@@ -277,63 +272,25 @@ function activeProfiles(config, profileCatalog) {
   return new Set(active);
 }
 
-function jsonObject(value) {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+function profileScripts(catalog, profileId) {
+  const entries = Array.isArray(catalog?.profiles) ? catalog.profiles : [];
+  const scripts = entries.find((entry) => entry?.id === profileId)?.projectScripts;
+  return Array.isArray(scripts) && scripts.length > 0 && scripts.every((name) => typeof name === "string")
+    ? scripts
+    : null;
 }
 
-function hasExactKeys(value, keys) {
-  return jsonObject(value)
-    && Object.keys(value).length === keys.length
-    && keys.every((key) => Object.hasOwn(value, key));
+// npm init escribe un script test que solo falla con este texto; no es una prueba.
+function declaresScript(manifest, name) {
+  const script = manifest?.scripts?.[name];
+  return typeof script === "string" && script.trim() !== "" && !script.includes("no test specified");
 }
 
-function requiredProfileItems(definition, key) {
-  const items = definition?.[key];
-  if (
-    !Array.isArray(items)
-    || items.length === 0
-    || items.some((item) => typeof item !== "string" || item.trim() === "")
-    || new Set(items).size !== items.length
-  ) {
-    return null;
-  }
-  return items;
-}
-
-function technicalProfileConfigProjection(profileId, config, profileCatalog, catalogPath, active) {
-  const catalogEntries = Array.isArray(profileCatalog?.profiles)
-    ? profileCatalog.profiles
-    : [];
-  const catalogEntry = catalogEntries.find((entry) => entry?.id === profileId);
-  const catalogActive = Array.isArray(profileCatalog?.active)
-    ? [...profileCatalog.active].sort()
-    : profileCatalog?.profiles
-      ? catalogEntries.filter((entry) => entry?.active === true).map((entry) => entry.id).sort()
-      : null;
-  return {
-    profileId,
-    activeProfiles: [...active].sort(),
-    configuredActiveProfiles: Array.isArray(config?.activeProfiles)
-      ? [...config.activeProfiles].sort()
-      : config?.activeProfiles ?? null,
-    catalogPath,
-    catalogActiveProfiles: catalogActive,
-    profileDecision: catalogEntry
-      ? {
-        id: catalogEntry.id,
-        active: catalogEntry.active ?? null,
-        activationDecision: catalogEntry.activationDecision ?? null,
-      }
-      : null,
-  };
-}
-
-function canonicalTimestamp(value) {
-  if (typeof value !== "string") return null;
-  const timestamp = Date.parse(value);
-  if (!Number.isFinite(timestamp)) return null;
-  return new Date(timestamp).toISOString() === value ? timestamp : null;
-}
+// Qué escribir cuando falta un comando cuyo contenido no es evidente. Sin nombrar un framework.
+const SCRIPT_HINTS = Object.freeze({
+  test: 'test: el comando que corre tus pruebas una vez y termina; con el corredor de Node, "node --test".',
+  typecheck: "typecheck: el comando de tu lenguaje que revisa los tipos sin generar archivos.",
+});
 
 function technicalEvidenceReadCause(error) {
   if (error?.code === "PATH_TRAVERSAL") return "La ruta intenta salir de la raíz del repositorio.";
@@ -359,222 +316,6 @@ async function readBoundedRootFile(target, relativePath, maxBytes, label) {
     if (error?.code === "ENOENT") return null;
     throw error;
   }
-}
-
-async function verifyTechnicalProfileEvidence({
-  target,
-  profileId,
-  config,
-  profileCatalog,
-  catalogPath,
-  active,
-  canonicalDefinition,
-}) {
-  const relative = `.project-os/evidence/technical-profile-${profileId}.json`;
-  const invalid = (cause, extra = {}) => ({ state: "invalid", relative, cause, ...extra });
-  if (!canonicalDefinition) {
-    return invalid("Falta la definición canónica empaquetada del perfil.");
-  }
-  const automatic = requiredProfileItems(canonicalDefinition, "automaticValidations");
-  const manual = requiredProfileItems(canonicalDefinition, "manualEvidence");
-  const negative = requiredProfileItems(canonicalDefinition, "negativeCases");
-  if (
-    !automatic
-    || !manual
-    || !negative
-    || typeof canonicalDefinition.rollback !== "string"
-    || canonicalDefinition.rollback.trim() === ""
-    || typeof canonicalDefinition.closureGate !== "string"
-    || canonicalDefinition.closureGate.trim() === ""
-  ) {
-    return invalid("La definición canónica no contiene requisitos de perfil válidos.");
-  }
-
-  let bytes;
-  try {
-    bytes = await readBoundedRootFile(
-      target,
-      relative,
-      MAX_TECHNICAL_PROFILE_RECEIPT_BYTES,
-      "recibo de perfil técnico",
-    );
-  } catch (error) {
-    return invalid(technicalEvidenceReadCause(error));
-  }
-  if (bytes === null) return { state: "missing", relative };
-
-  let receipt;
-  try {
-    receipt = JSON.parse(bytes.toString("utf8"));
-  } catch {
-    return invalid("El registro no contiene JSON válido.");
-  }
-  const receiptKeys = [
-    "schemaVersion",
-    "profileId",
-    "configHash",
-    "profileHash",
-    "issuedAt",
-    "expiresAt",
-    "automaticValidations",
-    "manualEvidence",
-    "negativeCases",
-    "rollback",
-    "closureGate",
-  ];
-  if (!hasExactKeys(receipt, receiptKeys)) {
-    return invalid("El registro no coincide con el contrato fijo de evidencia.");
-  }
-  if (receipt.schemaVersion !== TECHNICAL_PROFILE_EVIDENCE_SCHEMA_VERSION) {
-    return invalid(`schemaVersion debe ser ${TECHNICAL_PROFILE_EVIDENCE_SCHEMA_VERSION}.`);
-  }
-  if (receipt.profileId !== profileId) {
-    return invalid("El registro pertenece a otro perfil técnico.");
-  }
-
-  let configHash;
-  try {
-    configHash = sha256(`${stableJson(technicalProfileConfigProjection(
-      profileId,
-      config,
-      profileCatalog,
-      catalogPath,
-      active,
-    ))}\n`);
-  } catch {
-    return invalid("No se pudo calcular un hash seguro para la selección actual del perfil.");
-  }
-  const profileHash = sha256(`${stableJson(canonicalDefinition)}\n`);
-  if (!/^[a-f0-9]{64}$/.test(receipt.configHash) || receipt.configHash !== configHash) {
-    return invalid("El hash de configuración de perfil no coincide con la selección actual.");
-  }
-  if (!/^[a-f0-9]{64}$/.test(receipt.profileHash) || receipt.profileHash !== profileHash) {
-    return invalid("El hash de definición no coincide con el catálogo empaquetado.");
-  }
-
-  const issuedAt = canonicalTimestamp(receipt.issuedAt);
-  const expiresAt = canonicalTimestamp(receipt.expiresAt);
-  const now = Date.now();
-  if (
-    issuedAt === null
-    || expiresAt === null
-    || issuedAt > now
-    || expiresAt <= now
-    || expiresAt <= issuedAt
-    || expiresAt - issuedAt > MAX_TECHNICAL_PROFILE_EVIDENCE_AGE_MS
-  ) {
-    return invalid("La ventana de vigencia debe ser UTC canónica, no futura y durar como máximo 30 días.");
-  }
-
-  const artifactCache = new Map();
-  let totalArtifactBytes = 0;
-  const references = [];
-  const verifyArtifact = async (artifact) => {
-    if (!hasExactKeys(artifact, ["path", "sha256"])) {
-      return { error: "La referencia del artefacto no coincide con el contrato fijo." };
-    }
-    if (typeof artifact.path !== "string" || artifact.path.trim() === "") {
-      return { error: "La ruta de un artefacto está vacía o no es válida." };
-    }
-    if (artifact.path.length > 2048) {
-      return { error: "La ruta de un artefacto excede el máximo de 2048 caracteres." };
-    }
-    if (typeof artifact.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(artifact.sha256)) {
-      return { error: "Un artefacto no declara SHA-256 válido." };
-    }
-    let normalized;
-    try {
-      normalized = normalizeRelativePath(artifact.path, "artefacto de perfil");
-    } catch (error) {
-      return { error: technicalEvidenceReadCause(error) };
-    }
-    if (normalized !== artifact.path) {
-      return { error: "La ruta del artefacto no usa una forma relativa canónica." };
-    }
-    let artifactBytes = artifactCache.get(normalized);
-    if (!artifactBytes) {
-      try {
-        const remaining = MAX_TECHNICAL_PROFILE_TOTAL_ARTIFACT_BYTES - totalArtifactBytes;
-        if (remaining <= 0) return { error: "El total de artefactos supera el límite de lectura." };
-        artifactBytes = await readBoundedRootFile(
-          target,
-          normalized,
-          Math.min(MAX_TECHNICAL_PROFILE_ARTIFACT_BYTES, remaining),
-          "artefacto de perfil",
-        );
-      } catch (error) {
-        return { error: technicalEvidenceReadCause(error) };
-      }
-      if (artifactBytes === null) return { error: "Falta un artefacto referenciado." };
-      totalArtifactBytes += artifactBytes.byteLength;
-      artifactCache.set(normalized, artifactBytes);
-    }
-    if (sha256(artifactBytes) !== artifact.sha256) {
-      return { error: "El SHA-256 de un artefacto no coincide con sus bytes actuales." };
-    }
-    references.push(normalized);
-    return { path: normalized };
-  };
-
-  const verifyList = async (key, expected) => {
-    const entries = receipt[key];
-    if (!Array.isArray(entries) || entries.length > expected.length) {
-      return { error: `La lista ${key} falta o contiene elementos fuera del catálogo.` };
-    }
-    const expectedIds = new Set(expected);
-    const seen = new Set();
-    for (const entry of entries) {
-      if (
-        !hasExactKeys(entry, ["id", "status", "artifact"])
-        || typeof entry.id !== "string"
-        || entry.id.length > 512
-      ) {
-        return { error: `Un elemento de ${key} no coincide con el contrato fijo.` };
-      }
-      if (!expectedIds.has(entry.id)) return { error: `La lista ${key} contiene un elemento desconocido.` };
-      if (seen.has(entry.id)) return { error: `La lista ${key} contiene evidencia duplicada.` };
-      seen.add(entry.id);
-      if (entry.status !== "PASS") return { error: `El elemento ${key} no declara PASS.` };
-      const artifact = await verifyArtifact(entry.artifact);
-      if (artifact.error) return { error: `${key}: ${artifact.error}` };
-    }
-    const missing = expected.filter((id) => !seen.has(id));
-    if (missing.length > 0) {
-      return { error: `Falta evidencia requerida en ${key}: ${missing.join(", ")}.`, missing };
-    }
-    return {};
-  };
-
-  for (const [key, expected] of [
-    ["automaticValidations", automatic],
-    ["manualEvidence", manual],
-    ["negativeCases", negative],
-  ]) {
-    const checked = await verifyList(key, expected);
-    if (checked.error) return invalid(checked.error, checked.missing ? { missing: checked.missing } : {});
-  }
-  for (const key of ["rollback", "closureGate"]) {
-    const entry = receipt[key];
-    if (!hasExactKeys(entry, ["status", "artifact"]) || entry.status !== "PASS") {
-      return invalid(`La evidencia de ${key} debe declarar PASS con una referencia válida.`);
-    }
-    const artifact = await verifyArtifact(entry.artifact);
-    if (artifact.error) return invalid(`${key}: ${artifact.error}`);
-  }
-  return {
-    state: "valid",
-    relative,
-    configHash,
-    profileHash,
-    artifacts: [...new Set(references)],
-    evidenceCounts: {
-      automaticValidations: automatic.length,
-      manualEvidence: manual.length,
-      negativeCases: negative.length,
-      rollback: 1,
-      closureGate: 1,
-    },
-  };
 }
 
 async function evidenceReceipt(target, name, expectedConfigHash, { maxBytes, canonicalOnly = false } = {}) {
@@ -984,15 +725,24 @@ export async function collectDoctorReport({
     ".project-os/profiles/catalog.json",
   ]);
   const config = location?.configuration ?? null;
-  const active = activeProfiles(config, profileData.value);
+  const catalogReadable = Array.isArray(profileData.value?.profiles)
+    && (profileData.value.active === undefined || Array.isArray(profileData.value.active));
+  const catalogBroken = !catalogReadable && await exists(path.join(root, profileData.relative));
+  if (catalogBroken) {
+    results.push(result({
+      id: "profiles.catalog",
+      status: "FAIL",
+      summary: "No se pudo leer el catálogo de perfiles",
+      cause: `${profileData.relative} existe, pero no es JSON válido o no declara la lista profiles. No se sabe qué perfiles están activos.`,
+      remediation: `Corrige ${profileData.relative} o recupéralo de Git.`,
+      evidence: { catalog: profileData.relative },
+    }));
+  }
+  const active = catalogBroken ? new Set() : activeProfiles(config, profileData.value);
   const canonicalProfileCatalog = await readJson(
     path.join(PACKAGE_ROOT, "blueprint/core/project-os/profiles.json"),
   );
-  const canonicalProfiles = new Map(
-    (Array.isArray(canonicalProfileCatalog?.profiles) ? canonicalProfileCatalog.profiles : [])
-      .map((profile) => [profile?.id, profile]),
-  );
-  for (const profile of TECHNICAL_PROFILES) {
+  for (const profile of catalogBroken ? [] : TECHNICAL_PROFILES) {
     if (!active.has(profile)) {
       results.push(result({
         id: `profile.${profile}`,
@@ -1000,56 +750,41 @@ export async function collectDoctorReport({
         status: "SKIP",
         summary: `Perfil ${profile} inactivo antes del discovery`,
         cause: "El perfil requiere una decisión posterior al discovery.",
-        remediation: "No actives el perfil hasta aprobar discovery, ADR, validaciones, casos negativos y rollback.",
+        remediation: `Cuando el proyecto lo necesite, ejecuta project-os profile enable ${profile}.`,
         evidence: { active: false, catalog: profileData.relative },
       }));
       continue;
     }
 
-    const evidence = await verifyTechnicalProfileEvidence({
-      target: root,
-      profileId: profile,
-      config,
-      profileCatalog: profileData.value,
-      catalogPath: profileData.relative,
-      active,
-      canonicalDefinition: canonicalProfiles.get(profile),
-    });
-    const valid = evidence.state === "valid";
+    // La lista del proyecto manda; un catálogo sembrado por una versión anterior usa la del paquete.
+    const scripts = profileScripts(profileData.value, profile) ?? profileScripts(canonicalProfileCatalog, profile);
+    if (!scripts) {
+      results.push(result({
+        id: `profile.${profile}`,
+        profile,
+        status: "SKIP",
+        summary: `Perfil ${profile} activo sin comprobación automática`,
+        cause: "El doctor no puede verificar los requisitos de este perfil y no los da por cumplidos.",
+        remediation: `Revisa en cada cambio los requisitos de ${profile} en ${profileData.relative}.`,
+        evidence: { active: true, catalog: profileData.relative },
+      }));
+      continue;
+    }
+    const missing = scripts.filter((name) => !declaresScript(rootPackage, name));
     results.push(result({
       id: `profile.${profile}`,
       profile,
-      status: valid ? "PASS" : "FAIL",
-      summary: valid
-        ? `Perfil ${profile} activo con expediente de evidencia íntegro`
-        : evidence.state === "missing"
-          ? `Perfil ${profile} activo sin expediente de evidencia`
-          : `Perfil ${profile} activo con evidencia inválida`,
-      cause: valid
-        ? "El doctor verificó catálogo, selección, vigencia y hashes; no ejecutó ni autenticó las pruebas o revisiones del consumidor."
-        : evidence.state === "missing"
-          ? `No existe el recibo esperado ${evidence.relative}.`
-          : evidence.cause,
-      remediation: valid
-        ? "Ninguna. Renueva el expediente cuando cambien los requisitos o expire; conserva evidencia independiente de las pruebas."
-        : "Completa el recibo del perfil según el schema empaquetado, vuelve a producir sus artefactos y calcula hashes actuales; no desactives el perfil para ocultar el bloqueo.",
-      evidence: valid
-        ? {
-          active: true,
-          catalog: profileData.relative,
-          receipt: evidence.relative,
-          configHash: evidence.configHash,
-          profileHash: evidence.profileHash,
-          evidenceCounts: evidence.evidenceCounts,
-          artifacts: evidence.artifacts,
-          verification: "integrity-and-completeness-only",
-        }
-        : {
-          active: true,
-          catalog: profileData.relative,
-          expectedReceipt: evidence.relative,
-          ...(evidence.missing ? { missing: evidence.missing } : {}),
-        },
+      status: missing.length > 0 ? "WARN" : "PASS",
+      summary: missing.length > 0
+        ? `Perfil ${profile} activo; faltan comandos del proyecto`
+        : `Perfil ${profile} activo con los comandos del proyecto`,
+      cause: missing.length > 0
+        ? `package.json no declara: ${missing.join(", ")}.`
+        : `package.json declara ${scripts.join(", ")}. El doctor no los ejecuta.`,
+      remediation: missing.length > 0
+        ? `Agrega ${missing.join(", ")} a scripts en package.json, o deja en projectScripts de ${profileData.relative} solo los que el proyecto usa. ${missing.map((name) => SCRIPT_HINTS[name]).filter(Boolean).join(" ")}`.trim()
+        : "Ninguna.",
+      evidence: { active: true, catalog: profileData.relative, missing, scripts },
     }));
   }
 
@@ -1317,7 +1052,6 @@ export const doctorInternals = Object.freeze({
   mcpServers,
   sha256,
   stableStringify: stableJson,
-  technicalProfileConfigProjection,
   spawnReadOnly,
   normalizedRelative,
 });
