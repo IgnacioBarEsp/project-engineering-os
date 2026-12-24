@@ -173,6 +173,7 @@ test('con varios cambios abiertos muestra los que toca la rama', () => {
   const both = repo.status();
   assert.match(both, /^Cambios en vuelo: carrito, pagos/);
   assert.match(both, /carrito · P1: «que sume»[\s\S]*pagos · P1: «que cobre»/);
+  assert.match(both, /carrito: P2 no tiene ningún escenario/);
   assert.match(lastLine(both), /gate --cierre --run»/);
 });
 
@@ -182,7 +183,7 @@ test('si no se pudo comparar lo dice, sin mandar una opción que status no tiene
   repo.git('branch', 'otra');
   repo.change('carrito');
   const text = repo.status('--sesion');
-  assert.match(text, /«que sume»/);
+  assert.match(text, /^Cambio en vuelo: carrito[\s\S]*«que sume»\nAlcance:\n- src\/cart/);
   assert.match(text, /No pude comparar tu trabajo: No sé cuál es la rama principal/);
   assert.doesNotMatch(text, /--base <rama>/);
 });
