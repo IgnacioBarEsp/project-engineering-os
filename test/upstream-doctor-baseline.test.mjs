@@ -73,8 +73,8 @@ test('el baseline versionado coincide con el upstream y la comprobación conserv
   const result = await checkUpstreamDoctorBaseline({ root });
 
   assert.equal(result.ok, true, result.errors.join('\n'));
-  assert.equal(result.expectedFailureCount, 3);
-  assert.equal(result.actualFailureCount, 3);
+  assert.equal(result.expectedFailureCount, 0);
+  assert.equal(result.actualFailureCount, 0);
   assert.equal(result.mutationPerformed, false);
   assert.equal(result.remoteAccess, false);
   assert.deepEqual(await readFile(path.join(root, '.project-os/doctor-failure-baseline.json')), baselineBytes);

@@ -230,6 +230,12 @@
         "visual-check-when-configured",
         "responsive-check-when-configured"
       ],
+      "projectScripts": [
+        "lint",
+        "typecheck",
+        "test",
+        "build"
+      ],
       "manualEvidence": [
         "Ground-truth comparison",
         "Keyboard and assistive-technology review",
