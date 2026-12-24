@@ -54,55 +54,23 @@ consumidor para verificar el blueprint. La omisión no aplica a `sync --dry-run`
 
 ## Perfiles y evidencia estructural
 
-Para activar un perfil condicional, actualiza su flag `active`, la lista `active` y `activationDecision`
-con una referencia a la decisión aprobada. Los dos perfiles de base permanecen activos. El gate exige la
-evidencia aplicable del catálogo y nombra perfiles sin decisión o listas incoherentes.
+En un consumidor, `project-os profile enable <perfil> --target .` activa un perfil técnico y
+`profile disable` lo desactiva. El comando cambia `.project-constructor/config.json` y
+`.project-os/profiles.json` a la vez y sincroniza; si `sync` encuentra un conflicto, deja ambos como
+estaban. Un perfil declarado en uno solo de los dos cuenta como activo. En este upstream, que no tiene ese `config.json`, los perfiles se editan a mano en
+`.project-os/profiles.json`: flag `active`, lista `active` y `activationDecision`. Los dos perfiles de base
+permanecen activos.
 
-### Evidencia de perfiles técnicos
+`doctor` informa cada perfil técnico activo así:
 
-Cada perfil técnico activo requiere un recibo consumer-owned en
-`.project-os/evidence/technical-profile-<profile-id>.json`. El formato publicable se instala en
-`.project-constructor/schema/technical-profile-evidence.schema.json`; los requisitos concretos siempre salen
-del catálogo empaquetado `blueprint/core/project-os/profiles.json`, no de las listas editables de
-`.project-os/profiles.json`. Mantén el recibo y sus artefactos como evidencia del consumidor: el doctor no
-los genera, migra, normaliza ni modifica.
+- Con `projectScripts` en el catálogo (hoy, `ui`: `lint`, `typecheck`, `test` y `build`): `PASS` si el
+  `package.json` de la raíz los declara todos y `WARN` si falta alguno, con su nombre y cómo agregarlo. El
+  proyecto puede acortar la lista en su catálogo.
+- Sin `projectScripts`: `SKIP`. El doctor no puede verificar un modelo de amenazas o una migración, y no los
+  da por cumplidos. Los nombra bajo el veredicto, en «Activos sin comprobar».
+- Si `.project-os/profiles.json` existe y no se puede leer: `FAIL` en `profiles.catalog`.
 
-El recibo contiene `schemaVersion: "1.0.0"`, `profileId`, `configHash`, `profileHash`, `issuedAt`,
-`expiresAt`, y listas `automaticValidations`, `manualEvidence`, `negativeCases`, además de `rollback` y
-`closureGate`. Cada elemento de las tres listas debe tener el ID exacto del catálogo, `status: "PASS"` y un
-`artifact` con `path` relativa al repositorio y `sha256` en hexadecimal minúsculo. `rollback` y `closureGate`
-usan el mismo objeto de estado y artefacto. No se aceptan listas incompletas, IDs desconocidos o repetidos,
-propiedades extra, estados `N/A` ni comandos. Una comprobación condicional como `visual-check-when-configured`
-también necesita un artefacto `PASS` que documente cómo se evaluó su condición.
-
-Los hashes usan SHA-256 sobre UTF-8 de JSON estable más un salto de línea: claves ordenadas
-recursivamente y arrays conservados en su orden. `profileHash` resume la entrada completa del perfil
-canónico empaquetado. `configHash` resume esta proyección: `profileId`, el conjunto efectivo ordenado de
-perfiles activos, `config.activeProfiles` ordenado (o `null` si falta), la ruta relativa del catálogo,
-`catalog.active` ordenado (o la lista derivada de `profiles[].active`) y la selección del perfil
-`{id, active, activationDecision}` (o `null` si no está en el catálogo). Cada referencia de artefacto lleva
-el SHA-256 de sus bytes actuales; las rutas deben ser relativas, normalizadas, permanecer dentro del repo y
-resolver a un archivo regular; cada ruta admite hasta 2048 caracteres y cada ID hasta 512. No uses URLs ni
-enlaces que salgan del repositorio.
-
-`issuedAt` y `expiresAt` deben ser instantes UTC canónicos como `2026-09-24T18:30:00.000Z`; la emisión no
-puede estar en el futuro, el vencimiento debe ser posterior a la hora actual y a la emisión, y la ventana
-no puede superar 30 días. El doctor limita cada recibo a 256 KiB, cada artefacto a 10 MiB y el total leído
-por perfil a 50 MiB. Una evidencia ausente, no legible, desactualizada, futura, de otra configuración o con
-hash incorrecto mantiene `FAIL`; revisa la causa y reemplaza manualmente el expediente por uno completo y
-actual. Los checks no escriben nada.
-
-En un `PASS`, el doctor verifica catálogo, selección, vigencia, completitud e integridad de las referencias.
-**No afirma que ejecutó o autenticó las pruebas, despliegues, rollback ni aprobaciones humanas del
-consumidor.** Conserva por separado sus logs, revisiones y aprobaciones originales; no uses el `PASS` del
-core como prueba independiente de su veracidad.
-
-La configuración sembrada por `create-project-engineering-os@0.5.0` sigue siendo legible. La compatibilidad
-no transforma recibos viejos: cada perfil técnico activo permanece `FAIL` hasta que el consumidor cree un
-recibo vigente para este contrato y el catálogo del core corregido. El workaround temporal fail-closed
-usado por el consumer de landing se conserva hasta que esa versión esté publicada; después se retira en un
-cambio propio revisado del consumer, migrando la evidencia y volviendo a ejecutar su misma suite. No
-desactives perfiles ni relajes el runner fijo para evitar el gate, y conserva cualquier `FAIL` no relacionado.
+Un `PASS` significa que los comandos existen, no que pasaron: el doctor es de solo lectura y no los ejecuta.
 
 `codeIndexable: true` habilita comprobación, no instalación. GitNexus y CodeGraph usan recibos separados
 `code-intelligence-gitnexus.json` y `code-intelligence-codegraph.json` en `.project-os/evidence/` (también
@@ -114,13 +82,9 @@ no arranca herramientas, indexa código ni interpreta configuración como eviden
 
 ## Baseline y recibo del doctor upstream
 
-El upstream conserva activados sus perfiles elegidos. Como no es un consumidor y no tiene evidencias de
-producto para esos perfiles, `profile.auth-security`, `profile.library-cli` y `profile.ui` continúan en
-`FAIL` hasta que exista evidencia verificable bajo el contrato de #115. El archivo
-`.project-os/doctor-failure-baseline.json` los relaciona con ese issue; no los convierte en PASS ni cambia
-su estado. `npm run check` compara el conjunto completo de fallos actuales con esa lista. Un FAIL nuevo o
-una fila retirada mientras el doctor aún falla detiene el gate. Una fila solo se retira después de que el
-doctor ya no produzca ese FAIL y la resolución tenga evidencia.
+El archivo `.project-os/doctor-failure-baseline.json` relaciona cada `FAIL` aceptado del doctor upstream con su
+issue; hoy no hay ninguno. No convierte un `FAIL` en `PASS`. `npm run check` compara el conjunto completo de
+fallos actuales con esa lista: un `FAIL` nuevo, o una fila que ya no falla, detiene el control.
 
 El `github.project` smoke es independiente de `doctor`: el doctor solo lee el recibo.
 `.project-os/evidence/github-project.json` conserva el Project configurado, fechas UTC canónicas, el hash
