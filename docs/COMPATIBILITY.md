@@ -13,17 +13,23 @@ No exige al usuario instalar el Node de esta tabla. [Estado de entregas en GitHu
 
 | Sistema | Node probado en CI | Contrato |
 |---|---|---|
-| Ubuntu | 22.22.0, 24.x | suite, fixture y tarball |
-| Windows | 22.22.0, 24.x | misma CLI sin dependencia Bash |
-| macOS | 22.22.0, 24.x | misma CLI y rutas portables |
+| Ubuntu | 22.22.0, 24.x, 26.x | suite, fixture y tarball |
+| Windows | 22.22.0, 26.x | misma CLI sin dependencia Bash |
+| macOS | 22.22.0, 26.x | misma CLI y rutas portables |
 
-Rango soportado: `^22.22.0 || ^24.18.0`. Node 24 LTS es la línea recomendada y `.nvmrc` fija 24.18.0.
-El soporte sigue las líneas LTS mantenidas por el proyecto Node.js; el mínimo avanza cuando una línea
-soportada llega a EOL. Actualmente Node 22 está en Maintenance LTS y Node 24 en Active LTS. Node 20 llegó a
-EOL el 2026-04-30; Node 22 tiene EOL previsto para 2027-04-30 y Node 24 para 2028-04-30. Node 26 sigue
-excluido mientras sea Current. La próxima revisión del contrato se
-programa para el 2026-10-28, fecha de transición a LTS actualmente prevista para Node 26; confirma el
-[calendario oficial](https://github.com/nodejs/Release#release-schedule) antes de cambiar el rango. También
+Rango soportado: `^22.22.0 || ^24.18.0 || ^26.13.0`. Node 24 LTS es la línea recomendada y `.nvmrc` fija
+24.18.0. La versión 1.0.0 no acepta Node 26; las posteriores sí.
+
+| Línea | Estado | Fin de vida | Por qué empieza ahí |
+|---|---|---|---|
+| 22 | Maintenance LTS | 2027-04-30 | 22.22.0 es una entrega de seguridad de enero de 2026 y la CI la prueba exacta |
+| 24 | Maintenance LTS | 2028-04-30 | 24.18.0 es la versión de `.nvmrc`, con la que se desarrolla el núcleo |
+| 26 | Active LTS | 2029-04-30 | 26.13.0 es la primera versión LTS de la línea; las anteriores eran Current |
+
+El soporte sigue las líneas LTS mantenidas por el proyecto Node.js: una línea entra cuando ya es LTS y el
+mínimo avanza cuando una línea soportada llega a EOL. Node 20 llegó a EOL el 2026-04-30. Estas fechas se
+consultaron el 2026-12-24. La próxima revisión es el 2027-04-30, fin de vida previsto de Node 22; confirma
+el [calendario oficial](https://github.com/nodejs/Release#release-schedule) antes de cambiar el rango. También
 se consultan [las líneas y versiones soportadas](https://nodejs.org/en/about/previous-releases) y
 [la política EOL](https://nodejs.org/en/about/eol). La detección automática de frescura se lleva por #158.
 
@@ -31,11 +37,10 @@ npm es el único package manager garantizado en v1.
 
 ### Migrar desde Node 20
 
-Antes de instalar el núcleo 1.0.0, cambia el runtime local y el de CI a Node 22.22.0 o posterior dentro de
-Node 22, o Node 24.18.0 o posterior dentro de Node 24 (recomendado). Actualiza `.nvmrc` y la matriz de tu
-repositorio si las mantienes. No hay migración de datos: el instalador de paquetes rechazará runtimes fuera
-del nuevo `engines.node`. Las versiones publicadas anteriores siguen siendo inmutables, pero Node 20 no
-recibe parches de seguridad desde su fecha EOL.
+Antes de instalar el núcleo 1.0.0 o posterior, cambia el runtime local y el de CI a una versión del rango
+soportado; se recomienda Node 24. Actualiza `.nvmrc` y la matriz de tu repositorio si las mantienes. No hay
+migración de datos: con un runtime fuera de rango npm avisa y la CLI se detiene. Las versiones publicadas
+anteriores siguen siendo inmutables, pero Node 20 no recibe parches de seguridad desde su fecha EOL.
 
 ## Harnesses
 
