@@ -33,9 +33,9 @@ también falla. Una lista de reglas vacía permite retirar todas las reglas admi
 
 ## Actualización y recuperación
 
-Los archivos agregados existentes de Claude, Cursor y Copilot quedan como índices con enlaces. Sus cuerpos
-ya no repiten instrucciones específicas de otra carpeta. Codex y OpenCode conservan el fallback textual
-con patrones en sus instrucciones; sigue siendo `documented` y requiere interpretación del agente.
+No se genera ningún índice: cada regla vive solo en su archivo. Codex y OpenCode no seleccionan por ruta;
+`AGENTS.md` les pide leer `.project-os/path-rules.json` antes de editar. Sigue siendo `documented` y
+requiere interpretación del agente.
 
 Al quitar una regla, sync elimina únicamente las copias administradas que conservan su hash. Una copia
 modificada o una colisión con un archivo ajeno genera conflicto. El journal permite revertir los archivos

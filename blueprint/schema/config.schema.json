@@ -6,7 +6,6 @@
   "additionalProperties": false,
   "required": [
     "schemaVersion",
-    "stage",
     "codeIndexable",
     "activeProfiles",
     "harnesses",
@@ -24,7 +23,8 @@
       "const": "1.0.0"
     },
     "stage": {
-      "const": "environment-bootstrap"
+      "description": "Sin efecto. Se acepta porque 1.0.0 lo escribía.",
+      "type": "string"
     },
     "codeIndexable": {
       "type": "boolean"

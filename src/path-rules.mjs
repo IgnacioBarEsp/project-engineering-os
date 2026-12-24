@@ -1,12 +1,15 @@
-import path from 'node:path';
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
 
 export const PATH_RULE_SURFACES = Object.freeze([
-  { id: 'claude-code', anchor: '.claude/rules/project-os.md', directory: '.claude/rules', extension: '.md', field: 'paths', root: 'CLAUDE.md' },
-  { id: 'cursor', anchor: '.cursor/rules/project-os.mdc', directory: '.cursor/rules', extension: '.mdc', field: 'globs' },
-  { id: 'github-copilot', anchor: '.github/instructions/project-os.instructions.md', directory: '.github/instructions', extension: '.instructions.md', field: 'applyTo', root: '.github/copilot-instructions.md' },
+  { id: 'claude-code', directory: '.claude/rules', extension: '.md', field: 'paths' },
+  { id: 'cursor', directory: '.cursor/rules', extension: '.mdc', field: 'globs' },
+  { id: 'github-copilot', directory: '.github/instructions', extension: '.instructions.md', field: 'applyTo' },
 ]);
+
+const PATH_RULE_ENTRY = Object.freeze({
+  managedSection: null, mode: 'text', owner: 'constructor', profileMode: 'any', profiles: [], required: true,
+});
 
 export function validatePathRule(rule) {
   const validId = typeof rule.id === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(rule.id);
@@ -26,19 +29,12 @@ export function pathRuleTarget(surface, rule) {
   return `${surface.directory}/project-os-${rule.id}${surface.extension}`;
 }
 
-export function pathRuleIndex(target, rules, availableTargets) {
-  const surface = PATH_RULE_SURFACES.find((item) => item.anchor === target || item.root === target);
-  if (!surface || !availableTargets.has(surface.anchor)) return null;
-  return ['Reglas por ruta: se aplican cuando coinciden sus patrones; el índice no activa sus cuerpos.', '',
-    ...rules.map((rule) => `- [${rule.id}](${path.posix.relative(path.posix.dirname(target), pathRuleTarget(surface, rule))}): ${rule.globs.map((glob) => `\`${glob}\``).join(', ')}`),
-  ].join('\n');
-}
+// Destino que declara la matriz: una regla por archivo, así que no hay una ruta única que nombrar.
+export const PATH_RULE_PATTERNS = Object.freeze(PATH_RULE_SURFACES.map((surface) => pathRuleTarget(surface, { id: '*' })));
 
-export function pathRuleEntries(entries, rules) {
-  return PATH_RULE_SURFACES.flatMap((surface) => {
-    const anchor = entries.find((entry) => entry.target === surface.anchor && entry.owner === 'constructor');
-    if (!anchor) return [];
-    return rules.map((rule) => {
+export function pathRuleEntries(rules) {
+  return PATH_RULE_SURFACES.flatMap((surface) => (
+    rules.map((rule) => {
       const selector = surface.field === 'paths' ? JSON.stringify(rule.globs) : JSON.stringify(rule.globs.join(','));
       const text = ['---', `${surface.field}: ${selector}`,
         ...(surface.id === 'cursor' ? [`description: ${JSON.stringify(`Project OS: ${rule.id}`)}`, 'alwaysApply: false'] : []),
@@ -47,8 +43,8 @@ export function pathRuleEntries(entries, rules) {
         ...rule.instructions.map((instruction) => `- ${instruction}`), '',
       ].join('\n');
       const content = Buffer.from(text);
-      return { ...anchor, id: `path-rule-${surface.id}-${rule.id}`, target: pathRuleTarget(surface, rule),
+      return { ...PATH_RULE_ENTRY, id: `path-rule-${surface.id}-${rule.id}`, target: pathRuleTarget(surface, rule),
         source: '.project-os/path-rules.json', content, sourceHash: sha256(content) };
-    });
-  });
+    })
+  ));
 }

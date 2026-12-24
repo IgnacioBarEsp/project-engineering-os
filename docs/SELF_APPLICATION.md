@@ -89,10 +89,9 @@ De ahí sale el mecanismo, que no es una advertencia:
 > concretos a rutas que la allowlist de neutralidad ya admite, y nunca ejecuta `bootstrap`, `sync --apply`
 > ni `upgrade --apply` sobre su propio árbol.
 
-La allowlist convierte esa regla en algo verificable en vez de disciplinado. De las 67 creaciones que un
-bootstrap intentaría, 26 caen en diez raíces que `check:neutrality` rechaza —`.claude`, `.codex`,
-`.cursor`, `.opencode`, `.agents`, `.project-constructor`, `CLAUDE.md`, `OPENCODE.md`, `opencode.json`,
-`.mcp.json`—. **Un bootstrap accidental rompe `npm run check` antes de poder mergearse.** El gate ya existe;
+La allowlist convierte esa regla en algo verificable en vez de disciplinado. De las creaciones que un
+bootstrap intentaría, 31 caen en siete raíces que `check:neutrality` rechaza —`.claude`, `.codex`,
+`.cursor`, `.agents`, `.project-constructor`, `opencode.json`, `.mcp.json`—. **Un bootstrap accidental rompe `npm run check` antes de poder mergearse.** El gate ya existe;
 solo había que reconocerlo como el mecanismo.
 
 Los 19 archivos bajo `.project-os/` son la excepción y el camino: la raíz está en la allowlist, y se siembran
@@ -112,7 +111,7 @@ Escala de veredictos:
 
 | Mecanismo | Veredicto | Razón |
 | --- | --- | --- |
-| `bootstrap` | **No aplicar (forma de consumidor)** | 9 conflictos irreconciliables y 26 archivos que rompen la neutralidad. El upstream es el origen de la semilla. |
+| `bootstrap` | **No aplicar (forma de consumidor)** | 9 conflictos irreconciliables y 31 archivos que rompen la neutralidad. El upstream es el origen de la semilla. |
 | `sync --check` | **No aplicar (forma de consumidor)** | El upstream explícito no consume el layout generado: el check read-only devuelve `SKIP`. Valida el blueprint en un fixture consumidor; la medición histórica de conflictos sigue documentada como evidencia, no como veredicto operativo vigente. |
 | `sync --apply` | **No aplicar (forma de consumidor)** | Escribiría sobre `package.json`, `README.md` y `AGENTS.md`. Prohibido por la regla de la sección 3. |
 | `upgrade --check` / `--apply` | **No aplicar (forma de consumidor)** | El check read-only devuelve `SKIP`; aplicar una versión del paquete sobre su propio upstream no tiene significado y conserva los gates estrictos. |
@@ -149,7 +148,8 @@ Escala de veredictos:
 | Mecanismo | Veredicto | Razón |
 | --- | --- | --- |
 | `AGENTS.md` | **Ya aplicado** | Existe y diverge de su semilla a propósito. |
-| `CLAUDE.md`, `OPENCODE.md`, `opencode.json` | **No aplicar (forma de consumidor)** | Rutas no permitidas por la allowlist. Adoptarlas exigiría abrir la neutralidad a archivos de agente en la raíz pública. |
+| `CLAUDE.md` | **Ya aplicado** | Una línea que importa `AGENTS.md`; sin ella Claude Code no carga estas reglas. |
+| `opencode.json` | **No aplicar (forma de consumidor)** | Ruta no permitida por la allowlist. |
 | Los cinco adaptadores | **No aplicar (forma de consumidor)** | Mismo motivo, cinco raíces. Además el upstream ya demostró que el tooling de agentes crea directorios que la neutralidad rechaza: `.claude/worktrees/` hizo fallar `npm run check` durante este mismo trabajo. |
 | `skills.json` | **No aplicar (sin valor)** | Las tres skills están `enabled: false` por decisión. Sembrar la configuración sin activarlas no añade señal. |
 | `mcp.json` | **No aplicar (sin valor)** | `servers: []` por decisión. Sembrar un catálogo vacío no cambia nada verificable. |

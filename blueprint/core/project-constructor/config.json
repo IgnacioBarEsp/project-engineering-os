@@ -1,6 +1,5 @@
 {
   "schemaVersion": "1.0.0",
-  "stage": "environment-bootstrap",
   "codeIndexable": false,
   "activeProfiles": [
     "documentation",
