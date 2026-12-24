@@ -24,7 +24,7 @@
           "verification": {
             "minimumVersion": "undetermined",
             "source": "https://code.claude.com/docs/en/memory",
-            "sourceCheckedOn": "2026-08-19",
+            "sourceCheckedOn": "2026-12-24",
             "configuration": "fixture:claude-instructions",
             "startup": "not-verified",
             "toolListing": "not-verified",
@@ -34,18 +34,18 @@
             ],
             "unsupportedSurfaces": [],
             "fallback": "AGENTS.md",
-            "degradation": "Claude Code declara que CLAUDE.md es contexto y no configuracion forzada; la fixture prueba el rendering, no la adherencia del modelo. La documentacion oficial de esta capacidad no publica una version minima, asi que no se declara una: inventarla seria una afirmacion fechada sin fuente."
+            "degradation": "CLAUDE.md solo importa AGENTS.md. Desde v2.1.277 Claude Code lee AGENTS.md por su cuenta si no hay CLAUDE.md ni CLAUDE.local.md en la carpeta o por encima; el CLAUDE.md de usuario y el administrado no cuentan. La importacion cubre los demas casos, y para ella no hay version minima publicada. Es contexto y no configuracion forzada; la fixture prueba el archivo, no la adherencia del modelo."
           }
         },
         "pathRules": {
           "support": "generated",
-          "target": ".claude/rules/project-os.md",
+          "target": ".claude/rules/project-os-*.md",
           "owner": "constructor",
           "validation": "path-rule-collection",
           "verification": {
             "minimumVersion": "undetermined",
             "source": "https://code.claude.com/docs/en/memory",
-            "sourceCheckedOn": "2026-09-05",
+            "sourceCheckedOn": "2026-12-24",
             "configuration": "fixture:path-rule-collection",
             "startup": "not-verified",
             "toolListing": "not-verified",
@@ -55,7 +55,7 @@
             ],
             "unsupportedSurfaces": [],
             "fallback": "AGENTS.md",
-            "degradation": "La colección conserva globs por regla; su índice es una superficie compartida. La fixture verifica selectores y cuerpos, no carga ni adherencia del modelo. Sin version minima publicada; el consumidor conserva su matriz seed-once hasta migrarla explícitamente."
+            "degradation": "Cada regla se escribe en su propio archivo con selector; no hay un indice agregado. La fixture verifica selectores y cuerpos, no carga ni adherencia del modelo. Sin version minima publicada."
           }
         },
         "skills": {
@@ -154,8 +154,8 @@
           "validation": "mirror-content",
           "verification": {
             "minimumVersion": "undetermined",
-            "source": "https://learn.chatgpt.com/docs/build-skills",
-            "sourceCheckedOn": "2026-08-19",
+            "source": "https://learn.chatgpt.com/docs/agent-configuration/agents-md",
+            "sourceCheckedOn": "2026-12-24",
             "configuration": "fixture:codex-instructions",
             "startup": "not-verified",
             "toolListing": "not-verified",
@@ -167,7 +167,7 @@
             ],
             "unsupportedSurfaces": [],
             "fallback": "AGENTS.md",
-            "degradation": "AGENTS.md es la superficie de instrucciones de Codex y tambien el fallback universal; la fixture prueba su contenido, no que el agente lo siga. La documentacion oficial de esta capacidad no publica una version minima, asi que no se declara una: inventarla seria una afirmacion fechada sin fuente."
+            "degradation": "Codex lee AGENTS.md desde la raiz hasta la carpeta actual, con un limite total de 32 KiB. La fixture prueba su contenido, no que el agente lo siga. Sin version minima publicada."
           }
         },
         "pathRules": {
@@ -190,7 +190,7 @@
             ],
             "unsupportedSurfaces": [],
             "fallback": "AGENTS.md",
-            "degradation": "Codex no documenta un archivo de repositorio con seleccion por glob para instrucciones; las reglas quedan agregadas en AGENTS.md sin enforcement por ruta. La documentacion oficial de esta capacidad no publica una version minima, asi que no se declara una: inventarla seria una afirmacion fechada sin fuente."
+            "degradation": "Codex no documenta un archivo de repositorio con seleccion por glob para instrucciones; AGENTS.md remite a .project-os/path-rules.json, sin enforcement por ruta. Sin version minima publicada."
           }
         },
         "skills": {
@@ -292,14 +292,14 @@
       "capabilities": {
         "instructions": {
           "support": "native",
-          "target": ".cursor/rules/project-os.mdc",
+          "target": "AGENTS.md",
           "owner": "constructor",
           "validation": "mirror-content",
           "verification": {
             "minimumVersion": "undetermined",
-            "source": "https://cursor.com/docs/rules",
-            "sourceCheckedOn": "2026-08-19",
-            "configuration": "fixture:cursor-rule-frontmatter",
+            "source": "https://docs.grok.com/build/agents-window/rules",
+            "sourceCheckedOn": "2026-12-24",
+            "configuration": "fixture:cursor-instructions",
             "startup": "not-verified",
             "toolListing": "not-verified",
             "smoke": "not-verified",
@@ -308,18 +308,18 @@
             ],
             "unsupportedSurfaces": [],
             "fallback": "AGENTS.md",
-            "degradation": "La regla se instala con alwaysApply para que el contenido canonico llegue completo; la fixture prueba frontmatter y contenido, no la adherencia del agente. La documentacion oficial de esta capacidad no publica una version minima, asi que no se declara una: inventarla seria una afirmacion fechada sin fuente."
+            "degradation": "Cursor, hoy Grok Build, lee AGENTS.md en la raiz y en subcarpetas; una regla con alwaysApply repetiria el mismo texto. La fixture prueba el contenido, no la adherencia del agente. Sin version minima publicada."
           }
         },
         "pathRules": {
           "support": "generated",
-          "target": ".cursor/rules/project-os.mdc",
+          "target": ".cursor/rules/project-os-*.mdc",
           "owner": "constructor",
           "validation": "path-rule-collection",
           "verification": {
             "minimumVersion": "undetermined",
-            "source": "https://cursor.com/docs/context/rules",
-            "sourceCheckedOn": "2026-09-05",
+            "source": "https://docs.grok.com/build/agents-window/rules",
+            "sourceCheckedOn": "2026-12-24",
             "configuration": "fixture:path-rule-collection",
             "startup": "not-verified",
             "toolListing": "not-verified",
@@ -329,7 +329,7 @@
             ],
             "unsupportedSurfaces": [],
             "fallback": "AGENTS.md",
-            "degradation": "La colección conserva globs por regla; su índice es una superficie compartida. La fixture verifica selectores y cuerpos, no carga ni adherencia del modelo. Sin version minima publicada; el consumidor conserva su matriz seed-once hasta migrarla explícitamente."
+            "degradation": "Cada regla se escribe en su propio archivo con selector; no hay un indice agregado. En la terminal, Cursor carga completos en cada sesion los .md de .claude/rules, tambien los que se generan para Claude Code. La fixture verifica selectores y cuerpos, no carga ni adherencia del modelo. Sin version minima publicada."
           }
         },
         "skills": {
@@ -371,7 +371,7 @@
             ],
             "unsupportedSurfaces": [],
             "fallback": "AGENTS.md",
-            "degradation": "El vocabulario canonico son tokens abstractos de capacidad y Cursor no expone un archivo de repositorio que los haga cumplir; la politica queda visible en la regla y en AGENTS.md. La documentacion oficial de esta capacidad no publica una version minima, asi que no se declara una: inventarla seria una afirmacion fechada sin fuente."
+            "degradation": "El vocabulario canonico son tokens abstractos de capacidad y Cursor no expone un archivo de repositorio que los haga cumplir; la politica se consulta desde AGENTS.md. La documentacion oficial de esta capacidad no publica una version minima, asi que no se declara una: inventarla seria una afirmacion fechada sin fuente."
           }
         },
         "mcp": {
@@ -422,34 +422,35 @@
       "id": "github-copilot",
       "capabilities": {
         "instructions": {
-          "support": "native",
-          "target": ".github/copilot-instructions.md",
+          "support": "generated",
+          "target": "AGENTS.md",
           "owner": "constructor",
           "validation": "mirror-content",
           "verification": {
             "minimumVersion": "unversioned-service",
             "source": "https://docs.github.com/en/copilot/reference/custom-instructions-support",
-            "sourceCheckedOn": "2026-08-19",
+            "sourceCheckedOn": "2026-12-24",
             "configuration": "fixture:copilot-instructions",
             "startup": "not-verified",
             "toolListing": "not-verified",
             "smoke": "not-verified",
             "surfaces": [
-              "copilot-chat",
               "copilot-cli",
               "copilot-cloud-agent",
               "copilot-code-review",
-              "copilot-jetbrains",
               "copilot-vs-code"
             ],
-            "unsupportedSurfaces": [],
-            "fallback": "AGENTS.md",
-            "degradation": "GitHub Copilot es un servicio sin version instalable por el repositorio, asi que la version minima no es observable desde el arbol. Las instrucciones de repositorio son la unica capacidad que la documentacion oficial declara soportada en todas las superficies."
+            "unsupportedSurfaces": [
+              "copilot-chat",
+              "copilot-jetbrains"
+            ],
+            "fallback": ".github/copilot-instructions.md",
+            "degradation": "El chat de GitHub.com, Visual Studio, JetBrains, Xcode y Eclipse no leen AGENTS.md; .github/copilot-instructions.md se conserva como puntero: solo pide abrir AGENTS.md, no lo carga, y GitHub no documenta que esas superficies lo sigan. Copilot es un servicio: el repositorio no puede observar una version minima."
           }
         },
         "pathRules": {
           "support": "generated",
-          "target": ".github/instructions/project-os.instructions.md",
+          "target": ".github/instructions/project-os-*.instructions.md",
           "owner": "constructor",
           "validation": "path-rule-collection",
           "verification": {
@@ -468,7 +469,7 @@
               "copilot-code-review"
             ],
             "fallback": "AGENTS.md",
-            "degradation": "La colección conserva globs por regla; su índice es una superficie compartida. La fixture verifica selectores y cuerpos, no carga ni adherencia del modelo. Sin version minima publicada; el consumidor conserva su matriz seed-once hasta migrarla explícitamente."
+            "degradation": "Cada regla se escribe en su propio archivo con selector; no hay un indice agregado. La fixture verifica selectores y cuerpos, no carga ni adherencia del modelo. Sin version minima publicada."
           }
         },
         "skills": {
@@ -519,7 +520,7 @@
             ],
             "unsupportedSurfaces": [],
             "fallback": "AGENTS.md",
-            "degradation": "Copilot no expone ningun archivo de repositorio de permisos, pero la politica si llega a todas sus superficies como texto dentro de las instrucciones de repositorio. Queda visible y sin enforcement, no ausente. GitHub Copilot es un servicio sin version instalable por el repositorio, asi que no hay una version minima observable desde el arbol y la celda no declara una."
+            "degradation": "Copilot no expone ningun archivo de repositorio de permisos; la politica se consulta desde AGENTS.md, visible y sin enforcement. Es un servicio: el repositorio no puede observar una version minima."
           }
         },
         "mcp": {
@@ -551,7 +552,7 @@
         },
         "profiles": {
           "support": "documented",
-          "target": ".github/copilot-instructions.md",
+          "target": "AGENTS.md",
           "owner": "constructor",
           "validation": "fallback-visible",
           "verification": {
@@ -581,14 +582,14 @@
       "id": "opencode",
       "capabilities": {
         "instructions": {
-          "support": "generated",
-          "target": "opencode.json",
+          "support": "native",
+          "target": "AGENTS.md",
           "owner": "constructor",
-          "validation": "json-structure",
+          "validation": "mirror-content",
           "verification": {
             "minimumVersion": "undetermined",
             "source": "https://opencode.ai/docs/rules",
-            "sourceCheckedOn": "2026-08-19",
+            "sourceCheckedOn": "2026-12-24",
             "configuration": "fixture:opencode-instructions",
             "startup": "not-verified",
             "toolListing": "not-verified",
@@ -598,12 +599,12 @@
             ],
             "unsupportedSurfaces": [],
             "fallback": "AGENTS.md",
-            "degradation": "opencode.json declara punteros a AGENTS.md y a .opencode/project-os.md en lugar de contener el texto canonico, asi que la instruccion llega por una superficie general y no por un archivo de instrucciones dedicado. La documentacion oficial de esta capacidad no publica una version minima, asi que no se declara una: inventarla seria una afirmacion fechada sin fuente."
+            "degradation": "OpenCode lee AGENTS.md y solo recurre a CLAUDE.md si falta. Las entradas de instructions en opencode.json se suman, asi que listar AGENTS.md lo duplicaria. Sin version minima publicada."
           }
         },
         "pathRules": {
           "support": "documented",
-          "target": ".opencode/project-os.md",
+          "target": "AGENTS.md",
           "owner": "constructor",
           "validation": "fallback-visible",
           "verification": {
@@ -619,7 +620,7 @@
             ],
             "unsupportedSurfaces": [],
             "fallback": "AGENTS.md",
-            "degradation": "OpenCode no documenta seleccion por glob para instrucciones de repositorio; las reglas quedan agregadas en el fallback generado sin enforcement por ruta. La documentacion oficial de esta capacidad no publica una version minima, asi que no se declara una: inventarla seria una afirmacion fechada sin fuente."
+            "degradation": "OpenCode no documenta seleccion por glob para instrucciones de repositorio; AGENTS.md remite a .project-os/path-rules.json, sin enforcement por ruta. Sin version minima publicada."
           }
         },
         "skills": {
@@ -687,7 +688,7 @@
         },
         "profiles": {
           "support": "documented",
-          "target": ".opencode/project-os.md",
+          "target": "AGENTS.md",
           "owner": "constructor",
           "validation": "fallback-visible",
           "verification": {

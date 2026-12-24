@@ -1,6 +1,6 @@
 # Engineering environment
 
-This index is the operational entry point for the repository before product discovery.
+This index is the operational entry point for the repository.
 
 ## Prepare and verify
 

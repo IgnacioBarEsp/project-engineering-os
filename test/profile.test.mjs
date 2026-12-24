@@ -160,7 +160,7 @@ test('rollback dice que el perfil sigue declarado y con qué comando se resuelve
   assert.equal(cli(root, 'profile', 'disable', 'ui').code, 0);
   assert.equal(cli(root, 'sync', '--check').code, 0);
 
-  await rm(path.join(root, '.claude/rules/project-os.md'));
+  await rm(path.join(root, '.claude/rules/project-os-universal.md'));
   const repaired = JSON.parse(cli(root, 'sync', '--json').out).transaction.transactionId;
   assert.doesNotMatch(cli(root, 'rollback', '--transaction', repaired).out, /project-os profile/);
 });
@@ -168,12 +168,12 @@ test('rollback dice que el perfil sigue declarado y con qué comando se resuelve
 test('si sync no puede aplicar, profile enable no deja el perfil a medias', async (t) => {
   const root = await governedProject(t);
   const before = [await bytes(root, CONFIG), await bytes(root, CATALOG)];
-  await appendFile(path.join(root, '.claude/rules/project-os.md'), 'edición a mano\n');
+  await appendFile(path.join(root, '.claude/rules/project-os-universal.md'), 'edición a mano\n');
 
   const enabled = cli(root, 'profile', 'enable', 'ui');
   assert.equal(enabled.code, 2);
   assert.match(enabled.out, /PLAN_CONFLICT/);
-  assert.match(enabled.out, /\.claude\/rules\/project-os\.md/);
+  assert.match(enabled.out, /\.claude\/rules\/project-os-universal\.md/);
   assert.deepEqual([await bytes(root, CONFIG), await bytes(root, CATALOG)], before);
   assert.equal(await exists(root, WEB_CHECK), false);
 });

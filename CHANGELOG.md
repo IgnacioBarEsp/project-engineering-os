@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `AGENTS.md` baja de 18,8 KB a menos de 5 KB y pasa a ser el único archivo con instrucciones. `CLAUDE.md` solo
+  lo importa. La matriz de capacidades queda en `.project-os/harness-capabilities.json`, y las instrucciones ya
+  no prohíben elegir framework. `.project-os/permissions.json` manda sobre ellas, y lo que tu proyecto prohíbe
+  aparece nombrado (#237).
+- `upgrade` desde 1.0.0 retira las copias intactas para Cursor, OpenCode, Copilot y Claude Code, conserva las
+  reglas propias de `.project-os/instructions.md` y se detiene si alguien editó una copia. Consulta
+  [cómo actualizar](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100).
 - Limita el tarball npm a la CLI, el blueprint y documentación del núcleo. La guía del Companion,
   diseños de Stitch, estado/release upstream e imágenes siguen en el repositorio, pero ya no se copian a
   instalaciones npm; consulta el [índice de documentación del núcleo](docs/README.md) y el

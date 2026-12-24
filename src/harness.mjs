@@ -2,11 +2,12 @@ import {
   lstat,
   readFile,
 } from 'node:fs/promises';
+import { join } from 'node:path';
 
-import { OWNERS } from './constants.mjs';
+import { OWNERS, PACKAGE_ROOT } from './constants.mjs';
 import { packageDistributionEntries } from './distribution.mjs';
 import { ConstructorError } from './errors.mjs';
-import { pathRuleEntries, pathRuleIndex, validatePathRule } from './path-rules.mjs';
+import { PATH_RULE_PATTERNS, pathRuleEntries, validatePathRule } from './path-rules.mjs';
 import {
   normalizeLf,
   sha256,
@@ -75,7 +76,29 @@ export const RETIRED_CAPABILITY_TARGETS = Object.freeze({
     replacement: '.agents/skills/project-os/SKILL.md',
     reason: 'OpenCode documenta .agents/skills junto a .opencode/skills; el constructor usa la ubicación compartida para no instalar copias redundantes del mismo SKILL.md.',
   }),
+  '.claude/rules/project-os.md': Object.freeze({
+    replacement: '.claude/rules/project-os-*.md',
+    reason: 'Era un índice que se cargaba siempre; cada regla ya tiene su propio archivo con selector.',
+  }),
+  '.cursor/rules/project-os.mdc': Object.freeze({
+    pathRules: '.cursor/rules/project-os-*.mdc',
+    replacement: 'AGENTS.md',
+    reason: 'Cursor lee AGENTS.md de forma nativa; la regla repetía el mismo texto.',
+  }),
+  '.github/instructions/project-os.instructions.md': Object.freeze({
+    replacement: '.github/instructions/project-os-*.instructions.md',
+    reason: 'Era un índice que se cargaba siempre; cada regla ya tiene su propio archivo con selector.',
+  }),
+  '.opencode/project-os.md': Object.freeze({
+    replacement: 'AGENTS.md',
+    reason: 'OpenCode lee AGENTS.md de forma nativa; la guía repetía el mismo texto.',
+  }),
 });
+
+function retiredReplacement(target, capability) {
+  const supersession = RETIRED_CAPABILITY_TARGETS[target];
+  return supersession?.[capability] ?? supersession?.replacement;
+}
 
 // Sentinels de versión mínima. No son versiones: declaran por qué no hay una que citar.
 // `unversioned-service` describe un servicio sin versión instalable por el repositorio; `undetermined`
@@ -93,6 +116,7 @@ const RENDERED_SUPPORT = Object.freeze(['native', 'generated']);
 
 const TOKENS = Object.freeze({
   PROJECT_OS_CAPABILITY_MATRIX: 'capabilityMatrix',
+  PROJECT_OS_DENIALS: 'denials',
   PROJECT_OS_INSTRUCTIONS: 'instructions',
   PROJECT_OS_MCP: 'mcp',
   PROJECT_OS_PATH_RULES: 'pathRules',
@@ -100,6 +124,8 @@ const TOKENS = Object.freeze({
   PROJECT_OS_PROFILES: 'profiles',
   PROJECT_OS_SKILLS: 'skills',
 });
+
+const RETIRED_INSTRUCTIONS = join(PACKAGE_ROOT, 'blueprint/core/project-os/retired/instructions-1.0.0.md');
 
 const TOKEN_PATTERN = /\{\{([A-Z0-9_]+)\}\}/g;
 
@@ -818,6 +844,68 @@ function parseCanonicalJson(buffer, relativePath) {
   }
 }
 
+// Un elemento es un párrafo, un título o una viñeta, con las líneas en blanco que lo preceden.
+function markdownItems(text) {
+  const items = [];
+  let blank = '';
+  for (const piece of text.split(/\n(?=[ \t]*(?:\n|#{1,6} |[-*] |\d+\. ))/)) {
+    if (piece.trim() === '') {
+      blank += `${piece}\n`;
+    } else {
+      items.push({ key: piece.trim(), nested: /^[ \t]/.test(piece), text: blank + piece });
+      blank = '';
+    }
+  }
+  return items;
+}
+
+/**
+ * Devuelve las reglas que escribió el proyecto.
+ *
+ * 1.0.0 sembró aquí su propia guía, y upgrade no puede reescribir un archivo del proyecto. Se omite lo que
+ * sigue idéntico a esa semilla; lo agregado o editado pasa entero, con la viñeta de la que cuelga y, si estaba
+ * en medio del texto viejo, con su título. La guía se reconoce porque conserva al menos la mitad de sus
+ * elementos: con menos, son reglas que alguien eligió y recortarlas sería perderlas en silencio.
+ */
+async function projectInstructions(text, seed) {
+  const retired = markdownItems(normalizeLf(await readFile(RETIRED_INSTRUCTIONS, 'utf8'))).map((item) => item.key);
+  const items = markdownItems(text);
+  const known = new Set(retired);
+  const present = new Set(items.map((item) => item.key).filter((key) => known.has(key)));
+  if (present.size * 2 < known.size) {
+    return text;
+  }
+  const lastKnown = items.findLastIndex((item) => known.has(item.key));
+  const kept = [];
+  let heading = null;
+  let parent = null;
+  for (const [index, item] of items.entries()) {
+    const isHeading = /^#{1,6} /.test(item.key);
+    if (known.has(item.key)) {
+      if (isHeading) heading = item;
+      parent = isHeading ? null : item;
+      continue;
+    }
+    if (isHeading) {
+      heading = null;
+    } else if (heading && heading.key !== retired[0] && index < lastKnown) {
+      kept.push(heading.text);
+      heading = null;
+    }
+    if (item.nested && parent) kept.push(parent.text);
+    parent = null;
+    kept.push(item.text);
+  }
+  return kept.length > 0 ? `${kept.join('\n').replace(/^\s*\n/, '')}\n` : seed;
+}
+
+// Lo que el proyecto prohíbe y la semilla no: AGENTS.md lo nombra para que un «pregunta antes» no lo ablande.
+function projectDenials(permissions, seed) {
+  const denied = (rules) => rules.filter((rule) => rule.effect === 'deny').flatMap((rule) => rule.commands);
+  const known = new Set(denied(seed));
+  return [...new Set(denied(permissions).filter((command) => !known.has(command)))].sort();
+}
+
 async function loadCanonicalProjectOs(targetRoot, baseBlueprint) {
   const buffers = {};
   for (const [id, relativePath] of Object.entries(PROJECT_OS_SOURCES)) {
@@ -831,34 +919,28 @@ async function loadCanonicalProjectOs(targetRoot, baseBlueprint) {
       `${PROJECT_OS_SOURCES.instructions} no puede estar vacío.`,
     );
   }
+  const seed = (source) => baseBlueprint.entries.find((entry) => entry.target === source).content;
+  const permissions = normalizePermissions(parseCanonicalJson(buffers.permissions, PROJECT_OS_SOURCES.permissions));
 
   return {
     capabilityMatrix: normalizeCapabilityMatrix(
       parseCanonicalJson(buffers.capabilityMatrix, PROJECT_OS_SOURCES.capabilityMatrix),
     ),
-    instructions,
+    denials: projectDenials(
+      permissions,
+      normalizePermissions(parseCanonicalJson(seed(PROJECT_OS_SOURCES.permissions), PROJECT_OS_SOURCES.permissions)),
+    ),
+    instructions: await projectInstructions(instructions, normalizeLf(seed(PROJECT_OS_SOURCES.instructions).toString('utf8'))),
     mcp: normalizeMcp(parseCanonicalJson(buffers.mcp, PROJECT_OS_SOURCES.mcp)),
     pathRules: normalizePathRules(
       parseCanonicalJson(buffers.pathRules, PROJECT_OS_SOURCES.pathRules),
     ),
-    permissions: normalizePermissions(
-      parseCanonicalJson(buffers.permissions, PROJECT_OS_SOURCES.permissions),
-    ),
+    permissions,
     profiles: normalizeProfiles(
       parseCanonicalJson(buffers.profiles, PROJECT_OS_SOURCES.profiles),
     ),
     skills: normalizeSkills(parseCanonicalJson(buffers.skills, PROJECT_OS_SOURCES.skills)),
   };
-}
-
-function markdownPathRules(rules) {
-  return rules.map((rule) => [
-    `### ${rule.id}`,
-    '',
-    `Globs: ${rule.globs.map((glob) => `\`${glob}\``).join(', ')}`,
-    '',
-    ...rule.instructions.map((instruction) => `- ${instruction}`),
-  ].join('\n')).join('\n\n');
 }
 
 function markdownSkills(skills) {
@@ -873,128 +955,11 @@ function markdownSkills(skills) {
   ].join('\n')).join('\n\n');
 }
 
-function markdownPermissions(permissions) {
-  return permissions.map((permission) => [
-    `- \`${permission.effect}\` ${permission.commands.map((command) => `\`${command}\``).join(', ')}`,
-    permission.reason ? `  Motivo: ${permission.reason}` : null,
-  ].filter(Boolean).join('\n')).join('\n');
-}
-
-function markdownMcp(servers) {
-  if (servers.length === 0) {
-    return 'No hay MCP universales activos.';
-  }
-  return servers.map((server) => {
-    const envNames = Object.keys(server.env);
-    return [
-      `- \`${server.id}\`: ${server.enabled ? 'activo' : 'inactivo'}.`,
-      envNames.length > 0 ? `  Variables requeridas: ${envNames.join(', ')}.` : null,
-    ].filter(Boolean).join('\n');
-  }).join('\n');
-}
-
 function markdownProfiles(profiles) {
-  return [
-    `Perfiles activos: ${profiles.active.length > 0 ? profiles.active.join(', ') : 'ninguno'}.`,
-    '',
-    ...profiles.profiles.map((profile) => (
-      `- \`${profile.id}\`: ${profiles.active.includes(profile.id) ? 'activo' : 'inactivo'}; gate: ${profile.closureGate.join('; ')}`
-    )),
-  ].join('\n');
-}
-
-function signalCell(value) {
-  return value === NOT_VERIFIED ? 'no verificado' : value.replace(/^receipt:/, 'receipt ');
-}
-
-function markdownCapabilityMatrix(matrix) {
-  const rows = [
-    '| Harness | Capacidad | Estado | Destino | Validación | Versión mínima | Configuración | Startup | Tool listing | Smoke | Fallback |',
-    '|---|---|---|---|---|---|---|---|---|---|---|',
-  ];
-  const sources = [];
-  const divergences = [];
-  for (const harness of matrix.harnesses) {
-    for (const capability of HARNESS_CAPABILITY_SCHEMA.capabilities) {
-      const entry = harness.capabilities[capability];
-      const check = entry.verification;
-      rows.push([
-        '',
-        harness.id,
-        capability,
-        entry.support,
-        entry.target,
-        entry.validation,
-        check?.minimumVersion ?? 'sin declarar',
-        check?.configuration ?? 'sin declarar',
-        signalCell(check?.startup ?? NOT_VERIFIED),
-        signalCell(check?.toolListing ?? NOT_VERIFIED),
-        signalCell(check?.smoke ?? NOT_VERIFIED),
-        check?.fallback ?? 'sin declarar',
-        '',
-      ].join(' | ').trim());
-      if (check?.source) {
-        sources.push(`| ${harness.id} | ${capability} | ${check.source} | ${check.sourceCheckedOn} |`);
-      }
-      if (check && check.unsupportedSurfaces.length > 0) {
-        divergences.push(
-          `| ${harness.id} | ${capability} | ${check.surfaces.join(', ')} | ${check.unsupportedSurfaces.join(', ')} |`,
-        );
-      }
-    }
+  if (profiles.active.length === 0) {
+    return 'No hay perfiles de evidencia activos.';
   }
-
-  const superseded = [];
-  for (const harness of matrix.harnesses) {
-    for (const capability of HARNESS_CAPABILITY_SCHEMA.capabilities) {
-      const entry = harness.capabilities[capability];
-      if (entry.supersededBy) {
-        superseded.push(
-          `| ${harness.id} | ${capability} | ${entry.target} | ${entry.supersededBy} |`,
-        );
-      }
-    }
-  }
-
-  const blocks = [rows.join('\n')];
-  if (superseded.length > 0) {
-    blocks.push([
-      '### Destinos retirados declarados por esta copia',
-      '',
-      'Esta copia de `.project-os/harness-capabilities.json` todavía nombra rutas retiradas. La capacidad se',
-      'entrega por el reemplazo instalado, así que nada se rompe, pero la celda quedó desactualizada. El',
-      'archivo es seed-once y pertenece al repositorio: el constructor no lo reescribe.',
-      '',
-      '| Harness | Capacidad | Destino declarado | Reemplazo instalado |',
-      '|---|---|---|---|',
-      ...superseded,
-    ].join('\n'));
-  }
-  blocks.push([
-    'Configuración, startup, tool listing y smoke son señales distintas. La configuración la produce una',
-    'fixture offline; startup, tool listing y smoke solo pueden declararse con un receipt opt-in vigente y',
-    'nunca los genera la CI. Una celda `native` describe el rendering en la superficie oficial documentada,',
-    'no que un agente la haya cargado.',
-  ].join('\n'));
-  if (divergences.length > 0) {
-    blocks.push([
-      '### Superficies divergentes',
-      '',
-      '| Harness | Capacidad | Superficies que consumen | Superficies sin archivo versionado |',
-      '|---|---|---|---|',
-      ...divergences,
-    ].join('\n'));
-  }
-  if (sources.length > 0) {
-    blocks.push([
-      '### Fuentes oficiales consultadas',
-      '',
-      '| Harness | Capacidad | Fuente | Consultada |',
-      '|---|---|---|---|',
-      ...sources,
-    ].join('\n'));
-  }
-  return blocks.join('\n\n');
+  return `Al cerrar un cambio, presenta la evidencia de \`.project-os/profiles.json\`, solo de los perfiles activos que el cambio toque: ${profiles.active.join(', ')}.`;
 }
 
 export function jsonMcpServers(servers, target) {
@@ -1030,27 +995,6 @@ export function jsonMcpServers(servers, target) {
           }),
       ]),
   );
-}
-
-function jsonPermissions(permissions, target) {
-  if (target === 'opencode.json' || target === '.claude/settings.json') {
-    return {};
-  }
-
-  return {
-    allow: permissions
-      .filter((permission) => permission.effect === 'allow')
-      .flatMap((permission) => permission.commands)
-      .sort(),
-    ask: permissions
-      .filter((permission) => permission.effect === 'ask')
-      .flatMap((permission) => permission.commands)
-      .sort(),
-    deny: permissions
-      .filter((permission) => permission.effect === 'deny')
-      .flatMap((permission) => permission.commands)
-      .sort(),
-  };
 }
 
 function tomlString(value) {
@@ -1090,55 +1034,37 @@ function tomlPermissions(permissions) {
   ].join('\n');
 }
 
-function tokenValue(tokenId, target, canonical, availableTargets) {
-  const isJson = target.toLowerCase().endsWith('.json');
-  const isToml = target.toLowerCase().endsWith('.toml');
+function tokenValue(tokenId, target, canonical) {
+  const extension = target.toLowerCase().split('.').at(-1);
 
-  switch (tokenId) {
-    case 'instructions':
-      if (isJson) {
-        if (target === 'opencode.json') {
-          return JSON.stringify(['AGENTS.md', '.opencode/project-os.md']);
-        }
-        return JSON.stringify(canonical.instructions);
-      }
+  switch (`${tokenId}:${extension}`) {
+    case 'instructions:md':
       return canonical.instructions.trimEnd();
-    case 'pathRules':
-      return isJson
-        ? JSON.stringify(canonical.pathRules, null, 2)
-        : (pathRuleIndex(target, canonical.pathRules, availableTargets) ?? markdownPathRules(canonical.pathRules));
-    case 'skills':
-      return isJson
-        ? JSON.stringify(canonical.skills, null, 2)
-        : markdownSkills(canonical.skills);
-    case 'permissions':
-      if (isToml) {
-        return tomlPermissions(canonical.permissions);
-      }
-      return isJson
-        ? JSON.stringify(jsonPermissions(canonical.permissions, target), null, 2)
-        : markdownPermissions(canonical.permissions);
-    case 'mcp':
-      if (isToml) {
-        return tomlMcp(canonical.mcp);
-      }
-      return isJson
-        ? JSON.stringify(jsonMcpServers(canonical.mcp, target), null, 2)
-        : markdownMcp(canonical.mcp);
-    case 'profiles':
-      return isJson
-        ? JSON.stringify(canonical.profiles, null, 2)
-        : markdownProfiles(canonical.profiles);
-    case 'capabilityMatrix':
-      return isJson
-        ? JSON.stringify(canonical.capabilityMatrix, null, 2)
-        : markdownCapabilityMatrix(canonical.capabilityMatrix);
+    case 'skills:md':
+      return markdownSkills(canonical.skills);
+    case 'profiles:md':
+      return markdownProfiles(canonical.profiles);
+    case 'denials:md':
+      return canonical.denials.length === 0
+        ? ''
+        : `\n- Prohibido en este proyecto, aunque arriba diga que preguntes: ${canonical.denials.map((command) => `\`${command}\``).join(', ')}.`;
+    case 'permissions:toml':
+      return tomlPermissions(canonical.permissions);
+    case 'mcp:toml':
+      return tomlMcp(canonical.mcp);
+    case 'mcp:json':
+      return JSON.stringify(jsonMcpServers(canonical.mcp, target), null, 2);
+    case 'capabilityMatrix:json':
+      return JSON.stringify(canonical.capabilityMatrix, null, 2);
     default:
-      throw new ConstructorError('PROJECT_OS_TOKEN_UNKNOWN', `Token interno desconocido: ${tokenId}.`);
+      throw new ConstructorError(
+        'PROJECT_OS_TOKEN_UNSUPPORTED',
+        `${target} no puede contener ${tokenId}: ese formato no tiene una forma de escribirlo.`,
+      );
   }
 }
 
-function renderShell(entry, canonical, availableTargets) {
+function renderShell(entry, canonical) {
   if (entry.content === null || !['constructor', 'human-overlay'].includes(entry.owner)) {
     return entry;
   }
@@ -1152,7 +1078,8 @@ function renderShell(entry, canonical, availableTargets) {
         `El shell ${entry.source} usa el token no soportado {{${rawToken}}}.`,
       );
     }
-    text = text.replaceAll(`{{${rawToken}}}`, tokenValue(tokenId, entry.target, canonical, availableTargets));
+    // Con una función, `$&` o `$$` dentro de una regla propia se copian tal cual.
+    text = text.replaceAll(`{{${rawToken}}}`, () => tokenValue(tokenId, entry.target, canonical));
   }
 
   const unresolved = [...text.matchAll(TOKEN_PATTERN)].map((match) => match[0]);
@@ -1263,19 +1190,19 @@ export function resolveRetiredTargets(matrix, installedTargets) {
     const capabilities = {};
     for (const capability of HARNESS_CAPABILITY_SCHEMA.capabilities) {
       const contract = harness.capabilities[capability];
-      const supersession = RETIRED_CAPABILITY_TARGETS[contract.target];
+      const replacement = retiredReplacement(contract.target, capability);
       if (
-        supersession
+        replacement
         && !installedTargets.has(contract.target)
-        && installedTargets.has(supersession.replacement)
+        && installedTargets.has(replacement)
       ) {
         retired.push({
           capability: `${harness.id}/${capability}`,
           declared: contract.target,
-          reason: supersession.reason,
-          resolved: supersession.replacement,
+          reason: RETIRED_CAPABILITY_TARGETS[contract.target].reason,
+          resolved: replacement,
         });
-        capabilities[capability] = { ...contract, supersededBy: supersession.replacement };
+        capabilities[capability] = { ...contract, supersededBy: replacement };
       } else {
         capabilities[capability] = contract;
       }
@@ -1290,7 +1217,10 @@ export function resolveRetiredTargets(matrix, installedTargets) {
 }
 
 function validateCapabilityMatrix(entries, matrix) {
-  const targets = new Map(entries.map((entry) => [entry.target, entry]));
+  const targets = new Map([
+    ...PATH_RULE_PATTERNS.map((target) => [target, { owner: 'constructor' }]),
+    ...entries.map((entry) => [entry.target, entry]),
+  ]);
   for (const harness of matrix.harnesses) {
     for (const capability of HARNESS_CAPABILITY_SCHEMA.capabilities) {
       const contract = harness.capabilities[capability];
@@ -1303,14 +1233,14 @@ function validateCapabilityMatrix(entries, matrix) {
       const effectiveTarget = contract.supersededBy ?? contract.target;
       const targetEntry = targets.get(effectiveTarget);
       if (!targetEntry) {
-        const supersession = RETIRED_CAPABILITY_TARGETS[contract.target];
+        const replacement = retiredReplacement(contract.target, capability);
         throw new ConstructorError(
           'HARNESS_CAPABILITY_UNPROVEN',
           `${harness.id}/${capability} declara ${contract.target}, pero manifest.json no lo instala.`,
           {
-            details: supersession ? [`reemplazo esperado: ${supersession.replacement}`] : [],
-            remediation: supersession
-              ? `${contract.target} fue retirado. ${supersession.reason} Actualice esa celda de .project-os/harness-capabilities.json a ${supersession.replacement}.`
+            details: replacement ? [`reemplazo esperado: ${replacement}`] : [],
+            remediation: replacement
+              ? `${contract.target} fue retirado. ${RETIRED_CAPABILITY_TARGETS[contract.target].reason} Actualice esa celda de .project-os/harness-capabilities.json a ${replacement}.`
               : 'Añada el shell correspondiente o degrade la capacidad de forma explícita.',
           },
         );
@@ -1356,14 +1286,13 @@ export async function materializeHarnessBlueprint({
   // romper el sync o de desaparecer en silencio.
   const supersession = resolveRetiredTargets(
     canonical.capabilityMatrix,
-    new Set(baseBlueprint.entries.map((entry) => entry.target)),
+    new Set([...PATH_RULE_PATTERNS, ...baseBlueprint.entries.map((entry) => entry.target)]),
   );
   canonical.capabilityMatrix = supersession.matrix;
 
-  const availableTargets = new Set(baseBlueprint.entries.filter((entry) => entry.owner === 'constructor').map((entry) => entry.target));
   const renderedEntries = [
-    ...baseBlueprint.entries.map((entry) => renderShell(entry, canonical, availableTargets)),
-    ...pathRuleEntries(baseBlueprint.entries, canonical.pathRules),
+    ...baseBlueprint.entries.map((entry) => renderShell(entry, canonical)),
+    ...pathRuleEntries(canonical.pathRules),
   ];
   const distributionEntries = await packageDistributionEntries();
   const distributionHash = sha256Json(distributionEntries.map((entry) => ({

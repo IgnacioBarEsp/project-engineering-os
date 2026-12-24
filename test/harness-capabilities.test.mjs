@@ -61,20 +61,24 @@ function seedCell(seed, harnessId, capability) {
   return seed.harnesses.find((harness) => harness.id === harnessId).capabilities[capability];
 }
 
-async function expectMatrixFailure(mutate, code) {
-  const seed = await readSeed();
-  mutate(seed);
+async function materializeWith(seed) {
   const baseBlueprint = await loadBlueprint({});
   const entries = baseBlueprint.entries.map((entry) => (
     entry.target === '.project-os/harness-capabilities.json'
       ? { ...entry, content: Buffer.from(`${JSON.stringify(seed, null, 2)}\n`, 'utf8') }
       : entry
   ));
+  return materializeHarnessBlueprint({
+    baseBlueprint: { ...baseBlueprint, entries },
+    targetRoot: path.join(packageRoot, 'test', 'fixtures', 'nonexistent-consumer'),
+  });
+}
+
+async function expectMatrixFailure(mutate, code) {
+  const seed = await readSeed();
+  mutate(seed);
   await assert.rejects(
-    () => materializeHarnessBlueprint({
-      baseBlueprint: { ...baseBlueprint, entries },
-      targetRoot: path.join(packageRoot, 'test', 'fixtures', 'nonexistent-consumer'),
-    }),
+    () => materializeWith(seed),
     (error) => {
       assert.equal(error.code, code, `esperado ${code}, recibido ${error.code}: ${error.message}`);
       return true;
@@ -179,8 +183,8 @@ test('las colecciones conservan los selectores y fallan ante archivos ausentes o
     assert.ok(contents.get(file).includes('Keep claims linked to a current source of truth.'));
     assert.equal(contents.get(file).includes('Include a failing or negative case'), false);
   }
-  for (const anchor of ['CLAUDE.md', '.claude/rules/project-os.md', '.cursor/rules/project-os.mdc', '.github/copilot-instructions.md', '.github/instructions/project-os.instructions.md']) {
-    assert.equal(contents.get(anchor).includes('Keep claims linked to a current source of truth.'), false, anchor);
+  for (const always of ['AGENTS.md', 'CLAUDE.md', '.github/copilot-instructions.md']) {
+    assert.equal(contents.get(always).includes('Keep claims linked to a current source of truth.'), false, always);
   }
   const missing = new Map(contents);
   missing.delete(expected[0][0]);
@@ -190,36 +194,37 @@ test('las colecciones conservan los selectores y fallan ante archivos ausentes o
   assert.ok(checkInstalledAdapters(widened, { instructions: blueprint.canonical.instructions }).some((failure) => failure.includes('unconditional-rule:documentation')));
 });
 
-test('un blueprint sin colección mantiene fallback para la matriz antigua', async () => {
+test('una matriz antigua que declara las reglas por ruta como texto sigue siendo válida', async () => {
   const seed = await readSeed();
   const cell = seedCell(seed, 'claude-code', 'pathRules');
   Object.assign(cell, { support: 'documented', target: 'AGENTS.md', validation: 'fallback-visible' });
   cell.verification.configuration = 'not-applicable';
-  const baseBlueprint = await loadBlueprint({});
-  const entries = baseBlueprint.entries.filter((entry) => entry.target !== '.claude/rules/project-os.md').map((entry) => (
-    entry.target === '.project-os/harness-capabilities.json' ? { ...entry, content: Buffer.from(JSON.stringify(seed)) } : entry
-  ));
-  const blueprint = await materializeHarnessBlueprint({ baseBlueprint: { ...baseBlueprint, entries }, targetRoot: path.join(packageRoot, 'test/fixtures/nonexistent-consumer') });
-  const claude = renderedContents(blueprint).get('CLAUDE.md');
-  assert.ok(claude.includes('Keep claims linked to a current source of truth.'));
-  assert.equal(claude.includes('.claude/rules/project-os-documentation.md'), false);
+  const contents = renderedContents(await materializeWith(seed));
+  assert.match(contents.get('AGENTS.md'), /\.project-os\/path-rules\.json/);
+  assert.ok(contents.has('.claude/rules/project-os-documentation.md'));
 });
 
-test('un espejo de instrucciones que pierde el texto canónico falla el contrato', async () => {
+test('un adaptador que pierde o repite las instrucciones falla el contrato', async () => {
   const blueprint = await materializeSeed();
   const contents = renderedContents(blueprint);
   const context = { instructions: blueprint.canonical.instructions };
+  const broken = (target, text) => checkInstalledAdapters(new Map(contents).set(target, text), context);
 
-  // Un archivo con encabezado pero sin el contenido canónico no puede probar una celda native.
-  const hollow = new Map(contents);
-  hollow.set('CLAUDE.md', ['# Claude Code project instructions', '', 'Generated mirror.', ''].join('\n'));
-  const failures = checkInstalledAdapters(hollow, context);
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /^CLAUDE\.md: canonical-instructions-not-mirrored:\d+$/);
+  const hollow = broken('AGENTS.md', '# Guía\n\nTexto generado.\n');
+  assert.ok(hollow.includes('AGENTS.md: canonical-instructions-not-mirrored:1'));
+  // Repetir las reglas propias no basta: la guía de trabajo tiene que estar.
+  const onlyOwnRules = broken('AGENTS.md', context.instructions);
+  for (const part of ['## Flujo', '## Verifica', '## Pregunta antes de', '## Nunca', 'git push --force', 'guardar un secreto', 'omitir una prueba']) {
+    assert.ok(onlyOwnRules.includes(`AGENTS.md: missing-guide:${part}`), part);
+    assert.deepEqual(broken('AGENTS.md', contents.get('AGENTS.md').replaceAll(part, '')), [`AGENTS.md: missing-guide:${part}`]);
+  }
+  assert.deepEqual(broken('CLAUDE.md', contents.get('AGENTS.md')), ['CLAUDE.md: agents-import-not-exact']);
+  assert.deepEqual(broken('.github/copilot-instructions.md', 'Sigue las reglas.\n'), ['.github/copilot-instructions.md: missing-agents-pointer']);
+  assert.deepEqual(broken('.github/copilot-instructions.md', contents.get('AGENTS.md').concat('AGENTS.md')), ['.github/copilot-instructions.md: pointer-repeats-instructions']);
 
   // Sin el texto canónico disponible el contrato se declara incapaz en vez de aprobar.
   assert.deepEqual(
-    HARNESS_FIXTURES['claude-instructions']('CLAUDE.md', contents.get('CLAUDE.md'), {}),
+    HARNESS_FIXTURES['codex-instructions']('AGENTS.md', contents.get('AGENTS.md'), {}),
     ['canonical-instructions-unavailable'],
   );
 });
@@ -250,18 +255,6 @@ test('el skill compartido se instala una vez por superficie oficial y sin copias
     seedCell(matrix, 'claude-code', 'skills').target,
     '.claude/skills/project-os/SKILL.md',
   );
-});
-
-test('la matriz renderizada separa configuración de las señales de runtime', async () => {
-  const blueprint = await materializeSeed();
-  const agents = blueprint.entries
-    .find((entry) => entry.target === 'AGENTS.md')
-    .content.toString('utf8');
-  assert.match(agents, /\| Versión mínima \| Configuración \| Startup \| Tool listing \| Smoke \| Fallback \|/);
-  assert.match(agents, /### Fuentes oficiales consultadas/);
-  assert.match(agents, /### Superficies divergentes/);
-  assert.match(agents, /copilot-cloud-agent/);
-  assert.equal(agents.includes('no verificado'), true);
 });
 
 test('Antigravity permanece unsupported y su fixture no lo promueve por similitud', async () => {
@@ -408,20 +401,6 @@ test('un SKILL.md cuyo nombre no coincide con su carpeta falla el contrato', () 
   );
 });
 
-test('una instrucción por ruta de Copilot sin applyTo falla el contrato', () => {
-  const contract = HARNESS_FIXTURES['copilot-path-instructions'];
-  const target = '.github/instructions/project-os.instructions.md';
-  assert.deepEqual(contract(target, '---\napplyTo: "**/*"\n---\nReglas.'), []);
-  assert.deepEqual(contract(target, '---\ndescription: X\n---\nReglas.'), ['missing-apply-to']);
-});
-
-test('una regla de Cursor sin alcance declarado falla el contrato', () => {
-  const contract = HARNESS_FIXTURES['cursor-rule-frontmatter'];
-  const target = '.cursor/rules/project-os.mdc';
-  assert.deepEqual(contract(target, '---\ndescription: X\nalwaysApply: true\n---\nReglas.'), []);
-  assert.deepEqual(contract(target, '---\ndescription: X\n---\nReglas.'), ['missing-scope']);
-});
-
 test('un adapter MCP sin objeto de servidores falla el contrato', () => {
   assert.deepEqual(HARNESS_FIXTURES['json-mcp-servers']('.mcp.json', '{"mcpServers":{}}'), []);
   assert.deepEqual(
@@ -437,8 +416,13 @@ test('un adapter MCP sin objeto de servidores falla el contrato', () => {
 
 test('un adapter faltante falla el contrato en lugar de pasar en silencio', () => {
   const failures = checkInstalledAdapters(new Map());
-  assert.equal(failures.length, Object.keys(ADAPTER_CONTRACTS).length);
-  assert.ok(failures.every((failure) => failure.endsWith('adapter-not-installed')));
+  const missing = failures.filter((failure) => failure.endsWith('adapter-not-installed'));
+  assert.equal(missing.length, Object.keys(ADAPTER_CONTRACTS).length);
+  assert.deepEqual(failures.filter((failure) => !missing.includes(failure)), [
+    '.claude/rules/project-os-*.md: canonical-path-rules-unavailable',
+    '.cursor/rules/project-os-*.mdc: canonical-path-rules-unavailable',
+    '.github/instructions/project-os-*.instructions.md: canonical-path-rules-unavailable',
+  ]);
 });
 
 test('una matriz sin bloque de verificación se reporta en lugar de aprobarse', async () => {
@@ -464,32 +448,30 @@ test('una copia seed-once que nombra un destino retirado sincroniza por su reemp
   // Reproduce la matriz que conserva un repositorio bootstrapeado antes de este cambio.
   seedCell(seed, 'codex', 'skills').target = '.codex/skills/project-os/SKILL.md';
   seedCell(seed, 'opencode', 'skills').target = '.opencode/skills/project-os/SKILL.md';
+  seedCell(seed, 'claude-code', 'pathRules').target = '.claude/rules/project-os.md';
+  seedCell(seed, 'cursor', 'instructions').target = '.cursor/rules/project-os.mdc';
+  seedCell(seed, 'cursor', 'pathRules').target = '.cursor/rules/project-os.mdc';
+  seedCell(seed, 'github-copilot', 'pathRules').target = '.github/instructions/project-os.instructions.md';
+  seedCell(seed, 'opencode', 'profiles').target = '.opencode/project-os.md';
 
-  const baseBlueprint = await loadBlueprint({});
-  const entries = baseBlueprint.entries.map((entry) => (
-    entry.target === '.project-os/harness-capabilities.json'
-      ? { ...entry, content: Buffer.from(`${JSON.stringify(seed, null, 2)}\n`, 'utf8') }
-      : entry
-  ));
-  const blueprint = await materializeHarnessBlueprint({
-    baseBlueprint: { ...baseBlueprint, entries },
-    targetRoot: path.join(packageRoot, 'test', 'fixtures', 'nonexistent-consumer'),
-  });
+  const blueprint = await materializeWith(seed);
 
   assert.deepEqual(
     blueprint.retiredCapabilityTargets.map((entry) => [entry.capability, entry.declared, entry.resolved]),
     [
+      ['claude-code/pathRules', '.claude/rules/project-os.md', '.claude/rules/project-os-*.md'],
       ['codex/skills', '.codex/skills/project-os/SKILL.md', '.agents/skills/project-os/SKILL.md'],
+      ['cursor/instructions', '.cursor/rules/project-os.mdc', 'AGENTS.md'],
+      ['cursor/pathRules', '.cursor/rules/project-os.mdc', '.cursor/rules/project-os-*.mdc'],
+      ['github-copilot/pathRules', '.github/instructions/project-os.instructions.md', '.github/instructions/project-os-*.instructions.md'],
+      ['opencode/profiles', '.opencode/project-os.md', 'AGENTS.md'],
       ['opencode/skills', '.opencode/skills/project-os/SKILL.md', '.agents/skills/project-os/SKILL.md'],
     ],
   );
 
   // La desactualización queda declarada en el espejo generado, no silenciada.
-  const agents = blueprint.entries
-    .find((entry) => entry.target === 'AGENTS.md')
-    .content.toString('utf8');
-  assert.match(agents, /### Destinos retirados declarados por esta copia/);
-  assert.match(agents, /\.codex\/skills\/project-os\/SKILL\.md \| \.agents\/skills\/project-os\/SKILL\.md/);
+  const generated = JSON.parse(renderedContents(blueprint).get('.project-constructor/generated/harness-capabilities.json'));
+  assert.equal(seedCell(generated, 'codex', 'skills').supersededBy, '.agents/skills/project-os/SKILL.md');
 
   // El constructor no reescribe el archivo seed-once del consumidor.
   const installedMatrix = JSON.parse(
@@ -611,21 +593,8 @@ test('una matriz seed-once sin verificación sigue siendo legible para no romper
       delete harness.capabilities[capability].verification;
     }
   }
-  const baseBlueprint = await loadBlueprint({});
-  const entries = baseBlueprint.entries.map((entry) => (
-    entry.target === '.project-os/harness-capabilities.json'
-      ? { ...entry, content: Buffer.from(`${JSON.stringify(seed, null, 2)}\n`, 'utf8') }
-      : entry
-  ));
-  const blueprint = await materializeHarnessBlueprint({
-    baseBlueprint: { ...baseBlueprint, entries },
-    targetRoot: path.join(packageRoot, 'test', 'fixtures', 'nonexistent-consumer'),
-  });
+  const blueprint = await materializeWith(seed);
   for (const { contract } of cells(blueprint.canonical.capabilityMatrix)) {
     assert.equal(contract.verification, null);
   }
-  const agents = blueprint.entries
-    .find((entry) => entry.target === 'AGENTS.md')
-    .content.toString('utf8');
-  assert.match(agents, /sin declarar/);
 });

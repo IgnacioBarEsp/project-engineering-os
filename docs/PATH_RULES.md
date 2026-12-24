@@ -12,7 +12,8 @@ por regla; los archivos generados se editan desde esa fuente, no directamente.
 
 Las reglas se adjuntan según el contexto de archivos del agente. El constructor conserva los patrones;
 la fixture prueba archivos, selectores y cuerpos. No certifica que un modelo haya leído u obedecido una
-regla. La matriz usa `generated` y mantiene startup, tool listing y smoke como señales separadas.
+regla. En la terminal, Cursor carga completos los `.claude/rules/*.md` en cada sesión, aunque no toquen el
+archivo abierto ([fuente](https://docs.grok.com/build/agents-window/rules), 2026-12-24). La matriz usa `generated` y mantiene startup, tool listing y smoke como señales separadas.
 
 Fuentes consultadas el **2026-09-05**: [Claude Code](https://code.claude.com/docs/en/memory),
 [Cursor](https://cursor.com/docs/context/rules) y
@@ -33,9 +34,9 @@ también falla. Una lista de reglas vacía permite retirar todas las reglas admi
 
 ## Actualización y recuperación
 
-Los archivos agregados existentes de Claude, Cursor y Copilot quedan como índices con enlaces. Sus cuerpos
-ya no repiten instrucciones específicas de otra carpeta. Codex y OpenCode conservan el fallback textual
-con patrones en sus instrucciones; sigue siendo `documented` y requiere interpretación del agente.
+No se genera ningún índice: cada regla vive solo en su archivo. Codex y OpenCode no seleccionan por ruta;
+`AGENTS.md` les pide leer `.project-os/path-rules.json` antes de editar. Sigue siendo `documented` y
+requiere interpretación del agente.
 
 Al quitar una regla, sync elimina únicamente las copias administradas que conservan su hash. Una copia
 modificada o una colisión con un archivo ajeno genera conflicto. El journal permite revertir los archivos

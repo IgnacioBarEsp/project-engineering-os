@@ -1,17 +1,14 @@
 schema: spec-driven
 
 context: |
-  The repository is in environment bootstrap until the manual readiness gate starts product discovery.
-  No product, framework, database, provider, deployment platform, or product architecture has been selected.
+  Read AGENTS.md first: it holds the workflow, the limits and the rules of this project. Then read the
+  active change and the code, tests and specs it touches.
 
-  Read AGENTS.md, docs/engineering/README.md, the active issue, the applicable master plan, and the bounded
-  change context before creating artifacts. Current code/runtime/tests describe real state; active specs
-  describe expected behavior; operating instructions describe process; Project and CI describe daily and
-  automatic evidence. Archived changes are history, not automatic current policy.
+  Code and tests show what the system does now. openspec/specs shows what it should do. Archived changes are
+  history, not current policy.
 
-  Use NORMAL mode for decisions and CAVEMAN only for mechanical work after design/spec approval. Preserve
-  unrelated work, keep one large change active, never expose secrets, and keep external mutations,
-  authentication, cost, license, branch protection, merge, and release behind explicit human gates.
+  Take the stack, the structure and past decisions from the repository. If something is not decided there,
+  ask instead of assuming it.
 
 rules:
   proposal:
