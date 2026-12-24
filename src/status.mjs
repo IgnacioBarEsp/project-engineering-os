@@ -12,8 +12,8 @@ import { stableStringify } from './json.mjs';
 const MAX_BYTES = 2048;
 const CHANGES = 'openspec/changes';
 const DECISIONS = 'DECISIONES.md';
-// Un nombre con otros caracteres no entra en ninguna orden: alguien la va a pegar en su terminal.
-const SAFE_ID = /^[a-z0-9][a-z0-9-]*$/;
+// Un nombre con otros caracteres, o larguísimo, no entra en ninguna orden: alguien la va a pegar en su terminal.
+const SAFE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 // Quita lo que no se ve, que podría esconder instrucciones. El ZWJ solo se queda si une dos emojis.
 const clean = (text) => text.replace(/[\s\p{Cc}]+/gu, ' ')
@@ -177,11 +177,11 @@ function shorten(model, { count, room, width }) {
 }
 
 // Llena los 2 KB: primero cede lo que no es el pedido, después se acortan los pedidos largos y solo al final se
-// deja fuera alguno. En cada paso busca el valor más grande que cabe.
+// deja fuera alguno; si ni así cabe, el resto queda en unas letras. En cada paso busca el valor más grande que cabe.
 function fit(model, print) {
   const size = { count: Infinity, room: Infinity, width: Infinity };
   const fits = (change) => Buffer.byteLength(print(shorten(model, { ...size, ...change }))) <= MAX_BYTES;
-  for (const [key, least] of [['room', 60], ['width', 40], ['count', 1]]) {
+  for (const [key, least] of [['room', 60], ['width', 40], ['count', 1], ['room', 9]]) {
     if (fits()) break;
     let [low, high] = [least, MAX_BYTES];
     while (low < high) {

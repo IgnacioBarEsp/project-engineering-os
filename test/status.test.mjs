@@ -241,4 +241,12 @@ test('acorta antes de quitar, dice cuánto falta y manda a leer el archivo', () 
   assert.ok(huge.includes(`y ${70 - shown} más: lee openspec/changes/carrito/proposal.md completo antes de seguir.`), huge);
   assert.match(lastLine(huge), /^\/goal /);
   assert.equal(JSON.parse(repo.status('--json')).command, 'status');
+
+  // El peor caso: todo es largo y cada letra ocupa cuatro bytes. `status` comprueba el tope.
+  const wide = '🛒'.repeat(400);
+  repo.change('x'.repeat(64), { request: `- P1: «${wide}»`, scope: `- \`src/${wide}/**\`` });
+  rmSync(path.join(repo.root, 'openspec/changes/carrito'), { recursive: true });
+  repo.write('DECISIONES.md', `## Vigentes\n- ${wide}\n\n## Rechazadas\n- ${wide}\n`);
+  repo.status();
+  repo.status('--json');
 });
