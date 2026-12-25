@@ -2,4 +2,4 @@
 - [x] 1.2 Nombrar lo que cambian los pasos y cómo devolverlo; avisar del texto repetido.
 - [x] 1.3 Un solo aviso para las specs anteriores a PEOS; las nuevas siguen fallando.
 - [x] 1.4 Semilla de decisiones, orden de archivar, guías y changelog.
-- [ ] 1.5 Mutaciones, suite completa y controles.
+- [x] 1.5 Mutaciones, suite completa y controles.
