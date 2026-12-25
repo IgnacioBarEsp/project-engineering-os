@@ -98,13 +98,15 @@ principal. Un cambio cubre solo si tu trabajo lo actualiza.
   --base <ref>   Revisa todos los commits desde esa rama o commit. Es el modo para la CI.
   --cierre       Exige que cada cosa pedida tenga escenario y que cada escenario cite una prueba que exista.
   --cambio <id>  Exige que ese cambio esté completo. Si nadie trabajó en él, falla.
-  --run          Corre los scripts typecheck, lint, test y build que tenga package.json, con tope de tiempo.
+  --run          Corre los scripts typecheck, lint, test y build que tenga package.json, con tope de tiempo, y el test
+                 de cada subcarpeta con su propio package.json donde algo cambió o donde está una prueba citada.
 Sale con 0 si pasa, 1 si lo arregla el agente, 2 si no pudo comparar y 3 si falta el visto de la persona:
+  - cambió algo que un cambio abierto dice que no se toca: siempre, hasta devolverlo o sumar esa ruta al alcance;
   - se borró o cambió un pedido o un «No tocar» ya anotado, aunque tenga commit;
-  - cambió algo que el alcance dice que no se toca, se quitó una prueba, se descartó un pedido o cambió un
-    comando de comprobación: hasta el commit y, con --cambio, hasta unir la rama;
-  - con --run, no hay script test y el cambio no dice qué se mira a mano.
-Con --staged y --base los dos primeros son solo un aviso. No sabe si el código es bueno, si la prueba prueba
+  - se quitó una prueba, se descartó un pedido, cambió un comando de comprobación o una ruta dejó de ser sensible:
+    hasta el commit y, con --cambio, hasta unir la rama;
+  - con --run, no hay pruebas y el cambio no dice qué se mira a mano.
+Con --staged y --base el segundo y el tercero son solo un aviso. No sabe si el código es bueno, si la prueba prueba
 algo ni si falta un pedido en la lista: eso lo revisa una persona.
 
 status: qué cambio está en vuelo, qué se pidió, qué falta y qué se decidió, en 2 KB. Siempre sale con 0.

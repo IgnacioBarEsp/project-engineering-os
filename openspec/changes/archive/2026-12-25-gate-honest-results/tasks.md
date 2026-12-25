@@ -1,0 +1,5 @@
+- [x] 1.1 Reproducir los cuatro fallos y comprobar que las pruebas nuevas fallan con el código de `main`.
+- [x] 1.2 Pruebas de subcarpetas, contradicción con el alcance, `noSensible` y `.prettierignore`.
+- [x] 1.3 Ayuda, guía, flujo sembrado y changelog.
+- [x] 1.4 Revisión en contexto limpio (sin Blocker, 6 Major) y sus correcciones: prueba por paquete, vigencia de «No tocar», patrones de `noSensible` e instalación en la CI.
+- [x] 1.5 Mutaciones, tiempos, suite completa y controles.

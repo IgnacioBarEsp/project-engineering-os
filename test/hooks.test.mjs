@@ -599,8 +599,8 @@ test('el paso de la CI frena un PR a medias y deja pasar su borrador', () => {
 
 test('la CI instala con el gestor que diga el lock y además donde estén las herramientas', () => {
   const repo = project({ installed: false });
-  // Unos gestores que solo cuentan con qué los llamaron.
-  const fake = ['npm', 'corepack', 'pnpm', 'yarn'].map((name) => `${name}() { echo "${name} $*"; }\n`).join('');
+  // Unos gestores que solo cuentan con qué y dónde los llamaron, y leen lo que les llegue, como haría uno de verdad.
+  const fake = ['npm', 'corepack', 'pnpm', 'yarn'].map((name) => `${name}() { cat > /dev/null; echo "${name} $*$(git rev-parse --show-prefix | sed 's/^./ en &/')"; [ ! -f roto ]; }\n`).join('');
   const install = () => {
     const result = spawnSync(SHELL, ['-e', '-c', fake + steps(repo.read(WORKFLOW)).Instalar], { cwd: repo.root, encoding: 'utf8', env });
     assert.equal(result.status, 0, result.stderr);
@@ -617,4 +617,15 @@ test('la CI instala con el gestor que diga el lock y además donde estén las he
   repo.write('.project-constructor/config.json', JSON.stringify({ ...repo.json('.project-constructor/config.json'), toolchainRoot: '.project-os/toolchain' }));
   for (const lock of ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock']) rmSync(path.join(repo.root, lock));
   assert.equal(install(), 'npm ci --ignore-scripts --prefix .project-os/toolchain\n');
+  // Las subcarpetas con su propio lock versionado también, cada una con su gestor. Ni ejemplos de prueba ni las herramientas.
+  for (const file of ['.project-os/toolchain/package-lock.json', 'mi sitio/package-lock.json', 'niño/api/pnpm-lock.yaml', 'web/yarn.lock', 'web/test/fixtures/a/package-lock.json', 'web/node_modules/a/yarn.lock']) repo.write(file, '{}\n');
+  repo.git('add', '-f', '.project-os', 'mi sitio', 'niño', 'web');
+  repo.write('nueva/package-lock.json', '{}\n');
+  assert.deepEqual(install().trim().split('\n').sort(), [
+    'corepack enable en niño/api/', 'corepack enable en web/', 'npm ci --ignore-scripts --prefix .project-os/toolchain',
+    'npm ci en mi sitio/', 'pnpm install --frozen-lockfile en niño/api/', 'yarn install en web/',
+  ]);
+  // Si una no se puede instalar, el paso falla.
+  repo.write('mi sitio/roto', '');
+  assert.throws(install);
 });
