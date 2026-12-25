@@ -27,7 +27,7 @@ It SHALL publish each new capability with the `## Purpose` written in the change
 #### Scenario: OpenSpec warns about something real (P2)
 - **WHEN** the change removes a requirement from a capability that does not exist yet
 - **THEN** the closing check shows the warning of OpenSpec and does not fail
-- **PRUEBA** `test/readiness.test.mjs` :: el cierre pide el propósito antes de archivar y enseña lo que OpenSpec advierte
+- **PRUEBA** `test/readiness/openspec.test.mjs` :: el cierre pide el propósito antes de archivar y enseña lo que OpenSpec advierte
 
 ## ADDED Requirements
 

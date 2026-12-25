@@ -19,4 +19,4 @@ The gate SHALL fail, without running the tests of the project, when the work it 
 #### Scenario: A new capability says nothing about itself (P2)
 - **WHEN** the spec of the change creates a capability without `## Purpose`, or a published one still has the seeded text
 - **THEN** the closing check fails before running the tests and names that file
-- **PRUEBA** `test/readiness.test.mjs` :: el cierre pide el propósito antes de archivar y enseña lo que OpenSpec advierte
+- **PRUEBA** `test/readiness/openspec.test.mjs` :: el cierre pide el propósito antes de archivar y enseña lo que OpenSpec advierte
