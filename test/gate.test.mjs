@@ -754,7 +754,7 @@ test('--run corre las pruebas de la subcarpeta que cambió, y nunca dice que no 
   repo.commit();
   const all = { base: 'main', closure: true, run: true };
   const broken = await repo.gate(all);
-  expect(broken, 'FALLA', /FALLA npm run test \(site\) terminó con 1/, /\| ✖ suma dos productos/, /Qué hacer: arréglalo y repite\.\n/, /corrió: test \(site\) ·/);
+  expect(broken, 'FALLA', /FALLA npm run test \(site\) terminó con 1/, /\| (?:✖|not ok \d+ -) suma dos productos/, /Qué hacer: arréglalo y repite\.\n/, /corrió: test \(site\) ·/);
   assert.doesNotMatch(broken.text, /no tiene pruebas|No corrí/);
   cart(2);
   repo.commit();
