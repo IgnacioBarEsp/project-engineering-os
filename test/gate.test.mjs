@@ -1743,16 +1743,22 @@ test('un archivo enorme o hostil no cuelga la lectura', () => {
     testShape,
   };
   // Un tope en segundos depende de la máquina. Cuadruplicar el texto cuesta ~4 veces más; si se relee entero, ~16.
-  const cost = (read, text) => Math.min(...[1, 2].map(() => {
-    const before = process.cpuUsage();
+  const cpu = () => { const { system, user } = process.cpuUsage(); return (system + user) / 1000; };
+  const cost = (clock, turns, read, text) => Math.min(...Array.from({ length: turns }, () => {
+    const before = clock();
     read(text);
-    const { system, user } = process.cpuUsage(before);
-    return (system + user) / 1000;
+    return clock() - before;
   }));
+  const grows = ([small, large]) => large >= 300 && large >= small * 9;
   for (const unit of ['\n', ' ', '<!--', '```\n', '`', '(', '.', '*', 'P1: a; ', '«', 'no ', "test('", 'test(', "'", '/', '@a ', 'descartado:(', '=/[', '${`', 'no tocar `a`, ', 'no,', '- No tocar:\n', 'y `a` ', 'No tocar: a/b, ']) {
     for (const [name, read] of Object.entries(readers)) {
-      const [small, large] = [100_000, 400_000].map((size) => cost(read, unit.repeat(size / unit.length)));
-      assert.ok(large < 300 || large < small * 9, `${name} con ${JSON.stringify(unit)}: ${small} ms y ${large} ms`);
+      const measure = (clock, turns) => [100_000, 400_000].map((size) => cost(clock, turns, read, unit.repeat(size / unit.length)));
+      const costs = measure(cpu, 2);
+      if (!grows(costs)) continue;
+      // El reloj de CPU suma la limpieza de memoria y en Windows avanza a saltos de ~16 ms: solo hace sospechar. Confirma el de
+      // pared, que mide fino; si la máquina está ocupada solo puede tardar de más, y por eso vale la vez más corta.
+      const [small, large] = measure(() => performance.now(), 5);
+      assert.ok(!grows([small, large]), `${name} con ${JSON.stringify(unit)}: ${small} ms y ${large} ms`);
     }
   }
 });

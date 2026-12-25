@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { access, readFile, stat } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
@@ -18,6 +17,7 @@ import {
   readBoundedFile,
   resolveInside,
 } from "./paths.mjs";
+import { start } from "../blueprint/core/project-constructor/run.mjs";
 import {
   isSupportedNode,
   SUPPORTED_NODE_RANGE,
@@ -119,55 +119,30 @@ function normalizedRelative(target, absolutePath) {
 function spawnReadOnly(spec, { cwd, env = process.env } = {}) {
   return new Promise((resolve) => {
     const controller = new AbortController();
-    let stdout = "";
-    let stderr = "";
+    const output = ["", ""];
+    let running;
     let settled = false;
     let timer;
     const finish = (payload) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve(payload);
+      running?.close();
+      resolve({ exitCode: null, ok: false, stderr: output[1], stdout: output[0], timedOut: false, ...payload });
     };
-    let child;
     try {
-      child = spawn(spec.command, spec.args, {
-        cwd,
-        env,
-        shell: false,
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-        signal: controller.signal,
+      running = start(spec.command, spec.args, { cwd, env, signal: controller.signal }, (index, text) => {
+        output[index] += text;
       });
     } catch (error) {
-      finish({
-        ok: false,
-        exitCode: null,
-        stdout,
-        stderr,
-        error: error.code ?? error.name,
-        timedOut: false,
-      });
+      finish({ error: error.code ?? error.name });
       return;
     }
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk.toString();
+    running.child.on("error", (error) => {
+      finish({ error: error.code ?? error.name, timedOut: error.name === "AbortError" });
     });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk.toString();
-    });
-    child.on("error", (error) => {
-      finish({
-        ok: false,
-        exitCode: null,
-        stdout,
-        stderr,
-        error: error.code ?? error.name,
-        timedOut: error.name === "AbortError",
-      });
-    });
-    child.on("close", (exitCode) => {
-      finish({ ok: exitCode === 0, exitCode, stdout, stderr, timedOut: false });
+    running.child.on("close", (exitCode) => {
+      finish({ exitCode, ok: exitCode === 0 });
     });
     timer = setTimeout(() => {
       controller.abort();

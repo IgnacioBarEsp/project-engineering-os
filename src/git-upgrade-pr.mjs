@@ -1,19 +1,9 @@
-import { spawnSync } from 'node:child_process';
-
 import {
   CONSTRUCTOR_VERSION,
   STATE_RELATIVE_PATH,
 } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
-
-function defaultRunner(executable, args, { cwd }) {
-  return spawnSync(executable, args, {
-    cwd,
-    encoding: 'utf8',
-    shell: false,
-    windowsHide: true,
-  });
-}
+import { run } from '../blueprint/core/project-constructor/run.mjs';
 
 function runChecked(
   runner,
@@ -71,7 +61,7 @@ function parseExistingPullRequest(raw) {
 
 export async function runUpgradePullRequest({
   applyUpgrade,
-  runner = defaultRunner,
+  runner = run,
   targetRoot,
 }) {
   const initialStatus = runChecked(

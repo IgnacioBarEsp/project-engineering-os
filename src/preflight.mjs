@@ -5,11 +5,11 @@ import {
   realpath,
   stat,
 } from 'node:fs/promises';
-import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
 import { parentDirectories, resolveInside } from './paths.mjs';
+import { BLOCKED_ADVICE, run } from '../blueprint/core/project-constructor/run.mjs';
 
 function samePath(left, right) {
   const normalizedLeft = resolve(left);
@@ -54,21 +54,16 @@ export async function preflightTarget(targetRoot, { writable = true } = {}) {
     await access(target, fsConstants.R_OK);
   }
 
-  const git = spawnSync(
-    'git',
-    ['-C', target, 'rev-parse', '--show-toplevel'],
-    {
-      encoding: 'utf8',
-      shell: false,
-      windowsHide: true,
-    },
-  );
+  const git = run('git', ['-C', target, 'rev-parse', '--show-toplevel']);
 
   if (git.error?.code === 'ENOENT') {
     throw new ConstructorError('GIT_NOT_FOUND', 'Git no está disponible en PATH.', {
       remediation: 'Instale Git y verifique `git --version` antes de reintentar.',
       cause: git.error,
     });
+  }
+  if (git.error?.code === 'EPERM') {
+    throw new ConstructorError('GIT_BLOCKED', 'Windows no dejó abrir Git (EPERM).', { cause: git.error, remediation: BLOCKED_ADVICE });
   }
   if (git.status !== 0) {
     throw new ConstructorError('TARGET_NOT_GIT', 'El destino no es un repositorio Git.', {
@@ -93,15 +88,7 @@ export async function preflightTarget(targetRoot, { writable = true } = {}) {
     );
   }
 
-  const status = spawnSync(
-    'git',
-    ['-c', 'core.quotepath=false', '-C', target, 'status', '--short', '--untracked-files=normal'],
-    {
-      encoding: 'utf8',
-      shell: false,
-      windowsHide: true,
-    },
-  );
+  const status = run('git', ['-c', 'core.quotepath=false', '-C', target, 'status', '--short', '--untracked-files=normal']);
 
   return {
     gitChanges: status.status === 0 ? status.stdout.split('\n').filter(Boolean).map((line) => line.slice(3)) : [],
@@ -121,12 +108,7 @@ export function assertCleanForAdoption({ gitChanges }) {
 
 // Con core.symlinks=false, Windows deja un enlace de Git como archivo normal con la ruta dentro.
 export function isGitSymlink(targetRoot, target) {
-  const { stdout } = spawnSync('git', ['-C', targetRoot, 'ls-files', '-s', '--', target], {
-    encoding: 'utf8',
-    shell: false,
-    windowsHide: true,
-  });
-  return stdout?.startsWith('120000 ') ?? false;
+  return run('git', ['-C', targetRoot, 'ls-files', '-s', '--', target]).stdout.startsWith('120000 ');
 }
 
 // Una ruta ocupada o protegida se detecta antes de escribir, no a mitad de la transacción.
@@ -153,11 +135,6 @@ export async function assertWritableFile(absolute, target) {
 
 // Rutas que Git no guardaría por culpa del .gitignore del proyecto.
 export function gitIgnoredTargets(targetRoot, targets) {
-  const result = spawnSync('git', ['-C', targetRoot, 'check-ignore', '-z', '--stdin'], {
-    encoding: 'utf8',
-    input: targets.join('\0'),
-    shell: false,
-    windowsHide: true,
-  });
+  const result = run('git', ['-C', targetRoot, 'check-ignore', '-z', '--stdin'], { input: targets.join('\0') });
   return result.status === 0 ? result.stdout.split('\0').filter(Boolean) : [];
 }
