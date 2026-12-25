@@ -26,7 +26,7 @@ import {
 } from './commands.mjs';
 import { runReadinessCheck } from './readiness.mjs';
 import { freshnessText, runFreshness } from './freshness.mjs';
-import { gateText, runGate } from './gate.mjs';
+import { gateError, gateText, runGate } from './gate.mjs';
 import { runHooks } from './hooks.mjs';
 import { runStatus } from './status.mjs';
 import {
@@ -65,17 +65,18 @@ Opciones de fixture:
 Adopción explícita (bootstrap y sync):
   --adopt-project-seeds <json>    Lista revisada de {target, hash}; conserva los archivos existentes.
 
-gate: el código que ningún cambio de openspec/changes cubre debe caber en 80 líneas y no tocar datos,
-acceso ni dinero. Sin opciones compara tu carpeta con la rama principal.
-  --staged       Revisa lo que va a entrar en el commit.
-  --base <ref>   Revisa los commits desde esa rama o commit. Es el modo para la CI.
+gate: el código que ningún cambio de openspec/changes cubre no debe pasar de 80 líneas cambiadas ni estar en
+archivos con nombres como auth, login, password, db o pagos. Sin opciones compara tu carpeta con la rama
+principal. Un cambio cubre solo si tu trabajo lo actualiza.
+  --staged       Revisa solo lo que va a entrar en el commit, y avisa si la rama ya suma más de 80.
+  --base <ref>   Revisa todos los commits desde esa rama o commit. Es el modo para la CI.
   --cierre       Exige que cada cosa pedida tenga escenario y que cada escenario cite una prueba que exista.
   --cambio <id>  Exige que ese cambio esté completo. Si nadie trabajó en él, falla.
   --run          Corre los scripts typecheck, lint, test y build que tenga package.json, con tope de tiempo.
 Sale con 0 si pasa, 1 si lo arregla el agente, 2 si no pudo comparar y 3 si falta el visto de la persona
-(se quitaron pruebas o cambió un script de comprobación). Con --staged y --base ese 3 es solo un aviso.
-No sabe si el código es bueno, si la prueba prueba algo ni si falta un pedido en la lista: eso lo revisa
-una persona.
+(se quitó una prueba o un pedido, o cambió un comando de comprobación). Con --staged y --base ese 3 es solo
+un aviso. No sabe si el código es bueno, si la prueba prueba algo ni si falta un pedido en la lista: eso lo
+revisa una persona.
 
 status: qué cambio está en vuelo, qué se pidió, qué falta y qué se decidió, en 2 KB. Siempre sale con 0.
   --sesion       El texto que recibe el agente al abrir sesión: sin lo que solo puede hacer la persona.
@@ -551,6 +552,12 @@ export async function runCli(argv = process.argv.slice(2)) {
     return result?.exitCode ?? EXIT_CODES.success;
   } catch (rawError) {
     const error = asConstructorError(rawError);
+    if (jsonRequested && argv.find((argument) => !argument.startsWith('-')) === 'gate') {
+      // Quien automatiza la compuerta lee siempre `veredicto`, también si escribió mal una opción.
+      const result = gateError(error);
+      write(stableStringify(result));
+      return result.exitCode;
+    }
     const payload = {
       cause: error.message,
       code: error.code,
