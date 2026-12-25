@@ -227,7 +227,7 @@ export function parseScenarios(text = '') {
   const removed = parts.filter((part) => /^## REMOVED/i.test(part));
   // Quitar una función no deja escenario: responde a un pedido el requisito retirado que lo nombra, y se mira a mano.
   const retired = removed.flatMap((part) => part.split(/^### Requirement:/m).slice(1)).map((body) => ({
-    body, proofs: [{ manual: 'que ya no esté' }], requests: body.match(/\bP\d+\b/g) ?? [], title: `se quita ${body.split('\n')[0].trim()}`,
+    body, proofs: [{ manual: 'que ya no esté' }], requests: body.match(/\bP\d+\b/g) ?? [], retired: true, title: `se quita ${body.split('\n')[0].trim()}`,
   })).filter(({ requests }) => requests.length > 0);
   const kept = parts.filter((part) => !removed.includes(part)).join('');
   return retired.concat(kept.split(/^#### Scenario:/m).slice(1).map((block) => {

@@ -53,6 +53,8 @@
   solo si, según el nombre de la ruta, el cambio toca datos, acceso o dinero. En la rama principal compara desde
   antes del cambio, y siempre dice contra qué. Falla si algún texto del cambio o del issue contiene una clave. En
   `--json`, `WARN` reemplaza a `EXCEPTION`.
+- Antes de aprobar el cierre, OpenSpec ensaya el archivo sin escribir: si lo va a rechazar, `readiness-check` falla y
+  dice por qué (#260).
 - Un cambio abierto con el formato anterior se cierra al añadir `## Pedido` y `## Alcance` a `proposal.md`, y a
   cada escenario su pedido y una línea `PRUEBA`. Los issues con los 16 campos siguen sirviendo. `upgrade`
   renueva `openspec/config.yaml` y `.project-os/openspec-ownership.json` si no los editaste. Consulta
