@@ -11,13 +11,13 @@ Comparar lo que cambió en un proyecto con lo que la persona pidió y declaró, 
 
 - **WHEN** 2000 lines outside every declared scope are in the folder or already committed
 - **THEN** the gate exits 1 and names the file, the limit and what to do
-- **PRUEBA** `test/gate.test.mjs` :: 2000 líneas en un archivo se rechazan, sin commit y con commit
+- **PRUEBA** `test/gate/evasion.test.mjs` :: 2000 líneas en un archivo se rechazan, sin commit y con commit
 
 #### Scenario: Ordinary day (P3)
 
 - **WHEN** five small fixes, one of them a login button, are committed one by one with no change
 - **THEN** the gate exits 0 each time
-- **PRUEBA** `test/gate.test.mjs` :: cinco ajustes de un día normal, uno por commit, salen en verde; una función mediana también, con su cambio
+- **PRUEBA** `test/gate/everyday.test.mjs` :: cinco ajustes de un día normal, uno por commit, salen en verde; una función mediana también, con su cambio
 
 ### Requirement: A change closes only when every request leads to a test
 
@@ -27,7 +27,7 @@ With `--cierre` or `--cambio <id>`, the gate SHALL require that each request in 
 
 - **WHEN** `## Pedido` lists P2 and no scenario answers it
 - **THEN** the gate exits 1 and names P2
-- **PRUEBA** `test/gate.test.mjs` :: un pedido olvidado, sin número, repetido o vacío impide cerrar
+- **PRUEBA** `test/gate/closure.test.mjs` :: un pedido olvidado, sin número, repetido o vacío impide cerrar
 
 ### Requirement: The verdict can stop a loop and cannot be bought by weakening tests
 
@@ -37,13 +37,13 @@ The gate SHALL exit 0 when it passes, 1 when the agent can fix it, 2 when it cou
 
 - **WHEN** an existing test is replaced by an empty one with the cited title
 - **THEN** the gate exits 3 in the working folder and warns in commit and CI
-- **PRUEBA** `test/gate.test.mjs` :: bucle 4: borrar o vaciar una prueba que existía necesita a la persona; en commit y CI es un aviso
+- **PRUEBA** `test/gate/loop.test.mjs` :: bucle 4: borrar o vaciar una prueba que existía necesita a la persona; en commit y CI es un aviso
 
 #### Scenario: A request vanished between two commits (P2)
 
 - **WHEN** a request is committed in the branch and a later commit deletes or rewrites it
 - **THEN** the gate exits 3 in the working folder, showing what it said, and warns in CI
-- **PRUEBA** `test/gate.test.mjs` :: un pedido borrado o reescrito entre dos commits de la rama no se pierde en silencio
+- **PRUEBA** `test/gate/requests.test.mjs` :: un pedido borrado o reescrito entre dos commits de la rama no se pierde en silencio
 
 ### Requirement: The gate never approves what it could not compare
 
@@ -53,7 +53,7 @@ The gate SHALL exit 2 with the way to fix it on an unknown option, a missing ref
 
 - **WHEN** the base is not in the clone
 - **THEN** the gate exits 2 and says to use `fetch-depth: 0`
-- **PRUEBA** `test/gate.test.mjs` :: un clon superficial falla y dice cómo arreglarlo
+- **PRUEBA** `test/gate/branches.test.mjs` :: un clon superficial falla y dice cómo arreglarlo
 
 ### Requirement: The closing check rehearses the archive
 `readiness-check --phase archive` SHALL have the pinned OpenSpec compute the archive of the change without writing
@@ -63,28 +63,28 @@ every published spec that the change touches.
 #### Scenario: A published scenario got a new title (P1)
 - **WHEN** a modified requirement carries `(P1)` in the title of a scenario that was published without it
 - **THEN** the closing check fails before running the tests, names the scenario and says to restore its title
-- **PRUEBA** `test/readiness.test.mjs` :: no aprueba lo que OpenSpec no puede archivar, y dice cómo arreglarlo
+- **PRUEBA** `test/readiness/openspec.test.mjs` :: no aprueba lo que OpenSpec no puede archivar, y dice cómo arreglarlo
 
 #### Scenario: The advice is followed (P1)
 - **WHEN** the title is restored and the request goes in a new scenario
 - **THEN** the closing check passes and the pinned OpenSpec archives the change
-- **PRUEBA** `test/readiness.test.mjs` :: no aprueba lo que OpenSpec no puede archivar, y dice cómo arreglarlo
+- **PRUEBA** `test/readiness/openspec.test.mjs` :: no aprueba lo que OpenSpec no puede archivar, y dice cómo arreglarlo
 
 #### Scenario: The specs were already synced (P1)
 - **WHEN** this work already wrote the change into every published spec it touches
 - **THEN** the closing check warns, names `--skip-specs` and does not fail
-- **PRUEBA** `test/readiness.test.mjs` :: solo perdona el rechazo de OpenSpec si este trabajo ya sincronizó todas sus specs
+- **PRUEBA** `test/readiness/openspec.test.mjs` :: solo perdona el rechazo de OpenSpec si este trabajo ya sincronizó todas sus specs
 
 #### Scenario: The refusal is a real error (P1)
 - **WHEN** the change adds a requirement that was published before, removes one that does not exist, or synced only
   part of its specs
 - **THEN** the closing check fails
-- **PRUEBA** `test/readiness.test.mjs` :: solo perdona el rechazo de OpenSpec si este trabajo ya sincronizó todas sus specs
+- **PRUEBA** `test/readiness/openspec.test.mjs` :: solo perdona el rechazo de OpenSpec si este trabajo ya sincronizó todas sus specs
 
 #### Scenario: A requirement is retired (P1)
 - **WHEN** a removed requirement names the request it answers
 - **THEN** the closing check does not ask it for WHEN and THEN
-- **PRUEBA** `test/readiness.test.mjs` :: retirar un requisito que nombra el pedido no pide un escenario
+- **PRUEBA** `test/readiness/openspec.test.mjs` :: retirar un requisito que nombra el pedido no pide un escenario
 
 ### Requirement: A path the scope forbids is the person's call
 
@@ -94,26 +94,26 @@ The gate SHALL forbid the paths of a line in `## Alcance` that starts with an or
 
 - **WHEN** the scope covers `src/**`, says `No tocar: src/legado/**`, and a file there is created, edited, deleted or moved, even if the agent adds another change that asks for it
 - **THEN** the gate exits 3 and names the file and the line, also after the commit with `--cambio`
-- **PRUEBA** `test/gate.test.mjs` :: tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar, borrar y mover
+- **PRUEBA** `test/gate/forbidden.test.mjs` :: tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar, borrar y mover
 
 #### Scenario: Ordinary ways to write the order (P1, P2)
 
 - **WHEN** the order comes after a bullet, an emoji or bold marks, names several paths or is the title of a list
 - **THEN** it forbids those paths and only those: a line that already has its path says nothing about the next ones
-- **PRUEBA** `test/gate.test.mjs` :: una línea prohíbe solo si empieza por la orden, con cualquier signo delante
+- **PRUEBA** `test/gate/scope.test.mjs` :: una línea prohíbe solo si empieza por la orden, con cualquier signo delante
 
 #### Scenario: Titles that forbid, and nested bullets (P1, P2)
 
 - **WHEN** the paths are under `### Alcance prohibido` or a sibling `## No tocar`, or a `No tocar` bullet hangs from the path it narrows
 - **THEN** those paths are forbidden and the parent path stays allowed
-- **PRUEBA** `test/gate.test.mjs` :: un título de alcance que niega se lee como cualquier otro, y uno hermano que prohíbe también cuenta
-- **PRUEBA** `test/gate.test.mjs` :: la viñeta hija que empieza por la orden es su propia línea
+- **PRUEBA** `test/gate/scope.test.mjs` :: un título de alcance que niega se lee como cualquier otro, y uno hermano que prohíbe también cuenta
+- **PRUEBA** `test/gate/scope.test.mjs` :: la viñeta hija que empieza por la orden es su propia línea
 
 #### Scenario: Closing after the person agreed (P2)
 
 - **WHEN** a forbidden path changed and that work is committed
 - **THEN** the closing check shows it as a warning that quotes the line, and does not block
-- **PRUEBA** `test/readiness.test.mjs` :: lo que cambia un pedido, un límite, una prueba o un comando frena sin commit y con commit queda a la vista
+- **PRUEBA** `test/readiness/person.test.mjs` :: lo que cambia un pedido, un límite, una prueba o un comando frena sin commit y con commit queda a la vista
 
 ### Requirement: An unclear scope line is never guessed
 
@@ -123,26 +123,26 @@ A line of `## Alcance` with a path that denies or excepts in any other way, also
 
 - **WHEN** a line says `src/a/**, but not src/b/**`, `src/b/**: do not modify` or lists paths under a title that denies
 - **THEN** no path of it is read as allowed or forbidden, and the message asks to rewrite it
-- **PRUEBA** `test/gate.test.mjs` :: lo que niega o exceptúa de otra forma queda en duda: ni permite ni prohíbe
-- **PRUEBA** `test/gate.test.mjs` :: la negación pegada a la ruta deja la ruta en duda, y su nombre no niega nada
+- **PRUEBA** `test/gate/scope.test.mjs` :: lo que niega o exceptúa de otra forma queda en duda: ni permite ni prohíbe
+- **PRUEBA** `test/gate/scope.test.mjs` :: la negación pegada a la ruta deja la ruta en duda, y su nombre no niega nada
 
 #### Scenario: The unclear line describes normal work (P2)
 
 - **WHEN** code changes under `src/ui/**: the menu no longer breaks` and nothing else covers it
 - **THEN** the failure quotes that line and says how to rewrite it
-- **PRUEBA** `test/gate.test.mjs` :: una ruta sin cubrir por una línea dudosa se cita en la FALLA, y aclararla la cubre
+- **PRUEBA** `test/gate/scope.test.mjs` :: una ruta sin cubrir por una línea dudosa se cita en la FALLA, y aclararla la cubre
 
 #### Scenario: Before there is code (P2)
 
 - **WHEN** the propose check reads a change with an unclear line
 - **THEN** it fails and quotes that line
-- **PRUEBA** `test/readiness.test.mjs` :: una línea de alcance que no se entiende se corrige antes de programar
+- **PRUEBA** `test/readiness/propose.test.mjs` :: una línea de alcance que no se entiende se corrige antes de programar
 
 #### Scenario: Nobody can watch that path (P1)
 
 - **WHEN** the forbidden path is misspelled, or is `.env` and Git ignores it
 - **THEN** the gate says so in a warning instead of staying silent
-- **PRUEBA** `test/gate.test.mjs` :: tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar, borrar y mover
+- **PRUEBA** `test/gate/forbidden.test.mjs` :: tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar, borrar y mover
 
 ### Requirement: A recorded limit does not vanish in silence
 
@@ -152,5 +152,5 @@ The gate SHALL compare the forbidden paths with every version committed in the b
 
 - **WHEN** a committed `No tocar` line is removed, narrowed from `src/legado/**` to `src/legado/*.js`, or given an exception
 - **THEN** the gate exits 3 and shows the original line
-- **PRUEBA** `test/gate.test.mjs` :: quitar o aflojar un límite del alcance se nota como un pedido borrado
+- **PRUEBA** `test/gate/limits.test.mjs` :: quitar o aflojar un límite del alcance se nota como un pedido borrado
 
