@@ -130,6 +130,18 @@ test('la matriz de rutas prioriza brownfield y conserva defaults reversibles', (
   assert.equal(deferred.decisionStatus, 'provisional');
 });
 
+test('verificar la ruta registrada con --answers la conserva; sin esa bandera, el cuestionario cuenta como trabajo previo', async () => {
+  const root = await temporary('verify-route');
+  await git(root, ['init', '--quiet']);
+  await writeJson(root, 'onboarding-answers.json', { guidance: 'guided', project: 'new' });
+  const first = await buildOnboardingPlan({ answersPath: 'onboarding-answers.json', targetRoot: root });
+  await writeJson(root, '.project-os/onboarding-state.json', first.state);
+  const statePath = '.project-os/onboarding-state.json';
+  const both = await buildOnboardingPlan({ answersPath: 'onboarding-answers.json', statePath, targetRoot: root });
+  assert.deepEqual([first.state.route, both.state.route], ['beginner', 'beginner']);
+  assert.equal((await buildOnboardingPlan({ statePath, targetRoot: root })).state.route, 'brownfield');
+});
+
 test('una carpeta vacía produce beginner sin mutación y answers no se confunde con producto', async () => {
   const root = await temporary('empty');
   await writeJson(root, 'answers.json', {

@@ -8,6 +8,7 @@ import {
 } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
 import { BLOCKED_ADVICE } from '../blueprint/core/project-constructor/run.mjs';
+import { CLI } from '../blueprint/core/project-constructor/status-text.mjs';
 
 // La regla: el código que ningún pedido declarado cubre debe caber en `lineas` y no tocar zona sensible.
 // Todo se calcula del diff de git; nadie lo declara. docs/CLI_GUIDE.md dice lo que esto no puede ver.
@@ -214,6 +215,15 @@ function parseScope(lines) {
 export function parseProposal(text) {
   const markdown = visibleMarkdown(text);
   return { ...parseRequests(section(markdown, 'pedido')), ...parseScope(section(markdown, 'alcance')) };
+}
+
+// Las casillas de tasks.md, como las escriba el agente: «- [ ]», «1. []», «[ ]». Con texto y ninguna casilla que se
+// entienda no se sabe si está terminado. En un comentario, una sin marcar cuenta y una marcada no.
+const BLANK = '[^\\S\\r\\n\\u2028\\u2029]*';
+const TASK = new RegExp(`^${BLANK}(?:(?:[-*+]|\\d+[.)])${BLANK})?\\[(?:${BLANK}|([xX]))\\](?!\\()${BLANK}(.*)$`, 'gm');
+export function readTasks(text) {
+  const pendientes = [...(text ?? '').matchAll(TASK)].filter(([, done]) => !done).map(([, , task]) => task);
+  return { ilegible: Boolean(text?.trim()) && pendientes.length === 0 && visibleMarkdown(text).search(TASK) < 0, pendientes };
 }
 
 function parseProof(text) {
@@ -777,7 +787,7 @@ async function review({ base: requested = null, changeId = null, closure = false
   const covering = changes.filter((change) => touched(change) && isComplete(change));
   const uncovered = ({ file }) => !covering.some((change) => covers(change, file));
   const hint = (names) => known.filter((change) => !covering.includes(change) && names.some((file) => covers(change, file))).map((change) => (
-    ` «${change.id}» cubre esta ruta, pero ${touched(change) ? 'le falta un pedido o un escenario nuevo con título' : 'este trabajo no lo actualiza: marca en su tasks.md lo que avanzaste o anota ahí el pedido'}.`
+    ` «${change.id}» cubre esta ruta, pero ${touched(change) ? 'le falta un pedido o un escenario nuevo con título' : 'este trabajo no lo actualiza: marca en su tasks.md lo que avanzaste (créalo si falta) o anota el pedido en su proposal.md'}.`
   )).join('');
   // Lo que está en una línea dudosa ya se anotó: se cita la línea en vez de pedir otra vez lo mismo.
   const doubts = (file) => changes.flatMap(({ doubtful, id }) => doubtful.filter(({ paths }) => covers({ scope: paths }, file)).map((item) => `«${id}» ya nombra lo que cambió, pero no se entiende. ${clearUp(item)}`));
@@ -834,10 +844,12 @@ async function review({ base: requested = null, changeId = null, closure = false
   const control = files.filter(({ file, previous }) => CONTROL.some((pattern) => pattern.test(file) || pattern.test(previous))).map(({ file }) => file);
   const dirty = mode === 'base' || (run && staged) ? splitNul(repository.git(['status', '--porcelain', '--no-renames', '-z'])) : [];
   const skip = run && files.every(({ file }) => NOT_CODE.some((pattern) => pattern.test(file)));
+  const unseen = base.onItself && (files.length === 0 || closure || changeId !== null);
+  const previous = unseen && repository.git(['rev-parse', '-q', '--verify', 'HEAD~1'], { allowed: [0, 1, 128] }).length > 0;
   const execution = run && !skip ? await runScripts(repository, policy.minutos, changes, files) : { findings: [], ran: [] };
   findings.push(
     ...when(control.length > 0, warn('GATE_CONTROL', `CONTROL MODIFICADO: ${list(control)}. Revísalo antes de fusionar.`, control[0])),
-    ...when(base.onItself, warn('GATE_COMMITTED_UNSEEN', `Estás en ${base.name} y no hay remoto: lo que ya tiene commit no lo reviso.`)),
+    ...when(unseen, warn('GATE_COMMITTED_UNSEEN', `Estás en ${base.name}, sin remoto: solo miro lo que no tiene commit.${previous ? ` Para revisar el último commit: ${CLI} gate --base HEAD~1` : ''}`)),
     ...when(dirty.some((entry) => mode === 'base' || entry[1] !== ' '), warn('GATE_UNCOMMITTED', `Hay trabajo sin commit y esta revisión no lo mira${run ? ', aunque los comandos corrieron con él' : ''}.`)),
     ...when(skip, warn('GATE_RUN_SKIPPED', 'No cambió código: no corrí ningún comando.')),
     ...execution.findings,

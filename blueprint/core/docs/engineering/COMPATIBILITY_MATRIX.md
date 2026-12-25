@@ -117,4 +117,4 @@ authenticates, updates, reindexes, or starts a process.
 
 Promote an advisory capability or CI job only after a stable baseline, a versioned decision, false-positive
 review, and a tested rollback. On regression, restore the previous immutable package version, run
-`project-os sync --check`, and use the transaction-specific rollback only when its hashes still match.
+`node .project-constructor/project-os.mjs sync --check`, and use the transaction-specific rollback only when its hashes still match.

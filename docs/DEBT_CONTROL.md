@@ -34,10 +34,10 @@ decisión en un flujo nuevo: recapturar puede haber restaurado la vieja.
 ## Comandos esenciales
 
 ```sh
-project-os debt capture --root . --flow mi-change --input assessment.json
-project-os debt sync --root .
-project-os debt check --root .
-project-os debt handoff --root . --plan mi-plan
+node .project-constructor/project-os.mjs debt capture --root . --flow mi-change --input assessment.json
+node .project-constructor/project-os.mjs debt sync --root .
+node .project-constructor/project-os.mjs debt check --root .
+node .project-constructor/project-os.mjs debt handoff --root . --plan mi-plan
 ```
 
 `--target` y `--root` son la misma opción. Una opción que no existe o un valor que falta termina con código 2.

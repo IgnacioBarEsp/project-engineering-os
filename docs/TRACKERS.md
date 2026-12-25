@@ -65,8 +65,10 @@ La descripción breve GitHub admite hasta 256 caracteres; Azure/Jira se limitan 
 ## Revisar y guardar el plan
 
 ```sh
-project-os tracker plan --target . --json
+node .project-constructor/project-os.mjs tracker plan --target . --json
 ```
+
+Ese lanzador existe desde la 1.1.0: [qué usar en la 1.0.0](CLI_GUIDE.md#operación-habitual).
 
 Guarda la salida JSON completa como `tracker-plan.json` dentro del target. `--request` acepta otra ruta
 local. El comando no escribe, autentica, consulta la red ni cambia Git. Si devuelve `needs-input`, resuelve
@@ -108,8 +110,8 @@ describen operaciones de la aplicación: el CLI **no introspecciona todos los pe
 los informa como `unverified`. La cuenta debe tener los permisos correspondientes del proveedor.
 
 ```sh
-project-os tracker apply --target . --plan tracker-plan.json --approval tracker-approval.json --json
-project-os tracker verify --target . --plan tracker-plan.json --json
+node .project-constructor/project-os.mjs tracker apply --target . --plan tracker-plan.json --approval tracker-approval.json --json
+node .project-constructor/project-os.mjs tracker verify --target . --plan tracker-plan.json --json
 ```
 
 Apply comprueba plan, contexto y aprobación antes de leer credenciales. Las solicitudes tienen destino
@@ -143,7 +145,7 @@ Prepara aprobación nueva con el digest original, expiración vigente y una úni
 `project.rollback` con los scopes de escritura del proveedor. La aprobación de apply no la sustituye.
 
 ```sh
-project-os tracker rollback --target . --plan tracker-plan.json --approval tracker-rollback-approval.json --json
+node .project-constructor/project-os.mjs tracker rollback --target . --plan tracker-plan.json --approval tracker-rollback-approval.json --json
 ```
 
 En un tracker existente restaura solo la descripción anterior si el snapshot todavía coincide. Nunca
