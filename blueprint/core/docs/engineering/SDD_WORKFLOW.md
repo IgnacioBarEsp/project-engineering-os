@@ -45,7 +45,7 @@ move the folder by hand: the gate fails. `npm run sdd:ready:archive -- --change 
 The report says what it compared with: where the branch left the main branch or, on the main branch, the commit
 before the proposal. There, commit the work first.
 
-It is read-only apart from what your own scripts write. It requires:
+The check is read-only apart from what your own scripts write. It requires:
 
 - [the change gate](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/CLI_GUIDE.md#compuerta-de-cambios):
   every request reaches a scenario, every new or changed scenario cites a test that exists and runs, and
