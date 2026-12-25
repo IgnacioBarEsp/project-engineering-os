@@ -9,8 +9,8 @@ Haz un commit con tu trabajo y ejecuta, en la raíz del proyecto:
 npx --yes create-project-engineering-os@1.1.0 bootstrap --adopt
 ```
 
-El comando aplica los cambios, los muestra y te dice cómo seguir y cómo deshacerlos. Para ver antes el plan
-completo sin escribir nada, agrega `--dry-run`.
+El comando aplica los cambios, dice qué archivos creó o cambió, cómo seguir y cómo deshacerlos. Para ver antes
+el plan sin escribir nada, agrega `--dry-run`; con `--diff` muestra además qué líneas cambian en tus archivos.
 
 ## Qué hace con tus archivos
 

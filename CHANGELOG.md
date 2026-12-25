@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `bootstrap`, `sync` y `upgrade` ya no imprimen el contenido de cada archivo: dicen cuáles crean, cambian, borran,
+  chocan y conservan, cómo deshacerlo y qué falta, en unos 3 KB en vez de más de 200. `--diff` muestra también el
+  contenido, y `--json` no cambia (#257).
 - `AGENTS.md` baja de 18,8 KB a menos de 5 KB y pasa a ser el único archivo con instrucciones. `CLAUDE.md` solo
   lo importa. La matriz de capacidades queda en `.project-os/harness-capabilities.json`, y las instrucciones ya
   no prohíben elegir framework. `.project-os/permissions.json` manda sobre ellas, y lo que tu proyecto prohíbe

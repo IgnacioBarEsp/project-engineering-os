@@ -1,0 +1,5 @@
+- [x] 1.1 Pruebas que fallan primero: tamaño, nombres completos, `--diff`, recuperación que funciona al seguirla.
+- [x] 1.2 Salida corta en `src/cli.mjs` y `src/adoption.mjs`; `--diff`; quienes leían el texto siguen funcionando.
+- [x] 1.3 Comparación con la versión anterior: mismo `--json`, mismos códigos y mismo contenido con `--diff`.
+- [ ] 1.4 Mutaciones, suite completa, comprobaciones del repositorio y fixture.
+- [ ] 1.5 Revisión adversarial en contexto limpio, con sus hallazgos resueltos.

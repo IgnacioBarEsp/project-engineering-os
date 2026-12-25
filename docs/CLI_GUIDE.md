@@ -237,6 +237,11 @@ check obligatorio en la protección de la rama; eso solo lo puedes hacer tú en 
 
 ## Resultados y códigos de salida
 
+`bootstrap`, `sync` y `upgrade` dicen qué archivos crean, cambian, borran y conservan, cuáles chocan y por qué,
+cómo deshacerlo y qué falta. No imprimen el contenido: para verlo, agrega `--diff`, con `--check`, con
+`--dry-run` o al aplicar. Desde un script de npm va después de `--`: `npm run project-os:sync:check -- --diff`.
+`--json` siempre trae el contenido.
+
 `sync --check` distingue tres resultados:
 
 - `IN_SYNC` (`0`): el estado administrado coincide.
@@ -244,7 +249,8 @@ check obligatorio en la protección de la rama; eso solo lo puedes hacer tú en 
   perfiles activos y formato del estado coinciden. El CLI explica el origen distinto, informa el hash
   guardado y el observado, no propone operaciones y no escribe en el destino. No requiere reparación.
 - `DRIFT` (`1`): existe deriva real en archivos, configuración u otro campo del estado. Revisa las
-  operaciones y diferencias antes de decidir si aplicas `sync`.
+  operaciones y diferencias antes de decidir si aplicas `sync`. Si alguien editó un archivo de PEOS, la salida
+  dice cuál y cómo recuperarlo.
 
 La salida `--json` incluye `plan.stateChanges`, una lista con `field`, `saved` y `observed` para cada
 campo de estado cambiado. La salida humana nombra los mismos campos y valores; no deja un `state=update`

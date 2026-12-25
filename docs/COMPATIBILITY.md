@@ -92,6 +92,8 @@ Fuentes de lectura de `AGENTS.md`, consultadas el 2026-12-24:
 
 ### Actualizar un proyecto creado con 1.0.0
 
+`upgrade --check` nombra cada archivo que crea, cambia, borra o conserva; con `--diff` muestra también el contenido.
+
 `upgrade` retira `OPENCODE.md`, `.opencode/project-os.md`, `.cursor/rules/project-os.mdc`,
 `.claude/rules/project-os.md` y `.github/instructions/project-os.instructions.md` si nadie los editó. Si
 alguno tiene cambios, se detiene sin escribir nada y lo nombra. Pasa tu texto a `.project-os/instructions.md`,
