@@ -7,14 +7,27 @@ operación del constructor oculte riesgos pendientes.
 ## Requirements
 ### Requirement: Residual findings are classified, not narrated
 
-Every SDD close SHALL capture an immutable assessment, including a clean result. Warnings and scanner
-output SHALL remain candidates until evidence classifies, refutes, resolves or exceptions them.
+An SDD close that found something SHALL capture it in an immutable assessment. A close with no findings
+SHALL NOT need one, and an absent assessment SHALL NOT hide open Blockers or Majors recorded by that flow.
+Warnings and scanner output SHALL remain candidates until evidence classifies, refutes, resolves or exceptions them.
 
 #### Scenario: A candidate cannot be verified
 
 - **WHEN** current evidence does not establish impact
 - **THEN** it is not charged as technical debt
 - **AND** the assessment records the classification and evidence
+
+#### Scenario: A close found nothing (P1)
+
+- **WHEN** debt is configured and the change has no assessment and no open Blocker or Major in the registry
+- **THEN** the pre-archive gate passes and states that no finding was recorded
+- **PRUEBA** `test/debt/gates.test.mjs` :: pre-archive: sin hallazgos no hace falta assessment
+
+#### Scenario: The assessment of a serious finding disappears (P2)
+
+- **WHEN** the registry keeps an open Blocker or Major from a change whose assessment is missing
+- **THEN** the pre-archive gate fails and names the finding
+- **PRUEBA** `test/debt/gates.test.mjs` :: pre-archive: borrar el assessment no esconde un Major abierto
 
 ### Requirement: Budget pauses the owning plan
 
@@ -40,7 +53,7 @@ upgrade or rollback unless they were explicit operations with verified backups.
 
 ### Requirement: Upstream closes work through captured debt evidence
 
-The upstream SHALL maintain configured policy, registry and captured assessments independently of consumer seeds. Historical imports SHALL preserve source evidence and document ownership normalization. Its validation SHALL fail if debt configuration disappears, and readiness archive SHALL require a captured assessment for each change. Historical reconciliation SHALL identify the intended existing registry ID explicitly, preserve prior immutable assessments and unrelated items, and distinguish historical evidence from current verification. A partial reconciliation SHALL NOT imply completion of its remaining remediation backlog.
+The upstream SHALL maintain configured policy, registry and captured assessments independently of consumer seeds. Historical imports SHALL preserve source evidence and document ownership normalization. Its validation SHALL fail if debt configuration disappears, and readiness archive SHALL report the debt recorded for each change. Historical reconciliation SHALL identify the intended existing registry ID explicitly, preserve prior immutable assessments and unrelated items, and distinguish historical evidence from current verification. A partial reconciliation SHALL NOT imply completion of its remaining remediation backlog.
 
 #### Scenario: Previously resolved historical debt
 
