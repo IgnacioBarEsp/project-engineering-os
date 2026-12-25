@@ -85,7 +85,7 @@ test('si otro programa retiene la copia o una carpeta suya, el PR se abre igual 
     holder.kill();
     await new Promise((resolve) => { holder.once('close', resolve); });
     assert.equal(pullRequest.created, index === 0);
-    const [, command] = notices.at(-1).match(/^Otro programa está usando la copia temporal: cuando termine, bórrala con `git (.*project-os-copia-\w+")`\.$/);
+    const [, command] = notices.at(-1).match(/^Otro programa está usando la copia temporal: cuando termine, bórrala con `git (-c core\.longpaths=true worktree remove .*project-os-copia-\w+")`\.$/);
     git(world.root, ...command.match(/"[^"]+"|\S+/g).map((word) => word.replaceAll('"', '')));
     assert.deepEqual([await readdir(process.env.TEMP), git(world.root, 'worktree', 'list').split('\n').length], [[], 1]);
   }

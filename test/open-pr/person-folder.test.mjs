@@ -10,6 +10,9 @@ import { CHANGES, OPSX_FILE } from './small-upgrade.mjs';
 test('con trabajo a medias en la carpeta, el PR sale igual y nada de eso cambia ni se publica', TIMEOUT, async () => {
   const world = await project();
   const { root } = world;
+  // Una etiqueta sin subir, que Git subiría con el PR si la persona lo pidió así para sus commits.
+  git(root, 'tag', '-a', 'privada', '-m', 'mía');
+  git(root, 'config', 'push.followTags', 'true');
   // Una rama que solo difiere en mayúsculas, un stash, commits sin subir y sin saber qué hay en GitHub.
   git(root, 'switch', '-qc', BRANCH.replace('chore', 'Chore'));
   await put(root, 'app/rama.txt', 'mío\n');
@@ -32,7 +35,7 @@ test('con trabajo a medias en la carpeta, el PR sale igual y nada de eso cambia 
 
   assert.equal((await world.upgrade()).pullRequest.created, true);
   await untouched(world, was);
-  assert.deepEqual(world.remoteBranches(), [BRANCH, 'main']);
+  assert.deepEqual([world.remoteBranches(), git(world.remote, 'tag')], [[BRANCH, 'main'], '']);
   assert.equal(git(root, 'log', '--format=%s', `origin/${BRANCH}`), `chore(project-os): upgrade to v${CONSTRUCTOR_VERSION}\nproyecto`);
   assert.equal(git(root, 'ls-tree', '-r', '--name-only', `origin/${BRANCH}`).includes('privado'), false);
 });

@@ -8,7 +8,7 @@ import { humanPlan } from '../src/cli.mjs';
 import { runUpgrade } from '../src/commands.mjs';
 import { STATE_RELATIVE_PATH } from '../src/constants.mjs';
 import { runUpgradePullRequest } from '../src/git-upgrade-pr.mjs';
-import { BRANCH, TIMEOUT, URL_PR, caught, failed, opsxTargets, photo, project, put, untouched } from './open-pr/helpers.mjs';
+import { BRANCH, HAND, TIMEOUT, URL_PR, caught, failed, git, opsxTargets, photo, project, put, read, untouched } from './open-pr/helpers.mjs';
 import { CHANGES, OPSX_FILE } from './open-pr/small-upgrade.mjs';
 
 const planned = async (root) => [
@@ -65,6 +65,12 @@ test('--open-pr abre el PR solo con los archivos del plan, también los de carpe
 test('sin OpenSpec instalado abre el PR y dice qué hacer después de fusionarlo', TIMEOUT, async () => {
   const world = await project(null, { real: true });
   await rm(path.join(world.root, 'node_modules'), { recursive: true });
+  // Si la actualización se corta a la mitad, tampoco queda nada.
+  const halfway = await caught(world.upgrade({ injectFailureAfter: 3 }));
+  assert.equal(halfway.code, 'INJECTED_FAILURE');
+  // Lo que se borra con la copia no sirve de consejo.
+  assert.doesNotMatch(`${halfway.details} ${halfway.remediation}`, /project-os-copia-|--transaction|transaction=|reanudar|null/);
+  assert.match(halfway.remediation, HAND);
   const { notices } = await world.upgrade();
   assert.equal(world.published().includes('.claude/commands/opsx/apply.md'), false);
   assert.match(notices.join('\n'), /^con el PR ya fusionado, sigue esto\. Los comandos de OpenSpec .*`npm ci.* Después ejecuta `node "node_modules\/[\w-]+\/bin\/project-os\.mjs" opsx-adapt --target \.`\.$/);
@@ -77,4 +83,25 @@ test('una carpeta con otras mayúsculas no impide abrir el PR', TIMEOUT, async (
   await world.upgrade();
   const lower = (names) => names.map((name) => name.toLowerCase()).sort();
   assert.deepEqual(lower(world.published()), lower([STATE_RELATIVE_PATH, OPSX_FILE, ...Object.keys(CHANGES)]));
+});
+
+
+test('si GitHub tiene una versión más nueva de PEOS, o ninguna, lo dice y no escribe', TIMEOUT, async () => {
+  const world = await project(async (root) => {
+    const state = JSON.parse(await read(root, STATE_RELATIVE_PATH));
+    await put(root, STATE_RELATIVE_PATH, JSON.stringify({ ...state, packageVersion: '99.0.0' }));
+  }, { real: true });
+  const newer = await caught(world.upgrade());
+  assert.equal(newer.code, 'CLI_OUTDATED');
+  assert.equal(newer.remediation, 'Ejecuta `npx --yes create-project-engineering-os@99.0.0 upgrade --target . --apply --open-pr`. No se escribió nada. Tu carpeta no cambió. No se publicó nada.');
+
+  // PEOS está en la carpeta, pero nadie lo subió.
+  git(world.root, 'rm', '-rq', '--cached', '.project-constructor');
+  git(world.root, 'commit', '-qm', 'sin PEOS');
+  git(world.root, 'push', '-q', 'origin', 'main');
+  const was = await photo(world.root);
+  const none = await caught(world.upgrade());
+  assert.deepEqual([none.code, none.remediation], ['UPGRADE_PR_BASE_WITHOUT_PEOS', 'Si ya lo tienes en tu carpeta, súbelo a esa rama y repite el comando. Tu carpeta no cambió. No se publicó nada.']);
+  assert.equal(world.pushes(), 0);
+  await untouched(world, was);
 });

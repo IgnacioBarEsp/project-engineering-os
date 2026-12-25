@@ -47,6 +47,8 @@ test('un hook que necesita la carpeta detiene el PR, y la orden a mano lo termin
   });
   const { root } = world;
   git(root, 'config', 'core.hooksPath', '.husky');
+  git(root, 'tag', '-a', 'privada', '-m', 'mía', 'main');
+  git(root, 'config', 'push.followTags', 'true');
   const before = tips(root);
   for (const shell of SHELLS) {
     const was = await photo(root);
@@ -58,7 +60,7 @@ test('un hook que necesita la carpeta detiene el PR, y la orden a mano lo termin
     const { gh, npx, output } = await paste(world, order(text(error)), { shell });
     assert.deepEqual(npx, [`--yes create-project-engineering-os@${CONSTRUCTOR_VERSION} upgrade --target . --apply`], output);
     assert.deepEqual(gh.map((line) => line.replaceAll('"', '')), [`pr create --base main --head ${BRANCH} --title ${TITLE} --body Actualiza PEOS a ${CONSTRUCTOR_VERSION}.`], output);
-    assert.deepEqual(world.published(), [STATE_RELATIVE_PATH, OPSX_FILE, ...Object.keys(CHANGES)].sort());
+    assert.deepEqual([world.published(), git(world.remote, 'tag')], [[STATE_RELATIVE_PATH, OPSX_FILE, ...Object.keys(CHANGES)].sort(), '']);
     assert.deepEqual([tips(root), git(root, 'branch', '--show-current'), git(root, 'status', '--porcelain')], [before, 'mía', '']);
     git(world.remote, 'branch', '-qD', BRANCH);
     git(root, 'update-ref', '-d', `refs/remotes/origin/${BRANCH}`);

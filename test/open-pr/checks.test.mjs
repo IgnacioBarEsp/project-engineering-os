@@ -41,6 +41,7 @@ test('los hooks del proyecto corren en la copia, y se dice cuando no están en G
     assert.equal(error.code, code);
     assert.match(error.details[0], new RegExp(`^${detail}`));
     assert.match(error.remediation, HAND);
+    assert.equal(error.remediation.includes('Si es un hook que necesita algo que no está en GitHub, hazlo a mano'), code !== 'UPGRADE_PR_BY_HAND');
     assert.deepEqual([await was(), world.remoteBranches()], [before, ['main']]);
     await rm(path.join(world.root, '.git/hooks', name));
   }
