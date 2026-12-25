@@ -338,6 +338,14 @@ test('design.md no se exige en lo que el dueño dijo que no es sensible', async 
   const agreed = await own.close();
   expectPass(agreed);
   assert.equal(find(agreed, 'gate.GATE_SENSITIVE_COVERED'), undefined);
+  own.write('.project-os/gate.json', { noSensible: ['src/cart/session.js'], sensible: ['src/cart/total.js'] });
+  own.commit();
+  assert.ok(failures(await own.close()).includes('change.design'));
+
+  // En una rama, si la política de la principal está rota, se avisa.
+  const broken = finished({ '.project-os/gate.json': '{' });
+  broken.write('.project-os/gate.json', {});
+  assert.equal(find(await broken.close(), 'gate.GATE_POLICY_INVALID').status, 'WARN');
 });
 
 test('design.md se exige en las rutas sensibles del proyecto y al mover un archivo, no por lo que toca otro cambio', async () => {

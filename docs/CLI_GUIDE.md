@@ -169,7 +169,8 @@ borrar y mover, y el mensaje cita la línea.
   dentro de `## Alcance` o a su misma altura, como `## No tocar`.
 - Una viñeta «No tocar» con su ruta puede colgar de otra: la de arriba se permite y la de abajo no.
 - Gana la ruta más específica. Para abrir una parte, ponla en su propia línea: ``- `src/legado/nuevo/**` ``. Sale un aviso
-  con lo que decía. Si lo prohibido es justo ese archivo, hay que quitar la línea.
+  con lo que decía. Si lo prohibido es justo ese archivo, hay que quitar la línea. Si lo prohíbe un cambio de otro trabajo,
+  súmala en la rama principal y tráela: tocarlo en tu rama obliga a cerrarlo.
 - Rige desde que está escrito. Lo que ya tenía commit antes, o llega al unir otra rama que no lo tenía, no cuenta; volver a
   tocarlo, sí. Quitar la línea para tocar el archivo y devolverla después también cuenta.
 - Si una línea con ruta niega o exceptúa de otra forma, como ``- `src/a/**` sin `src/b/**` `` o ``- `!src/b/**` ``, no

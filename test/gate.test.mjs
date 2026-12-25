@@ -1029,7 +1029,7 @@ test('bucle 3: cambiar el script de pruebas necesita a la persona', async () => 
   repo.solve('export const total = () => "suma";\n', '// suma IVA\n');
   repo.write('package.json', '{"type":"module","scripts":{"test":"exit 0"}}\n');
   const result = await repo.gate(FINISHED);
-  expect(result, 'FALTA_PERSONA', /PERSONA En package\.json el comando «test» pasó de node --test a exit 0/, /FALLA El comando de pruebas no comprueba nada: «exit 0»/);
+  expect(result, 'FALTA_PERSONA', /PERSONA En package\.json el comando «test» pasó de node --test a exit 0/, /FALLA No corrí test\/precio\.test\.js: el comando «test» de package\.json no comprueba nada: «exit 0»/);
   assert.equal(result.exitCode, 3);
   assert.equal(result.fallas.find(({ codigo }) => codigo === 'GATE_SCRIPT_CHANGED').arregla, 'persona');
 });
@@ -1650,6 +1650,18 @@ test('lo que un cambio abierto prohíbe rige desde que está escrito, lo actuali
     repo.commit();
     if (branch === 'trabajo') for (const options of [{}, { base: 'main' }]) expect(await repo.gate(options), 'FALTA_PERSONA', asks);
   }
+  // Tocar aquí ese otro cambio obligaría a cerrarlo: la salida es ampliarlo en la rama principal y traerla.
+  const other = steps(forbid);
+  main(other);
+  other.touch();
+  other.commit();
+  expect(await other.gate({ base: 'main', closure: true }), 'FALTA_PERSONA', /Si sí, pide que en «## Alcance» de openspec\/changes\/web\/proposal\.md, en la rama principal, dejen esa línea y sumen: - `src\/legado\/a\.js`\./);
+  other.git('checkout', '-q', 'main');
+  other.write(PROPOSAL, other.read(PROPOSAL).replace('- No tocar', '- `src/legado/a.js`\n- No tocar'));
+  other.commit();
+  other.git('checkout', '-q', 'trabajo');
+  other.git('merge', '-q', '--no-edit', 'main');
+  expect(await other.gate({ base: 'main', closure: true }), 'PASA');
   // Lo que ya tenía commit cuando se escribió no choca; volver a tocarlo, sí.
   const before = steps(touch, forbid);
   for (const options of [{}, { base: 'main' }]) assert.doesNotMatch((await before.gate(options)).text, /no se toca/);

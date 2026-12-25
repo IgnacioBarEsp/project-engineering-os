@@ -77,7 +77,7 @@ With `--run`, the gate SHALL also run the `test` script of every versioned or ne
 
 ### Requirement: Dropping a sensitive area is seen by the person
 
-Removing or narrowing a path of `sensible`, or adding one to `noSensible`, SHALL exit 3 in the working folder until committed, and with `--cambio` until merged; with `--staged` or `--base` it SHALL be a warning that names the path. `noSensible` SHALL accept only a file or a folder of two or more levels, without wildcards, and SHALL name what it rejects. Closing on the main branch SHALL use the policy that branch has now.
+Removing or narrowing a path of `sensible`, or adding one to `noSensible`, SHALL exit 3 in the working folder until committed, and with `--cambio` until merged; with `--staged` or `--base` it SHALL be a warning that names the path. `noSensible` SHALL accept only a file or a folder of two or more levels, without wildcards, and SHALL name what it rejects. Closing on the main branch SHALL use the policy that branch has now, plus what `sensible` listed before the change.
 
 #### Scenario: The agent opens its own door (P1)
 - **WHEN** the same work edits a sensitive file and lists it in `noSensible`

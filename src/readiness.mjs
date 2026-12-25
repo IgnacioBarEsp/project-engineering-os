@@ -266,8 +266,8 @@ function inspectWork(root, folder) {
       from: start ? `${start.slice(0, 7)}, lo que había antes de este cambio` : `${main.name} ${main.commit.slice(0, 7)}`,
       main: main.name,
       pending,
-      policy: readPolicy(policyAt(start ? main.head : main.tip)).policy,
-      policyFrom: start && main.head, // En la principal vale la de hoy.
+      // En la principal vale la de hoy, y lo que ya era sensible antes: quitarlo en el propio cambio no lo evita.
+      policy: start ? { ...readPolicy(policyAt(main.head)).policy, sensible: [start, main.head].flatMap((commit) => readPolicy(policyAt(commit)).policy.sensible) } : readPolicy(policyAt(main.tip)).policy,
       start,
     };
   } catch {
@@ -390,7 +390,7 @@ async function archiveReport({ change, root, runLocal, runner }) {
 
   // Las pruebas pueden tardar: solo corren si lo demás ya está bien.
   const run = results.every(({ status }) => status !== 'FAIL');
-  const gate = await runGate({ base: work?.start ?? null, changeId: change, policyFrom: work?.policyFrom ?? null, run, targetRoot: root });
+  const gate = await runGate({ base: work?.start ?? null, changeId: change, policy: work?.start ? work.policy : null, run, targetRoot: root });
   const findings = [...gate.fallas, ...gate.avisos].map((finding) => reviewFinding(finding, { pending: work?.pending ?? [], root }));
   results.push(...findings);
   if (run && findings.every(({ status }) => status !== 'FAIL')) {

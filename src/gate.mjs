@@ -375,14 +375,15 @@ function touchedAfterBan(repository, from, to, proposals) {
 }
 
 // Lo que un cambio abierto prohíbe, lo actualice o no este trabajo: o se devuelve, o la persona acepta y la ruta se suma al alcance.
-// Si otro cambio ya la pedía en la rama principal, se dice y no frena; uno que nace aquí no la abre.
-function reviewForbidden(change, covering, names) {
+// Si otro cambio ya la pedía en la rama principal, se dice y no frena; uno que nace aquí no la abre. El de otro trabajo (`elsewhere`)
+// se amplía en la rama principal: tocarlo aquí obligaría a cerrarlo.
+function reviewForbidden(change, covering, names, elsewhere) {
   return change.forbidden.flatMap(({ line, path }) => {
     const asked = covering.filter((other) => other !== change).flatMap(({ former }) => inside(former, path, true));
     const touched = names.filter((name) => bans(change, path, name));
     const open = touched.filter((name) => !contains(name, path));
     const item = ask('GATE_FORBIDDEN', `«${change.id}» dice que esto no se toca, y cambió: ${list(touched)}. La línea: ${line}`,
-      `¿lo pediste tú? Si no, pide que lo devuelvan. Si sí, pide que en «## Alcance» de ${change.proposal} ${open.length > 0 ? `dejen esa línea y sumen: ${list(open.map((name) => `- \`${name}\``))}` : 'quiten esa línea'}.`, touched[0]);
+      `¿lo pediste tú? Si no, pide que lo devuelvan. Si sí, pide que en «## Alcance» de ${change.proposal}${elsewhere ? ', en la rama principal,' : ''} ${open.length > 0 ? `dejen esa línea y sumen: ${list(open.map((name) => `- \`${name}\``))}` : 'quiten esa línea'}.`, touched[0]);
     return when(touched.length > 0, touched.every((name) => covers({ scope: asked }, name)) ? forThePerson(item) : item);
   });
 }
@@ -738,7 +739,7 @@ function reviewBehind(repository, { commit, name, tip }, { id, requests }) {
   ));
 }
 
-async function review({ base: requested = null, changeId = null, closure = false, policyFrom = null, run = false, staged = false, targetRoot }) {
+async function review({ base: requested = null, changeId = null, closure = false, policy: given = null, run = false, staged = false, targetRoot }) {
   if (staged && requested !== null) {
     throw cannotCompare('GATE_MODE_CONFLICT', '--staged y --base no van juntos.', 'Usa --staged al hacer commit y --base en la CI.');
   }
@@ -763,7 +764,7 @@ async function review({ base: requested = null, changeId = null, closure = false
   const seeds = findSeeds(repository, mode, [...all, ...uncommitted].map(({ file }) => file));
   const [branch, pending] = [all, uncommitted].map((entries) => entries.filter(({ file }) => !seeds.has(file)));
   const [files, from] = mode === 'staged' ? [pending, base.head] : [branch, base.commit];
-  const { invalid, policy } = readPolicy(policyAt(policyFrom ?? base.tip)); // Subir el límite en la propuesta no sirve para pasar.
+  const { invalid, policy } = given ? { policy: given } : readPolicy(policyAt(base.tip)); // Subir el límite en la propuesta no sirve para pasar.
   const proposed = readPolicy(readFiles(repository, mode, [POLICY]).get(POLICY));
   const known = readChanges(repository, mode, branch, base.commit);
   const asked = known.filter(({ id }) => id === changeId);
@@ -808,7 +809,7 @@ async function review({ base: requested = null, changeId = null, closure = false
     ...files.filter((entry) => !uncovered(entry) && zoneOf(entry, policy)).map((entry) => (
       warn('GATE_SENSITIVE_COVERED', `PARA LA PERSONA: el alcance de ${list(covering.filter((change) => covers(change, entry.file)).map(({ id }) => `«${id}»`))} incluye ${entry.file}, que tiene que ver con ${zoneOf(entry, policy)}. ¿Lo pediste?`, entry.file)
     )),
-    ...known.flatMap((change) => reviewForbidden(change, covering, barred.filter((name) => loose(name) || late(name)))),
+    ...known.flatMap((change) => reviewForbidden(change, covering, barred.filter((name) => loose(name) || late(name)), !changes.includes(change))),
     ...when(repository.nested, warn('GATE_NESTED', `PEOS está en ${repository.nested}, dentro de un repositorio mayor. Solo leo ${CHANGES} en la raíz del repositorio: los cambios de esa subcarpeta no cubren nada.`)),
     ...when(total > policy.lineas, warn('GATE_BRANCH_TOTAL', `En esta rama llevas ${total} de ${policy.lineas} líneas sin anotar; la CI lo pedirá al unir.`)),
     ...changes.flatMap((change) => [...reviewScope(change), ...reviewBlind(repository, change, names)]),
