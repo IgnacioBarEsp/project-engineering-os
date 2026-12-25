@@ -59,6 +59,9 @@ jobs:
         run: npm run check:audit
       - name: Verify quarantine and scoped exception
         run: npm run check:install-policy
+      # The v* tag cannot be moved, so a release that does not pack must fail here and not after tagging.
+      - name: Pack and smoke the release without publishing
+        run: npm run pack:verify
 
   companion:
     name: CI / Companion / ${{ matrix.os }}
