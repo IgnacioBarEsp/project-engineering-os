@@ -14,18 +14,19 @@ import {
   resolveInside,
 } from './paths.mjs';
 import { preflightTarget } from './preflight.mjs';
-import { atomicWrite } from './transaction.mjs';
+import { atomicWrite, removeTemporaries } from './transaction.mjs';
 import {
+  ACTIVE_STATUSES,
   checkLocalOpenSpec,
   desiredBlockText,
   findOpsxGeneratedFiles,
   loadOpsxContract,
+  opsxRecovery,
+  readOpsxJournal,
   rewriteBareOpenSpecCommands,
 } from './opsx-check.mjs';
 
 const TRANSACTION_ROOT = OPSX_TRANSACTIONS_RELATIVE_PATH;
-const ACTIVE_STATUSES = new Set(['applying', 'failed', 'rolling-back']);
-const TERMINAL_STATUSES = new Set(['completed', 'rolled-back']);
 
 function transactionRelative(transactionId, suffix) {
   return `${TRANSACTION_ROOT}/${transactionId}/${suffix}`;
@@ -193,39 +194,6 @@ async function writeJournal(targetRoot, journal) {
   );
 }
 
-async function readJournal(targetRoot, transactionId) {
-  const relative = transactionRelative(transactionId, 'journal.json');
-  let journal;
-  try {
-    journal = JSON.parse(await readFile(resolveInside(targetRoot, relative), 'utf8'));
-  } catch (error) {
-    throw new ConstructorError(
-      'OPSX_TRANSACTION_CORRUPT',
-      `No se puede leer ${relative}.`,
-      {
-        cause: error,
-        details: [error.message],
-      },
-    );
-  }
-  if (
-    journal?.schemaVersion !== '1.0.0'
-    || journal.id !== transactionId
-    || journal.command !== 'opsx-adapt'
-    || !Array.isArray(journal.operations)
-    || (
-      !ACTIVE_STATUSES.has(journal.status)
-      && !TERMINAL_STATUSES.has(journal.status)
-    )
-  ) {
-    throw new ConstructorError(
-      'OPSX_TRANSACTION_CORRUPT',
-      `${relative} no cumple el contrato de journal OPSX.`,
-    );
-  }
-  return journal;
-}
-
 async function rollbackJournal(targetRoot, journal) {
   const restore = [];
   for (const operation of [...journal.operations].reverse()) {
@@ -238,8 +206,7 @@ async function rollbackJournal(targetRoot, journal) {
         'OPSX_ROLLBACK_CONFLICT',
         `${operation.target} cambió después de la ejecución parcial.`,
         {
-          remediation:
-            'Preserve la edición y restaure manualmente el hash esperado antes de reintentar.',
+          remediation: `${opsxRecovery(journal.id)} Su edición se conserva.`,
         },
       );
     }
@@ -248,6 +215,7 @@ async function rollbackJournal(targetRoot, journal) {
       throw new ConstructorError(
         'OPSX_BACKUP_INVALID',
         `El backup de ${operation.target} no coincide con su hash.`,
+        { remediation: opsxRecovery(journal.id) },
       );
     }
     restore.push({ content: backup, operation });
@@ -278,17 +246,16 @@ async function recoverIncompleteTransactions(targetRoot) {
     }
     throw error;
   }
-  const recovered = [];
+  // Se leen todos antes de revertir: un journal roto detiene la orden sin cambiar nada.
+  const journals = [];
   for (const entry of entries
     .filter((candidate) => candidate.isDirectory())
     .sort((left, right) => right.name.localeCompare(left.name))) {
-    const journal = await readJournal(targetRoot, entry.name);
-    if (ACTIVE_STATUSES.has(journal.status)) {
-      await rollbackJournal(targetRoot, journal);
-      recovered.push(journal.id);
-    }
+    journals.push(await readOpsxJournal(targetRoot, entry.name));
   }
-  return recovered;
+  const active = journals.filter((journal) => ACTIVE_STATUSES.has(journal?.status));
+  for (const journal of active) await rollbackJournal(targetRoot, journal);
+  return active.map(({ id }) => id);
 }
 
 async function executeOpsxPlan({
@@ -394,6 +361,8 @@ export async function runOpsxAdapt({
     );
   }
   const plan = await buildOpsxAdaptPlan(preflight.target, contract);
+  // Un corte deja temporales de PEOS junto a los archivos generados; con o sin journal, se retiran aquí.
+  await removeTemporaries(preflight.target, { operations: plan.generatedFiles.map((target) => ({ target })) });
   const parsedFailureAfter = injectFailureAfter === null
     ? null
     : Number.parseInt(String(injectFailureAfter), 10);

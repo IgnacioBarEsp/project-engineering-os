@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "flow": "opsx-without-journal",
+  "date": "2026-12-24",
+  "kind": "remediation",
+  "result": "clean",
+  "candidates": [],
+  "notes": "Sin deuda nueva. Los dos cortes que ya existían, en la adopción y en rollback, tienen dueño en #253."
+}

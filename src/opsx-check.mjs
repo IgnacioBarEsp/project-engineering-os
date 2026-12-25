@@ -5,6 +5,7 @@ import {
 } from 'node:fs/promises';
 
 import { toolchainRecovery } from './adoption.mjs';
+import { OPSX_TRANSACTIONS_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
 import { readJsonFile } from './json.mjs';
@@ -25,9 +26,52 @@ import { readInstalledState } from './state.mjs';
 import { inspectLocalPackage, PINNED_OPENSPEC_VERSION, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 export const OPSX_CONTRACT_PATH = '.project-os/openspec-ownership.json';
-const ADAPT_RECOVERY = 'Ejecute `project-constructor opsx-adapt --target .`.';
+const ADAPT_RECOVERY = 'Ejecute `project-os opsx-adapt --target .` (con los scripts de PEOS, `npm run project-os:opsx:adapt`).';
 const LOCAL_OPEN_SPEC = 'node ./.project-constructor/openspec.mjs';
 const REQUIRED_WORKFLOWS = Object.freeze(['apply', 'archive', 'propose']);
+
+export const ACTIVE_STATUSES = new Set(['applying', 'failed', 'rolling-back']);
+const TERMINAL_STATUSES = new Set(['completed', 'rolled-back']);
+
+// Mover la carpeta basta: opsx-adapt recalcula sus cambios sobre los archivos que encuentre.
+export const opsxRecovery = (transactionId) => (
+  `Mueva ${OPSX_TRANSACTIONS_RELATIVE_PATH}/${transactionId} fuera de ${OPSX_TRANSACTIONS_RELATIVE_PATH} y repita la misma orden.`
+);
+
+// opsx-adapt y opsx-check leen el journal con esta misma función. Devuelve null si no existe: antes de guardarlo
+// solo se escriben copias, así que esa transacción no cambió ningún archivo del proyecto.
+export async function readOpsxJournal(targetRoot, transactionId) {
+  const relative = `${OPSX_TRANSACTIONS_RELATIVE_PATH}/${transactionId}/journal.json`;
+  const remediation = opsxRecovery(transactionId);
+  let journal;
+  try {
+    journal = JSON.parse(await readFile(resolveInside(targetRoot, relative), 'utf8'));
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw new ConstructorError('OPSX_TRANSACTION_CORRUPT', `No se puede leer ${relative}.`, {
+      cause: error,
+      details: [error.message],
+      remediation,
+    });
+  }
+  if (
+    journal?.schemaVersion !== '1.0.0'
+    || journal.id !== transactionId
+    || journal.command !== 'opsx-adapt'
+    || !Array.isArray(journal.operations)
+    || (
+      !ACTIVE_STATUSES.has(journal.status)
+      && !TERMINAL_STATUSES.has(journal.status)
+    )
+  ) {
+    throw new ConstructorError(
+      'OPSX_TRANSACTION_CORRUPT',
+      `${relative} no cumple el contrato de journal OPSX.`,
+      { remediation },
+    );
+  }
+  return journal;
+}
 
 function check(id, status, summary, cause, remediation = null, evidence = {}) {
   return {
@@ -349,7 +393,7 @@ async function walkFiles(targetRoot, relativeDirectory = '') {
 }
 
 async function checkOpsxTransactions(targetRoot) {
-  const relativeRoot = '.project-constructor/opsx-transactions';
+  const relativeRoot = OPSX_TRANSACTIONS_RELATIVE_PATH;
   const absoluteRoot = resolveInside(targetRoot, relativeRoot);
   let entries;
   try {
@@ -368,31 +412,22 @@ async function checkOpsxTransactions(targetRoot) {
       'FAIL',
       'No se pudieron inspeccionar las transacciones OPSX.',
       error.message,
-      ADAPT_RECOVERY,
+      `Compruebe que ${relativeRoot} sea una carpeta y se pueda leer.`,
     );
   }
 
   const incomplete = [];
   const corrupt = [];
+  let remediation;
   for (const entry of entries
     .filter((candidate) => candidate.isDirectory())
     .sort((left, right) => left.name.localeCompare(right.name))) {
-    const relative = `${relativeRoot}/${entry.name}/journal.json`;
-    const journal = await readJsonFile(
-      resolveInside(targetRoot, relative),
-      { label: relative, optional: true },
-    ).catch(() => null);
-    if (
-      !journal
-      || journal.schemaVersion !== '1.0.0'
-      || journal.id !== entry.name
-      || journal.command !== 'opsx-adapt'
-    ) {
-      corrupt.push(relative);
-    } else if (['applying', 'failed', 'rolling-back'].includes(journal.status)) {
-      incomplete.push(journal.id);
-    } else if (!['completed', 'rolled-back'].includes(journal.status)) {
-      corrupt.push(relative);
+    try {
+      const journal = await readOpsxJournal(targetRoot, entry.name);
+      if (ACTIVE_STATUSES.has(journal?.status)) incomplete.push(journal.id);
+    } catch (error) {
+      corrupt.push(`${relativeRoot}/${entry.name}/journal.json`);
+      remediation ??= error.remediation;
     }
   }
   return incomplete.length === 0 && corrupt.length === 0
@@ -409,7 +444,7 @@ async function checkOpsxTransactions(targetRoot) {
       'FAIL',
       'Hay transacciones OPSX incompletas o corruptas.',
       [...incomplete, ...corrupt].join(', '),
-      ADAPT_RECOVERY,
+      remediation ?? ADAPT_RECOVERY,
       { corrupt, incomplete },
     );
 }
@@ -637,7 +672,7 @@ export async function runOpsxCheck({
       'FAIL',
       'Hay archivos OPSX que invocan openspec sin el wrapper local.',
       bareFiles.join(', '),
-      'Ejecute `project-constructor opsx-adapt --target .` después de instalar OpenSpec local.',
+      ADAPT_RECOVERY,
     ));
 
   if (contract.managedBlocks.length === 0) {
