@@ -4,6 +4,7 @@ import {
   readdir,
 } from 'node:fs/promises';
 
+import { toolchainRecovery } from './adoption.mjs';
 import { ConstructorError } from './errors.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
 import { readJsonFile } from './json.mjs';
@@ -537,7 +538,7 @@ export async function checkLocalOpenSpec(targetRoot, contract) {
     return check('opsx.local-cli', 'FAIL',
       'OpenSpec local fijado no está completamente disponible.',
       error.message,
-      'Revisa toolchainRoot y el contrato OPSX; restaura el lockfile y ejecuta npm ci en la ubicación seleccionada. No uses una CLI global.',
+      `${await toolchainRecovery(targetRoot, location)} No uses una CLI global.`,
       { expectedPackage, expectedVersion, location: location?.relative ?? 'inválida', code: error.code ?? 'TOOLCHAIN_OPENSPEC_INVALID' });
   }
 }

@@ -2,6 +2,8 @@
 // Corre el PEOS instalado en este proyecto, sin red. Lo llaman el pre-commit, la CI y, con `session-start`,
 // el inicio de sesión de cada agente: ahí informa y nunca bloquea.
 
+/* global Buffer, process */
+
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';

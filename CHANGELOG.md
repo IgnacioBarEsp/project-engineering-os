@@ -36,6 +36,13 @@
 - La CI sembrada corre la compuerta en todo PR y en cada push a la rama principal, y `project-os hooks` la activa en
   cada commit. Si encuentra husky, lefthook u otro gestor de hooks, no lo reemplaza: dice qué línea agregar. Consulta
   [estado y hooks](docs/CLI_GUIDE.md#estado-y-hooks).
+- `bootstrap --adopt` agrega PEOS a una web existente en un paso: suma a `package.json` lo que falta, conserva
+  tu lock y el texto de tu `AGENTS.md`, y muestra cómo deshacerlo. Un proyecto con su propio `package.json`
+  ya no recibe un `package-lock.json` ajeno por ninguna vía. Con pnpm, yarn o bun instala las herramientas en
+  `.project-os/toolchain/`; ahí `upgrade` todavía falla y no se agrega el workflow `project-constructor`,
+  porque esperan `package-lock.json` en la raíz (#234). Consulta la [guía](docs/EXISTING_PROJECTS.md).
+- `rollback` ya no se detiene porque Git convirtió los fines de línea o ya devolvió el original, termina aunque
+  se haya cortado y conserva las carpetas vacías que ya tenías. Sin `--transaction`, dice el id de la última. `doctor` deja de recomendar `npm ci` en proyectos con otro gestor (#234).
 - `project-os profile enable ui` activa el perfil web con un comando y `profile disable ui` lo revierte. Antes
   había que editar dos JSON a mano y `doctor` quedaba en `FAIL` (#235).
 - Con un perfil técnico activo, `doctor` ya no falla de forma permanente: con `ui` avisa qué comando falta

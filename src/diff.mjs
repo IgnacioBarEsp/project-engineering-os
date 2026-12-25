@@ -94,3 +94,27 @@ export function deterministicDiff({
   }
   return [...header, ...renderedChanges].join('\n');
 }
+
+// Diff completo con dos líneas de contexto, para mostrar qué cambia en un archivo que ya era del proyecto.
+export function exactDiff({ after, before, target }) {
+  const [old, next] = [before, after].map((content) => splitLines(content.toString('utf8')));
+  const same = (line) => ({ prefix: ' ', line });
+  // Lo común al inicio y al final no se compara: un AGENTS.md largo no debe verse como reescrito entero.
+  let head = 0;
+  while (head < old.length && old[head] === next[head]) head += 1;
+  let tail = 0;
+  while (tail < Math.min(old.length, next.length) - head && old.at(-1 - tail) === next.at(-1 - tail)) tail += 1;
+  const changes = [
+    ...old.slice(0, head).map(same),
+    ...lcsDiff(old.slice(head, old.length - tail), next.slice(head, next.length - tail)),
+    ...old.slice(old.length - tail).map(same),
+  ];
+  const near = changes.map((_, index) => (
+    changes.slice(Math.max(0, index - 2), index + 3).some(({ prefix }) => prefix !== ' ')
+  ));
+  const lines = changes.flatMap(({ prefix, line }, index) => {
+    if (!near[index]) return near[index - 1] ? ['@@'] : [];
+    return [`${prefix}${line}`];
+  });
+  return [`--- a/${target}`, `+++ b/${target}`, ...lines].join('\n');
+}
