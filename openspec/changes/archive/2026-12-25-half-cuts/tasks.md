@@ -1,0 +1,5 @@
+- [x] 1.1 Reproducir los tres casos en `main` 07f07ad y escribir las pruebas que fallan primero.
+- [x] 1.2 Temporal del registro, `rollback` a medias y carpeta enlazada.
+- [x] 1.3 Guías y changelog.
+- [x] 1.4 Mutaciones, suite completa y controles.
+- [x] 1.5 Hallazgos de la revisión en contexto limpio, con sus pruebas y mutaciones.

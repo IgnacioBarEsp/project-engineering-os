@@ -364,6 +364,7 @@ async function preparePlan({
   const preflight = await preflightTarget(targetRoot, {
     writable: !readOnly,
   });
+  const incompleteTransaction = await findIncompleteTransaction(preflight.target);
   const loaded = await loadBlueprintAndConfiguration({
     blueprintRoot,
     targetRoot: preflight.target,
@@ -407,7 +408,6 @@ async function preparePlan({
     upgradeTargets = upgrade.targets;
     notices = upgrade.notices;
   }
-  const incompleteTransaction = await findIncompleteTransaction(preflight.target);
   if (adoption?.pinned && adoption.manager === 'npm' && !previousState) {
     throw new ConstructorError('ADOPTION_VERSION_PINNED', `Tu package.json fija PEOS ${adoption.pinned} y hace falta ${CONSTRUCTOR_VERSION}.`, {
       remediation: `Ejecuta \`${inspectTools(location, CONSTRUCTOR_VERSION).command}\`, guarda el cambio con un commit y repite el comando. No se escribió nada.`,
