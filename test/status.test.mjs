@@ -611,6 +611,21 @@ test('lo terminado cede entero antes de tocar un pedido o una regla', () => {
   assert.deepEqual(sizes.map(kept), alone, 'las mismas reglas que sin nada terminado');
   assert.doesNotMatch(text(), /Lo último terminado|ya hecho/i);
 
+  // Quitar una regla o un pedido largos deja sitio de sobra: tampoco lo ocupa lo terminado.
+  const proposal = (requests) => `## Pedido\n${requests}\n## Alcance\n- \`src/cart/**\`\n`;
+  const list = (size, line) => Array.from({ length: 8 }, (_, index) => `- P${index + 1}: «algo» ${line.repeat(size)}\n`).join('');
+  for (const size of [14, 16, 18, 20, 22, 24]) {
+    repo.write('DECISIONES.md', `## Vigentes\n${list(size, 'siempre de usted, ')}`);
+    repo.write('openspec/changes/carrito/proposal.md', proposal('- P1: «que sume»\n'));
+    const rulesCut = text();
+    repo.write('DECISIONES.md', '# Decisiones\n');
+    repo.write('openspec/changes/carrito/proposal.md', proposal(list(size, '\n  - y que se vea')));
+    for (const output of [rulesCut, text()]) {
+      assert.match(output, /- (?:y \d+ más|Hay texto cortado): lee/);
+      assert.doesNotMatch(output, /Lo último terminado/, `${size}\n${output}`);
+    }
+  }
+
   // Cinco pedidos largos caben enteros si ceden los límites.
   const requests = Array.from({ length: 5 }, (_, index) => `- P${index + 1}: «${'quiero que la portada lo diga '.repeat(4)}${index + 1}»\n`).join('');
   repo.write('DECISIONES.md', '# Decisiones\n');

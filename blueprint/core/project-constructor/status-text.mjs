@@ -275,9 +275,8 @@ export function statusText(root, { archivados = '', avisos = [], cambios = [], e
     if (fits()) break;
     size[key] = largest(key, least);
   }
-  // Quitar un bloque entero puede dejar sitio de sobra para lo que se acortó antes. Lo terminado no vuelve si falta algo de
-  // un pedido o de una regla.
-  const cutShort = Math.min(size.requests, size.rules, size.width) < Infinity;
-  for (const key of [size.requests < Infinity ? 'requests' : 'width', 'room', ...(cutShort ? [] : ['done'])]) if (size[key] < Infinity) size[key] = largest(key, size[key]);
+  // Quitar un bloque entero puede dejar sitio de sobra para lo que se acortó antes. Lo terminado no vuelve si hubo que tocar
+  // un pedido o una regla, y eso empieza siempre por `width`.
+  for (const key of [size.requests < Infinity ? 'requests' : 'width', 'room', ...(size.width < Infinity ? [] : ['done'])]) if (size[key] < Infinity) size[key] = largest(key, size[key]);
   return print(size);
 }
