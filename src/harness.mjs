@@ -610,6 +610,10 @@ function tokenValue(tokenId, target, canonical) {
       return canonical.denials.length === 0
         ? ''
         : `\n- Prohibido en este proyecto, aunque arriba diga que preguntes: ${canonical.denials.map((command) => `\`${command}\``).join(', ')}.`;
+    case 'pathRules:md':
+      return canonical.pathRules.length === 0
+        ? ''
+        : '\n5. Si eres Codex, OpenCode o Antigravity: las reglas de `.project-os/path-rules.json` para esos archivos.';
     case 'permissions:toml':
       return tomlPermissions(canonical.permissions);
     case 'mcp:toml':

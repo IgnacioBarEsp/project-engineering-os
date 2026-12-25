@@ -6,10 +6,10 @@ Archivo generado: no lo edites. Para cambiar las reglas de este proyecto, edita 
 
 1. La petición completa de la persona.
 2. `node .project-constructor/project-os.mjs status`: qué se pidió, qué falta, qué no se hará y qué se decidió. Ejecútalo al empezar y tras compactar, salvo que ya veas ese texto. Si un cambio abierto cubre lo pedido, síguelo; no abras otro.
-3. El código, las pruebas y la spec (`openspec/specs/`) de lo que vas a tocar.
-4. Si eres Codex, OpenCode o Antigravity: las reglas de `.project-os/path-rules.json` para esos archivos.
+3. El código, las pruebas y la spec (`openspec/specs/`) de lo que vas a tocar. Un cambio archivado es historia: no manda.
+4. Si vas a usar una API que no conoces bien: su documentación oficial, la de la versión instalada.{{PROJECT_OS_PATH_RULES}}
 
-Para más: [índice](docs/engineering/README.md). Si la carpeta es nueva, empieza por [clasificar el proyecto](docs/engineering/PROMPT_ROUTER_INICIO.md).
+Si la carpeta es nueva, empieza por [clasificar el proyecto](docs/engineering/PROMPT_ROUTER_INICIO.md).
 
 ## Flujo
 
@@ -31,7 +31,7 @@ Si necesitas una ruta fuera del alcance, añádela a `## Alcance` y dilo; si est
 
 - Antes de cada commit: `node .project-constructor/project-os.mjs gate --staged`. Si falla, corrige la causa.
 - Antes de decir «listo»: corre las pruebas, el lint, los tipos y el build que tenga el proyecto, y muestra el resultado.
-- Al terminar un cambio, antes de fusionarlo: `node .project-constructor/openspec.mjs archive <id>`. Si algo falla, no archiva. Qué exige: [flujo completo](docs/engineering/SDD_WORKFLOW.md).
+- Al terminar un cambio, antes de fusionarlo: `node .project-constructor/openspec.mjs archive <id>`. Si algo falla, no archiva. Qué exige: [cerrar un cambio](docs/engineering/SDD_WORKFLOW.md).
 - Si tocaste `.project-os/` u `openspec/`: `npm run project-os:check`.
 - {{PROJECT_OS_PROFILES}}
 - Al terminar, responde pedido por pedido: hecho, no hecho o sin probar. Un control omitido no cuenta como aprobado.

@@ -30,7 +30,7 @@ The matrix SHALL live only in this repository, and rendering it SHALL mean readi
 project receives it.
 
 #### Scenario: A cell records its runtime signals
-- **WHEN** the matrix is rendered from the published seed
+- **WHEN** the matrix is rendered
 - **THEN** every capability declares startup, tool listing and smoke separately from its configuration
 - **AND** none of the three is verified, because the constructor installs no third-party agent and authenticates nothing
 
@@ -65,6 +65,22 @@ The upstream core and generated consumer SHALL declare the identical Node engine
 - **WHEN** a maintainer reads the active compatibility policy
 - **THEN** it states that support follows upstream Node LTS status and the minimum advances when a supported line reaches EOL
 - **AND** it provides 2027-04-30, the scheduled EOL of Node 22, as the next review checkpoint, explicitly requiring confirmation of the current official schedule before changing the supported range
+
+### Requirement: Preserve canonical path selection
+The constructor SHALL render each canonical path rule separately for Claude Code, Cursor and GitHub
+Copilot with the documented selector and matching body. It SHALL NOT generate an aggregate or index of
+those rules in a file that is always loaded. When the project declares rules, `AGENTS.md` SHALL direct agents
+without path selection to the canonical source, without claiming enforced selection.
+
+#### Scenario: A documentation-only rule is installed
+- **WHEN** a rule declares documentation globs
+- **THEN** each supported surface contains those globs and only that rule's instructions
+- **AND** its conditional selector is not overridden by unconditional application
+
+#### Scenario: A rule is removed or changed
+- **WHEN** sync compares canonical rules with prior managed state
+- **THEN** it retires unchanged owned files, reports conflicts for user modifications and remains idempotent
+- **AND** transaction rollback restores the preceding owned outputs
 
 ## REMOVED Requirements
 

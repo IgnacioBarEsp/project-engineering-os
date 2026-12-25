@@ -70,6 +70,7 @@ test('las reglas por ruta y las skills solo llegan cuando el proyecto escribe o 
   const surfaces = () => Object.keys(files(repo)).filter((file) => /\/(?:rules|instructions|skills)\//.test(file));
   assert.deepEqual(surfaces(), []);
   assert.deepEqual(repo.json(RULES).rules, []);
+  assert.doesNotMatch(repo.read('AGENTS.md'), /path-rules/, 'no manda a leer una lista vacía');
 
   repo.write(RULES, JSON.stringify({ rules: [{ globs: ['src/pagos/**'], id: 'pagos', instructions: ['Los precios van en centavos.'] }], schemaVersion: '1.0.0' }));
   const skills = repo.json('.project-os/skills.json');
@@ -81,6 +82,7 @@ test('las reglas por ruta y las skills solo llegan cuando el proyecto escribe o 
     '.cursor/rules/project-os-pagos.mdc', '.github/instructions/project-os-pagos.instructions.md',
   ]);
   assert.match(repo.read('.claude/skills/project-os/SKILL.md'), new RegExp(skills.skills[0].id));
+  assert.match(repo.read('AGENTS.md'), /\n5\. Si eres Codex, OpenCode o Antigravity: [^\n]*path-rules\.json[^\n]*\n\n/);
 });
 
 test('el único workflow sembrado también revisa los archivos de PEOS, y un borrador puede tener un cambio a medias', TIMEOUT, async () => {
