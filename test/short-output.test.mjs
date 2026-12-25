@@ -352,7 +352,7 @@ test('al reanudar upgrade también dice lo que ya estaba hecho', TIMEOUT, async 
   await assertResumeNamesAll('upgrade');
 });
 test('al reanudar bootstrap también dice lo que ya estaba hecho', TIMEOUT, () => assertResumeNamesAll('bootstrap', 60));
-test('al reanudar adopt también dice lo que ya estaba hecho', TIMEOUT, () => assertResumeNamesAll('adopt', 60));
+test('al reanudar adopt también dice lo que ya estaba hecho', TIMEOUT, () => assertResumeNamesAll('adopt', 50));
 
 test('un nombre con saltos de línea o colores no finge otra línea', TIMEOUT, async () => {
   const root = await installed('nombres');

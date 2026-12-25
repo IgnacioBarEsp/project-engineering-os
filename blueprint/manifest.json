@@ -352,11 +352,11 @@
       "required": true
     },
     {
-      "id": "discovery-issues",
-      "source": "core/project-os/github/discovery-issues.json",
-      "target": ".project-os/github/discovery-issues.json",
+      "id": "starting-stories",
+      "source": "core/project-os/historias.md",
+      "target": ".project-os/historias.md",
       "owner": "project",
-      "mode": "json",
+      "mode": "text",
       "lineEndings": "lf",
       "required": true
     },

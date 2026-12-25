@@ -31,6 +31,7 @@ import {
 } from './state.mjs';
 import { isSuperseded } from './superseded-seeds.mjs';
 
+const STORIES = '.project-os/historias.md';
 const LAUNCHER = /^\.project-constructor\/[^/]+\.mjs$/;
 
 function countOccurrences(text, needle) {
@@ -301,18 +302,18 @@ async function planProjectEntry({
   }
 
   // Adoptar no siembra ni registra el lock ni el README que faltan: son del proyecto. Que `npm install` o la
-  // persona los creen después no es deriva.
+  // persona los creen después no es deriva. Las historias para empezar tampoco: ese proyecto ya empezó.
   if (
-    ['README.md', 'package-lock.json'].includes(entry.target) && !stateRecord && !adoptionConsent?.has(entry.target)
+    ['README.md', 'package-lock.json', STORIES].includes(entry.target) && !stateRecord && !adoptionConsent?.has(entry.target)
     && (previousState || (!current.exists
-      && (adoption || (entry.target === 'package-lock.json' && adoptionConsent?.has('package.json')))))
+      && (adoption || (entry.target !== 'README.md' && adoptionConsent?.has('package.json')))))
   ) {
     return makeItem({
       after: current.content,
       before: current.content,
       entry,
       operation: current.exists ? 'preserve' : 'preserve-missing',
-      reason: 'lo crea y lo mantiene el proyecto',
+      reason: entry.target === STORIES ? 'solo sirve para empezar un proyecto vacío' : 'lo crea y lo mantiene el proyecto',
       stateRecord: null,
     });
   }

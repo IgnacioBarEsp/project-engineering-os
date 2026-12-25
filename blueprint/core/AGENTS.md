@@ -9,7 +9,9 @@ Archivo generado: no lo edites. Para cambiar las reglas de este proyecto, edita 
 3. El código, las pruebas y la spec (`openspec/specs/`) de lo que vas a tocar.
 4. Si eres Codex, OpenCode o Antigravity: las reglas de `.project-os/path-rules.json` para esos archivos.
 
-Para más: [índice](docs/engineering/README.md). Si la carpeta es nueva, empieza por [clasificar el proyecto](docs/engineering/PROMPT_ROUTER_INICIO.md).
+Para más: [índice](docs/engineering/README.md).
+
+Si solo hay archivos de PEOS, lee `.project-os/historias.md` antes de programar: propón las dos o tres que vengan al caso, reescritas con las palabras de la persona, y pregunta lo que falte. Lo que sea decidir termina en `DECISIONES.md`; construir sigue el flujo.
 
 ## Flujo
 
