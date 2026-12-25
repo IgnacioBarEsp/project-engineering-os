@@ -39,7 +39,8 @@ Close the change before archiving it, and before merging it if you work on a bra
 npm run sdd:ready:archive -- --change <id>
 ```
 
-If the work is already on the main branch, add `--base <commit before the change>`; the failure prints it.
+The report says what it compared with: where the branch left the main branch or, on the main branch, the commit
+before the proposal. There, commit the work first.
 
 It is read-only apart from what your own scripts write. It requires:
 

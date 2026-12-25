@@ -7,7 +7,7 @@
 ## ADDED Requirements
 
 ### Requirement: Readiness trusts results, not declarations
-Before propose, the CLI SHALL require four facts: the request, the scope, the criteria (or scenarios already written) and what is excluded. It SHALL read them from an open GitHub issue or from the `proposal.md` of a change, and the second source SHALL NOT need a remote or GitHub. Before archive, it SHALL require a passing change gate closure that ran the project's checks, strict OpenSpec validation, WHEN and THEN in every scenario, completed tasks and no serious open debt; it SHALL require `design.md` only when a path in the diff of the change belongs to data, access or money. A change that is archived or has no `proposal.md` SHALL fail. A declaration SHALL NOT count as evidence, except a test cited as manual, which SHALL remain visible as a warning. A literal credential in any Markdown file of the change or in the issue SHALL fail in both phases. It SHALL NOT write files or execute commands supplied by an issue or a change.
+Before propose, the CLI SHALL require four facts: the request, the scope, the criteria (or scenarios already written) and what is excluded. It SHALL read them from an open GitHub issue or from the `proposal.md` of a change, and the second source SHALL NOT need a remote or GitHub. Before archive, it SHALL require a passing change gate closure that ran the project's checks, strict OpenSpec validation, WHEN and THEN in every scenario, completed tasks and no serious open debt; it SHALL require a written `design.md` only when a path in the diff of the change belongs to data, access or money. It SHALL judge the requested change and SHALL NOT fail because another one is only proposed. It SHALL choose the commit to compare with and report it: where the branch left the main branch or, for work already there, the commit before the proposal was first added. A change that is archived or has no `proposal.md` SHALL fail. A declaration SHALL NOT count as evidence, except a test cited as manual, which SHALL remain visible as a warning. A literal credential in any Markdown file of the change or in the issue SHALL fail in both phases. It SHALL NOT write files or execute commands supplied by an issue or a change.
 
 #### Scenario: A change without work is closed (P2)
 - **WHEN** a payments change has no code, declares itself documentation and fills every former field with «x»
@@ -20,7 +20,7 @@ Before propose, the CLI SHALL require four facts: the request, the scope, the cr
 - **PRUEBA** `test/readiness.test.mjs` :: un cambio normal se cierra con proposal, specs y tasks
 
 #### Scenario: A sensitive change has no design (P2)
-- **WHEN** a path in the diff of the change belongs to data, access or money and `design.md` is absent or empty
+- **WHEN** a path in the diff of the change belongs to data, access or money and `design.md` is absent, empty or still the unfilled template
 - **THEN** readiness archive SHALL fail and name the file that made it necessary
 - **PRUEBA** `test/readiness.test.mjs` :: design.md solo se exige si el diff toca datos, acceso o dinero
 
@@ -30,9 +30,14 @@ Before propose, the CLI SHALL require four facts: the request, the scope, the cr
 - **PRUEBA** `test/readiness.test.mjs` :: un cambio archivado, vacío o sin proposal.md no se puede cerrar
 
 #### Scenario: The work is already on the main branch (P1)
-- **WHEN** the change is committed on the main branch
-- **THEN** the failure SHALL print the complete command with `--base`, and that command SHALL close a finished change
-- **PRUEBA** `test/readiness.test.mjs` :: quien trabaja en la rama principal cierra con --base, y el error da el comando completo
+- **WHEN** the change is committed on the main branch, with or without later commits
+- **THEN** readiness archive SHALL compare with the commit before the change, SHALL close it when it is finished and SHALL fail if unrequested code came after that commit
+- **PRUEBA** `test/readiness.test.mjs` :: en la rama principal se compara desde que empezó el cambio y nadie elige la base
+
+#### Scenario: Another change is only proposed (P1)
+- **WHEN** the branch also holds a second change that has a proposal but no scenarios or code
+- **THEN** the finished change SHALL close and the second one SHALL still fail on its own
+- **PRUEBA** `test/readiness.test.mjs` :: otro cambio solo propuesto en la misma rama no impide cerrar
 
 #### Scenario: A repository has no remote (P1)
 - **WHEN** the four facts are in `proposal.md` and neither a remote nor `gh` is available

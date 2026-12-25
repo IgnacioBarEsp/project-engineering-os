@@ -12,7 +12,7 @@ context: |
 
 rules:
   proposal:
-    - "Reference the originating issue and affected master plan."
+    - "Link the issue when the request comes from one."
     - "Say why and what changes. Add `## Criterios` with what can be checked at the end, unless the scenarios already say it, and `## Qué no` with what is excluded."
     - "Write the specs only after `npm run sdd:ready:propose -- --change <kebab-case>` passes, or `--issue <number>` when the request lives in GitHub."
     - "Add a `## Pedido` section with one item per thing the person asked for, in their own words: `- P1: «...»`, `- P2: «...»`. Never leave one out; when it will not be done, keep it as `- P2 (descartado: reason): «...»`."

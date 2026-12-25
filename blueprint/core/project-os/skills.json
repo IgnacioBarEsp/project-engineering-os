@@ -22,16 +22,6 @@
         "Attach evidence references to the issue or pull request.",
         "Never convert missing, skipped, or cancelled evidence to PASS."
       ]
-    },
-    {
-      "id": "issue-enrichment",
-      "enabled": false,
-      "description": "Complete an issue without replacing its original text.",
-      "instructions": [
-        "Append what is missing of the four facts: request, scope, criteria, and what is excluded.",
-        "Name any decision that a person still has to make.",
-        "Search for duplicates before proposing a change."
-      ]
     }
   ],
   "policy": {

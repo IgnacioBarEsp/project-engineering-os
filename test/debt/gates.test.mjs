@@ -87,6 +87,10 @@ test('pre-archive: borrar el assessment no esconde un Major abierto', () => {
   const [gate] = preArchiveGate({ root, change: flow, now: NOW });
   assert.equal(gate.status, 'FAIL');
   assert.match(gate.summary, /Falta el assessment/);
+
+  registry.items.filter(({ status }) => status === 'open').forEach((item) => Object.assign(item, { resolution: { evidence: 'corregido', flow: 'saneamiento' }, status: 'resolved' }));
+  writeFileSync(path.join(root, '.project-os/debt/registry.json'), JSON.stringify(registry));
+  assert.ok(preArchiveGate({ root, change: flow, now: NOW }).every(({ status }) => status === 'PASS'));
 });
 
 test('pre-archive: un feature puede capturar deuda preexistente; saneamiento no puede agregar deuda nueva', () => {

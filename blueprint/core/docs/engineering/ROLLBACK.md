@@ -31,7 +31,7 @@ If a journal is incomplete:
 
 ```bash
 npm run project-os:doctor
-npm run constructor:rollback -- --transaction <ID>
+npm run project-os:rollback -- --transaction <ID>
 ```
 
 Re-run bootstrap or sync only after the journal is classified. Re-execution must converge to the same
