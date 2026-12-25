@@ -1,0 +1,9 @@
+- [x] 1.1 Pruebas que fallan primero, con el OpenSpec real.
+- [x] 1.2 Ensayo del archivo en `src/readiness.mjs`.
+- [x] 1.3 Una frase en la guía sembrada y en la de la CLI; changelog.
+- [x] 1.4 Mutaciones, suite completa, comprobaciones del repositorio y fixture.
+- [x] 1.5 Revisión en contexto limpio: sin Blockers y 2 Major, resueltos con prueba.
+  - Distinguía «ya sincronizado» por el texto del error: errores reales salían como aviso y un cambio sano sincronizado fallaba. Ahora mira si este trabajo cambió todas las specs publicadas.
+  - La prueba de lo sincronizado no usaba specs iguales y nada cubría `REMOVED`.
+  - Previo a este cambio: retirar un requisito que nombra su pedido hacía fallar el cierre.
+  - Queda sin tratar: si ya existe `archive/<hoy>-<id>`, OpenSpec publica la spec y luego falla.

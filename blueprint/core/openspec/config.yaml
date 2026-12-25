@@ -20,7 +20,7 @@ rules:
   specs:
     - "Write observable requirements with SHALL and scenarios with WHEN/THEN."
     - "Include applicable negative, degraded, permission, recovery and no-evidence cases."
-    - "End the title of a scenario with the request it answers, such as `#### Scenario: Cart adds up (P1)`. Every request needs at least one scenario."
+    - "End the title of a new scenario with the request it answers, such as `#### Scenario: Cart adds up (P1)`. A published scenario keeps its title. Every request needs at least one scenario."
     - "Give every scenario one line that cites its test: - **PRUEBA** `test/cart.test.js` :: exact test title. When no machine can check it: - **PRUEBA** manual: what a person checks."
     - "Do not select a product technology through a requirement unless an approved technical decision already exists."
   design:
