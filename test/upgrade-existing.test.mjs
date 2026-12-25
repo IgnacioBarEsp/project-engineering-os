@@ -8,14 +8,18 @@ import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { PINNED_OPENSPEC_VERSION } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { CONSTRUCTOR_VERSION as NEW, PACKAGE_NAME as PEOS } from '../src/constants.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const workspace = mkdtempSync(path.join(tmpdir(), 'project os upgrade-'));
 const OLD = '0.5.0';
 const TOOLS = '.project-os/toolchain';
+const OPENSPEC = '@fission-ai/openspec';
+const SPEC = PINNED_OPENSPEC_VERSION;
 const PIN = `npm install -D -E ${PEOS}@${NEW}`;
 const PIN_TOOLS = `npm install -D -E --ignore-scripts --prefix "${TOOLS}" ${PEOS}@${NEW}`;
+const ALL = `${PEOS}@${NEW} ${OPENSPEC}@${SPEC}`;
 const LAUNCHER = '.project-constructor/project-os.mjs';
 const LOCAL = /^(?:\.git|node_modules|\.project-constructor\/(?:opsx-)?transactions)$|\/node_modules$/;
 let count = 0;
@@ -58,33 +62,40 @@ const snapshot = (root, folder = '') => Object.assign({}, ...readdirSync(path.jo
 }));
 
 // npm contra un registro local con dos versiones: la vieja no conoce los comandos nuevos y da todo por bueno.
+// Y con un OpenSpec que solo existe: aquí importa que esté instalado, no lo que hace.
 before(async () => {
   const registry = path.join(workspace, 'registro');
-  const bins = {
-    [NEW]: `await import(${JSON.stringify(pathToFileURL(path.join(packageRoot, 'bin/project-os.mjs')).href)});\n`,
-    [OLD]: `const [command] = process.argv.slice(2);
+  const old = `const [command] = process.argv.slice(2);
 if (command === 'sync') console.log('[IN_SYNC] sync');
 else { console.error('[FAIL] COMMAND_UNKNOWN: Comando desconocido: ' + command); process.exitCode = 2; }
-`,
-  };
-  for (const [version, bin] of Object.entries(bins)) {
-    mkdirSync(path.join(registry, version, 'package/bin'), { recursive: true });
-    writeFileSync(path.join(registry, version, 'package/package.json'), JSON.stringify({ name: PEOS, version, bin: { 'project-os': 'bin/project-os.mjs' } }));
-    writeFileSync(path.join(registry, version, 'package/bin/project-os.mjs'), bin);
-    assert.equal(spawnSync('tar', ['-czf', 'package.tgz', 'package'], { cwd: path.join(registry, version) }).status, 0);
-  }
-  const tarball = (version) => readFileSync(path.join(registry, version, 'package.tgz'));
-  const integrity = (version) => `sha512-${createHash('sha512').update(tarball(version)).digest('base64')}`;
+`;
+  const packages = [
+    [PEOS, NEW, 'bin/project-os.mjs', `await import(${JSON.stringify(pathToFileURL(path.join(packageRoot, 'bin/project-os.mjs')).href)});\n`],
+    [PEOS, OLD, 'bin/project-os.mjs', old],
+    [OPENSPEC, SPEC, 'bin/openspec.js', ''],
+    [OPENSPEC, '1.5.0', 'bin/openspec.js', ''],
+  ].map(([name, version, bin, content]) => {
+    const folder = path.join(registry, name, version);
+    mkdirSync(path.join(folder, 'package/bin'), { recursive: true });
+    writeFileSync(path.join(folder, 'package/package.json'), JSON.stringify({ name, version, bin: { [path.parse(bin).name]: bin } }));
+    writeFileSync(path.join(folder, 'package', bin), content);
+    assert.equal(spawnSync('tar', ['-czf', 'package.tgz', 'package'], { cwd: folder }).status, 0);
+    return { bin, name, tarball: readFileSync(path.join(folder, 'package.tgz')), version };
+  });
   server = createServer((request, response) => {
-    const version = /-(\d+\.\d+\.\d+)\.tgz$/.exec(request.url)?.[1];
-    if (version) return response.end(tarball(version));
-    if (request.url !== `/${PEOS}`) return response.writeHead(404).end('{}');
-    const url = `http://127.0.0.1:${server.address().port}/${PEOS}/-/${PEOS}`;
+    const url = decodeURIComponent(request.url);
+    const file = packages.find(({ name, version }) => url === `/${name}/-/${path.posix.basename(name)}-${version}.tgz`);
+    if (file) return response.end(file.tarball);
+    const found = packages.filter(({ name }) => url === `/${name}`);
+    if (found.length === 0) return response.writeHead(404).end('{}');
     return response.end(JSON.stringify({
-      name: PEOS,
-      'dist-tags': { latest: NEW },
-      versions: Object.fromEntries([OLD, NEW].map((version) => [version, {
-        name: PEOS, version, bin: { 'project-os': 'bin/project-os.mjs' }, dist: { integrity: integrity(version), tarball: `${url}-${version}.tgz` },
+      name: found[0].name,
+      'dist-tags': { latest: found[0].version },
+      versions: Object.fromEntries(found.map(({ bin, name, tarball, version }) => [version, {
+        name, version, bin: { [path.parse(bin).name]: bin }, dist: {
+          integrity: `sha512-${createHash('sha512').update(tarball).digest('base64')}`,
+          tarball: `http://127.0.0.1:${server.address().port}/${name}/-/${path.posix.basename(name)}-${version}.tgz`,
+        },
       }])),
     }));
   });
@@ -107,7 +118,7 @@ after(() => {
 const manifest = (range) => ({ name: 'mi-web', private: true, ...(range ? { devDependencies: { [PEOS]: range } } : {}) });
 
 // Un proyecto que ya tenía PEOS en `version`, instalado de verdad en la raíz o en su propia carpeta.
-async function project({ isolated = false, version = OLD, rootDeclares = !isolated } = {}) {
+async function project({ isolated = false, spec = SPEC, version = OLD, rootDeclares = !isolated } = {}) {
   const root = path.join(workspace, `mi proyecto ${count += 1}`);
   mkdirSync(root);
   await git(root, 'init', '-q', '-b', 'main');
@@ -119,17 +130,17 @@ async function project({ isolated = false, version = OLD, rootDeclares = !isolat
   assert.equal(adopted.code, 0, adopted.out);
   const state = json(root, '.project-constructor/state.json');
   write(root, '.project-constructor/state.json', { ...state, packageVersion: version });
-  // Solo PEOS: el registro local no tiene lo demás.
+  // Solo lo que PEOS usa: el registro local no tiene lo demás.
   const { scripts } = json(root, 'package.json');
   write(root, 'package.json', { ...manifest(), scripts });
   if (isolated) {
     rmSync(path.join(root, TOOLS, 'package-lock.json'));
     write(root, `${TOOLS}/package.json`, { private: true });
-    assert.equal((await execute(root, `npm install -D -E --prefix "${TOOLS}" ${PEOS}@${version}`, [], { shell: true })).code, 0);
+    assert.equal((await execute(root, `npm install -D -E --prefix "${TOOLS}" ${PEOS}@${version} ${OPENSPEC}@${spec}`, [], { shell: true })).code, 0);
   }
   if (rootDeclares) {
     if (isolated) rmSync(path.join(root, 'pnpm-lock.yaml'));
-    assert.equal((await execute(root, `npm install -D -E ${PEOS}@${version}`, [], { shell: true })).code, 0);
+    assert.equal((await execute(root, `npm install -D -E ${PEOS}@${version} ${OPENSPEC}@${spec}`, [], { shell: true })).code, 0);
   }
   await save(root);
   return root;
@@ -142,7 +153,7 @@ test('con las herramientas aparte, upgrade se detiene sin escribir y su comando 
   for (const mode of ['--check', '--apply']) {
     stopped = await peos(root, 'upgrade', mode);
     assert.equal(stopped.code, 2, stopped.out);
-    assert.match(stopped.out, new RegExp(`TOOLCHAIN_OUTDATED: Está instalado PEOS ${OLD} en ${TOOLS}, y hace falta ${NEW}\\.[\\s\\S]*repite el comando\\. No se escribió nada\\.`));
+    assert.match(stopped.out, new RegExp(`TOOLCHAIN_OUTDATED: Las herramientas de PEOS en ${TOOLS} no están listas: falta fijar o instalar ${PEOS} ${NEW} \\(hay ${OLD}\\)\\.[\\s\\S]*repite el comando\\. No se escribió nada\\.`));
     assert.deepEqual(snapshot(root), original);
   }
   await follow(root, stopped, PIN_TOOLS);
@@ -150,7 +161,7 @@ test('con las herramientas aparte, upgrade se detiene sin escribir y su comando 
   // Fijada pero sin instalar, como en un clon nuevo: basta con el lock.
   rmSync(path.join(root, TOOLS, 'node_modules'), { recursive: true });
   const missing = await peos(root, 'upgrade', '--apply');
-  assert.match(missing.out, /PEOS no está instalado en/);
+  assert.ok(missing.out.includes(`${PEOS} ${NEW} y ${OPENSPEC} ${SPEC}.`), missing.out);
   await follow(root, missing, `npm ci --ignore-scripts --prefix "${TOOLS}"`);
 
   const applied = await peos(root, 'upgrade', '--apply');
@@ -195,7 +206,8 @@ test('con las herramientas aparte y PEOS también en la raíz, quedan las dos al
   assert.equal(last.code, 0, last.out);
   write(root, `node_modules/${PEOS}/package.json`, { version: NEW });
   const undone = await peos(root, 'rollback', '--transaction', /Transacción: (\S+)/.exec(last.out)[1]);
-  assert.equal(undone.out.match(/Falta un paso/g).length, 1, 'la raíz es del otro gestor: no se manda npm ahí');
+  assert.ok(undone.out.includes(`\`pnpm add -D -E ${PEOS}@${OLD}\``), undone.out);
+  assert.doesNotMatch(undone.out, /`npm (?:ci|install)(?! -D -E --ignore-scripts --prefix)/, 'la raíz es del otro gestor: no se manda npm ahí');
 });
 
 test('adoptar con una versión vieja fijada se detiene y dice el comando', { timeout: 180_000 }, async () => {
@@ -211,7 +223,7 @@ test('adoptar con una versión vieja fijada se detiene y dice el comando', { tim
     assert.equal(stopped.code, 2, stopped.out);
     assert.match(stopped.out, new RegExp(`Tu package\\.json fija PEOS ${OLD} y hace falta ${NEW}[\\s\\S]*commit y repite`));
     assert.deepEqual(snapshot(root), original);
-    if (mode.length === 0) await follow(root, stopped, PIN);
+    if (mode.length === 0) await follow(root, stopped, `npm install -D -E ${ALL}`);
   }
   await save(root);
   // Lo que deja \`npm install\` sin -E es la misma versión.
@@ -250,11 +262,11 @@ test('lo que ya escribió npm no choca ni cuenta como deriva', { timeout: 180_00
   // Y cuando sí hay que fijarla, el archivo conserva su orden, su sangría y sus saltos de línea.
   const state = json(root, '.project-constructor/state.json');
   write(root, '.project-constructor/state.json', { ...state, packageVersion: OLD });
-  const own = `{\r\n\t"private": true,\r\n\t"dependencies": {\r\n\t\t"${PEOS}": "~${OLD}"\r\n\t},\r\n\t"name": "mi-web"\r\n}\r\n`;
+  const own = `{\r\n\t"private": true,\r\n\t"dependencies": {\r\n\t\t"${PEOS}": "~${OLD}",\r\n\t\t"${OPENSPEC}": "${SPEC}"\r\n\t},\r\n\t"name": "mi-web"\r\n}\r\n`;
   write(root, 'package.json', own);
   assert.equal((await peos(root, 'upgrade', '--apply')).code, 0);
   assert.equal(snapshot(root)['package.json'],
-    `{\r\n\t"private": true,\r\n\t"name": "mi-web",\r\n\t"devDependencies": {\r\n\t\t"${PEOS}": "${NEW}"\r\n\t}\r\n}\r\n`);
+    `{\r\n\t"private": true,\r\n\t"dependencies": {\r\n\t\t"${OPENSPEC}": "${SPEC}"\r\n\t},\r\n\t"name": "mi-web",\r\n\t"devDependencies": {\r\n\t\t"${PEOS}": "${NEW}"\r\n\t}\r\n}\r\n`);
 });
 
 test('si upgrade no puede empezar, imprime el comando que sigue', { timeout: 180_000 }, async () => {
@@ -267,10 +279,10 @@ test('si upgrade no puede empezar, imprime el comando que sigue', { timeout: 180
     assert.deepEqual(snapshot(root), original);
     return stopped;
   };
-  write(root, 'package.json', { ...json(root, 'package.json'), devDependencies: { [PEOS]: '9.9.9' } });
+  write(root, 'package.json', { ...json(root, 'package.json'), devDependencies: { [OPENSPEC]: SPEC, [PEOS]: '0.4.0' } });
   await follow(root, await stops('UPGRADE_DEPENDENCY_COLLISION'), PIN);
   rmSync(path.join(root, 'package-lock.json'));
-  await follow(root, await stops('UPGRADE_IDENTITY_FILE_MISSING'), PIN);
+  await follow(root, await stops('UPGRADE_LOCKFILE_UNUSABLE'), `npm install -D -E ${ALL}`);
 
   // Un archivo de PEOS editado por su dueño: mover su versión basta, y se conserva.
   const [governed, own] = ['.github/workflows/project-constructor.yml', '.github/workflows/mio.yml'];

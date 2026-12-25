@@ -6,16 +6,15 @@ export const PINNED_OPENSPEC_VERSION = '1.6.0';
 const CONFIG = '.project-constructor/config.json';
 const STATE = '.project-constructor/state.json';
 const PEOS = 'create-project-engineering-os';
+const OPENSPEC = '@fission-ai/openspec';
 const PACKAGE_ENTRIES = Object.freeze({
-  '@fission-ai/openspec': 'bin/openspec.js',
+  [OPENSPEC]: 'bin/openspec.js',
   [PEOS]: 'bin/project-os.mjs',
 });
+const LOCKS = Object.freeze({ 'package-lock.json': 'npm', 'bun.lock': 'bun', 'bun.lockb': 'bun', 'pnpm-lock.yaml': 'pnpm', 'yarn.lock': 'yarn' });
 
-function fail(code, message) {
-  const error = new Error(message);
-  error.code = code;
-  error.remediation = 'Revisa toolchainRoot y restaura la instalación local exacta; no uses una CLI global.';
-  throw error;
+function fail(code, message, remediation = 'Revisa toolchainRoot y restaura la instalación local exacta; no uses una CLI global.') {
+  throw Object.assign(new Error(message), { code, remediation });
 }
 function inside(root, candidate) {
   const back = path.relative(root, candidate);
@@ -35,6 +34,7 @@ function localPath(root, relative) {
   }
   return absolute;
 }
+const attempt = (read) => { try { return read(); } catch { return null; } };
 function readJson(root, relative, maxBytes = 16 * 1024 * 1024) {
   const absolute = localPath(root, relative);
   let fd;
@@ -52,7 +52,10 @@ function readJson(root, relative, maxBytes = 16 * 1024 * 1024) {
     if (count > stat.size) fail('TOOLCHAIN_METADATA_INVALID', `${relative} cambió durante la lectura; vuelve a verificarlo.`);
     let value;
     try { value = JSON.parse(data.subarray(0, count).toString('utf8')); }
-    catch { fail('TOOLCHAIN_METADATA_INVALID', `${relative} no contiene JSON válido.`); }
+    catch {
+      fail('TOOLCHAIN_METADATA_INVALID', `No puedo leer ${relative}: si dentro ves \`<<<<<<<\`, quedó una mezcla de Git a medias.`,
+        `Corrige ${relative}, guárdalo en UTF-8 sin BOM y repite el comando.`);
+    }
     if (!value || typeof value !== 'object' || Array.isArray(value)) fail('TOOLCHAIN_METADATA_INVALID', `${relative} debe contener un objeto.`);
     return value;
   } finally { closeSync(fd); }
@@ -62,12 +65,18 @@ const isControl = (character) => character < ' ' || ['\x7f', '\u2028', '\u2029']
 
 export function validateToolchainRoot(value) {
   if (typeof value !== 'string' || value.length > 2048 || value.length === 0
-    || /[\\:]/.test(value) || [...value].some(isControl)
+    || /[\\:"$`%!]/.test(value) || [...value].some(isControl)
     || value.split('/').some(segment => !segment || segment === '.' || segment === '..'
       || ['.git', '.project-constructor'].includes(segment.toLowerCase()) || /[. ]$/.test(segment))) {
     fail('TOOLCHAIN_LOCATION_INVALID', 'toolchainRoot debe ser una subcarpeta relativa normalizada, fuera de metadatos reservados.');
   }
   return value;
+}
+
+/** packageManager manda; después el lock. Un package-lock.json gana a un lock viejo de otro gestor. */
+export function projectManager(root) {
+  const declared = /^(npm|pnpm|yarn|bun)@/.exec(attempt(() => readJson(root, 'package.json').packageManager))?.[1];
+  return declared ?? LOCKS[Object.keys(LOCKS).find((name) => existsSync(path.join(root, name)))] ?? 'npm';
 }
 
 export function resolveLocalToolchain(projectRoot) {
@@ -86,13 +95,15 @@ export function resolveLocalToolchain(projectRoot) {
       } catch (error) { if (error.code !== 'ENOENT') throw error; }
     }
   }
-  return { projectRoot: root, directory, relative, isolated: Boolean(declared), configuration: config };
+  return { projectRoot: root, directory, relative, isolated: Boolean(declared), configuration: config, manager: declared ? 'npm' : projectManager(root) };
 }
 
-export function inspectLocalToolchain(location) {
+// Un lock ilegible vale como ausente: instalar lo rehace. Solo se lee el de npm.
+export function inspectLocalToolchain({ isolated, manager, projectRoot, relative }) {
+  const folder = isolated ? `${relative}/` : '';
   return {
-    manifest: readJson(location.directory, 'package.json'),
-    lockfile: readJson(location.directory, 'package-lock.json'),
+    manifest: readJson(projectRoot, `${folder}package.json`),
+    lockfile: manager === 'npm' ? attempt(() => readJson(projectRoot, `${folder}package-lock.json`)) : null,
   };
 }
 
@@ -100,23 +111,37 @@ export function readProjectManifest(projectRoot) {
   return readJson(realpathSync(projectRoot), 'package.json');
 }
 
+const VERSION = /^\d[\w.+-]*$/;
 // `npm install` guarda `^x.y.z`: con el lock en x.y.z es la misma versión.
 export const pinsVersion = (range, version) => range === version || range === `^${version}` || range === `~${version}`;
+export const isOlder = (version, other) => VERSION.test(version) && VERSION.test(other) && version.localeCompare(other, 'en', { numeric: true }) < 0;
 
-const attempt = (read) => { try { return read(); } catch { return null; } };
-
-/** Qué PEOS está instalado y el comando que deja el de `expected`; por defecto, el que sembró este proyecto. */
-export function inspectPeos(location, expected = attempt(() => readJson(location.projectRoot, STATE).packageVersion)) {
-  const version = /^\d[\w.+-]*$/.test(expected) ? expected : null;
-  const { lockfile, manifest } = attempt(() => inspectLocalToolchain(location)) ?? {};
-  const declared = manifest?.devDependencies?.[PEOS] ?? manifest?.dependencies?.[PEOS];
-  const pinned = pinsVersion(declared, version) && lockfile?.packages?.[`node_modules/${PEOS}`]?.version === version;
+/** Qué herramientas hay y el comando que deja todas las que PEOS fija; por defecto, para la versión que sembró este proyecto. */
+export function inspectTools(location, expected = attempt(() => readJson(location.projectRoot, STATE).packageVersion)) {
+  const version = VERSION.test(expected) ? expected : null;
+  const { manifest } = inspectLocalToolchain(location);
   const installed = attempt(() => JSON.parse(readFileSync(path.join(location.directory, 'node_modules', PEOS, 'package.json'), 'utf8')).version);
-  const where = location.isolated ? ` --ignore-scripts --prefix "${location.relative}"` : '';
-  // `npm ci` repite lo que diga el lock: con uno de otra versión hay que pedir la que toca.
-  const command = version && !pinned ? `npm install -D -E${where} ${PEOS}@${version}` : location.isolated ? `npm ci${where}` : 'npm install';
-  const outdated = Boolean(version && installed?.localeCompare(version, 'en', { numeric: true }) < 0);
-  return { command, installed, outdated, pinned, ready: pinned && installed === version, version };
+  // En la raíz de un proyecto con herramientas aparte, solo PEOS es asunto nuestro.
+  const wanted = version === null ? [] : [[PEOS, version], ...(location.product ? [] : [[OPENSPEC, PINNED_OPENSPEC_VERSION]])];
+  const tools = wanted.map(([name, exact]) => ({ exact, name, ...attempt(() => inspectLocalPackage(location, name, exact)) }));
+  const loose = tools.filter(({ pinned }) => !pinned).map(({ exact, name }) => `${name}@${exact}`);
+  const { isolated, manager } = location;
+  // `npm install` cambiaría el lock, y con él ya no se podría revertir.
+  const verb = loose.length > 0 ? `${manager === 'npm' ? 'install' : 'add'} -D -E`
+    : manager === 'npm' && existsSync(path.join(location.directory, 'package-lock.json')) ? 'ci' : 'install';
+  const folder = path.relative(realpathSync(process.cwd()), location.directory).replaceAll('\\', '/');
+  const option = { npm: '--prefix', pnpm: '--dir' }[manager] ?? '--cwd';
+  return {
+    command: [manager, verb, ...(isolated ? ['--ignore-scripts'] : []), ...(folder ? [`${option} "${folder}"`] : []), ...loose].join(' '),
+    declared: manifest?.devDependencies?.[PEOS] ?? manifest?.dependencies?.[PEOS] ?? null,
+    installed,
+    loose,
+    missing: tools.filter(({ ok }) => !ok).map(({ exact, installed: found, name }) => (
+      `${name} ${exact}${[undefined, exact].includes(found?.version) ? '' : ` (hay ${found.version})`}`)),
+    outdated: isOlder(installed, version),
+    ready: tools.every(({ ok }) => ok),
+    version,
+  };
 }
 
 export function inspectLocalPackage(location, packageName, expectedVersion) {
@@ -130,16 +155,19 @@ export function inspectLocalPackage(location, packageName, expectedVersion) {
   const locked = lockfile?.packages?.[relative]?.version ?? lockfile?.dependencies?.[packageName]?.version ?? null;
   const reasons = [];
   if (!(packageName === PEOS ? pinsVersion(declared, expectedVersion) : declared === expectedVersion)) reasons.push(`manifest=${declared ?? '<missing>'}`);
-  if (locked !== expectedVersion) reasons.push(`lockfile=${locked ?? '<missing>'}`);
+  // El lock de pnpm, yarn o bun no se lee: ahí valen el manifiesto y lo instalado.
+  if (location.manager === 'npm' && locked !== expectedVersion) reasons.push(`lockfile=${locked ?? '<missing>'}`);
+  const pinned = reasons.length === 0;
   if (installed?.name !== packageName || installed?.version !== expectedVersion) reasons.push(`installed=${installed?.name ?? '<missing>'}@${installed?.version ?? '<missing>'}`);
   const entryPresent = existsSync(binary) && lstatSync(realpathSync(binary)).isFile();
   if (!entryPresent) reasons.push('expected package entry missing');
-  return { ok: reasons.length === 0, reasons, declared, locked, installed, binary, entryPresent, location: location.relative, manifest, lockfile };
+  return { ok: reasons.length === 0, pinned, reasons, declared, locked, installed, binary, entryPresent, location: location.relative, manifest, lockfile };
 }
 
 export function resolvePinnedOpenSpec(projectRoot) {
   const location = resolveLocalToolchain(projectRoot);
-  const inspected = inspectLocalPackage(location, '@fission-ai/openspec', PINNED_OPENSPEC_VERSION);
-  if (!inspected.ok) fail('TOOLCHAIN_OPENSPEC_INVALID', `OpenSpec ${PINNED_OPENSPEC_VERSION} no está verificado en ${location.relative}: ${inspected.reasons.join('; ')}.`);
+  const inspected = inspectLocalPackage(location, OPENSPEC, PINNED_OPENSPEC_VERSION);
+  if (!inspected.ok) fail('TOOLCHAIN_OPENSPEC_INVALID', `OpenSpec ${PINNED_OPENSPEC_VERSION} no está verificado en ${location.relative}: ${inspected.reasons.join('; ')}.`,
+    `Ejecuta \`${inspectTools(location).command}\`.`);
   return inspected.binary;
 }

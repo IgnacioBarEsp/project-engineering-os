@@ -2,7 +2,7 @@ import { isUtf8 } from 'node:buffer';
 import { lstat, open, readFile, readdir, realpath } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 import { clean, CLI } from '../blueprint/core/project-constructor/status-text.mjs';
-import { inspectPeos, pinsVersion } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { inspectTools, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME, STATE_RELATIVE_PATH, WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
@@ -100,12 +100,6 @@ export const ADOPTED_SECTION = Object.freeze({
   end: '<!-- project-os:end -->',
   start: '<!-- project-os:start (generado: escribe fuera de este bloque) -->',
 });
-const FOREIGN_LOCKS = Object.freeze({
-  'bun.lock': 'bun',
-  'bun.lockb': 'bun',
-  'pnpm-lock.yaml': 'pnpm',
-  'yarn.lock': 'yarn',
-});
 const TOOLCHAIN_ROOT = '.project-os/toolchain';
 export const DOCS = 'https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs';
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
@@ -127,24 +121,9 @@ function parseManifest(content) {
   }
 }
 
-// packageManager manda; después el lock. Un package-lock.json gana a un lock viejo de otro gestor.
-function detectManager(names, declared) {
-  const foreign = names.includes('package-lock.json') ? undefined : names.find((name) => Object.hasOwn(FOREIGN_LOCKS, name));
-  return /^(npm|pnpm|yarn|bun)@/.exec(declared)?.[1] ?? FOREIGN_LOCKS[foreign] ?? 'npm';
-}
-
-export const projectManager = async (targetRoot) => detectManager(await readdir(targetRoot), await readFile(resolve(targetRoot, 'package.json'), 'utf8')
-  .then((text) => JSON.parse(text).packageManager).catch(() => undefined));
-
-// Cómo restaurar las herramientas locales sin tocar el gestor de paquetes del proyecto.
-export async function toolchainRecovery(targetRoot, location) {
-  if (location?.isolated) return `Ejecuta \`${inspectPeos(location).command}\` fuera del doctor.`;
-  const names = await readdir(targetRoot);
-  const manager = await projectManager(targetRoot);
-  if (manager !== 'npm') {
-    return `Tu proyecto usa ${manager}: no ejecutes npm en la raíz. Instala las herramientas de PEOS aparte: ${DOCS}/ISOLATED_TOOLCHAIN.md`;
-  }
-  return `Ejecuta \`npm ${names.includes('package-lock.json') ? 'ci' : 'install'}\` en la raíz, fuera del doctor.`;
+// Cómo restaurar las herramientas locales con el gestor de paquetes del proyecto.
+export function toolchainRecovery(targetRoot) {
+  try { return `Ejecuta \`${inspectTools(resolveLocalToolchain(targetRoot)).command}\`.`; } catch (error) { return error.remediation; }
 }
 
 export async function startAdoption(targetRoot) {
@@ -152,7 +131,7 @@ export async function startAdoption(targetRoot) {
   const own = names.includes('package.json')
     ? parseManifest(await readFile(resolveInside(targetRoot, 'package.json')))
     : {};
-  const manager = detectManager(names, own.packageManager);
+  const manager = projectManager(targetRoot);
   const pinned = DEPENDENCY_FIELDS.map((field) => own[field]?.[PACKAGE_NAME]).find(Boolean);
   return {
     biome: names.find((name) => /^biome\.jsonc?$/.test(name)) ?? null,
@@ -258,7 +237,14 @@ function insertMembers(text, from, additions, depth) {
     : `${text.slice(0, from + 1)}${added}${eol}${eol && indent.repeat(depth - 1)}${text.slice(close)}`;
 }
 
-function adoptManifest(content, seedContent, adoption) {
+// 0.1.x sembró estos scripts sin el aislamiento de OpenSpec: su init no crea las skills de Codex.
+export const currentScripts = (text) => text.replace(
+  /"npm exec --yes=false -- openspec (init --tools [\w,-]+|status --json|update|validate --all --strict --no-interactive)"/g,
+  '"node ./.project-constructor/openspec.mjs $1"',
+);
+
+function adoptManifest(original, seedContent, adoption) {
+  const content = currentScripts(original.toString('utf8'));
   const own = parseManifest(content);
   const seed = JSON.parse(seedContent.toString('utf8'));
   const direct = Object.assign({}, ...[...DEPENDENCY_FIELDS].reverse().map((field) => own[field]));
@@ -293,7 +279,7 @@ function adoptManifest(content, seedContent, adoption) {
     }
   }
 
-  let text = content.toString('utf8');
+  let text = content;
   for (const [section, members] of Object.entries(additions)) {
     if (Object.keys(members).length === 0) continue;
     const root = text.indexOf('{');
@@ -367,9 +353,9 @@ export const DIFF_HINT = 'El contenido de los cambios sale con `--diff` (con `np
 export const REGISTRY = `También cambia ${STATE_RELATIVE_PATH}, el registro de PEOS.`;
 
 /** La orden sirve desde la misma carpeta donde se ejecutó este comando. */
-export function npxCommand(command, targetRoot = '.') {
+export function npxCommand(command, targetRoot = '.', version = CONSTRUCTOR_VERSION) {
   const typed = resolve(targetRoot) === process.cwd() ? '.' : targetRoot.replaceAll(sep, '/');
-  return `npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} ${command} --target ${/^[\w./:-]+$/.test(typed) ? typed : `"${typed}"`}`;
+  return `npx --yes ${PACKAGE_NAME}@${version} ${command} --target ${/^[\w./:-]+$/.test(typed) ? typed : `"${typed}"`}`;
 }
 
 export const undoHint = (transactionId, targetRoot) => `Para deshacer: ${npxCommand('rollback', targetRoot)} --transaction ${transactionId}`;

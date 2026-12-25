@@ -52,7 +52,7 @@ export async function readJsonFile(path, { optional = false, label = path } = {}
   } catch (error) {
     throw new ConstructorError('JSON_INVALID', `${label} no contiene JSON válido.`, {
       details: error.message,
-      remediation: `Corrija la sintaxis de ${label} antes de reintentar.`,
+      remediation: `Corrige ${label}: si dentro ves \`<<<<<<<\`, quedó una mezcla de Git a medias. Guárdalo en UTF-8 sin BOM y repite el comando.`,
       cause: error,
     });
   }

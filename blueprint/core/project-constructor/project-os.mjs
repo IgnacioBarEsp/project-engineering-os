@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 import { run } from './run.mjs';
 import { openChanges, statusText } from './status-text.mjs';
-import { inspectPeos, resolveLocalToolchain } from './toolchain.mjs';
+import { inspectTools, resolveLocalToolchain } from './toolchain.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STATUS_LIMIT_MS = 8000;
@@ -25,7 +25,7 @@ const ANSWERS = [
 
 // Un PEOS anterior al que sembró el proyecto contesta «Comando desconocido»: falta decir cómo ponerlo al día.
 function updateAdvice() {
-  const { command, installed, outdated, version } = inspectPeos(resolveLocalToolchain(ROOT));
+  const { command, installed, outdated, version } = inspectTools(resolveLocalToolchain(ROOT));
   return outdated ? `PEOS ${installed} está instalado y este proyecto usa ${version}; ejecuta \`${command}\`.` : null;
 }
 
@@ -34,7 +34,7 @@ function projectOs(args, options) {
   const { directory, isolated, relative } = toolchain;
   const binary = path.join(directory, 'node_modules', 'create-project-engineering-os', 'bin', 'project-os.mjs');
   if (!existsSync(binary)) {
-    throw new Error(`PEOS no está instalado en ${isolated ? relative : 'esta carpeta'}; ejecuta \`${inspectPeos(toolchain).command}\`.`);
+    throw new Error(`PEOS no está instalado en ${isolated ? relative : 'esta carpeta'}; ejecuta \`${inspectTools(toolchain).command}\`.`);
   }
   const result = run(process.execPath, [binary, ...args], { cwd: ROOT, ...options });
   if (result.error) throw result.error;

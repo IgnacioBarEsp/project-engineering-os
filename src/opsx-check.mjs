@@ -26,7 +26,7 @@ import { readInstalledState } from './state.mjs';
 import { inspectLocalPackage, PINNED_OPENSPEC_VERSION, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 export const OPSX_CONTRACT_PATH = '.project-os/openspec-ownership.json';
-const ADAPT_RECOVERY = 'Ejecute `project-os opsx-adapt --target .` (con los scripts de PEOS, `npm run project-os:opsx:adapt`).';
+const ADAPT_RECOVERY = 'Ejecuta `node .project-constructor/project-os.mjs opsx-adapt --target .`.';
 const LOCAL_OPEN_SPEC = 'node ./.project-constructor/openspec.mjs';
 const REQUIRED_WORKFLOWS = Object.freeze(['apply', 'archive', 'propose']);
 
@@ -573,7 +573,7 @@ export async function checkLocalOpenSpec(targetRoot, contract) {
     return check('opsx.local-cli', 'FAIL',
       'OpenSpec local fijado no está completamente disponible.',
       error.message,
-      `${await toolchainRecovery(targetRoot, location)} No uses una CLI global.`,
+      `${toolchainRecovery(targetRoot)} No uses una CLI global.`,
       { expectedPackage, expectedVersion, location: location?.relative ?? 'inválida', code: error.code ?? 'TOOLCHAIN_OPENSPEC_INVALID' });
   }
 }

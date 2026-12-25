@@ -29,6 +29,9 @@ import {
   stateFieldChanges,
   stateNeedsWrite,
 } from './state.mjs';
+import { isSuperseded } from './superseded-seeds.mjs';
+
+const LAUNCHER = /^\.project-constructor\/[^/]+\.mjs$/;
 
 function countOccurrences(text, needle) {
   let count = 0;
@@ -248,14 +251,17 @@ async function planConstructorEntry({
     });
   }
 
-  if (!stateRecord) {
-    return conflictItem(entry, current, 'la ruta preexistente no tiene ownership registrado');
+  const known = LAUNCHER.test(entry.target)
+    && (matchesInstalledHash(current.content, desiredHash) || isSuperseded(entry.target, current.content));
+  if (!stateRecord && !known) {
+    return conflictItem(entry, current, LAUNCHER.test(entry.target)
+      ? 'PEOS lo necesita con ese nombre y este no es de ninguna versión que conozca' : 'la ruta preexistente no tiene ownership registrado');
   }
 
-  if (stateRecord.owner !== 'constructor') {
+  if (stateRecord && stateRecord.owner !== 'constructor') {
     return conflictItem(entry, current, `el estado asigna owner ${stateRecord.owner}`);
   }
-  if (!matchesInstalledHash(current.content, stateRecord.hash)) {
+  if (stateRecord && !matchesInstalledHash(current.content, stateRecord.hash)) {
     return conflictItem(entry, current, 'el archivo administrado cambió después del último render');
   }
   if (matchesInstalledHash(current.content, desiredHash)) {
@@ -578,6 +584,9 @@ async function planAdoption({
     }
     adoption.notes.push(`Se conserva tu ${entry.target}; PEOS no lo gestiona.`);
   }
+  if (entry.owner === 'project' && isSuperseded(entry.target, current.content)) {
+    return item(entry.content, entry, { seeded: true }, 'es una semilla de otra versión que nadie editó');
+  }
   return item(
     entry.owner === 'project'
       ? adoptProjectFile(entry.target, current.content, entry.content, adoption)
@@ -609,8 +618,11 @@ async function planAdoptedFile(targetRoot, target, desired) {
 }
 
 async function planActiveEntry(planContext) {
-  const { adoption, stateRecord, targetRoot } = planContext;
-  const context = { ...planContext, entry: adoptedEntry(planContext.entry, stateRecord) };
+  const { adoption, targetRoot } = planContext;
+  // El lanzador importa estos módulos: conservar uno de otra versión no lo dejaría arrancar.
+  const launcher = LAUNCHER.test(planContext.entry.target);
+  const stateRecord = launcher && planContext.stateRecord?.owner === 'project' ? null : planContext.stateRecord;
+  const context = { ...planContext, entry: adoptedEntry(planContext.entry, stateRecord), stateRecord };
   const current = await readTargetFile(targetRoot, context.entry.target);
   // Con las herramientas en su propia carpeta, el `npm ci` del workflow falla en la raíz.
   if (
@@ -628,7 +640,7 @@ async function planActiveEntry(planContext) {
   }
   // Un proyecto adoptado con la lista de hashes no recibió scripts: --adopt completa su package.json.
   const completes = context.entry.target === 'package.json' && stateRecord?.adopted === true;
-  if (adoption && (!stateRecord || completes)) {
+  if (adoption && !launcher && (!stateRecord || completes)) {
     const adopted = await planAdoption({ ...context, current });
     if (adopted && (!completes || adopted.material)) return adopted;
   }
@@ -920,7 +932,7 @@ export async function assertPlanWritable(targetRoot, plan) {
         details: plan.conflicts.map((item) => `${item.target}: ${item.reason}`),
         remediation: plan.adoptionCandidates.length > 0
           ? 'Para agregar PEOS a un proyecto que ya existe, ejecuta bootstrap con --adopt.'
-          : 'Mueve tu versión a otro archivo y repite el comando: PEOS vuelve a crear el suyo. Las reglas para tu agente van en `.project-os/instructions.md`.',
+          : 'Mueve tu versión a otro archivo y repite el comando. Las reglas para tu agente van en `.project-os/instructions.md`.',
       },
     );
   }
