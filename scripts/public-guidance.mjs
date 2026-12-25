@@ -49,7 +49,7 @@ export function guidanceContractFailures(files, imageHash) {
 function bareCommands(markdown) {
   return [...markdown.matchAll(/^ *```[^\n]*\n([\s\S]*?)^ *```/gm)]
     .filter(([, block]) => !/^Uso:/m.test(block))
-    .flatMap(([, block]) => block.split('\n').filter((line) => /(?<![\w./-])project-os [a-z-]/.test(line)))
+    .flatMap(([, block]) => block.split('\n').filter((line) => /(?<![./-])project-os [a-z-]/.test(line)))
     .map((line) => line.trim());
 }
 

@@ -58,8 +58,9 @@ No asume que se pueda reemplazar el tracker ni las herramientas ya elegidas.
 
 ## Operación habitual
 
-Ejecútalos en la raíz de un proyecto que ya tiene PEOS. Ese archivo existe desde la 1.1.0; en un proyecto de la 1.0.0, pon
-en su lugar `npx --yes create-project-engineering-os@1.0.0`:
+Ejecútalos en la raíz de un proyecto que ya tiene PEOS. Ese archivo existe desde la 1.1.0, igual que `profile`,
+`freshness`, `status` y `gate`. Para los demás, en un proyecto de la 1.0.0, pon en su lugar
+`npx --yes create-project-engineering-os@1.0.0`:
 
 ```sh
 node .project-constructor/project-os.mjs sync --target . --check
