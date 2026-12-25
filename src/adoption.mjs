@@ -1,12 +1,13 @@
 import { isUtf8 } from 'node:buffer';
-import { lstat, open, readFile, readdir, realpath } from 'node:fs/promises';
-import { relative, resolve, sep } from 'node:path';
+import { glob, lstat, open, readFile, readdir, realpath } from 'node:fs/promises';
+import { join, relative, resolve, sep } from 'node:path';
+import { run } from '../blueprint/core/project-constructor/run.mjs';
 import { clean, CLI } from '../blueprint/core/project-constructor/status-text.mjs';
 import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME, STATE_RELATIVE_PATH, WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
 import { normalizeRelativePath, pathExists, resolveInside } from './paths.mjs';
-import { isGitSymlink } from './preflight.mjs';
+import { gitIgnoredTargets, isGitSymlink } from './preflight.mjs';
 
 const MAX_CONSENT_BYTES = 64 * 1024;
 const MAX_CONSENT_ENTRIES = 256;
@@ -144,6 +145,58 @@ export async function toolchainRecovery(targetRoot, location) {
   return `Ejecuta \`npm ${names.includes('package-lock.json') ? 'ci' : 'install'}\` en la raíz, fuera del doctor.`;
 }
 
+// Lo que `openspec init` y `opsx-adapt` reescriben y, desde `.*/`, lo que `init` borra por ser de una OpenSpec vieja. Una
+// prueba lo compara con la versión fijada. Son también las rutas de `git restore`: no llevan nada del proyecto.
+const OPENSPEC_FILES = [
+  '.claude/commands/opsx/*.md', '.cursor/commands/opsx-*.md', '.github/prompts/opsx-*.prompt.md', '.opencode/commands/opsx-*.md',
+  ...['.claude', '.codex', '.cursor', '.github', '.opencode'].map((folder) => `${folder}/skills/openspec-*/SKILL.md`),
+  ...['command', 'commands', 'prompts', 'workflows'].map((folder) => `.*/${folder}/openspec-*`),
+  '.*/command/opsx-*', '.*/commands/openspec/**', '.junie/commands/opsx-*', '.cospec/openspec/commands/**', 'openspec/AGENTS.md',
+];
+const OPENSPEC_MARKED = ['AGENTS', 'CLAUDE', 'CLINE', 'CODEBUDDY', 'COSTRICT', 'IFLOW', 'QODER', 'QWEN'].map((name) => `${name}.md`);
+const SESSION_HOOKS = ['.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json'];
+
+/** Los pasos que imprime la adopción cambian archivos del proyecto: se nombran antes, con la orden que los devuelve. */
+async function announceSteps(targetRoot, lock) {
+  const having = async (targets, test) => {
+    const texts = await Promise.all(targets.map((target) => readFile(resolveInside(targetRoot, target), 'utf8').catch(() => '')));
+    return targets.filter((_, index) => texts[index] && test(texts[index]));
+  };
+  const hooks = await having(SESSION_HOOKS, (text) => !text.includes('project-os.mjs session-start'));
+  const marked = await having(OPENSPEC_MARKED, (text) => text.includes('<!-- OPENSPEC:START -->'));
+  const found = [...lock, ...hooks].map((target) => ({ pattern: target, target }));
+  for (const pattern of OPENSPEC_FILES) {
+    for await (const entry of glob(pattern, { cwd: targetRoot, withFileTypes: true })) {
+      if (!entry.isDirectory()) found.push({ openspec: true, pattern, target: relative(targetRoot, join(entry.parentPath, entry.name)).replaceAll(sep, '/') });
+    }
+  }
+  if (found.length + marked.length === 0) return [];
+  const ignored = gitIgnoredTargets(targetRoot, [...found.map(({ target }) => target), ...marked]);
+  const kept = [...new Set(found.filter(({ target }) => !ignored.includes(target)).map(({ pattern }) => (/\*/.test(pattern) ? `"${pattern}"` : pattern)))];
+  const commit = run('git', ['-C', targetRoot, 'rev-parse', '--short', '--verify', '-q', 'HEAD']).stdout.trim() || 'HEAD';
+  const openspec = found.filter((item) => item.openspec).map(({ target }) => clean(target).replace(/\/SKILL\.md$/, '')).sort();
+  return [
+    'Los pasos de abajo cambian archivos tuyos, y `rollback` no los devuelve:',
+    ...lock.map((target) => `- npm install actualiza ${target}.`),
+    ...(hooks.length > 0 ? [`- hooks suma el aviso de sesión a ${hooks.join(', ')}.`] : []),
+    ...(marked.length > 0 ? [`- openspec:init quita el bloque OPENSPEC de ${marked.join(', ')}. Queda en \`git show ${commit}:<archivo>\`.`] : []),
+    ...grouped('- openspec:init y project-os:opsx:adapt reescriben o borran', openspec),
+    ...(ignored.length > 0 ? [`Git no guarda ${ignored.map(clean).join(', ')}: cópialos antes de seguir.`] : []),
+    ...(kept.length > 0 ? [`Para devolverlos: \`git restore --source=${commit} -- ${kept.join(' ')}\`.`] : []),
+  ];
+}
+
+// El bloque de PEOS en CLAUDE.md importa AGENTS.md: lo que ya estaba en los dos le llega dos veces a Claude.
+async function repeatedRules(targetRoot) {
+  const [agents, claude] = await Promise.all(['AGENTS.md', 'CLAUDE.md'].map(async (target) => (
+    (await readFile(resolveInside(targetRoot, target), 'utf8').catch(() => '')).split('\n').map((line) => line.trim())
+      .filter((line) => line.length > 15 && /\p{L}{3}/u.test(line) && !/^(?:#|<!--)/.test(line)))));
+  const known = new Set(agents);
+  const repeated = claude.filter((line) => known.has(line)).length;
+  return repeated === 0 ? [] : [`CLAUDE.md repite texto de AGENTS.md (líneas: ${repeated}) y ahora lo importa: Claude lo lee dos veces. `
+    + 'Deja en AGENTS.md lo que sirve a cualquier agente y en CLAUDE.md solo lo de Claude. No quité nada.'];
+}
+
 export async function startAdoption(targetRoot) {
   const names = await readdir(targetRoot);
   const own = names.includes('package.json')
@@ -157,12 +210,16 @@ export async function startAdoption(targetRoot) {
     generatedGlobs: [],
     manager,
     next: `${manager} install`,
-    notes: names.includes('.pnp.cjs')
-      ? ['Tu proyecto usa Plug\'n\'Play: antes del paso 2, agrega pnpIgnorePatterns: ["./.project-os/**"] a .yarnrc.yml y ejecuta yarn install.']
-      : [],
+    notes: [
+      ...(names.includes('.pnp.cjs')
+        ? ['Tu proyecto usa Plug\'n\'Play: antes del paso 2, agrega pnpIgnorePatterns: ["./.project-os/**"] a .yarnrc.yml y ejecuta yarn install.']
+        : []),
+      ...await repeatedRules(targetRoot),
+    ],
     prettier: names.some((name) => /^\.prettier(?:rc|ignore)|^prettier\.config\./.test(name))
       || ['prettier' in own, ...DEPENDENCY_FIELDS.map((field) => 'prettier' in (own[field] ?? {}))].includes(true),
     sharesDocs: names.includes('docs'),
+    steps: await announceSteps(targetRoot, names.filter((name) => manager === 'npm' && name === 'package-lock.json')),
     toolchainRoot: null,
   };
 }
@@ -434,6 +491,7 @@ export function adoptionText({ adoption, dryRun = false, incompleteTransaction, 
   else if (dryRun && targets('conflict').length === 0) lines.push('', 'Para aplicarlo: repite sin `--dry-run`.');
   const notes = [...adoption.notes, ...activeSurfaces([...created, ...written], adoption)];
   if (changed && notes.length > 0) lines.push('', 'Avisos:', ...notes.map((note) => `- ${note}`));
+  if (changed && adoption.steps.length > 0) lines.push('', ...adoption.steps);
   if (changed && !dryRun) {
     const run = `${adoption.manager} run`;
     lines.push(

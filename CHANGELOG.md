@@ -64,6 +64,13 @@
   ya no recibe un `package-lock.json` ajeno por ninguna vía. Con pnpm, yarn o bun instala las herramientas en
   `.project-os/toolchain/`; ahí `upgrade` todavía falla y no se agrega el workflow `project-constructor`,
   porque esperan `package-lock.json` en la raíz (#234). Consulta la [guía](docs/EXISTING_PROJECTS.md).
+- Antes de los pasos que faltan, `bootstrap --adopt` nombra cada archivo tuyo que van a reescribir o borrar, como tus
+  comandos de OpenSpec, y da el `git restore` que los devuelve. También avisa si `CLAUDE.md` repite `AGENTS.md` (#265).
+- Las specs que ya estaban sin `## Purpose` antes de adoptar PEOS son un solo aviso de `opsx-check`, no un fallo cada
+  una. Las nuevas siguen fallando. En un clon superficial fallan todas, y dice cómo traer la historia (#265).
+- En `DECISIONES.md`, «Vigentes» es la última sección: lo que se agrega al final del archivo ya no llega al agente como
+  rechazado. Si el tuyo tiene el orden anterior, cámbialo a mano: es tuyo y PEOS no lo reescribe (#265).
+- La guía sembrada archiva con `--yes`, que no se corta sin terminal, y recuerda escribir el `## Purpose` (#265).
 - `rollback` ya no se detiene porque Git convirtió los fines de línea o ya devolvió el original, termina aunque
   se haya cortado y conserva las carpetas vacías que ya tenías. Sin `--transaction`, dice el id de la última. `doctor` deja de recomendar `npm ci` en proyectos con otro gestor (#234).
 - `gate`, `doctor` y `sync --check` dan el mismo resultado dentro del entorno cerrado de Codex en Windows que

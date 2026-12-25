@@ -64,4 +64,11 @@ and, if it is no longer wanted, mark it `(descartado: reason)`. A `WARN` does no
 A change opened with the former files closes the same way: add `## Pedido` and `## Alcance` to `proposal.md`,
 and to each new scenario its request, as `(P1)`, and one `PRUEBA` line. The former files are ignored.
 
-Then archive with the local OpenSpec: `node .project-constructor/openspec.mjs archive <id>`.
+Then archive with the local OpenSpec. Without `--yes` it asks a question and stops when there is no terminal:
+
+```bash
+node .project-constructor/openspec.mjs archive <id> --yes
+```
+
+If the change created a capability, its spec keeps a placeholder: write one or two sentences under `## Purpose` in
+`openspec/specs/<capability>/spec.md`. `npm run project-os:check` fails until you do.

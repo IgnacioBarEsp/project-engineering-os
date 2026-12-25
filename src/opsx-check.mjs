@@ -5,8 +5,9 @@ import {
 } from 'node:fs/promises';
 
 import { toolchainRecovery } from './adoption.mjs';
-import { OPSX_TRANSACTIONS_RELATIVE_PATH } from './constants.mjs';
+import { OPSX_TRANSACTIONS_RELATIVE_PATH, STATE_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
+import { FULL_HISTORY } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
 import { readJsonFile } from './json.mjs';
 import {
@@ -23,6 +24,7 @@ import {
   SPECS_ROOT,
 } from './spec-purpose.mjs';
 import { readInstalledState } from './state.mjs';
+import { run } from '../blueprint/core/project-constructor/run.mjs';
 import { inspectLocalPackage, PINNED_OPENSPEC_VERSION, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 export const OPSX_CONTRACT_PATH = '.project-os/openspec-ownership.json';
@@ -449,6 +451,17 @@ async function checkOpsxTransactions(targetRoot) {
     );
 }
 
+// Las specs que el proyecto ya tenía al adoptar PEOS: las del commit anterior al que guardó su registro o, si todavía no
+// se guardó, las del último. Un clon superficial no trae ese commit: ahí ninguna cuenta como vieja.
+function specsBeforeAdoption(targetRoot) {
+  const git = (...args) => run('git', ['-C', targetRoot, ...args]).stdout.trim();
+  const adopted = git('log', '-1', '--no-show-signature', '--diff-filter=A', '--format=%H', '--', STATE_RELATIVE_PATH);
+  return {
+    names: git('ls-tree', '--name-only', '-z', `${adopted ? `${adopted}^` : 'HEAD'}:${SPECS_ROOT}`).split('\0'),
+    shallow: git('rev-parse', '--is-shallow-repository') === 'true',
+  };
+}
+
 // El archive de OpenSpec publica cada capability nueva con un texto sembrado bajo `## Purpose` que
 // `validate --all --strict` acepta, porque solo exige que la sección exista. El gate del upstream vivía en
 // `scripts/`, que no se distribuye, así que ningún repositorio bootstrapeado lo observaba. Aquí llega al
@@ -495,8 +508,19 @@ async function checkSpecPurposes(targetRoot) {
     )];
   }
 
+  const before = failures.length > 0 ? specsBeforeAdoption(targetRoot) : { names: [] };
+  const old = failures.filter(({ capability, kind }) => kind.startsWith('purpose-') && before.names.includes(capability)).map(({ capability }) => capability);
+  const warning = old.length === 0 ? [] : [check(
+    'opsx.spec-purpose',
+    'WARN',
+    `Specs de antes de PEOS sin su \`## Purpose\` escrito: ${old.length} (${old.slice(0, 5).join(', ')}${
+      old.length > 5 ? ` y ${old.length - 5} más` : ''}). No bloquea: escríbelo cuando cambies cada una.`,
+    'Ya estaban sin Purpose cuando el proyecto adoptó PEOS.',
+    null,
+    { paths: old.map(specPurposePath) },
+  )];
   const byCapability = new Map(failures.map((failure) => [failure.capability, failure]));
-  return capabilities.map((capability) => {
+  return [...warning, ...capabilities.filter((capability) => !old.includes(capability)).map((capability) => {
     const failure = byCapability.get(capability);
     const path = specPurposePath(capability);
     return failure
@@ -505,7 +529,7 @@ async function checkSpecPurposes(targetRoot) {
         'FAIL',
         'Una capability publicada no declara su Purpose redactado.',
         failure.kind,
-        specPurposeRecovery(failure),
+        `${specPurposeRecovery(failure)}${before.shallow ? ` Si es de antes de PEOS, este clon no trae la historia que lo dice. ${FULL_HISTORY}` : ''}`,
         { path },
       )
       : check(
@@ -516,7 +540,7 @@ async function checkSpecPurposes(targetRoot) {
         null,
         { path },
       );
-  });
+  })];
 }
 
 export async function findOpsxGeneratedFiles(targetRoot, contract) {

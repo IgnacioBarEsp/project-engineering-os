@@ -14,6 +14,7 @@ sección exista. Si nadie lo mira, ese texto sobrevive a la revisión y queda en
 | Veredicto | Cuándo |
 | --- | --- |
 | `PASS` | La capability declara un Purpose propio y redactado. |
+| `WARN` | Specs que ya estaban sin Purpose cuando el proyecto adoptó PEOS. Salen juntas en una línea y no hacen fallar el comando. |
 | `FAIL` `purpose-placeholder` | El Purpose conserva el texto que sembró el archive, o abre con un marcador de pendiente. |
 | `FAIL` `purpose-empty` | La sección existe y su cuerpo está vacío. |
 | `FAIL` `purpose-missing` | La spec no declara la sección. |
@@ -21,7 +22,10 @@ sección exista. Si nadie lo mira, ese texto sobrevive a la revisión y queda en
 | `FAIL` `specs-root-unreadable` | `openspec/specs` existe y no se puede recorrer. |
 | `SKIP` | El repositorio todavía no publica capabilities. |
 
-Es `FAIL` y no aviso: el diagnóstico read-only no infiere PASS de nada, y una spec publicada que conserva el
+Qué había antes lo dice Git: las specs del commit anterior al que agregó `.project-constructor/state.json`. Un clon
+superficial no trae esa historia y ahí fallan todas: en GitHub Actions usa `fetch-depth: 0`.
+
+Para las demás es `FAIL` y no aviso: el diagnóstico read-only no infiere PASS de nada, y una spec publicada que conserva el
 texto sembrado es deuda real. El `SKIP` tampoco es un PASS; declara que no hay nada que afirmar.
 
 ## Cómo se corrige
@@ -40,8 +44,8 @@ Antes de la entrada "Spec Purpose gate reaches every repository" del [CHANGELOG]
 comprobación vivía solo en el repositorio upstream. Un repositorio creado con el blueprint pudo archivar
 capabilities con el texto sembrado sin que ningún check lo observara.
 
-Después del upgrade esas specs fallan. No es un falso positivo: es deuda preexistente que se vuelve
-observable. Redacta el Purpose de cada capability que el comando nombre; no hay migración de estado que
+Después del upgrade fallan las que se publicaron con PEOS ya instalado. No es un falso positivo: es deuda preexistente
+que se vuelve observable. Redacta el Purpose de cada capability que el comando nombre; no hay migración de estado que
 ejecutar ni configuración que cambiar, y el comando sigue siendo read-only.
 
 Vuelve a [documentación](README.md) para el índice completo, o revisa
