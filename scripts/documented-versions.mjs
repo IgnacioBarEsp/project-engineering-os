@@ -13,9 +13,10 @@ export async function versionedDocuments(root) {
 // Between releases a guide may name the version to come. An empty «Unreleased» means this commit is the release.
 export function documentedVersionFailures(documents, current, changelog) {
   const preparing = /^## Unreleased\s+(?!## )\S/m.test(changelog);
-  const failures = changelog.includes(`## ${current} - `) ? [] : [`CHANGELOG.md: falta «## ${current} - fecha»`];
+  const newest = changelog.match(/^## (\d+\.\d+\.\d+) - /m)?.[1] ?? 'ninguna';
+  const failures = newest === current ? [] : [`CHANGELOG.md: versión que encabeza el registro: ${newest}; package.json: ${current}`];
   for (const [file, text] of Object.entries(documents)) {
-    for (const [mention, version] of text.matchAll(/(?<!npm view )create-project-engineering-os@(\d+\.\d+\.\d+)/g)) {
+    for (const [mention, version] of text.matchAll(/(?<!npm (?:view|deprecate) )create-project-engineering-os@(\d+\.\d+\.\d+)/g)) {
       const upcoming = preparing && file !== 'README.md' && version.localeCompare(current, 'en', { numeric: true }) > 0;
       if (version !== current && !upcoming) failures.push(`${file}: ${mention} != ${current}`);
     }

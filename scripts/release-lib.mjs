@@ -66,9 +66,9 @@ export function nonCanonicalEolEntries(output) {
     }));
 }
 
-// A fresh clone repairs a CRLF, but an undeclared binary fails in every clone.
+// A fresh clone repairs a CRLF, but what Git reads as binary, UTF-16 text included, fails in every clone.
 export function eolRemedy(offenders) {
-  return offenders.some((entry) => entry.worktreeEol === '-text')
-    ? 'Los marcados «w/-text» son binarios sin declarar: añade su extensión a .gitattributes, por ejemplo «*.pdf -text».'
-    : 'Use una worktree/clone fresca del commit; no publique desde un checkout legacy y no reetiquete.';
+  return [...new Set(offenders.map((entry) => (entry.worktreeEol === '-text'
+    ? 'Git lee como binarios los «w/-text»: si es texto, guárdalo en UTF-8; si no, añade su extensión a .gitattributes, por ejemplo «*.pdf -text».'
+    : 'Use una worktree/clone fresca del commit; no publique desde un checkout legacy y no reetiquete.')))].join(' ');
 }

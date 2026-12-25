@@ -3,4 +3,4 @@
 - [x] 1.3 Versión comprobada en los locks, el blueprint y los documentos.
 - [x] 1.4 Pasos para publicar en `docs/RELEASES.md`.
 - [x] 1.5 Mutaciones (35 de 37; las otras dos, en el PR), suite completa y comprobaciones del repositorio.
-- [ ] 1.6 Revisión en contexto limpio.
+- [x] 1.6 Revisión en contexto limpio: 0 graves y 4 menores, corregidos con prueba (el requisito, en la spec).

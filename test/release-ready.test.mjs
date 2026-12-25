@@ -22,7 +22,17 @@ test('empacar dice cómo declarar un binario y no pide una copia nueva', () => {
   assert.match(eolRemedy(binary), /\.gitattributes.*\*\.pdf -text/);
   assert.doesNotMatch(eolRemedy(binary), /clone/);
   assert.match(eolRemedy([{ path: 'README.md', worktreeEol: 'crlf' }]), /worktree\/clone fresca/);
-  assert.match(eolRemedy([{ path: 'README.md', worktreeEol: 'crlf' }, ...binary]), /\.gitattributes/);
+});
+
+test('un texto en UTF-16 se guarda en UTF-8, y con un CRLF a la vez salen los dos consejos una sola vez', () => {
+  const utf16 = nonCanonicalEolEntries('i/-text w/-text attr/text=auto eol=lf \tdocs/notas.md');
+  assert.match(eolRemedy(utf16), /si es texto, guárdalo en UTF-8/);
+  const crlf = [{ path: 'README.md', worktreeEol: 'crlf' }, { path: 'LICENSE', worktreeEol: 'crlf' }];
+  assert.doesNotMatch(eolRemedy(crlf), /UTF-8|\.gitattributes/);
+  for (const both of [[...crlf, ...utf16], [...utf16, ...crlf]]) {
+    assert.equal(eolRemedy(both).split('guárdalo en UTF-8').length, 2);
+    assert.equal(eolRemedy(both).split('clone fresca').length, 2);
+  }
 });
 
 test('la CI empaca la release en cada PR, en un solo trabajo exigido', async () => {
@@ -46,9 +56,15 @@ test('al publicar, cada comando de los documentos nombra la versión que sale', 
   for (const other of ['2.0.9', '2.2.0', '10.0.0']) {
     assert.deepEqual(guide(other, releasing), [`docs/CLI_GUIDE.md: create-project-engineering-os@${other} != 2.1.0`]);
   }
-  assert.deepEqual(guide('2.1.0', '# Changelog\n\n## Unreleased\n\n## 2.0.0 - 2025-01-01\n'), [
-    'CHANGELOG.md: falta «## 2.1.0 - fecha»',
-  ]);
+});
+
+test('la versión de package.json encabeza el registro; no basta con que aparezca más abajo', () => {
+  const head = (...versions) => guide('2.1.0', ['# Changelog', '## Unreleased', ...versions.map((version) => (
+    `## ${version} - 2026-01-01`))].join('\n\n'));
+  assert.deepEqual(head('2.1.0', '2.0.0'), []);
+  for (const [versions, first] of [[['2.2.0', '2.1.0'], '2.2.0'], [['2.0.0'], '2.0.0'], [[], 'ninguna']]) {
+    assert.deepEqual(head(...versions), [`CHANGELOG.md: versión que encabeza el registro: ${first}; package.json: 2.1.0`]);
+  }
 });
 
 test('entre publicaciones un documento puede nombrar la versión que viene, no una vieja', () => {
@@ -57,10 +73,13 @@ test('entre publicaciones un documento puede nombrar la versión que viene, no u
   assert.deepEqual(guide('2.2.0', preparing, 'README.md'), ['README.md: create-project-engineering-os@2.2.0 != 2.1.0']);
 });
 
-test('consultar una versión vieja no es instalarla', () => {
-  assert.deepEqual(documentedVersionFailures({
-    'docs/a.md': 'npm view create-project-engineering-os@0.1.6 dependencies',
-  }, '2.1.0', releasing), []);
+test('consultar o retirar una versión vieja no es instalarla', () => {
+  for (const line of ['npm view create-project-engineering-os@0.1.6 dependencies',
+    'npm deprecate create-project-engineering-os@0.4.0 "Usa la siguiente"']) {
+    assert.deepEqual(documentedVersionFailures({ 'docs/RELEASES.md': line }, '2.1.0', releasing), [], line);
+  }
+  assert.equal(documentedVersionFailures({
+    'docs/a.md': 'npm install create-project-engineering-os@0.4.0' }, '2.1.0', releasing).length, 1);
 });
 
 test('check:docs mira todos los documentos salvo la evidencia fechada de Companion', async () => {
@@ -82,7 +101,7 @@ test('check:docs falla si se sube la versión y se olvida un documento o el regi
     await writeFile(path.join(fixture, 'package.json'), JSON.stringify({ ...manifest, version: '99.0.0' }));
     const result = spawnSync(process.execPath, [path.join(fixture, 'scripts/check-docs.mjs')], { encoding: 'utf8' });
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /CHANGELOG\.md: falta «## 99\.0\.0 - fecha»/);
+    assert.match(result.stderr, /CHANGELOG\.md: versión que encabeza el registro: \S+; package\.json: 99\.0\.0/);
     assert.match(result.stderr, /docs\/CLI_GUIDE\.md: create-project-engineering-os@\S+ != 99\.0\.0/);
   } finally {
     await rm(fixture, { recursive: true, force: true });
