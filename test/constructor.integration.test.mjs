@@ -1816,8 +1816,15 @@ test("upgrade renueva las semillas intactas de 1.0.0 que piden lo retirado y rol
   const before = await asksFor();
   assert.ok(before.includes("openspec/config.yaml") && before.includes(".claude/commands/opsx/propose.md"));
 
+  const planned = parseJson(await runInstalled(target, "upgrade", ["--check"]), "upgrade --check con semillas de 1.0.0").plan;
   const applied = parseJson(await runInstalled(target, "upgrade", ["--apply"]), "upgrade con semillas de 1.0.0");
   assert.deepEqual(applied.notices, []);
+  // Lo que cambia sin estar en el plan cabe en los patrones que anuncia el check.
+  const announced = planned.externalOwnership.generatedGlobs.map((glob) => new RegExp(`^${glob.replaceAll(".", "\\.").replaceAll("*", "[^/]+")}$`));
+  const updates = ({ operations }) => operations.filter(({ operation }) => operation === "update").map(({ target: file }) => file);
+  const extra = updates(applied.plan).filter((file) => !updates(planned).includes(file));
+  assert.ok(extra.length > 0);
+  assert.deepEqual(extra.filter((file) => !announced.some((pattern) => pattern.test(file))), []);
   assert.deepEqual(await asksFor(), []);
   assert.ok(applied.plan.operations.some(({ operation, target: file }) => operation === "update" && file === ".claude/commands/opsx/propose.md"));
   assert.equal((await readJson(path.join(target, stateRelative))).files["openspec/config.yaml"].owner, "project");

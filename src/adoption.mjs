@@ -1,8 +1,8 @@
 import { isUtf8 } from 'node:buffer';
 import { lstat, open, readFile, readdir, realpath } from 'node:fs/promises';
-import { relative, resolve } from 'node:path';
-import { CLI } from '../blueprint/core/project-constructor/status-text.mjs';
-import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME, WORKFLOW_RELATIVE_PATH } from './constants.mjs';
+import { relative, resolve, sep } from 'node:path';
+import { clean, CLI } from '../blueprint/core/project-constructor/status-text.mjs';
+import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME, STATE_RELATIVE_PATH, WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
 import { normalizeRelativePath, pathExists, resolveInside } from './paths.mjs';
@@ -348,44 +348,100 @@ function activeSurfaces(created, { sharesDocs }) {
   ].filter(Boolean);
 }
 
-export const nextSteps = (install, run) => `Falta: 1) ${install} 2) ${run} openspec:init 3) ${run} project-os:opsx:adapt 4) ${run} project-os:check `
-  + `5) ${CLI} hooks, una vez por clon: revisa cada commit 6) guarda todo con un commit.`;
+export const nextSteps = (install, run, { init = true, adapt = init } = {}) => `Falta: ${[
+  install,
+  ...(init ? [`${run} openspec:init`] : []),
+  ...(adapt ? [`${run} project-os:opsx:adapt`] : []),
+  `${run} project-os:check`,
+  `${CLI} hooks, una vez por clon: revisa cada commit`,
+  'guarda todo con un commit',
+].map((step, index) => `${index + 1}) ${step}`).join(' ')}.`;
 
-export function adoptionText({ adoption, dryRun = false, plan, transaction }) {
-  const targets = (name) => plan.operations.filter((item) => item.operation === name).map((item) => item.target);
-  const created = targets('create').filter((target) => target !== '.prettierignore');
-  const folders = new Map();
-  for (const target of created) {
-    const folder = target.includes('/') ? `${target.split('/')[0]}/` : target;
-    folders.set(folder, (folders.get(folder) ?? 0) + 1);
-  }
+export const REVIEW = 'Revisa con `git status` y `git diff`.';
+export const DIFF_HINT = 'El contenido de los cambios sale con `--diff` (con `npm run`, `-- --diff`).';
+export const REGISTRY = `También cambia ${STATE_RELATIVE_PATH}, el registro de PEOS.`;
+
+/** La orden sirve desde la misma carpeta donde se ejecutó este comando. */
+export function undoHint(transactionId, targetRoot = '.') {
+  const typed = resolve(targetRoot) === process.cwd() ? '.' : targetRoot.replaceAll(sep, '/');
+  return `Para deshacer: npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} rollback --target ${
+    /^[\w./:-]+$/.test(typed) ? typed : `"${typed}"`} --transaction ${transactionId}`;
+}
+
+/** Sobre un corte no vale borrar ni adoptar: la transacción exige encontrar cada archivo como lo dejó. */
+export const cutAdvice = ({ command }) => `Se cortó \`${command === 'upgrade' ? 'upgrade --apply' : clean(command)}\`. `
+  + 'Si no editaste nada desde entonces, repítelo con las mismas opciones. Si editaste algo: guarda aparte lo tuyo, '
+  + 'devuelve el archivo con `git restore` (o bórralo si es nuevo) y usa el «Para deshacer» de arriba.';
+
+/** Todos los nombres, una carpeta por línea. */
+export function grouped(title, targets) {
+  const folders = Map.groupBy(targets, (target) => target.slice(0, target.lastIndexOf('/') + 1));
+  return targets.length === 0 ? [] : [
+    `${title} (${targets.length}):`,
+    ...[...folders].map(([folder, paths]) => `  ${folder && `${folder}: `}${paths.map((target) => target.slice(folder.length)).join(', ')}`),
+  ];
+}
+
+/**
+ * Lo que muestra el plan. Los nombres vienen de state.json, que cualquiera edita: uno con saltos de línea fingiría otra
+ * línea. Tras un corte, el plan no dice qué escribió el primer intento: eso lo sabe el registro de la transacción.
+ */
+export function shownPlan(plan, journal) {
+  const all = (plan?.operations ?? []).map((item) => ({ ...item, target: clean(item.target) }));
+  const kinds = new Map(all.map(({ operation, target }) => [target, operation]));
+  const done = (journal?.operations ?? []).map((item) => ({ ...item, target: clean(item.target) })).filter(({ status, target }) => (
+    kinds.get(target) === 'resume-applied'
+    || (status === 'applied' && !['conflict', 'create', 'delete', 'update'].includes(kinds.get(target)))));
+  const written = done.map(({ target }) => target);
+  return {
+    done: grouped('Ya hecho antes del corte', done.map(({ afterHash, target }) => (afterHash === null ? `${target} (borrado)` : target))),
+    operations: all.filter(({ target }) => !written.includes(target)),
+    written,
+  };
+}
+
+export function adoptionText({ adoption, dryRun = false, incompleteTransaction, plan, transaction }, { diff = false, journal, targetRoot } = {}) {
+  const { done, operations, written } = shownPlan(plan, journal);
+  const targets = (name) => operations.filter((item) => item.operation === name).map((item) => item.target);
+  const created = targets('create');
   const changed = plan.hasDrift || Boolean(transaction?.transactionId);
   const lines = [
     dryRun ? 'Plan para agregar PEOS. No se escribió nada.'
       : changed ? 'PEOS quedó agregado a tu proyecto.' : 'PEOS ya estaba agregado. No se escribió nada.',
   ];
-  if (created.length > 0) {
-    lines.push('', `Archivos nuevos (${created.length}): ${[...folders].map(([name, count]) => (
-      count > 1 ? `${name} ${count}` : name)).join(' · ')}`);
+  if (incompleteTransaction) lines.push(`Transacción incompleta: ${incompleteTransaction}`, undoHint(incompleteTransaction, targetRoot));
+  for (const list of [done, grouped('Archivos nuevos', created), grouped('Sin tocar', targets('adopt'))]) {
+    if (list.length > 0) lines.push('', ...list);
   }
-  if (targets('adopt').length > 0) lines.push('', `Sin tocar: ${targets('adopt').join(' · ')}`);
-  for (const item of plan.operations.filter(({ operation, target }) => (
-    ['conflict', 'update'].includes(operation) || (operation === 'create' && target === '.prettierignore')))) {
-    lines.push('', item.operation === 'conflict' ? `Conflicto en ${item.target}: ${item.reason}`
-      : !dryRun && item.diff.includes(ADOPTED_SECTION.start)
-        ? `${item.target}: tu texto queda igual; el bloque de PEOS va entre sus marcas (${item.diff.match(/^\+(?!\+\+)/gm).length} líneas).`
-        : item.diff);
+  const updates = operations.filter(({ operation }) => operation === 'update');
+  if (diff) {
+    // De lo que crea, solo sorprende el .prettierignore: decide qué deja de formatear Prettier.
+    const shown = operations.filter((item) => updates.includes(item) || (item.operation === 'create' && item.target === '.prettierignore'));
+    lines.push(...shown.flatMap((item) => ['', item.diff]));
+  } else if (updates.length > 0) {
+    lines.push('', `Cambian (${updates.length}):`, ...updates.map((item) => {
+      const [added, removed] = ['+', '-'].map((sign) => item.diff.split('\n').slice(2).filter((line) => line.startsWith(sign)).length);
+      return item.diff.includes(ADOPTED_SECTION.start)
+        ? `  ${item.target}: tu texto queda igual; el bloque de PEOS va entre sus marcas (${added} líneas).`
+        : `  ${item.target}: +${added} −${removed} líneas.`;
+    }), ...(dryRun ? [DIFF_HINT] : []));
   }
-  const notes = [...adoption.notes, ...activeSurfaces(created, adoption)];
+  if (plan.summary.stateUpdate) lines.push('', REGISTRY);
+  for (const { reason, target } of operations.filter(({ operation }) => operation === 'conflict')) {
+    lines.push('', `Conflicto en ${target}: ${reason}`);
+  }
+  if (incompleteTransaction) lines.push('', cutAdvice(journal));
+  else if (dryRun && targets('conflict').length === 0) lines.push('', 'Para aplicarlo: repite sin `--dry-run`.');
+  const notes = [...adoption.notes, ...activeSurfaces([...created, ...written], adoption)];
   if (changed && notes.length > 0) lines.push('', 'Avisos:', ...notes.map((note) => `- ${note}`));
   if (changed && !dryRun) {
     const run = `${adoption.manager} run`;
     lines.push(
       '',
-      'Revisa con `git status` y `git diff`.',
+      REVIEW,
       nextSteps(adoption.next, run),
       `Guía: ${DOCS}/EXISTING_PROJECTS.md`,
-      `Para deshacer: npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} rollback --target . --transaction ${transaction.transactionId}`,
+      undoHint(transaction.transactionId, targetRoot),
     );
   }
   return `${lines.join('\n')}\n`;

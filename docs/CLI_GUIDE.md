@@ -251,6 +251,12 @@ revisar, porque ningún hook de Git arranca ahí; los revisa la CI.
 
 ## Resultados y códigos de salida
 
+`bootstrap`, `sync` y `upgrade` dicen qué archivos crean, cambian, borran y conservan, cuáles chocan y por qué,
+cómo deshacerlo y qué falta. Tras un corte dicen también qué comando se cortó, qué alcanzó a hacer y
+[cómo salir](RECOVERY.md#ejecución-interrumpida). No imprimen el contenido: para verlo antes de escribir, agrega
+`--diff`; después, usa `git diff`. Con `--adopt` muestra solo los archivos tuyos que cambian. Desde un script de npm va
+después de `--`: `npm run project-os:sync:check -- --diff`. `--json` siempre trae el contenido.
+
 `sync --check` distingue tres resultados:
 
 - `IN_SYNC` (`0`): el estado administrado coincide.
@@ -258,7 +264,8 @@ revisar, porque ningún hook de Git arranca ahí; los revisa la CI.
   perfiles activos y formato del estado coinciden. El CLI explica el origen distinto, informa el hash
   guardado y el observado, no propone operaciones y no escribe en el destino. No requiere reparación.
 - `DRIFT` (`1`): existe deriva real en archivos, configuración u otro campo del estado. Revisa las
-  operaciones y diferencias antes de decidir si aplicas `sync`.
+  operaciones y diferencias antes de decidir si aplicas `sync`. Si alguien editó un archivo de PEOS, la salida
+  dice cuál y cómo recuperarlo.
 
 La salida `--json` incluye `plan.stateChanges`, una lista con `field`, `saved` y `observed` para cada
 campo de estado cambiado. La salida humana nombra los mismos campos y valores; no deja un `state=update`
