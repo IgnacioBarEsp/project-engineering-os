@@ -104,8 +104,13 @@ test('los pasos que imprime la adopción no cambian nada tuyo que no haya nombra
   const shown = adopt(repo);
   const names = announced(shown);
   assert.deepEqual(announced(preview), names, 'el plan ya lo dice');
+  assert.match(shown, /\n {2}\.codex\/skills\/: openspec-apply-change, openspec-archive-change, /, 'el nombre corto de cada skill');
+  assert.doesNotMatch(shown, /Git no guarda/);
   const adopted = Object.fromEntries(Object.keys(mine).map((file) => [file, repo.read(file)]));
   repo.commit('peos');
+  const again = adopt(repo);
+  assert.match(again, /PEOS ya estaba agregado/);
+  assert.doesNotMatch(again, /Los pasos de abajo/, 'sin pasos que dar, no hay aviso');
 
   install(repo);
   for (const script of ['openspec:init', 'project-os:opsx:adapt']) {
@@ -128,6 +133,8 @@ test('los pasos que imprime la adopción no cambian nada tuyo que no haya nombra
   const [, command] = shown.match(/^Para devolverlos: `(git --glob-pathspecs restore .+)`\.$/m);
   const restored = launch(repo.root, command, [], { shell: true });
   assert.equal(restored.status, 0, restored.out);
+  const targets = command.match(/"[^"]+"/g);
+  assert.equal(new Set(targets).size, targets.length, 'cada ruta una vez');
   for (const file of changed.filter((name) => !LEGACY_CONFIG_FILES.includes(name))) assert.equal(repo.read(file), mine[file], file);
   assert.equal(repo.read('.claude/commands/opsx/sub/mio.md'), 'cambiado\n', 'no devuelve lo que no nombró');
   assert.match(repo.read('AGENTS.md'), /project-os:start/, 'no se lleva el bloque de PEOS');
@@ -155,6 +162,12 @@ test('si Git no guarda uno de esos archivos, pide copiarlo antes', TIMEOUT, () =
   }));
   assert.match(none, /\nGit no guarda \.claude\/commands\/opsx\/apply\.md, AGENTS\.md: cópialos antes de seguir\.\n/);
   assert.doesNotMatch(none, /Para devolverlos/);
+
+  // Un bloque de OpenSpec se quita, pero la orden de devolver no lo incluye: se llevaría también el de PEOS.
+  const block = adopt(project({ 'AGENTS.md': '<!-- OPENSPEC:START -->\n<!-- OPENSPEC:END -->\n', 'package.json': '{"name":"web"}\n' }));
+  assert.match(block, /\n\nLos pasos de abajo [^\n]+\n- openspec:init quita el bloque OPENSPEC de AGENTS\.md\. Queda en `git show \w+:<archivo>`\.\n\nRevisa /);
+  const hook = adopt(project({ '.codex/hooks.json': '{}\n', 'package.json': '{"name":"web"}\n' }));
+  assert.match(hook, /\n\nLos pasos de abajo [^\n]+\n- hooks suma el aviso de sesión a \.codex\/hooks\.json\.\nPara devolverlos: [^\n]+\n\nRevisa /);
 
   // Sin ningún commit, el plan no puede nombrar uno: aplicar exige hacerlo y entonces sí lo nombra.
   const unborn = project({ '.claude/commands/opsx/apply.md': 'mío\n', 'package.json': '{"name":"web"}\n' });
@@ -188,11 +201,11 @@ test('sin archivos tuyos en juego no dice nada de más', TIMEOUT, () => {
     '.claude/commands/mio.md': 'mío\n', '.claude/settings.json': session, 'AGENTS.md': '# Mías\n\n- Habla siempre de usted.\n', 'CLAUDE.md': '# Mías\n\n- Usa el modo plan.\n',
     'package.json': '{"name":"web","packageManager":"pnpm@10.0.0"}\n', 'package-lock.json': '{}\n',
   }));
-  assert.doesNotMatch(shown, /archivos tuyos|Para devolverlos|cópialos|repite/);
+  assert.doesNotMatch(shown, /archivos tuyos|Para devolverlos|cópialos|repite|\n\n\n/);
 });
 
 test('si CLAUDE.md repite AGENTS.md, lo dice y no quita nada', TIMEOUT, () => {
-  const rules = '# Reglas del proyecto\n\n- Habla siempre de usted.\n- No toques la carpeta legado.\n\n<!-- un comentario cualquiera -->\n---------------------\n';
+  const rules = '# Reglas del proyecto\n\n- Habla siempre de usted.\n- No toques la carpeta legado.\n\n<!-- un comentario cualquiera -->\n```bash\n---------------------\n';
   const own = `${rules.replaceAll('\n', '\r\n')}- Usa el modo plan.\r\n`;
   const repo = project({ 'AGENTS.md': rules, 'CLAUDE.md': own, 'package.json': '{"name":"web"}\n' });
   const shown = adopt(repo);
@@ -231,6 +244,9 @@ test('las specs de antes de PEOS sin Purpose son un solo aviso; las nuevas sigue
   assert.match(mixed[1], /^\[FAIL\] opsx\.spec-purpose\.nueva:/);
   repo.commit('nueva');
   assert.deepEqual(purposes(), mixed);
+  repo.write('.project-constructor/state.json', `${repo.read('.project-constructor/state.json')}\n`);
+  repo.commit('como un upgrade');
+  assert.deepEqual(purposes(), mixed, 'actualizar PEOS no convierte en viejas las de después');
   const { checks } = JSON.parse(repo.peos('opsx-check', '--json').stdout);
   const { evidence } = checks.find(({ status }) => status === 'WARN');
   assert.equal(evidence.paths.length, 10);
@@ -241,6 +257,10 @@ test('las specs de antes de PEOS sin Purpose son un solo aviso; las nuevas sigue
   rmSync(path.join(repo.root, 'openspec/specs/vieja-1/spec.md'));
   assert.match(purposes().join('\n'), /\[FAIL\] opsx\.spec-purpose\.vieja-1:/);
   repo.git('checkout', '-q', '--', '.');
+
+  const one = project({ 'openspec/specs/cobros/spec.md': spec(''), 'package.json': '{"name":"web"}\n' });
+  adopt(one);
+  assert.match(purposes(one)[0], /escrito: 1 \(cobros\)\. No bloquea/);
 
   // Sin la historia no se sabe cuáles son viejas: falla y dice cómo traerla.
   const shallow = { ...repo, root: path.join(workspace, 'superficial') };

@@ -172,11 +172,10 @@ async function announceSteps(targetRoot, lock) {
     }
   }
   if (found.length + marked.length === 0) return [];
-  // Con `--glob-pathspecs`, `*` no cruza carpetas: la orden no devuelve nada que no se haya nombrado.
-  const git = (...args) => run('git', ['-C', targetRoot, '--glob-pathspecs', ...args]).stdout;
+  const git = (...args) => run('git', ['-C', targetRoot, ...args]).stdout;
   const saved = git('ls-files', '-z', '--', ...new Set([...marked, ...found.map(({ pattern }) => pattern)])).split('\0');
   const unsaved = [...found.map(({ target }) => target), ...marked].filter((target) => !saved.includes(target));
-  const kept = [...new Set(found.filter(({ target }) => saved.includes(target)).map(({ pattern }) => (/\*/.test(pattern) ? `"${pattern}"` : pattern)))];
+  const kept = [...new Set(found.filter(({ target }) => saved.includes(target)).map(({ pattern }) => `"${pattern}"`))];
   const commit = git('rev-parse', '--short', '--verify', '-q', 'HEAD').trim() || 'HEAD';
   const openspec = found.filter((item) => item.openspec).map(({ target }) => clean(target).replace(/\/SKILL\.md$/, '')).sort();
   return [
@@ -186,6 +185,7 @@ async function announceSteps(targetRoot, lock) {
     ...(marked.length > 0 ? [`- openspec:init quita el bloque OPENSPEC de ${marked.join(', ')}. Queda en \`git show ${commit}:<archivo>\`.`] : []),
     ...grouped('- openspec:init y project-os:opsx:adapt reescriben o borran', openspec),
     ...(unsaved.length > 0 ? [`Git no guarda ${unsaved.map(clean).join(', ')}: cópialos antes de seguir.`] : []),
+    // Con `--glob-pathspecs`, `*` no cruza carpetas: la orden no devuelve nada que no se haya nombrado.
     ...(kept.length > 0 ? [`Para devolverlos: \`git --glob-pathspecs restore --source=${commit} -- ${kept.join(' ')}\`.`] : []),
   ];
 }
