@@ -47,6 +47,15 @@
     "configurationHash": {
       "$ref": "#/$defs/hash"
     },
+    "createdDirectories": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+      }
+    },
     "id": {
       "$ref": "#/$defs/transactionId"
     },
