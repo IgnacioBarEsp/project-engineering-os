@@ -4,11 +4,11 @@
 request -> four facts -> change -> tests -> clean review -> closing check -> archive -> pull request
 ```
 
-A fix of up to 80 lines without risk needs no change: do it directly, with its test. One more field in a form is not
+A fix of up to 80 lines without risk needs no change: do it directly, with its test. One more field saved where the others already were is not
 risk. Risk is what reverting the code does not repair: deleting or reshaping stored data, sending people's data elsewhere,
 accounts and permissions, payments, and any file the gate treats as sensitive.
 
-## Before writing the specs
+## Before programming
 
 Four facts are enough: what the person asked for, the scope, the criteria and what is excluded. Write them in
 `openspec/changes/<id>/proposal.md` as `## Pedido`, `## Alcance`, `## Criterios` and `## Qué no`, or in a GitHub

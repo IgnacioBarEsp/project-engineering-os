@@ -10,17 +10,17 @@ Refs [#272](https://github.com/IgnacioBarEsp/project-engineering-os/issues/272),
 
 ## Alcance
 - `blueprint/core/AGENTS.md`, `blueprint/core/docs/engineering/SDD_WORKFLOW.md`, `blueprint/core/DECISIONES.md`
-- `blueprint/core/project-constructor/status-text.mjs`, `blueprint/core/openspec/config.yaml`, `blueprint/core/openspec/ownership.json`
+- `blueprint/core/project-constructor/status-text.mjs`, `blueprint/core/project-constructor/project-os.mjs`, `blueprint/core/openspec/config.yaml`, `blueprint/core/openspec/ownership.json`
 - `src/status.mjs`, `src/gate.mjs`, `src/readiness.mjs`, `src/cli.mjs`
-- `test/status.test.mjs`, `test/gate/branches.test.mjs`, `test/gate/closure.test.mjs`, `test/readiness/close.test.mjs`, `test/readiness/compared-with.test.mjs`, `test/readiness/openspec.test.mjs`, `test/instructions.test.mjs`
+- `test/status.test.mjs`, `test/hooks.test.mjs`, `test/gate/branches.test.mjs`, `test/gate/closure.test.mjs`, `test/readiness/close.test.mjs`, `test/readiness/compared-with.test.mjs`, `test/readiness/openspec.test.mjs`, `test/instructions.test.mjs`
 - `docs/CLI_GUIDE.md`, `CHANGELOG.md`
 
 Se suman al alcance del issue el texto de `status`, que vive en el blueprint, la ayuda de la CLI y la configuración sembrada de OpenSpec: pedían `design.md` con la regla vieja.
 
 ## What Changes
 - La guía define el riesgo una vez: lo que no se arregla devolviendo el código. Sin riesgo y hasta 80 líneas se hace directamente. Con riesgo, cambio, `design.md` y revisión limpia.
-- El cierre ya no exige `tasks.md`; si existe, no puede tener tareas sin marcar. Y no dice que un cambio «no necesita» `design.md`: dice que no lo exige por los nombres de los archivos.
-- `status` suma «Qué no» y lo último terminado. Si no cabe, cede primero lo terminado; después alcance, «Qué no», lo que falta y los pendientes; al final, los pedidos y las reglas.
+- El cierre ya no exige `tasks.md`; si existe, frena una tarea sin marcar en cualquier forma, y también un texto sin casillas que entienda. Y no dice que un cambio «no necesita» `design.md`: dice que no lo exige por los nombres de los archivos.
+- `status` suma «Qué no» y lo último terminado. Si no cabe, cede primero lo terminado, que sale entero antes de tocar un pedido o una regla; después alcance, «Qué no», lo que falta y los pendientes; al final, los pedidos y las reglas.
 - Un pendiente menor es una línea en `## Pendientes` de `DECISIONES.md`. `/goal` baja a una línea corta.
 - El aviso de `main` sin remoto sale solo si no hay nada que revisar o se pide cerrar, y dice qué opción usar.
 

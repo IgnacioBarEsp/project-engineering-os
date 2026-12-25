@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { CHANGES, CLI, SAFE_ID, openChanges, statusText } from '../blueprint/core/project-constructor/status-text.mjs';
 import { openRepository } from './gate-git.mjs';
-import { runGate } from './gate.mjs';
+import { readTasks, runGate } from './gate.mjs';
 import { needsActivation } from './hooks.mjs';
 
 // Lo que un agente necesita para seguir: qué se pidió, qué falta y qué se decidió. Qué falta lo dice la
@@ -35,11 +35,13 @@ function pendingTasks(root, id) {
   const file = `${CHANGES}/${id}/tasks.md`;
   let tasks;
   try {
-    tasks = [...readFileSync(path.join(root, file), 'utf8').matchAll(/^[ \t]*[-*+] \[ \][ \t]+(\S.*)$/gm)];
+    tasks = readTasks(readFileSync(path.join(root, file), 'utf8'));
   } catch {
     return []; // Un cambio pequeño puede no tener lista de tareas.
   }
-  return tasks.length === 0 ? [] : [`${tasks.length} tarea(s) sin marcar en ${file}. La siguiente: ${tasks[0][1]}`];
+  const { ilegible, pendientes } = tasks;
+  if (ilegible) return [`${file} tiene texto, pero ninguna casilla que pueda leer. Escribe cada tarea como «- [ ] …», o «- [x] …» si está hecha.`];
+  return pendientes.length === 0 ? [] : [`${pendientes.length} tarea(s) sin marcar en ${file}. La siguiente: ${pendientes[0]}`];
 }
 
 async function describe(targetRoot, session) {

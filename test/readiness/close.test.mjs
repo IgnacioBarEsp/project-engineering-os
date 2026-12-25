@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { PACKAGE_ROOT } from '../../src/constants.mjs';
 import { capture } from '../../src/debt/capture.mjs';
-import { runGate } from '../../src/gate.mjs';
+import { readTasks, runGate } from '../../src/gate.mjs';
 import { spawnReadOnly } from '../../src/readiness.mjs';
 import { CHANGE, expectFail, expectPass, failures, find, finished, project, PROPOSAL, SPEC, TEST_FILE } from './helpers.mjs';
 
@@ -44,8 +44,43 @@ test('el teléfono opcional pasa sin cambio, y con cambio se cierra con dos arch
   assert.match(find(report, 'change.design').cause, /^No exijo design\.md: .*nombre/);
   web.write(`${CHANGE}/design.md`, 'El teléfono viaja a otro servicio y no se puede recuperar.\n');
   assert.equal(find(await web.close(), 'change.design').cause, 'design.md está.');
-  web.write(`${CHANGE}/tasks.md`, 'Sin casillas.\n');
+  web.write(`${CHANGE}/tasks.md`, '\n');
   expectPass(await web.close());
+});
+
+test('una tarea sin marcar frena el cierre la escriban como la escriban, y también lo que no sabe leer', async () => {
+  const web = finished();
+  const close = async (text) => {
+    web.write(`${CHANGE}/tasks.md`, text);
+    return find(await web.close(), 'change.tasks');
+  };
+  for (const [text, cause] of [['- [x] 1 Base\n1. [ ] Total\n', /sin terminar en tasks\.md: 1\./], ['- [~] Total\n', /ninguna casilla/]]) {
+    const { cause: said, remediation, status } = await close(text);
+    assert.equal(status, 'FAIL', text);
+    assert.match(said, cause);
+    assert.match(remediation, /quítala|«- \[ \] …»/);
+  }
+
+  for (const pending of ['- [ ] a', '* [ ] a', '+ [ ] a', '1. [ ] a', '2) [ ] a', '- [] a', '[ ] a', '[] a', '-  [ ] a', '-[ ] a', '- [\u00A0] a', '-\u00A0[ ] a', '\t- [  ] a', '- [ ]']) {
+    for (const [before, end] of [['', '\n'], ['- [x] b\n', '\n'], ['- [x] b\r\n', '\r\n']]) {
+      const { pendientes, ilegible } = readTasks(`${before}${pending}${end}`);
+      assert.deepEqual([pendientes, ilegible], [[pending.endsWith('a') ? 'a' : ''], false], JSON.stringify(before + pending));
+    }
+  }
+  for (const unknown of ['- [~] a', '- [-] a', '- ☐ a', '- a', 'Sin casillas.', '## 1. Total', '<!--\n- [x] a\n-->', '<!-- - [ ] a -->', '- [ ](https://example.test)']) {
+    assert.deepEqual(readTasks(`${unknown}\n`), { ilegible: true, pendientes: [] }, unknown);
+  }
+  for (const fine of ['', ' \n\n', null, '- [x] a\n', '1. [X] a\n', '[x] a\r\n', '## 1. Total\n\n- [x] a\nMira [ ] y [esto](x).\n']) {
+    assert.deepEqual(readTasks(fine), { ilegible: false, pendientes: [] }, fine);
+  }
+});
+
+test('contar tareas no se atasca con un archivo enorme', () => {
+  for (const [name, piece] of [['saltos', '\n'], ['retornos', '\r'], ['renglones', '\u2028'], ['espacios', ' '], ['cifras', '1'], ['viñetas', '- '], ['corchetes', '[ '], ['comentarios', '<!--']]) {
+    const start = performance.now();
+    readTasks(`${piece.repeat(200_000 / piece.length)}x`);
+    assert.ok(performance.now() - start < 1000, `${name}: ${Math.round(performance.now() - start)} ms`);
+  }
 });
 
 test('un cambio con riesgo por su nombre sigue pidiendo cambio y design.md', async () => {

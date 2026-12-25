@@ -7,7 +7,7 @@ import { EXIT_CODES } from './constants.mjs';
 import { preArchiveGate } from './debt/gates.mjs';
 import { isConfigured as debtConfigured } from './debt/store.mjs';
 import { changedFiles, findBase, openRepository, readBlobs, readFiles, splitNul } from './gate-git.mjs';
-import { clearUp, matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, runGate, sensitiveZone } from './gate.mjs';
+import { clearUp, matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, readTasks, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
 import { redact } from './report.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
@@ -276,9 +276,10 @@ function inspectWork(root, folder) {
 }
 
 function reviewTasks(tasks) {
-  const pending = tasks?.match(/^\s*[-*+] \[ \].*$/gm)?.length ?? 0;
-  return pending > 0
-    ? fail('change.tasks', `Tareas sin terminar en tasks.md: ${pending}.`, 'Termínalas; si una sobra, quítala y dilo.')
+  const { ilegible, pendientes } = readTasks(tasks);
+  if (ilegible) return fail('change.tasks', 'tasks.md tiene texto, pero ninguna casilla que pueda leer.', 'Escribe cada tarea como «- [ ] …», o «- [x] …» si está hecha. Si no hacen falta, borra el archivo.');
+  return pendientes.length > 0
+    ? fail('change.tasks', `Tareas sin terminar en tasks.md: ${pendientes.length}.`, 'Termínalas; si una sobra, quítala y dilo.')
     : pass('change.tasks', 'No queda ninguna tarea sin marcar.');
 }
 

@@ -43,7 +43,7 @@
       ],
       "start": "<!-- PROJECT_OS_MANAGED:PROPOSE:START -->",
       "end": "<!-- PROJECT_OS_MANAGED:PROPOSE:END -->",
-      "content": "### Project OS — cuatro datos antes de proponer\n\nEscribe en proposal.md `## Pedido`, `## Alcance`, `## Criterios` y `## Qué no`, ejecuta `npm run sdd:ready:propose -- --change <id>` y no continúes ante FAIL. Después, specs y tasks. design.md es opcional: si OpenSpec marca tasks como bloqueado por design, sigue sin él y no preguntes, salvo que haya riesgo, como lo define AGENTS.md.",
+      "content": "### Project OS — cuatro datos antes de proponer\n\nEscribe en proposal.md `## Pedido`, `## Alcance` y `## Qué no`; escribe las specs, ejecuta `npm run sdd:ready:propose -- --change <id>` y no continúes ante FAIL. tasks.md es opcional: si es un solo paso, sigue sin él. design.md también: si OpenSpec marca tasks como bloqueado por design, sigue sin él y no preguntes, salvo que haya riesgo, como lo define AGENTS.md.",
       "required": true
     },
     {
@@ -58,7 +58,7 @@
       ],
       "start": "<!-- PROJECT_OS_MANAGED:APPLY:START -->",
       "end": "<!-- PROJECT_OS_MANAGED:APPLY:END -->",
-      "content": "### Project OS — aplicación con evidencia\n\nImplementa tarea por tarea contra la spec aprobada. Marca [x] solo con evidencia verificable. Si cambia el alcance o aparece una decisión nueva, actualiza primero proposal.md y las specs, y dilo.",
+      "content": "### Project OS — aplicación con evidencia\n\nImplementa contra la spec aprobada, tarea por tarea si hay tasks.md, y marca [x] solo con evidencia verificable. tasks.md es opcional: si OpenSpec dice que falta, sigue sin él. Si cambia el alcance o aparece una decisión nueva, actualiza primero proposal.md y las specs, y dilo.",
       "required": true
     },
     {

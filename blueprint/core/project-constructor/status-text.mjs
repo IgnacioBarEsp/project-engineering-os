@@ -30,7 +30,7 @@ const indentOf = (line) => line.length - line.trimStart().length;
 const isItem = (line) => /^ *(?:[-*+]|\d+[.)]) /.test(line);
 const introduces = (line) => /:[\s*_]*$/.test(line);
 // Dentro de un bloque de código, un comentario o una almohadilla son texto. Puede empezar en la línea de una viñeta.
-const FENCE = /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}(?!.*`)|~{3,})/;
+const FENCE = /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}(?![^`\r\n]*`)|~{3,})/;
 const FENCED_OR_COMMENT = new RegExp(`${FENCE.source}[\\s\\S]*?(?:^[ \\t]*\\1[\`~]*[ \\t]*$|$(?![\\s\\S]))|<!--[\\s\\S]*?(?:-->|$(?![\\s\\S]))`, 'gm');
 
 // Un bloque es lo que no se puede separar sin cambiarle el sentido: una viñeta con su sublista, un párrafo o un trozo de
@@ -83,9 +83,11 @@ function parse(markdown) {
   }).reverse();
 }
 
-const SECTION = /^#+\s+\**(?:(pedido|alcance)s?|qu[eé] no|no objetivos)(?!\p{L})/iu;
+// «Qué no puede faltar» es lo contrario de «Qué no se hará»: tras «Qué no» solo vale lo que habla de no hacer.
+const SECTION = /^#+\s+\**(?:(?:(pedido|alcance)s?|no objetivos)(?!\p{L})|qu[eé] no(?=\s*(?:$|[^\p{L}\p{N}\s])|\s+(?:(?:se|vamos a) )?ha[crg]|\s+(?:entra|incluye)))/iu;
 const sectionOf = ({ lines }) => {
-  const found = lines[0].normalize('NFC').match(SECTION);
+  // Se mira en cada bloque: de un título enorme basta el principio.
+  const found = lines[0].slice(0, 80).normalize('NFC').match(SECTION);
   return found ? (found[1] ?? 'no').toLowerCase() : undefined;
 };
 function section(blocks, name) {
@@ -96,12 +98,17 @@ function section(blocks, name) {
 }
 
 const say = (text) => ({ lines: [`- ${clean(text)}`], titles: [] });
-const why = (error) => error.code ?? error.message;
+const trouble = (file, error, fix) => (error.huge ? `${file} es enorme: léelo completo antes de seguir.` : `No puedo leer ${file} (${error.code ?? error.message}): ${fix}.`);
 
-function readChange(root, id) {
+function read(root, file, limit = Infinity) {
+  if (statSync(path.join(root, file)).size > limit) throw Object.assign(new Error('es enorme'), { huge: true });
+  return parse(readFileSync(path.join(root, file), 'utf8'));
+}
+
+function readChange(root, id, limit) {
   const file = `${CHANGES}/${id}/proposal.md`;
   try {
-    const blocks = parse(readFileSync(path.join(root, file), 'utf8'));
+    const blocks = read(root, file, limit);
     const request = section(blocks, 'pedido');
     return {
       pedido: request.length > 0 ? request : [say(`«## Pedido» está vacío o no existe en ${file}: pregunta a la persona qué pidió y anótalo.`)],
@@ -112,22 +119,24 @@ function readChange(root, id) {
       no: section(blocks, 'no'),
     };
   } catch (error) {
-    return { alcance: [], no: [], pedido: [say(`No puedo leer ${file} (${why(error)}): créalo o arréglalo.`)] };
+    return { alcance: [], no: [], pedido: [say(trouble(file, error, 'créalo o arréglalo'))] };
   }
 }
 
 // El último cambio archivado: el de fecha más nueva. Entre los de un mismo día manda el commit, porque una copia recién
 // bajada no conserva la hora de los archivos; el que aún no tiene commit es más nuevo, y ahí sí decide la hora.
-function readLast(root, commits) {
+function readLast(root, commits, limit) {
   const folder = `${CHANGES}/archive`;
   const at = (name) => path.join(root, folder, name, 'proposal.md');
   const day = (name) => name.slice(0, 10);
   const commit = (name) => commits.indexOf(`/${name}/`);
+  // Una fecha inventada o futura quedaría siempre como la última. Un día de margen, por los husos horarios.
+  const isPast = (name) => Date.parse(day(name)) <= Date.now() + 864e5;
   try {
     const [last] = readdirSync(path.join(root, folder))
-      .filter((name) => /^\d{4}-\d\d-\d\d-/.test(name) && SAFE_ID.test(name.slice(11)) && existsSync(at(name)))
+      .filter((name) => /^\d{4}-\d\d-\d\d-/.test(name) && isPast(name) && SAFE_ID.test(name.slice(11)) && existsSync(at(name)))
       .sort((left, right) => day(right).localeCompare(day(left)) || commit(left) - commit(right) || statSync(at(right)).mtimeMs - statSync(at(left)).mtimeMs);
-    const blocks = parse(readFileSync(at(last), 'utf8'));
+    const blocks = read(root, `${folder}/${last}/proposal.md`, limit);
     const request = section(blocks, 'pedido');
     const title = { lines: ['Qué no se hizo:'] };
     const left = section(blocks, 'no').map((block) => ({ ...block, titles: [title, ...block.titles] }));
@@ -142,14 +151,14 @@ function readLast(root, commits) {
 
 // Lo nuevo se agrega al final de cada lista: si no cabe todo, falta lo más viejo de cada una. Los pendientes van aparte:
 // los anota el agente, y ceden antes que una regla.
-function readDecisions(root) {
+function readDecisions(root, limit) {
   let blocks;
   try {
-    blocks = parse(readFileSync(path.join(root, DECISIONS), 'utf8'));
+    blocks = read(root, DECISIONS, limit);
   } catch (error) {
     return { avisos: [error.code === 'ENOENT'
       ? `${DECISIONS} no existe: ahí va una línea por cada decisión o regla de la persona.`
-      : `No puedo leer ${DECISIONS} (${why(error)}): arréglalo.`], pendientes: [], reglas: [] };
+      : trouble(DECISIONS, error, 'arréglalo')], pendientes: [], reglas: [] };
   }
   const isSeed = ({ lines }) => /^#+ (?:decisiones|vigentes|rechazadas|pendientes)$/i.test(lines[0]);
   const reglas = blocks.filter((block) => !isSeed(block)).map((block) => ({ ...block, titles: block.titles.filter(({ lines }) => !/^# decisiones$/i.test(lines[0])) }));
@@ -180,16 +189,18 @@ function brief({ lines }) {
   return 2 * sizeOf(short) < sizeOf(lines) ? short : lines;
 }
 
-// Los bloques que caben en `room` letras, por importancia y en su orden. Con `all`, antes de mostrar uno entero deja
-// sitio para el principio de todos.
+// Los bloques que caben en `room` letras, contando sus títulos, por importancia y en su orden. Con `all`, antes de mostrar
+// uno entero deja sitio para el principio de todos.
 function choose(blocks, room, all) {
   const ranked = [...blocks].sort((left, right) => left.rank - right.rank);
-  const kept = new Map();
+  const [kept, shown] = [new Map(), new Set()];
   let free = room;
   const add = (block, lines) => {
-    const cost = sizeOf(lines) - sizeOf(kept.get(block) ?? []);
+    const titles = block.titles.filter((title) => !shown.has(title));
+    const cost = sizeOf(lines) - sizeOf(kept.get(block) ?? []) + sizeOf(titles.flatMap((title) => title.lines));
     if (cost > free) return false;
     kept.set(block, lines);
+    titles.forEach((title) => shown.add(title));
     free -= cost;
     return true;
   };
@@ -208,37 +219,43 @@ function render(blocks) {
   });
 }
 
+// Lo que se copia puede traer un renglón igual a los de aquí («Falta:», «/goal …»). Con sangría se ve que es una cita.
+const OWN = /^[*_]*(?:Se pidió|Alcance:|Qué no se hará|Falta:|Pendientes menores|Lo último terminado|Lo que decidió la persona|AVISO|Para que tu agente|\/goal)/i;
+const quote = (lines) => (lines.some((line) => OWN.test(line.slice(0, 80).normalize('NFC'))) ? lines.map((line) => `  ${line}`) : lines);
+
 function part(title, blocks, room, hint, { all = false, width = Infinity } = {}) {
   if (blocks.length === 0) return [];
   const shorter = blocks.map((block) => ({ ...block, lines: block.lines.map((line) => cut(line, width, Math.floor(width / 2))) }));
   const kept = choose(shorter, room, all);
   const hidden = blocks.length - kept.length;
   const same = hidden === 0 && kept.every(({ lines }, index) => lines.join('\n') === blocks[index].lines.join('\n'));
-  return [title, ...render(kept), ...(same ? [] : [`- ${hidden > 0 ? `y ${hidden} más` : 'Hay texto cortado'}: ${hint}`])];
+  return [title, ...quote(render(kept)), ...(same ? [] : [`- ${hidden > 0 ? `y ${hidden} más` : 'Hay texto cortado'}: ${hint}`])];
 }
 
-// Llena los 2 KB. Cede primero lo ya terminado; luego el alcance, «Qué no», lo que falta y los pendientes; después se
-// acortan los pedidos largos, y luego se deja fuera alguno. Las reglas de la persona son lo último, porque nada más las
-// recuerda; solo una lista de más de 700 letras pierde antes las más viejas. En cada paso busca el valor más grande que cabe.
-export function statusText(root, { archivados = '', avisos = [], cambios = [], estado, falta = [], meta = null, todo = CLI }) {
-  const changes = cambios.map((id) => ({ titles: cambios.length > 1 ? [{ lines: [`${clean(id)}:`] }] : [], ...readChange(root, id) }));
+// Llena los 2 KB. Cede primero lo ya terminado; luego el alcance, «Qué no», lo que falta y los pendientes. Antes de tocar
+// un pedido o una regla, lo terminado sale entero. Después se acortan los pedidos largos, y luego se deja fuera alguno. Las
+// reglas de la persona son lo último, porque nada más las recuerda; solo una lista de más de 700 letras pierde antes las
+// más viejas. En cada paso busca el valor más grande que cabe.
+// `tope` son los bytes a partir de los que un archivo no se copia: se manda leerlo.
+export function statusText(root, { archivados = '', avisos = [], cambios = [], estado, falta = [], meta = null, todo = CLI, tope }) {
+  const changes = cambios.map((id) => ({ titles: cambios.length > 1 ? [{ lines: [`${clean(id)}:`] }] : [], ...readChange(root, id, tope) }));
   const all = (name) => changes.flatMap((change) => change[name].map((block, index) => (
     { ...block, rank: block.rank ?? index, titles: [...change.titles, ...block.titles] }
   )));
   const [pedido, alcance, no] = [all('pedido'), all('alcance'), all('no')];
   const missing = falta.map((text, rank) => ({ ...say(text), rank }));
-  const [decisions, last] = [readDecisions(root), readLast(root, archivados)];
+  const [decisions, last] = [readDecisions(root, tope), readLast(root, archivados, tope)];
   const proposal = cambios.length === 1 && SAFE_ID.test(cambios[0]) ? `${CHANGES}/${cambios[0]}/proposal.md` : `el proposal.md de cada cambio en ${CHANGES}/`;
-  const read = (file) => `lee ${file} completo antes de seguir.`;
+  const whole = (file) => `lee ${file} completo antes de seguir.`;
   const print = ({ done, requests, room, rules, width }) => `${[
     cut(clean(estado), Math.max(room, 300)),
-    ...part('Se pidió, con sus palabras:', pedido, requests, read(proposal), { all: true, width }),
-    ...part('Alcance:', alcance, room, read(proposal), { width: room }),
-    ...part('Qué no se hará:', no, room, read(proposal), { width: room }),
-    ...part('Falta:', missing, room, `lo ves todo con ${todo}`, { width: room }),
-    ...part(`Pendientes menores (${DECISIONS}):`, decisions.pendientes, room, read(DECISIONS), { width: room }),
-    ...part(`Lo último terminado (${last.file}):`, last.texto, done, 'lee ese archivo.', { width: done }),
-    ...part(`Lo que decidió la persona (${DECISIONS}). No propongas otra vez lo rechazado:`, decisions.reglas, rules, read(DECISIONS)),
+    ...part('Se pidió, con sus palabras:', pedido, requests, whole(proposal), { all: true, width }),
+    ...part('Alcance:', alcance, room, whole(proposal), { width: room - 1 }),
+    ...part('Qué no se hará:', no, room, whole(proposal), { width: room - 1 }),
+    ...part('Falta:', missing, room, `lo ves todo con ${todo}`, { width: room - 1 }),
+    ...part(`Pendientes menores (${DECISIONS}):`, decisions.pendientes, room, whole(DECISIONS), { width: room - 1 }),
+    ...(done > 0 ? part(`Lo último terminado (${last.file}):`, last.texto, done, 'lee ese archivo.', { width: done - 1 }) : []),
+    ...part(`Lo que decidió la persona (${DECISIONS}). No propongas otra vez lo rechazado:`, decisions.reglas, rules, whole(DECISIONS)),
     ...[...avisos, ...decisions.avisos].map((text) => `AVISO ${clean(text)}`),
     ...(meta ? ['Para que tu agente siga solo hasta terminar, pega:', meta] : []),
   ].join('\n')}\n`;
@@ -254,11 +271,13 @@ export function statusText(root, { archivados = '', avisos = [], cambios = [], e
     }
     return low;
   };
-  for (const [key, least] of [['done', 9], ['room', 60], ['width', 40], ['rules', 700], ['requests', 60], ['room', 9], ['requests', 9], ['rules', 9]]) {
+  for (const [key, least] of [['done', 9], ['room', 60], ['done', 0], ['width', 40], ['rules', 700], ['requests', 60], ['room', 9], ['requests', 9], ['rules', 9]]) {
     if (fits()) break;
     size[key] = largest(key, least);
   }
-  // Quitar un bloque entero puede dejar sitio de sobra para lo que se acortó antes.
-  for (const key of [size.requests < Infinity ? 'requests' : 'width', 'room', 'done']) if (size[key] < Infinity) size[key] = largest(key, size[key]);
+  // Quitar un bloque entero puede dejar sitio de sobra para lo que se acortó antes. Lo terminado no vuelve si falta algo de
+  // un pedido o de una regla.
+  const cutShort = Math.min(size.requests, size.rules, size.width) < Infinity;
+  for (const key of [size.requests < Infinity ? 'requests' : 'width', 'room', ...(cutShort ? [] : ['done'])]) if (size[key] < Infinity) size[key] = largest(key, size[key]);
   return print(size);
 }

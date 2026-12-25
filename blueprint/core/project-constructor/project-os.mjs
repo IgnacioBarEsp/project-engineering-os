@@ -38,7 +38,7 @@ function projectOs(args, options) {
 }
 
 // Sin PEOS no se puede calcular qué falta, pero las reglas y el pedido están escritos.
-const written = (reason) => statusText(ROOT, { cambios: openChanges(ROOT), estado: `No pude calcular qué falta: ${reason}` });
+const written = (reason, tope) => statusText(ROOT, { cambios: openChanges(ROOT), estado: `No pude calcular qué falta: ${reason}`, tope });
 
 function sessionText() {
   try {
@@ -46,7 +46,8 @@ function sessionText() {
     if (status === 0 && stdout) return stdout;
     return written(stderr.trim().split('\n')[0] || `project-os status terminó con ${status}.`);
   } catch (error) {
-    return written(error.code === 'ETIMEDOUT' ? `project-os status tardó más de ${STATUS_LIMIT_MS / 1000} s.` : error.message);
+    // Si lo que tardó fue leer un archivo enorme, aquí tardaría lo mismo: al agente le queda poco tiempo de espera.
+    return error.code === 'ETIMEDOUT' ? written(`project-os status tardó más de ${STATUS_LIMIT_MS / 1000} s.`, 32_768) : written(error.message);
   }
 }
 

@@ -209,12 +209,23 @@ test('las guías sembradas definen el riesgo una vez y piden lo mismo que el cie
   // Lo que el cierre reconoce por el nombre, y lo que solo puede saber quien escribe el código.
   assert.equal(agents.match(/tiene riesgo/gi).length, 1);
   assert.match(agents, /Tiene riesgo lo que no se arregla devolviendo el código: borrar o transformar datos ya guardados, mandar fuera datos de personas, cuentas y permisos, pagos, y todo archivo sensible para la compuerta\./);
-  assert.match(agents, /hasta 80 líneas sin riesgo se hace directamente.*un campo más en un formulario/);
+  assert.match(agents, /hasta 80 líneas sin riesgo se hace directamente.*un campo más que se guarda donde ya se guardaban los otros/);
+  assert.match(workflow, /One more field saved where the others already were is not\nrisk\./);
+  assert.match(agents, /corrígela y dilo a la persona\./);
+  assert.match(agents, /\*\*Revisión limpia\.\*\* Si abriste un cambio, /);
   assert.match(workflow, /Risk is what reverting the code does not repair: deleting or reshaping stored data, sending people's data elsewhere,\naccounts and permissions, payments, and any file the gate treats as sensitive\./);
   assert.match(agents, /Con riesgo, además `design\.md`.*`tasks\.md`, solo si son varios pasos/);
   assert.match(workflow, /\| `tasks\.md` \| Only [^|]*several steps[^|]*\|\n\| `design\.md` \| Only with risk/);
   assert.match(config, /Create design\.md only with risk, as AGENTS\.md defines it\./);
   assert.match(JSON.parse(opsx).managedBlocks[0].content, /salvo que haya riesgo, como lo define AGENTS\.md\./);
+  // Sin `## Criterios`, comprobar antes de escribir las specs falla: todas mandan comprobar después.
+  const [propose, apply] = JSON.parse(opsx).managedBlocks.map(({ content }) => content);
+  for (const [text, first, then] of [[agents, 'En `specs/`', 'sdd:ready:propose'], [config, 'After writing the specs', 'sdd:ready:propose'], [propose, 'escribe las specs', 'sdd:ready:propose'], [workflow, '`## Criterios`', 'sdd:ready:propose']]) {
+    assert.ok(text.includes(first) && text.indexOf(first) < text.indexOf(then), `${first} → ${then}`);
+  }
+  for (const text of [workflow, config, opsx]) assert.doesNotMatch(text, /before writing the specs|specs only after|Después, specs/i);
+  // OpenSpec da por bloqueado un cambio sin tasks.md.
+  for (const text of [propose, apply]) assert.match(text, /tasks\.md es opcional[^.]*sigue sin él/);
   // La regla vieja mandaba abrir un cambio y escribir design.md por cualquier formulario.
   for (const text of [agents, workflow, config, opsx]) assert.doesNotMatch(text, /(?:toque|toca) datos|touch(?:es)? data/);
   assert.match(agents, /`## Pendientes`/);
