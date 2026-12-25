@@ -21,7 +21,7 @@ const PUBLISHED = {
   'openspec/config.yaml': ['8d61b2b0455258aab84e83bca59a73aec7dd359c2ab7803ce264611ea8ff9a26'], // 0.1.x a 1.0.0
 };
 const RETIRED = /npm exec --yes=false -- openspec|TLDR\.md|brownfield-baseline\.md|readiness\.json|readiness metadata|Do not propose before `npm run sdd:ready:propose -- --issue <number>`/g;
-// La ruta real: `npx project-os` bajaría un paquete ajeno si PEOS no está en la raíz.
+// La ruta real: `npx project-os` busca ese nombre en npm si PEOS no está en la raíz, y ese nombre no es nuestro.
 const installedAt = (targetRoot) => {
   const { isolated, relative } = resolveLocalToolchain(targetRoot);
   return `${isolated ? `${relative}/` : ''}node_modules/create-project-engineering-os`;
