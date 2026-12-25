@@ -1,0 +1,4 @@
+- [x] 1. Pruebas de cada escenario, en rojo
+- [x] 2. `status`, compuerta y cierre
+- [x] 3. Guías y configuración sembradas, documentación y CHANGELOG
+- [x] 4. Repetir el caso del teléfono, mutaciones y suite entera

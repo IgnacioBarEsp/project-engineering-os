@@ -84,9 +84,10 @@ instalan ni autentican. Rollback sí modifica archivos propios tras comparar has
 
 `readiness-check` tiene dos momentos. Antes de proponer exige pedido, alcance, criterios y qué no, en
 `proposal.md` o en un issue (`--issue 123`). Al cerrar corre la [compuerta](#compuerta-de-cambios) con
-`--cambio <id> --run` y además revisa OpenSpec, las tareas, la deuda grave, que no haya claves escritas y, si
-según el nombre de la ruta el cambio toca datos, acceso o dinero, que `design.md` esté escrito. Otro cambio
-abierto en la misma rama no estorba mientras no traiga código. Hazlo antes de archivar.
+`--cambio <id> --run` y además revisa OpenSpec, la deuda grave, que no haya claves escritas, que en `tasks.md`, si tiene
+texto, haya casillas y estén todas marcadas y, si el cambio toca un archivo sensible por su nombre, que `design.md` esté
+escrito. Un cambio sin riesgo se cierra con `proposal.md` y su spec. Otro cambio abierto en la misma rama no estorba
+mientras no traiga código. Hazlo antes de archivar.
 
 El informe dice contra qué comparó, y eso no se elige: en una rama, desde donde salió de la principal; en la
 principal, desde antes del commit que trajo la propuesta. Ahí solo cuenta lo que ya tiene commit.
@@ -135,6 +136,12 @@ cambio de configuración invalida el recibo aunque su fecha siga vigente.
 `project-os gate` compara tu trabajo con la rama principal. Falla si el código que ningún cambio de
 `openspec/changes` cubre pasa de 80 líneas cambiadas, o si está en un archivo sensible. La documentación, las
 pruebas y las imágenes no cuentan. No escribe nada. La ejecutan el pre-commit, si lo activas, y la CI.
+
+Un ajuste que cabe ahí no necesita papeleo, tampoco un campo más que se guarda donde ya se guardaban los otros. La compuerta solo conoce los
+nombres de los archivos: si algo no se arregla devolviendo el código (borrar datos guardados, mandar fuera datos de
+personas, cuentas, pagos), tu agente abre un cambio aunque ella lo deje pasar. Se lo pide `AGENTS.md`.
+
+En la rama principal, sin remoto, solo mira lo que no tiene commit. Para revisar el último: `gate --base HEAD~1`.
 
 | Opción | Qué hace |
 | --- | --- |
@@ -235,20 +242,25 @@ prueba como manual, en el commit y en la CI solo avisa. Por eso no reemplaza la 
 
 ## Estado y hooks
 
-`project-os status` dice en 2 KB como máximo qué cambio está en vuelo, qué se pidió, qué falta y qué se decidió o
-rechazó. Siempre sale con `0`.
+`project-os status` dice en 2 KB como máximo qué cambio está en vuelo, qué se pidió, qué no se hará, qué falta, qué se
+terminó y qué se decidió o rechazó. Siempre sale con `0`.
 
-- **`## Pedido`, `## Alcance` y `DECISIONES.md` salen como están escritos**, con sus sublistas, títulos y código. Solo se
-  quitan los comentarios `<!-- -->` y los caracteres que no se ven.
-- **Si no cabe**, acorta los pedidos largos y después deja fuera bloques enteros, nunca media sublista. Dice cuánto falta y
-  qué archivo leer. Las reglas de `DECISIONES.md` son lo último que cede: solo si pasan de 700 letras pierden antes las
-  más viejas de cada lista.
+- **`## Pedido`, `## Alcance`, `## Qué no` y `DECISIONES.md` salen como están escritos**, con sus sublistas, títulos y
+  código. Solo se quitan los comentarios `<!-- -->` y los caracteres que no se ven. Si un renglón copiado se parece a
+  uno de `status`, como «Falta:», esa parte sale con sangría.
+- **Lo último terminado** es el cambio archivado con la fecha más nueva: qué se pidió y qué no se hizo. Entre dos del mismo
+  día, el del commit más nuevo. Un ajuste directo no sale ahí: está en `git log`.
+- **Un pendiente menor** es una línea en `## Pendientes` de `DECISIONES.md`. Si tu archivo no tiene ese título, agrégalo antes de `## Vigentes`.
+  Para lo grave, y con el control de deuda activado, está `debt capture`.
+- **Si no cabe**, cede primero lo terminado; después el alcance, «Qué no», lo que falta y los pendientes. Lo terminado
+  sale entero antes de tocar un pedido o una regla. Luego se acortan los pedidos largos. Deja fuera bloques enteros,
+  nunca media sublista, y dice cuánto falta y qué archivo leer. Las reglas de `DECISIONES.md` son lo último: solo si
+  pasan de 700 letras pierden antes las más viejas de cada lista.
 - **«Falta»** junta lo que pide la compuerta, lo que solo puede mirar una persona y las tareas sin marcar de `tasks.md`.
 
-Termina con una línea `/goal` que puedes pegar para que tu agente repita. Para cuando la compuerta sale con `0`, y te
-nombra lo que tienes que mirar, o con `3`, y te muestra qué tienes que decidir, con el antes y el después. Con `1` corrige y
-sigue; con `2` se detiene y dice por qué. Si trabajas directo en la rama principal, esa línea solo cuenta lo que ya tiene
-commit.
+Termina con una línea `/goal` que puedes pegar para que tu agente repita. Para cuando la compuerta sale con `0`, o con `3`
+si tienes que decidir algo, y te lo dice. Con `1` corrige y sigue, hasta 5 rondas; con `2` se detiene. Si trabajas directo
+en la rama principal, esa línea solo cuenta lo que ya tiene commit.
 
 En tu proyecto, corre cualquier comando de esta guía con `node .project-constructor/project-os.mjs <comando>`: encuentra
 PEOS también si sus herramientas están en otra carpeta.
