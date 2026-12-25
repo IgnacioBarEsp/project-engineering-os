@@ -13,13 +13,14 @@ Refs [#236](https://github.com/IgnacioBarEsp/project-engineering-os/issues/236),
 ## Alcance
 
 - `scripts/e2e/acceptance.mjs`, `package.json`, `.github/workflows/ci.yml`
-- `scripts/check-workflows.mjs`, `scripts/release-workflow-policy.mjs`, `test/supply-chain.test.mjs`
+- `scripts/check-workflows.mjs`, `scripts/release-workflow-policy.mjs`, `scripts/release-lib.mjs`, `test/supply-chain.test.mjs`
 - `CONTRIBUTING.md`
 
 ## What Changes
 
 - `npm run acceptance` empaqueta el repositorio, lo instala como lo haría un proyecto y comprueba los 14 puntos, más la actualización desde la 1.0.0 publicada. Un trabajo propio lo corre en Windows y Linux, y `CI / required` lo exige.
 - La 1.0.0 se descarga de npm: no puede cambiar, la CI ya depende del registro y una copia aquí serían 350 KB que nadie revisa.
+- Lo empaquetado lleva una versión más que el repositorio: `upgrade` siempre sube desde la 1.0.0.
 - La prueba mira códigos de salida, códigos de hallazgo y archivos. La redacción de un mensaje puede cambiar sin romperla.
 
 ## Criterios
@@ -37,4 +38,4 @@ Refs [#236](https://github.com/IgnacioBarEsp/project-engineering-os/issues/236),
 
 ## Impact
 
-Sin dependencias nuevas. Cuatro trabajos de CI en paralelo; los que ya existían no se alargan. La 1.0.0 no admite Node 26: ahí corren solo los 14 puntos. Un aviso de seguridad alto en una dependencia de PEOS pone la prueba en rojo, aunque `check:audit` lo haya aceptado como excepción.
+Sin dependencias nuevas. Cuatro trabajos de CI en paralelo; los que ya existían no se alargan. La 1.0.0 no admite Node 26: ahí corren solo los 14 puntos. Las vulnerabilidades de lo que recibe un proyecto las sigue revisando `check:audit`, que sabe de excepciones.

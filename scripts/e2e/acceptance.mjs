@@ -12,21 +12,22 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { resolveNpmCli } from '../release-lib.mjs';
+import { resolveNpmCli, withoutGit } from '../release-lib.mjs';
 
 const PACKAGE = 'create-project-engineering-os';
+const CLI = 'bin/project-os.mjs';
 const NPM = 'https://registry.npmjs.org';
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const npmCli = await resolveNpmCli();
 const lab = await mkdtemp(path.join(tmpdir(), 'peos con espacios '));
 
-// Nada toca la configuración de quien la corre: OpenSpec escribe en CODEX_HOME, y Git usaría sus hooks y su firma.
+// Nada toca el repositorio ni la configuración de quien la corre: OpenSpec escribe en CODEX_HOME, y Git usaría sus hooks y su firma.
 const env = {
-  ...process.env, CODEX_HOME: path.join(lab, 'codex'), DO_NOT_TRACK: '1', GIT_CONFIG_GLOBAL: path.join(lab, 'gitconfig'), OPENSPEC_TELEMETRY: '0',
+  ...withoutGit(process.env), CODEX_HOME: path.join(lab, 'codex'), DO_NOT_TRACK: '1', GIT_CONFIG_GLOBAL: path.join(lab, 'gitconfig'), OPENSPEC_TELEMETRY: '0',
 };
 delete env.NODE_TEST_CONTEXT; // Con ella, el `node --test` de la web no diría que falló.
 await mkdir(env.CODEX_HOME);
-await writeFile(env.GIT_CONFIG_GLOBAL, '[user]\nname = Prueba\nemail = prueba@example.invalid\n[init]\ndefaultBranch = main\n');
+await writeFile(env.GIT_CONFIG_GLOBAL, '[user]\nname = Prueba\nemail = prueba@example.invalid\n[init]\ndefaultBranch = main\n[core]\nautocrlf = false\nlongpaths = true\n');
 
 function run(command, args, { input = '', ...options } = {}) {
   return new Promise((resolve) => {
@@ -44,11 +45,32 @@ async function ok(running) {
 }
 const npm = (cwd, ...args) => run(process.execPath, [npmCli, ...args, '--no-fund'], { cwd });
 
-// El registro de npm con este paquete en lugar del publicado: `npm install` trae lo que se va a publicar, con cualquier versión.
-const packed = (await ok(npm(repository, 'pack', '--silent', '--pack-destination', lab))).out.trim();
+const pack = async (root) => (await ok(npm(root, 'pack', '--silent', '--pack-destination', lab))).out.trim();
+async function install(name, ...source) {
+  await ok(npm(lab, 'install', '--prefix', path.join(lab, name), '--ignore-scripts', '--no-audit', ...source));
+  return path.join(lab, name, 'node_modules', PACKAGE);
+}
+
+// Lo que se prueba lleva una versión más que el repositorio: así `upgrade` siempre sube desde la publicada.
+const packedRoot = await install('nuevo', path.join(lab, await pack(repository)));
+const packedJson = async (file, change) => {
+  const value = JSON.parse(await readFile(path.join(packedRoot, file), 'utf8'));
+  change(value);
+  await writeFile(path.join(packedRoot, file), `${JSON.stringify(value, null, 2)}\n`);
+  return value;
+};
+const manifest = await packedJson('package.json', (value) => { value.version = value.version.replace(/\d+$/, (patch) => Number(patch) + 1); });
+await packedJson('blueprint/manifest.json', (value) => { value.constructorVersion = manifest.version; });
+const seed = await packedJson('blueprint/core/package.json', ({ devDependencies }) => { devDependencies[PACKAGE] = manifest.version; });
+await packedJson('blueprint/core/package-lock.json', ({ packages }) => {
+  packages[''].devDependencies[PACKAGE] = manifest.version;
+  packages[`node_modules/${PACKAGE}`].version = manifest.version;
+});
+
+// El registro de npm con este paquete en lugar del publicado: `npm install` trae lo que se va a publicar.
+const packed = await pack(packedRoot);
 const tarball = await readFile(path.join(lab, packed));
 const integrity = `sha512-${createHash('sha512').update(tarball).digest('base64')}`;
-const manifest = JSON.parse(await readFile(path.join(repository, 'package.json'), 'utf8'));
 const registry = createServer(({ headers, url }, response) => {
   if (url === `/${PACKAGE}/-/${packed}`) {
     response.end(tarball);
@@ -62,12 +84,6 @@ const registry = createServer(({ headers, url }, response) => {
 });
 await new Promise((resolve) => { registry.listen(0, '127.0.0.1', resolve); });
 env.npm_config_registry = `http://127.0.0.1:${registry.address().port}`;
-
-async function install(name, ...source) {
-  await ok(npm(lab, 'install', '--prefix', path.join(lab, name), '--ignore-scripts', '--no-audit', ...source));
-  return path.join(lab, name, 'node_modules', PACKAGE, 'bin/project-os.mjs');
-}
-const packedCli = await install('empaquetado', path.join(lab, packed));
 
 after(async () => {
   registry.close();
@@ -90,7 +106,7 @@ function project(name) {
     json: async (file) => JSON.parse(await readFile(at(file), 'utf8')),
     node,
     npm: (...args) => npm(root, ...args),
-    peos: (command, ...args) => node(packedCli, ...command.split(' '), '--target', '.', ...args),
+    peos: (command, ...args) => node(path.join(packedRoot, CLI), ...command.split(' '), '--target', '.', ...args),
     read: (file) => readFile(at(file), 'utf8'),
     root,
     write: async (file, text) => {
@@ -99,7 +115,9 @@ function project(name) {
     },
   };
 }
+const governed = '.github/workflows/project-constructor.yml';
 const doctorFails = async ({ peos }) => JSON.parse((await peos('doctor', '--json')).out).results.filter(({ status }) => status === 'FAIL');
+const found = ({ fallas }) => fallas.map(({ codigo }) => codigo);
 const lines = (count) => Array.from({ length: count }, (_, index) => `export const v${index} = ${index};\n`).join('');
 
 describe('El paquete', { concurrency: true }, () => {
@@ -109,15 +127,14 @@ describe('El paquete', { concurrency: true }, () => {
       '## ADDED Requirements\n\n### Requirement: Carrito\nThe system SHALL sum the cart.\n',
       ...scenarios.map(([title, proof]) => `#### Scenario: ${title}\n- **WHEN** hay dos productos\n- **THEN** se ve\n- **PRUEBA** \`test/carrito.test.js\` :: ${proof}\n`),
     ].join('\n'));
-    const cartTests = (second) => web.write('test/carrito.test.js', "import test from 'node:test';\nimport assert from 'node:assert';\n"
-      + `test('suma dos productos', () => { assert.equal(1 + 1, 2); });\ntest('recuerda el carrito', () => { assert.ok(${second}); });\n`);
+    const cartTests = (tests) => web.write('test/carrito.test.js', "import test from 'node:test';\nimport assert from 'node:assert';\n"
+      + Object.entries(tests).map(([title, passes]) => `test('${title}', () => { assert.ok(${passes}); });\n`).join(''));
     // La orden que corre la CI sembrada en cada proyecto, con su resultado en JSON.
     const ci = async (closing = '') => {
       const [order] = (await web.read('.github/workflows/project-os-gate.yml')).match(/node \S+ gate .*/);
       const { code, out } = await run(`${order.replace('"$BASE"', 'main').replace('$CIERRE', closing)} --json`, [], { cwd: web.root, shell: true });
       return { code, ...JSON.parse(out) };
     };
-    const found = ({ fallas }) => fallas.map(({ codigo }) => codigo);
 
     test('1a añadir PEOS es un solo comando', async () => {
       await web.write('.gitignore', 'node_modules\n');
@@ -141,11 +158,11 @@ describe('El paquete', { concurrency: true }, () => {
       assert.equal(lock.packages[`node_modules/${PACKAGE}`].integrity, integrity, 'se instaló otro PEOS');
     });
 
-    test('1c nace con las herramientas de PEOS y sin vulnerabilidades altas ni críticas', async () => {
-      assert.equal((await web.json('package.json')).devDependencies[PACKAGE], manifest.version);
-      const { all, out } = await web.npm('audit', '--json', '--registry', NPM);
-      const { critical, high } = JSON.parse(out).metadata?.vulnerabilities ?? {};
-      assert.deepEqual({ critical, high }, { critical: 0, high: 0 }, all.slice(0, 3000));
+    // Sus vulnerabilidades las revisa `check:audit`, que sabe de excepciones: un aviso ajeno no puede frenar cualquier PR.
+    test('1c nace con la versión de PEOS y sus herramientas', async () => {
+      const { devDependencies, overrides } = await web.json('package.json');
+      assert.deepEqual({ devDependencies, overrides }, { devDependencies: seed.devDependencies, overrides: seed.overrides });
+      for (const [tool, version] of Object.entries(seed.devDependencies)) assert.equal((await web.json(`node_modules/${tool}/package.json`)).version, version);
     });
 
     test('2a AGENTS.md cabe en 6 KB y CLAUDE.md solo lo importa', async () => {
@@ -159,23 +176,26 @@ describe('El paquete', { concurrency: true }, () => {
       await ok(web.commit());
       await ok(web.git('checkout', '-qb', 'carrito'));
       await web.write('openspec/changes/carrito/proposal.md', '## Why\nUn carrito.\n\n## Pedido\n- P1: «que sume»\n- P2: «que recuerde el carrito al volver»\n\n'
-        + '## Alcance\n- `src/carrito/**`\n\n## What Changes\n- Carrito\n');
+        + `## Alcance\n- \`src/carrito/**\`\n${Array.from({ length: 99 }, (_, index) => `- \`docs/carrito/${index}.md\`\n`).join('')}\n## What Changes\n- Carrito\n`);
       await change(['suma (P1)', 'suma dos productos']);
       const { hooks } = await web.json('.claude/settings.json');
       const [{ command }] = hooks.SessionStart.filter(({ matcher = '' }) => new RegExp(matcher).test('compact')).flatMap((group) => group.hooks);
       const input = JSON.stringify({ cwd: web.root, hook_event_name: 'SessionStart', source: 'compact' });
       const { out } = await ok(run(command, [], { cwd: web.root, input, shell: true }));
-      for (const text of ['que recuerde el carrito al volver', 'src/carrito/**']) assert.ok(out.includes(text), out);
+      for (const text of ['que sume', 'que recuerde el carrito al volver', 'src/carrito/**']) assert.ok(out.includes(text), out);
       assert.ok(out.split('\n').filter((line) => line.includes('P2')).length > 1, `P2 está pedido, pero no dice que falta:\n${out}`);
       assert.ok(Buffer.byteLength(out) <= 2048, `${Buffer.byteLength(out)} bytes`);
     });
 
     test('3a instalar una dependencia y editar el README no da falsa alarma', async () => {
-      await ok(web.npm('install', '--no-audit', 'clsx'));
+      await ok(web.npm('install', '--no-audit', '--ignore-scripts', 'clsx@2.1.1'));
       await web.add('README.md', 'hola\n');
       const { all, code } = await web.peos('sync', '--check'); // Cuando entre #263, también `upgrade --check`.
       assert.equal(code, 0, all);
       await ok(web.commit());
+      await web.add(governed, '# a mano\n'); // Un archivo de PEOS editado sí es deriva.
+      assert.equal((await web.peos('sync', '--check')).code, 1);
+      await ok(web.git('checkout', '-q', '--', governed));
     });
 
     test('3b un clon queda en orden con cualquier fin de línea', async () => {
@@ -209,6 +229,7 @@ describe('El paquete', { concurrency: true }, () => {
 
     test('4c con un pedido olvidado y una prueba que no existe no se puede cerrar', async () => {
       await web.write('src/carrito/suma.js', lines(120));
+      await cartTests({ 'otra cosa': true }); // El archivo citado existe; la prueba, no.
       await ok(web.commit());
       const { code, fallas } = await ci('--cierre');
       assert.equal(code, 1);
@@ -218,7 +239,7 @@ describe('El paquete', { concurrency: true }, () => {
 
     test('4d con una prueba que falla no se puede cerrar', async () => {
       await change(['suma (P1)', 'suma dos productos'], ['recuerda (P2)', 'recuerda el carrito']);
-      await cartTests(false);
+      await cartTests({ 'suma dos productos': true, 'recuerda el carrito': false });
       await ok(web.commit());
       const result = await ci('--cierre');
       assert.equal(result.code, 1);
@@ -226,7 +247,8 @@ describe('El paquete', { concurrency: true }, () => {
     });
 
     test('4e con cada pedido probado y en verde se cierra sin escribir JSON', async () => {
-      await cartTests(true);
+      await cartTests({ 'suma dos productos': true, 'recuerda el carrito': true });
+      await web.write('openspec/changes/carrito/tasks.md', '- [x] 1.1 Carrito\n');
       await ok(web.commit());
       const { code, corrio, fallas } = await ci('--cierre');
       assert.equal(code, 0, JSON.stringify(fallas));
@@ -237,6 +259,8 @@ describe('El paquete', { concurrency: true }, () => {
       await ok(web.peos('profile enable ui'));
       assert.ok((await web.json('.project-constructor/state.json')).activeProfiles.includes('ui'));
       assert.deepEqual(await doctorFails(web), []);
+      await rm(web.at('.project-constructor/project-os.mjs')); // Si falta una pieza, doctor sí falla.
+      assert.notDeepEqual(await doctorFails(web), []);
     });
   });
 
@@ -244,7 +268,6 @@ describe('El paquete', { concurrency: true }, () => {
   const skip = Number(process.versions.node.split('.')[0]) > 24 && 'la 1.0.0 no admite este Node';
   describe('al actualizar un proyecto 1.0.0 con cambios de su dueño', { concurrency: 1, skip }, () => {
     const shop = project('tienda');
-    const governed = '.github/workflows/project-constructor.yml';
     const own = ['.githooks/pre-commit', '.github/workflows/mio.yml', '.project-constructor/config.json', '.project-os/instructions.md', '.project-os/profiles.json', 'README.md'];
     let applied;
     let original;
@@ -256,7 +279,7 @@ describe('El paquete', { concurrency: true }, () => {
     };
 
     before(async () => {
-      const published = await install('publicado', `${PACKAGE}@1.0.0`, '--registry', NPM);
+      const published = path.join(await install('viejo', `${PACKAGE}@1.0.0`, '--registry', NPM), CLI);
       await mkdir(shop.root);
       await ok(shop.git('init', '-q'));
       await ok(shop.node(published, 'bootstrap', '--target', '.'));
@@ -272,7 +295,7 @@ describe('El paquete', { concurrency: true }, () => {
         ...profiles, active: [...profiles.active, 'ui'], profiles: profiles.profiles.map((profile) => (profile.id === 'ui' ? { ...profile, ...ui } : profile)),
       }, null, 2));
       await ok(shop.node(published, 'sync', '--target', '.'));
-      await shop.write('.githooks/pre-commit', '#!/bin/sh\nnpm run lint\n');
+      await shop.write('.githooks/pre-commit', '#!/bin/sh\necho mío\n');
       await shop.add(governed, '# mi cambio\n');
       await shop.add('README.md', '\nTienda de discos.\n');
       await ok(shop.npm('install', '--no-audit', '--registry', NPM, 'nanoid@5.1.16'));
@@ -302,12 +325,20 @@ describe('El paquete', { concurrency: true }, () => {
       assert.deepEqual(JSON.parse(updated['package.json']), expected);
     });
 
-    test('6c con npm ci queda en orden y doctor no falla', async () => {
+    test('6c con npm ci queda en orden, doctor no falla y el commit se revisa', async () => {
       await ok(shop.npm('ci', '--no-audit'));
       await ok(shop.node('.project-constructor/project-os.mjs', 'status')); // La 1.0.0 no tiene este comando.
       await ok(shop.npm('run', 'project-os:check'));
       await ok(shop.peos('upgrade', '--check'));
       assert.deepEqual(await doctorFails(shop), []);
+      await ok(shop.commit());
+      await shop.add('.githooks/pre-commit', 'node .project-constructor/project-os.mjs gate --staged || exit 1\n');
+      await ok(shop.node('.project-constructor/project-os.mjs', 'hooks'));
+      await shop.write('src/inventado.js', lines(200));
+      const { all, code } = await shop.commit();
+      assert.equal(code, 1, all);
+      assert.deepEqual(found(JSON.parse((await shop.peos('gate', '--staged', '--json')).out)), ['GATE_UNCOVERED']);
+      await ok(shop.git('reset', '-q', '--hard'));
     });
 
     test('6d rollback devuelve lo anterior byte a byte', async () => {

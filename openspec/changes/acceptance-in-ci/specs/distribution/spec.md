@@ -17,6 +17,11 @@ Windows and Linux. `CI / required` SHALL fail when that test fails, is skipped o
 - **THEN** `sync --check` reports no drift
 - **PRUEBA** `scripts/e2e/acceptance.mjs` :: 3a instalar una dependencia y editar el README no da falsa alarma
 
+#### Scenario: It runs from a Git hook (P1)
+- **WHEN** Git exports `GIT_DIR` to the acceptance test
+- **THEN** the repository of the person who runs it does not change
+- **PRUEBA** `test/supply-chain.test.mjs` :: la prueba de aceptación no toca el repositorio de quien la corre desde un hook
+
 #### Scenario: The job stops being required (P1)
 - **WHEN** the CI workflow drops a system, tolerates a failure or no longer reads the result of the job
 - **THEN** `npm run check:workflows` fails

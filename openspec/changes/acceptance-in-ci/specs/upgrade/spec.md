@@ -6,9 +6,10 @@ hooks, workflows, scripts and dependencies of its owner. `rollback` SHALL restor
 
 #### Scenario: The owner customized the project (P2)
 - **WHEN** the owner added rules, a profile, a hook, a workflow and a dependency, and runs `upgrade --apply`
-- **THEN** all of them remain, `doctor` reports no failure, both checks report no drift and rollback restores every file
+- **THEN** the project declares the higher version, all of them remain, `doctor` reports no failure, both checks report no
+  drift, a commit with unrequested code is rejected and rollback restores every file
 - **PRUEBA** `scripts/e2e/acceptance.mjs` :: 6b conserva sus reglas, su perfil, su hook, su workflow y sus dependencias
-- **PRUEBA** `scripts/e2e/acceptance.mjs` :: 6c con npm ci queda en orden y doctor no falla
+- **PRUEBA** `scripts/e2e/acceptance.mjs` :: 6c con npm ci queda en orden, doctor no falla y el commit se revisa
 - **PRUEBA** `scripts/e2e/acceptance.mjs` :: 6d rollback devuelve lo anterior byte a byte
 
 #### Scenario: The owner edited a workflow that PEOS maintains (P2)

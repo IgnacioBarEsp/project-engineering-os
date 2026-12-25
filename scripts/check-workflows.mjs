@@ -33,11 +33,12 @@ for (const workflowRoot of workflowRoots) {
 }
 const releaseWorkflow = await readFile(path.join(root, '.github', 'workflows', 'release.yml'), 'utf8');
 const ciWorkflow = await readFile(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
+const { scripts } = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 const companionReleaseWorkflow = await readFile(path.join(root, '.github', 'workflows', 'companion-release.yml'), 'utf8');
 const publishedWorkflow = await readFile(path.join(root, '.github', 'workflows', 'verify-published.yml'), 'utf8');
 failures.push(...checkPublishedVerificationWorkflow(publishedWorkflow)
   .map((message) => `.github/workflows/verify-published.yml: ${message}`));
-failures.push(...[...checkPinnedClient(ciWorkflow, 5), ...checkAcceptanceJob(ciWorkflow)].map((message) => `.github/workflows/ci.yml: ${message}`));
+failures.push(...[...checkPinnedClient(ciWorkflow, 5), ...checkAcceptanceJob(ciWorkflow, scripts.acceptance)].map((message) => `.github/workflows/ci.yml: ${message}`));
 if (
   !ciWorkflow.includes('dependency-audit:')
   || !ciWorkflow.includes('run: npm run check:audit')
