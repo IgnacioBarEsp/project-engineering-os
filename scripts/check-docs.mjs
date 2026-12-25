@@ -34,9 +34,9 @@ for (const href of links) {
 // y convierte al check en una segunda fuente de verdad capaz de desalinearse.
 for (const command of [
   `npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} bootstrap --target .`,
-  'project-os upgrade --target . --check',
-  'project-os debt check --root .',
-  'project-os rollback --target . --transaction <id>',
+  'npx project-os upgrade --target . --check',
+  'npx project-os debt check --root .',
+  'npx project-os rollback --target . --transaction <id>',
 ]) {
   if (!readme.includes(command)) failures.push(`command ${command}`);
 }

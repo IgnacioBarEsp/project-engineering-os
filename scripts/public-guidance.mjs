@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, access } from 'node:fs/promises';
 import path from 'node:path';
@@ -43,11 +44,29 @@ export function guidanceContractFailures(files, imageHash) {
   return failures;
 }
 
+// `project-os` a secas solo existe dentro de `npm run`: quien copia el comando recibe «command not found». En
+// prosa es un nombre, y la ayuda del CLI se reconoce por su «Uso:».
+function bareCommands(markdown) {
+  return [...markdown.matchAll(/^ *```[^\n]*\n([\s\S]*?)^ *```/gm)]
+    .filter(([, block]) => !/^Uso:/m.test(block))
+    .flatMap(([, block]) => block.split('\n').filter((line) => /(?<!npx |[\w./-])project-os [a-z-]/.test(line)))
+    .map((line) => line.trim());
+}
+
 export async function inspectPublicGuidance(root) {
   const files = {}, failures = [];
   for (const relative of GUIDANCE_FILES) {
     try { files[relative] = await readFile(path.join(root, relative), 'utf8'); }
     catch { failures.push(`missing ${relative}`); }
+  }
+  // Los cambios archivados y las specs son historia o contrato: nadie copia comandos de ahí.
+  const tracked = spawnSync('git', ['ls-files', '-z', '*.md', ':!openspec'], { cwd: root, encoding: 'utf8' });
+  const documents = tracked.stdout.split('\0').filter(Boolean);
+  if (documents.length === 0) failures.push('no tracked documents');
+  for (const relative of documents) {
+    for (const line of bareCommands(await readFile(path.join(root, relative), 'utf8'))) {
+      failures.push(`bare command ${relative}: «${line}»; usa «npx project-os …»`);
+    }
   }
   let imageHash;
   try { imageHash = createHash('sha256').update(await readFile(path.join(root, 'docs/assets/companion-current-home.png'))).digest('hex'); }

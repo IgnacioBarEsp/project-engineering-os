@@ -9,7 +9,7 @@ Actúa como Principal Engineer y conduce solo la entrada del onboarding. No ejec
 prepares el entorno y no entrevistes el producto. Usa la versión exacta que te indique como
 <VERSION_APROBADA>; si falta esa decisión, detente y pídela.
 
-1. Clasifica sin escribir con project-os onboarding-plan --target . --json, o con
+1. Clasifica sin escribir con npx project-os onboarding-plan --target . --json, o con
 npx --yes create-project-engineering-os@<VERSION_APROBADA> onboarding-plan --target . --json si la carpeta
 todavía no tiene el paquete instalado. Reporta ruta, evidencia, preguntas pendientes, decisiones
 pospuestas y rebootstrap permitido.
@@ -22,10 +22,11 @@ crearlo, para que ese archivo no cuente como evidencia. No inventes respuestas n
 leyendo archivos.
 
 3. Registra la decisión. Este paso exige aprobación humana explícita. Muestra el objeto state completo;
-con aprobación escríbelo sin cambios en .project-os/onboarding-state.json y verifica repitiendo el paso 1
-con --state .project-os/onboarding-state.json. Un estado no canónico se conserva para rollback y se
-regenera con el clasificador, nunca a mano. Sin aprobación no escribas nada y declara el recorrido
-provisional.
+con aprobación escríbelo sin cambios en .project-os/onboarding-state.json y verifica repitiendo el paso 1 con
+--answers onboarding-answers.json --state .project-os/onboarding-state.json. Van las dos banderas: sin
+--answers, ese archivo cuenta como trabajo previo y la ruta cambia. Un estado no canónico se conserva para
+rollback y se regenera con el clasificador, nunca a mano. Sin aprobación no escribas nada y declara el
+recorrido provisional.
 
 4. Conduce la ruta registrada y explica justo a tiempo, un concepto cuando aparece.
 Ruta beginner: idea breve, organización práctica, entorno, discovery.
@@ -33,8 +34,8 @@ Ruta experienced-new: ecosistema, entorno, discovery.
 Ruta brownfield: inventario, preservación, gaps confirmados, discovery.
 En beginner pide la idea en dos frases sin stack y explica por qué issue, tablero, rama, spec y evidencia
 evitan que el plan viva solo en un chat. En experienced-new revisa restricciones, tracker vigente, agentes
-y permisos, y resume al final. En brownfield inventaría sin leer contenido, revisa colisiones con
-bootstrap --dry-run, propone solo gaps confirmados y nunca un rebootstrap ciego.
+y permisos, y resume al final. En brownfield inventaría sin leer contenido, revisa el plan con
+bootstrap --adopt --dry-run, propone solo gaps confirmados y nunca un rebootstrap ciego.
 
 5. Entrega el control sin repetir instrucciones: PROMPT_00_BOOTSTRAP_ENTORNO.md para la Etapa A y
 PROMPT_01_DISCOVERY_PROYECTO.md solo después de que se apruebe la Etapa A.

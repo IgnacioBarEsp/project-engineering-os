@@ -7,18 +7,15 @@ idea nueva y un repositorio que ya tiene código, automatización o reglas propi
 
 ## Uso corto
 
-En un checkout del repositorio:
+En la raíz de la carpeta, antes de instalar nada:
 
 ```sh
-node ./bin/project-os.mjs onboarding-plan --target .
-node ./bin/project-os.mjs onboarding-plan --target . --json
+npx --yes create-project-engineering-os@<VERSION_APROBADA> onboarding-plan --target .
 ```
 
-Después de su publicación también estará disponible como:
-
-```sh
-project-os onboarding-plan --target .
-```
+Cambia `<VERSION_APROBADA>` por una versión exacta: `npm view create-project-engineering-os version` dice cuál es la
+vigente. Si el proyecto ya tiene PEOS, usa `npx project-os onboarding-plan --target .`. Con `--json` la salida es para
+otro programa.
 
 El comando no escribe archivos, no autentica cuentas y no consulta servicios remotos. La salida explica la
 ruta, la evidencia encontrada, las preguntas pendientes y los próximos pasos.
@@ -39,7 +36,7 @@ Puedes guardar respuestas parciales o completas en un JSON dentro del proyecto:
 ```
 
 ```sh
-project-os onboarding-plan --target . --answers onboarding-answers.json --json
+npx --yes create-project-engineering-os@<VERSION_APROBADA> onboarding-plan --target . --answers onboarding-answers.json --json
 ```
 
 | Campo | Valores principales | También acepta |
@@ -70,8 +67,11 @@ ciego.
 Si existe `.project-os/onboarding-state.json`, el comando lo lee como input. También puedes indicar otro:
 
 ```sh
-project-os onboarding-plan --target . --state decisiones/onboarding.json --json
+npx --yes create-project-engineering-os@<VERSION_APROBADA> onboarding-plan --target . --state decisiones/onboarding.json --json
 ```
+
+Si `onboarding-answers.json` sigue en la carpeta, añade también `--answers onboarding-answers.json`: sin esa bandera
+cuenta como trabajo previo y la ruta pasa a `brownfield`.
 
 El estado v1 conserva ruta, evidencia, respuestas, decisiones pendientes/pospuestas, próximos pasos y un
 fingerprint estable. Un draft v0 soportado se migra solo en memoria y produce un receipt. El archivo fuente
@@ -100,9 +100,7 @@ reutilizar sus respuestas.
 Una ejecución posterior al bootstrap encontrará los archivos administrados y elegirá `brownfield`. Ese
 resultado describe el repositorio actual y no reemplaza la ruta registrada del recorrido.
 
-Las operaciones remotas siguen en el
-[Issue #33](https://github.com/IgnacioBarEsp/project-engineering-os/issues/33) y los adapters por agente en
-el [Issue #32](https://github.com/IgnacioBarEsp/project-engineering-os/issues/32).
+Para crear o conectar un tablero remoto, consulta [trackers](TRACKERS.md).
 
 La visión completa, alternativas y amenazas están en la
 [decisión de onboarding adaptativo](ADAPTIVE_ONBOARDING.md).

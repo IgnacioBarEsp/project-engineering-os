@@ -74,6 +74,16 @@ test('stage prompts consume the recorded route in root and blueprint', async () 
   }
 });
 
+test('las dos copias preparan un proyecto con contenido y verifican la ruta sin cambiarla', async () => {
+  const flat = async (relative) => (await read(relative)).replace(/\s+/g, ' ');
+  for (const relative of [ROOT_ROUTER, BLUEPRINT_ROUTER]) {
+    assert.ok((await flat(relative)).includes('--answers onboarding-answers.json --state .project-os/onboarding-state.json'), relative);
+  }
+  for (const relative of [ROOT_ROUTER, BLUEPRINT_ROUTER, ...STAGE_PROMPTS.slice(0, 2).map(([, file]) => file)]) {
+    assert.ok((await flat(relative)).includes('bootstrap --adopt --dry-run'), relative);
+  }
+});
+
 test('a router that drops a route or adds a sixth question fails the contract', () => {
   assert.deepEqual(routerContractFailures(extractPromptContract(VALID_ROUTER)), []);
 

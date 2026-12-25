@@ -126,8 +126,8 @@ no ha decidido.
 
 ## Antigravity
 
-No soportado. Google documenta IDE, CLI y SDK, y sus superficies muestran `AGENTS.md`, `SKILL.md` y MCP, lo
-que lo vuelve un candidato real. Entrará a la matriz solo cuando cumpla el mismo contrato que el resto:
+Soporte parcial: lee `AGENTS.md` y recibe el pedido al empezar una conversación, mediante `.agents/hooks.json`. No está
+en la matriz de capacidades. Entrará a la matriz solo cuando cumpla el mismo contrato que el resto:
 renderer con destino declarado, fuente oficial fechada, versión mínima, fixture, fallback y degradación por
 cada una de las seis capacidades. Parecerse a otra superficie no promueve una celda.
 

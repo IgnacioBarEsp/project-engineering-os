@@ -90,15 +90,16 @@ npm run project-os:check
 npm run project-os:doctor
 ```
 
-Después, abre tu agente y sigue el [prompt router](docs/prompts/PROMPT_ROUTER_INICIO.md),
-[Prompt 00](docs/prompts/PROMPT_00_BOOTSTRAP_ENTORNO.md) y
-[Prompt 01](docs/prompts/PROMPT_01_DISCOVERY_PROYECTO.md) cuando corresponda.
+Después, abre tu agente y sigue el [Prompt 01](docs/prompts/PROMPT_01_DISCOVERY_PROYECTO.md). ¿Prefieres que tu
+agente haga también esta preparación? No ejecutes esos comandos: empieza por el
+[prompt router](docs/prompts/PROMPT_ROUTER_INICIO.md) y el
+[Prompt 00](docs/prompts/PROMPT_00_BOOTSTRAP_ENTORNO.md).
 La [guía CLI](docs/CLI_GUIDE.md) cubre el inicio completo, carpetas existentes y decisiones manuales.
 
 ```sh
-project-os upgrade --target . --check
-project-os debt check --root .
-project-os rollback --target . --transaction <id>
+npx project-os upgrade --target . --check
+npx project-os debt check --root .
+npx project-os rollback --target . --transaction <id>
 ```
 
 Los comandos de comprobación leen sin reparar. El rollback es una acción explícita con verificación de
@@ -125,8 +126,8 @@ general demostrado: [aquí están las mediciones y sus límites](https://github.
 Para contribuir: [CONTRIBUTING](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/CONTRIBUTING.md),
 [releases](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/RELEASES.md),
 [ownership](docs/architecture/OWNERSHIP.md) y [control de deuda](docs/DEBT_CONTROL.md).
-La [landing actual](https://ignaciobaresp.github.io/project-engineering-os/) sigue disponible mientras
-la [nueva landing](https://github.com/IgnacioBarEsp/project-engineering-os-landing) se termina en su repositorio.
+La [landing actual](https://ignaciobaresp.github.io/project-engineering-os/) sigue disponible mientras se
+termina la nueva.
 
 <details>
 <summary>English summary</summary>

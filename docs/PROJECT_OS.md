@@ -24,14 +24,14 @@ La rama por defecto exige PR, checks de CI y conversaciones resueltas; prohíbe 
 la etapa de mantenedor único no exige un review que el autor no puede darse a sí mismo: la aprobación
 humana se registra en el issue. Los PR externos sí requieren revisión del mantenedor. El environment
 `npm-publish` protege la identidad OIDC. Un plan remoto se previsualiza con
-`project-os github-plan`; autenticación, creación de recursos y cambios de protección son gates humanos.
+`npx project-os github-plan`; autenticación, creación de recursos y cambios de protección son gates humanos.
 
 La ausencia, cancelación o skip inesperado de un check no equivale a éxito.
 
 ## Límite actual
 
-`project-os github-plan` solo previsualiza. `onboarding-plan` ya puede detectar un tracker local y elegir una
-ruta sin escribir, pero no crea ni configura recursos. El planner/apply remoto se implementará por separado
-en el [issue #33](https://github.com/IgnacioBarEsp/project-engineering-os/issues/33).
+`github-plan` solo previsualiza. `onboarding-plan` puede detectar un tracker local y elegir una ruta sin
+escribir, pero no crea ni configura recursos. Para crear o conectar un tracker, consulta
+[preparar y verificar un tracker remoto](TRACKERS.md).
 
 Para saber qué decisiones siguen siendo humanas, consulta la [guía manual](GUIA_MANUAL_USUARIO.md).

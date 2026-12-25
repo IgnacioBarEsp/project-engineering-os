@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { GUIDANCE_FILES, guidanceContractFailures, inspectPublicGuidance } from '../scripts/public-guidance.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -38,5 +39,29 @@ test('reports broken local links and missing surfaces', async () => {
     assert.ok(failures.includes('missing docs/USER_GUIDE.md'));
     assert.ok(failures.includes('invalid link encoding README.md: %nothex'));
     assert.ok(failures.includes('outside link README.md'));
+  } finally { await rm(fixture, { recursive: true, force: true }); }
+});
+test('un bloque que manda `project-os` a secas falla; la prosa, npx y la ayuda del CLI no', async () => {
+  const fixture = await mkdtemp(path.join(tmpdir(), 'peos-bare-command-'));
+  const bare = async (name, text) => {
+    await writeFile(path.join(fixture, name), text);
+    execFileSync('git', ['add', '-A'], { cwd: fixture });
+    return (await inspectPublicGuidance(fixture)).filter((failure) => failure.startsWith('bare command'));
+  };
+  try {
+    assert.ok((await inspectPublicGuidance(fixture)).includes('no tracked documents'));
+    execFileSync('git', ['init', '-q'], { cwd: fixture });
+    await mkdir(path.join(fixture, 'docs', 'guía'), { recursive: true });
+    await mkdir(path.join(fixture, 'openspec'));
+    assert.deepEqual(await bare('docs/sano.md', [
+      'El comando `project-os gate` compara.', '```sh', 'npx project-os gate --target .', 'npm run project-os:check',
+      'node .project-constructor/project-os.mjs status', 'git restore .project-os docs', '```', 'Prosa: project-os gate.', '```text', 'Uso:',
+      '  project-os sync [--check]', '```', ''].join('\n')), []);
+    assert.deepEqual(await bare('openspec/historia.md', '```sh\nproject-os gate\n```\n'), []);
+    assert.deepEqual(await bare('docs/guía/roto.md', '# Uso\r\n\r\n```sh\r\nnpm ci && project-os gate --target .\r\n```\r\n'),
+      ['bare command docs/guía/roto.md: «npm ci && project-os gate --target .»; usa «npx project-os …»']);
+    await writeFile(path.join(fixture, 'docs/guía/roto.md'), '');
+    assert.deepEqual(await bare('prompt.md', '1. Pega esto:\n   ```text\n   2. Repite con project-os doctor.\n   ```\n'),
+      ['bare command prompt.md: «2. Repite con project-os doctor.»; usa «npx project-os …»']);
   } finally { await rm(fixture, { recursive: true, force: true }); }
 });

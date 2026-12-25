@@ -6,11 +6,9 @@ como paquete npm. Un PR integrado no publica ninguno automáticamente. Consulta 
 
 ## Companion para Windows
 
-La release publicada es [Companion 0.1.0](https://github.com/IgnacioBarEsp/project-engineering-os/releases/tag/companion-v0.1.0).
-La siguiente entrega se prepara en [#117](https://github.com/IgnacioBarEsp/project-engineering-os/issues/117).
-Su versión no cambia la del núcleo que incluye. El empaquetado no ejecuta publicación automática.
+La versión publicada está en el [estado de las entregas](PROJECT_STATUS.md). Su versión no cambia la del núcleo que incluye. El empaquetado no ejecuta publicación automática.
 
-1. Acordar la versión nueva y sus notas mediante SDD; no reutilizar 0.1.0 para otro instalador.
+1. Acordar la versión nueva y sus notas mediante SDD; no reutilizar una versión ya publicada para otro instalador.
 2. Construir desde un commit limpio y revisado; comprobar el artefacto con los scripts de la
    [guía de instalación y empaquetado](companion/INSTALLER.md).
 3. Registrar pruebas del programa, instalación, actualización y desinstalación, distinguiendo controles

@@ -92,6 +92,11 @@
 - `opsx-adapt` ya no queda bloqueado si se corta antes de guardar su journal, y retira los temporales del corte.
   Si no puede revertir, no cambia nada y dice qué carpeta mover antes de repetir la orden. `opsx-check` y
   `doctor` ya no recomiendan `project-constructor`, que no existe (#251).
+- Los documentos describen el producto de hoy. Los prompts preparan un proyecto con contenido mediante `bootstrap --adopt`, en
+  vez de terminar en `PLAN_CONFLICT`, y verificar la ruta registrada ya no la cambia. La copia sembrada del Prompt 00
+  ejecuta `npm ci` antes que los comandos que lo necesitan. Los bloques de comandos usan `npx project-os`, porque
+  `project-os` a secas da «command not found», y `check:docs` falla si vuelve a aparecer. En un proyecto ya creado,
+  `upgrade` trae las copias nuevas de los prompts si no las editaste (#270).
 
 ## 1.0.0 - 2026-09-23
 

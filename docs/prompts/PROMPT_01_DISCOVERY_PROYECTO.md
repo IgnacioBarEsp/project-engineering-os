@@ -24,7 +24,7 @@ Gate inicial:
    al bootstrap describe el repositorio actual y no reemplaza la ruta registrada.
 1. Lee AGENTS.md y docs/engineering/README.md.
 2. Verifica versión exacta instalada, segundo sync sin drift, doctor read-only sin FAIL no justificados,
-   OpenSpec/OPSX sanos, perfiles limitados a documentation y harness-tooling, `project-os debt check` sin
+   OpenSpec/OPSX sanos, perfiles limitados a documentation y harness-tooling, `npm run debt:check` sin
    pausa y aprobación humana para discovery.
 3. Confirma que no existe otro change grande ni trabajo superpuesto.
 4. Si falta evidencia, reporta causa y recuperación; no comiences la entrevista.

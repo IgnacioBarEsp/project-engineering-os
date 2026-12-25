@@ -5,10 +5,10 @@ construir. Si ya registraste una ruta con el [prompt router](PROMPT_ROUTER_INICI
 reutiliza en lugar de reabrir la clasificación.
 
 **Antes de pegarlo:** abre tu agente en la raíz del repositorio y sustituye `<VERSION_APROBADA>` por una
-versión exacta, por ejemplo `0.3.0`. El agente puede ejecutar el trabajo local; debe detenerse ante
-autenticación, costos, licencias o mutaciones remotas.
+versión exacta: `npm view create-project-engineering-os version` dice cuál es la vigente. El agente puede ejecutar
+el trabajo local; debe detenerse ante autenticación, costos, licencias o mutaciones remotas.
 
-Copia únicamente el bloque siguiente en una tarea abierta en la raíz del repositorio nuevo.
+Copia únicamente el bloque siguiente en una tarea abierta en la raíz del repositorio, nuevo o con contenido.
 
 ```text
 Actúa como Principal Engineer y prepara exclusivamente la Etapa A, el núcleo universal de ingeniería de
@@ -26,10 +26,12 @@ completo. Si el archivo no existe, continúa en el orden estándar y declara que
 
 1. Lee AGENTS.md si existe y clasifica Git root, working tree, trabajo activo y conflictos.
 2. Comprueba Git, npm y Node ^22.22.0 || ^24.18.0 || ^26.13.0 sin reparar automáticamente; recomienda Node 24 LTS.
-3. Si el repositorio tiene contenido, ejecuta primero:
-   npx --yes create-project-engineering-os@<VERSION_APROBADA> bootstrap --target . --dry-run
-   Revisa cada colisión y detente si requiere decisión humana.
-4. Ejecuta:
+3. Si el repositorio ya tiene archivos propios, salta los pasos 4 y 5. Con mi permiso, guarda en un commit lo
+   que esté sin guardar, también onboarding-answers.json y .project-os/onboarding-state.json, y ejecuta:
+   npx --yes create-project-engineering-os@<VERSION_APROBADA> bootstrap --adopt --dry-run
+   Muéstrame qué cambia. Si lo apruebo, repite sin --dry-run y sigue en orden los pasos que imprime. Si no
+   reconoce --adopt, esa versión es anterior a la 1.1.0 y no sirve aquí: detente y dímelo.
+4. Si está vacío, o solo tiene esos dos archivos, ejecuta:
    npx --yes create-project-engineering-os@<VERSION_APROBADA> bootstrap --target .
    npm ci
 5. Genera workflows OPSX únicamente con la CLI OpenSpec local:

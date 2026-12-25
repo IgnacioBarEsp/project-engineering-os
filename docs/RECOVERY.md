@@ -38,7 +38,7 @@ archivo original: para deshacer lo que quedó a medias usa Git.
 ## Cancelar la transacción
 
 ```sh
-project-os rollback --target . --transaction <id>
+npx project-os rollback --target . --transaction <id>
 ```
 
 El rollback verifica hashes antes de restaurar. Si detecta una edición posterior, se detiene sin aplicar
