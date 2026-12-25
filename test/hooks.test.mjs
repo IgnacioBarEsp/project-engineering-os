@@ -160,6 +160,23 @@ test('con PEOS ausente, roto o colgado el hook sale con 0 y copia el pedido', ()
   assert.match(text, /No puedo leer openspec\/changes\/roto\/proposal\.md/);
 });
 
+test('si status tarda demasiado, el hook no repite la lectura de un archivo enorme: dice cuál leer', () => {
+  const repo = project({ installed: false });
+  const long = `## Pedido\n- P1: «que recuerde el carrito»\n\n## Qué no ${'e\u0301'.repeat(16_000)}\n${'- a\n'.repeat(12_000)}`;
+  repo.write('openspec/changes/carrito/proposal.md', long);
+  repo.write('openspec/changes/archive/2026-01-25-x/proposal.md', long);
+  repo.write('DECISIONES.md', `## Vigentes\n- De usted.\n${'- a\n'.repeat(12_000)}`);
+  // Sin PEOS hay tiempo de sobra: lo copia.
+  assert.match(session(repo), /- P1: «que recuerde el carrito»[\s\S]*Lo que decidió la persona/);
+  repo.write(`${INSTALLED}/bin/project-os.mjs`, 'setInterval(() => {}, 1000);\n');
+  const start = performance.now();
+  const text = session(repo);
+  assert.ok(performance.now() - start < 14_000, `${Math.round(performance.now() - start)} ms`);
+  assert.match(text, /^No pude calcular qué falta: project-os status tardó más de 8 s\./);
+  for (const file of ['openspec/changes/carrito/proposal.md', 'DECISIONES.md']) assert.ok(text.includes(`${file} es enorme: léelo completo antes de seguir.`), text);
+  assert.doesNotMatch(text, /créalo|vacío|Lo último terminado/);
+});
+
 test('una sesión nueva recibe las reglas de la persona sin cambio abierto y sin PEOS instalado', () => {
   for (const installed of [true, false]) {
     const repo = project({ installed });

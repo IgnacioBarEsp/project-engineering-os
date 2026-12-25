@@ -5,14 +5,15 @@ El upstream adopta configuración propia en `.project-os/`; no se ejecuta bootst
 2026-09-04 y desde entonces pertenecen a este repositorio. No se sincronizan automáticamente con la semilla.
 
 ```sh
-node bin/project-os.mjs readiness-check --phase propose --issue 49 --target .
+node bin/project-os.mjs readiness-check --phase propose --issue <número> --target .
 node bin/project-os.mjs debt check --root .
 npm run check:debt
 node bin/project-os.mjs readiness-check --phase archive --change nombre-del-change --target .
 ```
 
-La fase archive corre `npm test` y va antes de archivar y de fusionar. `--run-local` añade controles que requieren un
-consumidor bootstrapeado; ejecútalos en el fixture, no sobre el upstream. Para OPSX:
+El issue tiene que estar abierto. La fase archive corre `npm test` y va antes de archivar y de fusionar.
+`--run-local` añade controles que requieren un consumidor bootstrapeado; ejecútalos en el fixture, no sobre el
+upstream. Para OPSX:
 
 ```sh
 node bin/project-os.mjs opsx-check --target ruta-al-consumidor
@@ -21,7 +22,7 @@ node bin/project-os.mjs opsx-check --target ruta-al-consumidor
 El script upstream `npm run opsx-check` fue retirado por apuntar a un layout incompatible. El CLI publicado
 y el script de los consumidores siguen disponibles.
 
-Los scripts locales `openspec:init` y `openspec:update` aíslan preferencias globales y prompts Codex en un
+En los proyectos creados, los scripts `openspec:init` y `openspec:update` aíslan preferencias globales y prompts Codex en un
 temporal propio durante la generación oficial. El default core/both no depende de la configuración de la
 máquina. Otros comandos no crean ese temporal. La invocación directa de OpenSpec conserva su contrato
 upstream; el fixture usa el wrapper y CI ejecuta el fixture completo.
@@ -54,7 +55,7 @@ consumidor para verificar el blueprint. La omisión no aplica a `sync --dry-run`
 
 ## Perfiles y evidencia estructural
 
-En un consumidor, `project-os profile enable <perfil> --target .` activa un perfil técnico y
+En un consumidor, `node .project-constructor/project-os.mjs profile enable <perfil> --target .` activa un perfil técnico y
 `profile disable` lo desactiva. El comando cambia `.project-constructor/config.json` y
 `.project-os/profiles.json` a la vez y sincroniza; si `sync` encuentra un conflicto, deja ambos como
 estaban. Un perfil declarado en uno solo de los dos cuenta como activo. En este upstream, que no tiene ese `config.json`, los perfiles se editan a mano en
@@ -101,7 +102,7 @@ gh project view 3 --owner IgnacioBarEsp --format json
 Compara el número 3, owner `IgnacioBarEsp` y título `Project Engineering OS` con
 `.project-os/github/product-os.json`. Guarda solo owner, URL, título/resultado de esa comparación y los
 tiempos `issuedAt`/`expiresAt`; no guardes tokens, item lists, issues ni detalles privados. La vigencia no
-puede superar 180 días. `project-os freshness --target . --json` muestra el recibo como `due-soon`, `stale`
+puede superar 180 días. `node bin/project-os.mjs freshness --target . --json` muestra el recibo como `due-soon`, `stale`
 o `invalid` junto a las entradas de frescura del catálogo; devuelve código 0 cuando solo está vencido y
 nunca ejecuta el comando de renovación. `npm run check` sí falla si el recibo expirado convierte
 `github.project` en un FAIL nuevo. El gate es local y offline.
