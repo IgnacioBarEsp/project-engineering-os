@@ -138,6 +138,18 @@ export async function readTransaction(targetRoot, transactionId) {
   return raw;
 }
 
+// El journal se guarda antes que cualquier respaldo o archivo del proyecto: sin journal ni respaldos, la orden se
+// cortó sin cambiar nada.
+export async function neverStarted(targetRoot, transactionId) {
+  const names = await readdir(resolveInside(targetRoot, `${TRANSACTIONS_RELATIVE_PATH}/${transactionId}`));
+  return !names.includes('journal.json') && !names.includes('backups');
+}
+
+export function brokenJournalAdvice(transactionId) {
+  const folder = `${TRANSACTIONS_RELATIVE_PATH}/${transactionId}`;
+  return `Compara el proyecto con Git y recupera lo que falte; si hay copias, están en ${folder}/backups. Después mueve ${folder} fuera de ${TRANSACTIONS_RELATIVE_PATH}.`;
+}
+
 export async function findIncompleteTransaction(targetRoot) {
   const root = resolveInside(targetRoot, TRANSACTIONS_RELATIVE_PATH);
   let directories;
@@ -154,7 +166,11 @@ export async function findIncompleteTransaction(targetRoot) {
   for (const directory of directories
     .filter((entry) => entry.isDirectory() && SAFE_TRANSACTION_ID.test(entry.name))
     .sort((left, right) => left.name.localeCompare(right.name))) {
-    const journal = await readTransaction(targetRoot, directory.name);
+    if (await neverStarted(targetRoot, directory.name)) continue;
+    const journal = await readTransaction(targetRoot, directory.name).catch((error) => {
+      error.remediation = brokenJournalAdvice(directory.name);
+      throw error;
+    });
     if (journal.status === 'applying' || journal.status === 'failed') {
       incomplete.push(journal);
     }

@@ -26,6 +26,10 @@ check es read-only en todos estos casos.
 Repite exactamente el comando y versión originales. Si blueprint, configuración o contenido planeado no
 cambiaron, el journal permite reanudar.
 
+Si el corte ocurrió antes de guardar el journal, no se había escrito nada: el siguiente comando funciona y esa
+carpeta puede quedarse donde está. Si hay respaldos sin journal, o el journal no se puede leer, la orden se
+detiene y dice qué carpeta revisar y mover.
+
 ## Cancelar la transacción
 
 ```sh

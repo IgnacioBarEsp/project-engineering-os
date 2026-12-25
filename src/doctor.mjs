@@ -25,6 +25,7 @@ import {
   unsupportedNodeCause,
 } from "./runtime-support.mjs";
 import { matchesInstalledHash } from "./state.mjs";
+import { brokenJournalAdvice, neverStarted } from "./transaction.mjs";
 import { checkState as checkDebtState } from "./debt/gates.mjs";
 import { isConfigured as debtConfigured } from "./debt/store.mjs";
 import {
@@ -434,6 +435,7 @@ async function inspectTransactionJournals(target) {
     if (!entry.isDirectory()) continue;
     const relative = `${relativeRoot}/${entry.name}/journal.json`;
     const journal = await readJson(path.join(target, relative));
+    if (!journal && await neverStarted(target, entry.name).catch(() => false)) continue;
     journalCount += 1;
     if (
       !journal
@@ -1005,7 +1007,9 @@ export async function collectDoctorReport({
           : transactions.incomplete.length === 1
             ? "Existe una ejecución parcial que requiere una decisión explícita."
             : "No se encontraron transacciones incompletas.",
-      remediation: "Ejecuta rollback o reanuda el comando mutante de forma explícita; el doctor no repara.",
+      remediation: transactions.corrupt.length > 0
+        ? brokenJournalAdvice("<id>")
+        : "Ejecuta rollback o reanuda el comando mutante de forma explícita; el doctor no repara.",
       evidence: {
         corruptJournals: transactions.corrupt,
         incompleteTransactionIds: transactions.incomplete,
