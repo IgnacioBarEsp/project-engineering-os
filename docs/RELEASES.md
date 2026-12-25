@@ -29,6 +29,30 @@ El cliente de instalación y publicación está fijado a npm 11.19.1. Revisa la 
 release, trimestralmente y ante un advisory del cliente; ensaya el tarball completo antes de cambiarla.
 Consulta [la política de instalación](INSTALL_HARDENING.md) para la cuarentena y sus límites.
 
+### Pasos para publicar
+
+Los pasos marcados **Mantenedor** son solo de quien mantiene el proyecto: nadie los da por hechos en su nombre.
+
+1. Integra o aplaza los PR pendientes y archiva sus cambios de OpenSpec.
+2. **Mantenedor:** elige el número según el [versionado](architecture/VERSIONING.md) y decide si los defectos abiertos
+   pueden esperar.
+3. Abre el PR de versión. En `CHANGELOG.md`, pasa las notas de «Unreleased», que queda vacío, a
+   `## <versión> - <fecha>`. Cambia el número en `package.json` y ejecuta `npm run check:package` y
+   `npm run check:docs`: nombran cada sitio que falta y el valor esperado. Repite hasta que pasen. La prosa no la mira
+   ningún control: búscala con `git grep -nF "<versión anterior>" -- README.md docs`.
+4. Integra ese PR y no integres nada más hasta terminar: el workflow toma sus herramientas de `main`.
+5. Comprueba ese commit antes del tag, que no se puede mover ni borrar: `CI / required` en verde en `main` y
+   `node scripts/validate-release.mjs --tag v<versión>`.
+6. **Mantenedor:** da el sí a publicar. Cubre los pasos 7 y 8: la Release de GitHub sale sin otra aprobación.
+7. Crea el tag. Hace falta permiso de administración en el repositorio:
+   `git tag -a v<versión> <commit> -m "v<versión>"` y `git push origin v<versión>`.
+8. Lanza la publicación: `gh workflow run release.yml --ref main -f tag=v<versión>`.
+9. **Mantenedor:** aprueba `npm-publish` en esa ejecución, dentro de Actions. Hasta entonces npm no recibe nada.
+10. Ejecuta la [verificación de lo publicado](#publicación-aceptada-y-verificación-pendiente).
+11. Pon las notas para personas: `gh release edit v<versión> --notes-file <archivo>`. El texto automático es solo una
+    lista de PR.
+12. Actualiza el [estado de las entregas](PROJECT_STATUS.md).
+
 ### Alcance del tarball npm
 
 `package.json#files` es una allowlist explícita para `bin/`, `src/`, `schema/`, `blueprint/` y guías del
