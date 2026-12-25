@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
@@ -8,6 +7,7 @@ import {
   NO_NEW_DEBT_RULE,
   PLAN_MARKER_PREFIX,
 } from './constants.mjs';
+import { run } from '../run.mjs';
 import { unitsFor } from './policy.mjs';
 import { sanitize } from './report.mjs';
 import { loadRegistry, registryPath, writeJsonAtomic } from './store.mjs';
@@ -15,16 +15,8 @@ import { loadRegistry, registryPath, writeJsonAtomic } from './store.mjs';
 // Runner por defecto: gh sin shell. Los tests inyectan un runner simulado; ninguna ruta concatena
 // strings hacia un interprete, asi que el contenido de issues y registry es siempre dato inerte.
 export function defaultRunner(command, args) {
-  try {
-    const stdout = execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    return { status: 0, stdout: stdout ?? '', stderr: '' };
-  } catch (error) {
-    return {
-      status: typeof error?.status === 'number' ? error.status : 1,
-      stdout: error?.stdout?.toString?.() ?? '',
-      stderr: `${error?.stderr?.toString?.() ?? ''}${error?.message ?? ''}`,
-    };
-  }
+  const { error, status, stderr, stdout } = run(command, args);
+  return { status: error ? 1 : status ?? 1, stderr: `${stderr}${error?.message ?? ''}`, stdout };
 }
 
 export function planMarker(planId) {

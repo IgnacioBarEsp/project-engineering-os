@@ -161,6 +161,15 @@ PEOS está en una subcarpeta de uno mayor, no ve sus cambios y lo avisa.
 o código que hace otra cosa. Si un pedido se marca como descartado o una prueba como manual, en el commit y en
 la CI solo avisa. Por eso no reemplaza la revisión.
 
+## Dentro de Codex en Windows
+
+Codex puede correr los comandos en un entorno cerrado que no deja a Node leer la salida de otros programas. PEOS lo
+nota y usa archivos temporales, que borra al terminar: el resultado es el mismo que fuera.
+
+Lo que PEOS no puede resolver es lo que hagan tus propias pruebas. `node --test` abre un proceso por archivo y ahí
+falla, así que `gate --run` sale con `2`, «no evaluada», y pide permiso para correr el mismo comando fuera. No es un
+fallo de tu código. Si un comando se cuelga dentro, puede quedar un programa corriendo; el mensaje lo avisa.
+
 ## Resultados y códigos de salida
 
 `sync --check` distingue tres resultados:

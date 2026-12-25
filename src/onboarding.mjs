@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   lstat,
@@ -6,7 +5,6 @@ import {
   readFile,
 } from 'node:fs/promises';
 import path from 'node:path';
-import { promisify } from 'node:util';
 
 import { ConstructorError } from './errors.mjs';
 import { sha256Json } from './hash.mjs';
@@ -15,8 +13,7 @@ import {
   normalizeRelativePath,
   resolveInside,
 } from './paths.mjs';
-
-const execFileAsync = promisify(execFile);
+import { run } from './run.mjs';
 
 export const ONBOARDING_SCHEMA_VERSION = '1.0.0';
 export const ONBOARDING_CLASSIFIER_VERSION = '1.0.0';
@@ -460,8 +457,8 @@ function gitProvider(remote) {
   return 'other';
 }
 
-async function runGit(targetRoot, args) {
-  return execFileAsync('git', [
+function runGit(targetRoot, args) {
+  const { error, status, stdout } = run('git', [
     '-C',
     targetRoot,
     '-c',
@@ -470,7 +467,6 @@ async function runGit(targetRoot, args) {
     'core.untrackedCache=false',
     ...args,
   ], {
-    encoding: 'utf8',
     env: {
       ...process.env,
       GIT_OPTIONAL_LOCKS: '0',
@@ -478,8 +474,9 @@ async function runGit(targetRoot, args) {
     },
     maxBuffer: 256 * 1024,
     timeout: 5000,
-    windowsHide: true,
   });
+  if (error || status !== 0) throw Object.assign(new Error('git'), { code: error?.code ?? status });
+  return stdout;
 }
 
 function dirtyPaths(porcelain) {
@@ -534,7 +531,7 @@ async function addGitEvidence({ addEvidence, ignoredPaths, targetRoot }) {
   }));
 
   try {
-    await runGit(targetRoot, ['rev-parse', '--verify', 'HEAD']);
+    runGit(targetRoot, ['rev-parse', '--verify', 'HEAD']);
     addEvidence(safeEvidence({
       category: 'git',
       id: 'git.history',
@@ -542,7 +539,7 @@ async function addGitEvidence({ addEvidence, ignoredPaths, targetRoot }) {
       preservation: true,
     }));
   } catch (error) {
-    if (!['128', 128].includes(error?.code)) {
+    if (error.code !== 128) {
       addEvidence(safeEvidence({
         category: 'inspection',
         detail: error?.code === 'ENOENT' ? 'git-unavailable' : 'git-history-unverified',
@@ -555,7 +552,7 @@ async function addGitEvidence({ addEvidence, ignoredPaths, targetRoot }) {
   }
 
   try {
-    const { stdout } = await runGit(targetRoot, [
+    const stdout = runGit(targetRoot, [
       'status',
       '--porcelain=v1',
       '-z',
@@ -584,7 +581,7 @@ async function addGitEvidence({ addEvidence, ignoredPaths, targetRoot }) {
   }
 
   try {
-    const { stdout } = await runGit(targetRoot, ['remote', 'get-url', 'origin']);
+    const stdout = runGit(targetRoot, ['remote', 'get-url', 'origin']);
     if (stdout.trim()) {
       addEvidence(safeEvidence({
         category: 'remote',

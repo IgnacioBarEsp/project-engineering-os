@@ -1,8 +1,9 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import path from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
+import { BLOCKED_ADVICE, run, start } from './run.mjs';
 
 // Lo que la compuerta necesita de Git y de los procesos. Aquí no hay reglas: están en gate.mjs.
 // Nada escribe en el repositorio. Si algo no se puede leer se lanza un error: aproximar dejaría pasar en silencio.
@@ -17,11 +18,12 @@ export const cannotCompare = (code, message, remediation, details = []) => new C
 
 function createGit(cwd) {
   return (args, { allowed = [0], input, message = `git ${args[0]} no terminó bien.` } = {}) => {
-    const { error, status, stderr, stdout } = spawnSync('git', ['--no-optional-locks', '-c', 'core.quotePath=false', ...args], {
-      cwd, input, maxBuffer: 2 ** 29, windowsHide: true,
+    const { error, status, stderr, stdout } = run('git', ['--no-optional-locks', '-c', 'core.quotePath=false', ...args], {
+      cwd, encoding: null, input, maxBuffer: 2 ** 29,
     });
     if (!error && allowed.includes(status)) return stdout;
-    const remediation = error?.code === 'ENOENT' ? 'Instala Git y comprueba que está en el PATH.' : 'Corrige lo que indica Git y repite.';
+    const remediation = { ENOENT: 'Instala Git y comprueba que está en el PATH.', EPERM: BLOCKED_ADVICE }[error?.code]
+      ?? 'Corrige lo que indica Git y repite.';
     throw cannotCompare('GATE_GIT_FAILED', message, remediation, error?.message ?? stderr.toString('utf8').trim().split('\n').slice(0, 5));
   };
 }
@@ -217,13 +219,16 @@ export function readFiles(repository, mode, files) {
   }));
 }
 
-function killTree({ pid }) {
-  if (process.platform === 'win32') return spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true });
-  try {
-    return process.kill(-pid, 'SIGKILL');
-  } catch {
-    return null; // El grupo ya terminó.
+// Devuelve true si puede quedar algo vivo: el entorno cerrado de Codex no permite `taskkill` y solo cae el primero.
+function killTree(child) {
+  if (process.platform === 'win32') {
+    const { status } = spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    return ![0, 128].includes(status) && child.kill('SIGKILL'); // 128: ya había terminado.
   }
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch { /* El grupo ya terminó. */ }
+  return false;
 }
 
 const COLOR = /\u001b\[[0-9;]*[A-Za-z]/g;
@@ -235,46 +240,54 @@ export const stableText = (line) => line.trim().replace(/\s*\(?\b\d+(?:\.\d+)?\s
   .replace(/(?:^|[:(])\d+[:,]\d+\)?/g, '').replace(/^(?:not ok \d+|\d+\)) /, '');
 
 // Corre un comando con tope de tiempo. Al cortarlo cae todo el árbol: matar solo a `npm` deja vivo lo que lanzó y, en
-// Windows, esperando a quien lee su salida. `failures` sale de toda la salida; `tail`, solo del final.
+// Windows, esperando a quien lee su salida. `failures` sale de toda la salida; `tail`, solo del final. `blocked` dice que
+// el entorno cerrado no le dejó lanzar sus procesos: no es un fallo del proyecto. `alive`, que puede quedar algo corriendo.
 export function runCommand(command, { cwd, timeoutMs }) {
   // Un hook de git deja GIT_DIR y GIT_INDEX_FILE en el entorno y rompería las pruebas que usan git.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
   return new Promise((resolve) => {
-    const child = spawn(command, {
-      cwd, detached: process.platform !== 'win32', env, shell: true, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-    });
     const [failures, tail, partial] = [new Set(), [], ['', '']];
-    let [status, timedOut] = [null, false];
+    let [alive, blocked, status, timedOut] = [false, false, null, false];
     const keep = (line) => {
       const text = line.replace(COLOR, '').trimEnd();
       if (text === '') return;
       if (tail.push(text) > 40) tail.shift();
       if (FAILED_LINE.test(text.trim())) failures.add(stableText(text));
+      blocked ||= running.throughFiles && /\bspawn\S* .*\bEPERM\b/.test(text);
     };
+    const receive = (index, text) => {
+      const lines = (partial[index] + text).split(/\r?\n/).map((line) => line.slice(0, 2000)); // Basta el principio.
+      partial[index] = lines.pop();
+      lines.forEach(keep);
+    };
+    let running;
+    try {
+      running = start(command, [], { cwd, detached: process.platform !== 'win32', env, shell: true }, receive);
+    } catch (error) {
+      if (error.code !== 'EPERM') throw error;
+      resolve({ alive, blocked: true, failures: [], status, tail: [error.message], timedOut });
+      return;
+    }
+    const { child, close } = running;
     const interrupt = () => {
       killTree(child);
+      close();
       process.exit(2);
     };
     const finish = () => {
       clearTimeout(timer);
       process.off('SIGINT', interrupt);
       process.off('SIGTERM', interrupt);
-      child.stdout.destroy();
-      child.stderr.destroy();
+      close();
       partial.splice(0).forEach(keep);
-      resolve({ failures: [...failures], status, tail, timedOut });
+      resolve({ alive, blocked, failures: [...failures], status, tail, timedOut });
     };
     const timer = setTimeout(() => {
       timedOut = true;
-      killTree(child);
+      alive = killTree(child);
     }, timeoutMs);
     process.once('SIGINT', interrupt);
     process.once('SIGTERM', interrupt);
-    [child.stdout, child.stderr].forEach((stream, index) => stream.setEncoding('utf8').on('data', (chunk) => {
-      const lines = (partial[index] + chunk).split(/\r?\n/).map((line) => line.slice(0, 2000)); // Basta el principio.
-      partial[index] = lines.pop();
-      lines.forEach(keep);
-    }));
     child.once('error', (error) => { keep(error.message); finish(); });
     // Un proceso que quedó en segundo plano puede retener la salida: tras `exit` se espera solo un momento.
     child.once('exit', (code) => { status = code; setTimeout(finish, 1000).unref(); });

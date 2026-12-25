@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import {
   lstat,
   readFile,
@@ -14,6 +13,7 @@ import {
   resolveInside,
 } from './paths.mjs';
 import { redact } from './report.mjs';
+import { run } from './run.mjs';
 import { preArchiveGate } from './debt/gates.mjs';
 import { isConfigured as debtConfigured } from './debt/store.mjs';
 
@@ -363,7 +363,7 @@ function normalizeExecution(execution) {
 }
 
 export function spawnReadOnly(command, args, { cwd } = {}) {
-  const execution = spawnSync(command, args, {
+  const execution = run(command, args, {
     cwd,
     encoding: 'utf8',
     env: {

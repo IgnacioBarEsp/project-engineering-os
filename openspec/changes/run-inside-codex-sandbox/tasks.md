@@ -1,0 +1,6 @@
+- [x] 1.1 Ayudante compartido y su uso en los ocho sitios.
+- [x] 1.2 Veredicto NO_EVALUADA y aviso de programa vivo en la compuerta.
+- [x] 1.3 Pruebas con el entorno simulado en los tres sistemas.
+- [x] 1.4 Medición antes y después dentro del entorno real, sin conversación.
+- [x] 1.5 Suite completa, comprobaciones del repositorio y los dos fixtures.
+- [ ] 1.6 Revisión en contexto limpio.

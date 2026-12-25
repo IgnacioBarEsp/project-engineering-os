@@ -1,0 +1,86 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+// El único sitio que lanza un programa y lee su salida.
+//
+// En el entorno cerrado de Codex en Windows (`windows.sandbox = "unelevated"`) Node no puede abrir las tuberías con sus
+// hijos y da EPERM antes de lanzarlos (openai/codex#57122, libuv/libuv#5464). Con archivos sí puede. Se repite así solo
+// si el programa no llegó a empezar; si con archivos también da EPERM, el bloqueo es otro y se devuelve ese error.
+
+export const BLOCKED_ADVICE = 'Si estás en un entorno cerrado, como el de Codex, pide permiso para correr este mismo comando fuera y repite. Si no, mira si el antivirus bloquea ese programa.';
+
+// Los archivos pueden llevar contenido del repositorio: van en una carpeta propia, que se borra al terminar.
+function openFiles(input) {
+  const folder = mkdtempSync(path.join(tmpdir(), 'project-os-salida-'));
+  const [stdin, ...outputs] = ['entrada', 'salida', 'errores'].map((name) => path.join(folder, name));
+  if (input !== undefined) writeFileSync(stdin, input);
+  const opened = [...(input === undefined ? [] : [openSync(stdin, 'r')]), ...outputs.map((file) => openSync(file, 'w'))];
+  return {
+    close() {
+      opened.forEach((descriptor) => closeSync(descriptor));
+      try {
+        rmSync(folder, { force: true, maxRetries: 3, recursive: true });
+      } catch { /* Un proceso que sigue vivo los retiene. */ }
+    },
+    read: (encoding) => outputs.map((file) => readFileSync(file, encoding)),
+    stdio: input === undefined ? ['ignore', ...opened] : opened,
+  };
+}
+
+function filesInstead({ error, input, pid, platform }) {
+  if (platform !== 'win32' || error?.code !== 'EPERM' || pid) return null;
+  try {
+    return openFiles(input);
+  } catch {
+    return null; // Tampoco hay dónde escribir: vale el error original.
+  }
+}
+
+// Como `spawnSync`, en UTF-8 y con la salida nunca nula. Con `encoding: null` da los bytes.
+export function run(command, args, options = {}, { launch = spawnSync, platform = process.platform } = {}) {
+  const { input, ...settings } = { encoding: 'utf8', windowsHide: true, ...options };
+  const text = (result) => ({ ...result, stderr: result.stderr ?? '', stdout: result.stdout ?? '' });
+  const first = launch(command, args, { ...settings, input });
+  const files = filesInstead({ error: first.error, input, pid: first.pid, platform });
+  if (files === null) return text(first);
+  try {
+    const second = launch(command, args, { ...settings, stdio: files.stdio });
+    const [stdout, stderr] = files.read(settings.encoding);
+    return { ...second, stderr, stdout };
+  } finally {
+    files.close();
+  }
+}
+
+// Como `spawn`. `onText(index, text)` recibe la salida (0) y los errores (1): a trozos o, con archivos, todo en `close`.
+export function start(command, args, options, onText, { launch = spawn, platform = process.platform } = {}) {
+  const begin = (stdio) => launch(command, args, { windowsHide: true, ...options, stdio });
+  let files = null;
+  let child;
+  try {
+    child = begin(['ignore', 'pipe', 'pipe']);
+  } catch (error) {
+    files = filesInstead({ error, platform });
+    if (files === null) throw error;
+    try {
+      child = begin(files.stdio);
+    } catch (second) {
+      files.close();
+      throw second;
+    }
+  }
+  const streams = [child.stdout, child.stderr];
+  streams.forEach((stream, index) => stream?.setEncoding('utf8').on('data', (text) => onText(index, text)));
+  return {
+    child,
+    close() {
+      streams.forEach((stream) => stream?.destroy());
+      files?.read('utf8').forEach((text, index) => onText(index, text));
+      files?.close();
+      files = null;
+    },
+    throughFiles: files !== null,
+  };
+}

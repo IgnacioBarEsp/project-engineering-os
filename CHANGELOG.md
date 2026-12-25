@@ -37,6 +37,9 @@
   porque esperan `package-lock.json` en la raíz (#234). Consulta la [guía](docs/EXISTING_PROJECTS.md).
 - `rollback` ya no se detiene porque Git convirtió los fines de línea o ya devolvió el original, termina aunque
   se haya cortado y conserva las carpetas vacías que ya tenías. Sin `--transaction`, dice el id de la última. `doctor` deja de recomendar `npm ci` en proyectos con otro gestor (#234).
+- `gate`, `doctor` y `sync --check` dan el mismo resultado dentro del entorno cerrado de Codex en Windows que
+  fuera. Antes no podían leer la salida de Git y mostraban fallos falsos (#254). Consulta
+  [qué queda fuera](docs/CLI_GUIDE.md#dentro-de-codex-en-windows).
 - Si el proceso se corta antes de guardar el journal, `sync`, `upgrade` y `profile enable` siguen funcionando.
   Con un journal ilegible, o respaldos sin journal, se detienen y dicen cómo seguir; `rollback` y `doctor`
   también (#247).
