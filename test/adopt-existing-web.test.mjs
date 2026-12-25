@@ -474,11 +474,6 @@ test('los casos inseguros se detienen sin escribir nada', { timeout: 120_000 }, 
     ['ADOPTION_ENCODING_UNSUPPORTED', { 'AGENTS.md': Buffer.from('\ufeffReglas', 'utf16le') }],
     ['PLAN_CONFLICT', { 'AGENTS.md': `a\n${ADOPTED_SECTION.start}\nb\n` }],
     ['ADOPTION_LINK_UNSAFE', {}, (root) => link(path.join(outside, 'package.json'), path.join(root, 'package.json'))],
-    ['ADOPTION_LINK_UNSAFE', { 'AGENTS.md': '# Mías\n', 'CLAUDE.md': 'AGENTS.md' }, (root) => {
-      // Así deja Windows un enlace de Git: un archivo normal con la ruta dentro.
-      git(root, 'config', 'core.symlinks', 'false');
-      git(root, 'update-index', '--cacheinfo', `120000,${git(root, 'hash-object', 'CLAUDE.md').trim()},CLAUDE.md`);
-    }],
     ['SYMLINK_ESCAPE', {}, (root) => symlink(outside, path.join(root, 'docs'), 'junction')],
     ['TARGET_PARENT_NOT_DIRECTORY', { docs: 'un archivo\n' }],
     ['TARGET_READ_ONLY', { 'package.json': viteManifest }, (root) => chmod(path.join(root, 'package.json'), 0o444)],
@@ -500,6 +495,21 @@ test('los casos inseguros se detienen sin escribir nada', { timeout: 120_000 }, 
   await assert.rejects(adopt(dirty), (error) => /^No guardes \.env\.local en Git:.*\.gitignore/.test(error.remediation));
   assert.equal((await readdir(dirty)).includes('.project-constructor'), false);
   assert.equal((await adopt(dirty, { dryRun: true })).status, 'DRIFT');
+});
+
+test('un enlace que Git guarda como tal se quita y la adopción sigue', { timeout: 120_000 }, async (t) => {
+  const root = await project(t, { ...vite, 'AGENTS.md': '# Mías\n', 'CLAUDE.md': 'AGENTS.md' });
+  git(root, 'config', 'core.symlinks', 'false');
+  git(root, 'update-index', '--cacheinfo', `120000,${git(root, 'hash-object', 'CLAUDE.md').trim()},CLAUDE.md`);
+  git(root, 'commit', '--quiet', '-m', 'enlace');
+  const before = await snapshot(root);
+  await assert.rejects(adopt(root), (error) => error.code === 'ADOPTION_LINK_UNSAFE' && error.remediation.includes('`git rm CLAUDE.md`'));
+  assert.deepEqual(await snapshot(root), before);
+  git(root, 'rm', '--quiet', 'CLAUDE.md');
+  git(root, 'commit', '--quiet', '-m', 'sin enlace');
+  await adopt(root);
+  git(root, 'add', 'CLAUDE.md');
+  assert.match(git(root, 'ls-files', '-s', 'CLAUDE.md'), /^100644 /);
 });
 
 test('un archivo propio con otras mayúsculas no cambia de nombre', { timeout: 120_000 }, async (t) => {

@@ -25,8 +25,8 @@ without changing project content.
 `bootstrap --adopt` SHALL plan, show and apply adoption in one transaction. It SHALL add to `package.json`
 only the missing seed scripts, development dependencies and forced versions, keeping every other byte, and
 SHALL show the diff of each existing file it changes, in full with `--dry-run`. It SHALL stop without writing
-when the repository has unsaved changes, `package.json` is invalid, or a target is linked, read-only or below
-a file. On an installed PEOS it SHALL only complete `package.json`. It SHALL NOT install dependencies.
+when the repository has unsaved changes, `package.json` is invalid, or a target is linked (also as recorded by
+Git), read-only, below a file or named with other case. On an installed PEOS it SHALL only complete `package.json`. It SHALL NOT install dependencies.
 
 #### Scenario: Web with its own manifest and lock
 - **WHEN** a clean repository with `package.json` and `package-lock.json` runs `bootstrap --adopt`
@@ -44,12 +44,14 @@ a file. On an installed PEOS it SHALL only complete `package.json`. It SHALL NOT
 #### Scenario: Immediate rollback
 - **WHEN** the adoption transaction is rolled back before other edits
 - **THEN** every file and folder, including empty ones, matches the original and `git status` is empty
-- **AND** line endings converted by Git are not an edit, while a real edit stops the rollback
+- **AND** that also holds after an interruption, a Git line-ending conversion or an original already restored
+  by Git, while a real edit stops the rollback
 
 ### Requirement: A foreign lock is never seeded
 The constructor SHALL NOT create `package-lock.json`, nor record it as missing, during `bootstrap --adopt` or
 when an existing `package.json` is adopted through a list. With pnpm, yarn or bun, `bootstrap --adopt` SHALL
-place the tools and their npm lock in `.project-os/toolchain` and add only scripts to the root manifest.
+place the tools and their npm lock in `.project-os/toolchain`, add only scripts to the root manifest and omit
+the seeded workflow.
 
 #### Scenario: Project without a lock
 - **WHEN** a project without `package-lock.json` is adopted and later synced

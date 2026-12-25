@@ -4,12 +4,11 @@ El camino normal de una web es que el proyecto ya exista. Hoy sumarle PEOS exige
 
 ## What Changes
 
-- `bootstrap --adopt` muestra el plan y adopta en un paso.
-- `package.json` recibe los scripts, `devDependencies` y `overrides` que le falten. Lo demás no se reescribe.
+- `bootstrap --adopt` muestra el plan y adopta en un paso. `package.json` recibe los scripts, `devDependencies` y `overrides` que le falten. Lo demás no se reescribe.
 - Un proyecto con su propio `package.json` nunca recibe `package-lock.json`, por ninguna vía.
 - Un Markdown propio en una ruta de PEOS conserva su texto y recibe un bloque marcado.
 - Con pnpm, yarn o bun, las herramientas van en `.project-os/toolchain/` y la raíz solo recibe scripts.
-- `rollback` retira las carpetas que creó la adopción y acepta fines de línea convertidos por Git.
+- `rollback` deja el árbol original, también tras un corte o un cambio de rama.
 
 ## Capabilities
 

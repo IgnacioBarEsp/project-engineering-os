@@ -30,7 +30,8 @@ Escribe fuera del bloque marcado: lo de dentro se regenera. Las reglas propias t
 
 **En GitHub empiezan a actuar tres cosas:**
 
-- El workflow `project-constructor` corre en los PR que toquen archivos de PEOS o `package.json`.
+- El workflow `project-constructor` corre en los PR que toquen archivos de PEOS o `package.json`. Con pnpm,
+  yarn o bun no se agrega.
 - Los issues y PR nuevos usan las plantillas de PEOS, y GitHub deja de ofrecer issues en blanco.
 - Si publicas tu sitio desde la carpeta `docs/`, también se publica `docs/engineering/`.
 
@@ -60,14 +61,22 @@ pnpm run project-os:opsx:adapt
 pnpm run project-os:check
 ```
 
-No hace falta cambiar `pnpm-workspace.yaml`. Todavía fallan dos cosas, porque esperan `package-lock.json` en
-la raíz: `project-os upgrade` y el workflow `project-constructor`. Con bun solo se probó la detección.
+No hace falta cambiar `pnpm-workspace.yaml`. Si Yarn usa Plug'n'Play (hay un `.pnp.cjs`), agrega esto a
+`.yarnrc.yml` y ejecuta `yarn install` antes del segundo comando:
+
+```yaml
+pnpIgnorePatterns: ["./.project-os/**"]
+```
+
+Todavía hay dos límites, porque PEOS espera `package-lock.json` en la raíz: `project-os upgrade` falla y el
+workflow `project-constructor` no se agrega. Con bun solo se probó la detección.
 
 Si agregaste PEOS antes sin esa carpeta, prepárala según [herramientas separadas](ISOLATED_TOOLCHAIN.md).
 
 ## ESLint, Prettier y Biome
 
-- **ESLint**: los archivos de PEOS pasan la configuración recomendada.
+- **ESLint**: los archivos de PEOS pasan la configuración recomendada. Si tus reglas usan tipos, agrega en tu
+  `eslint.config`: `globalIgnores(['.project-*'])`. Se importa de `eslint/config`.
 - **Prettier**: no hay que hacer nada.
 - **Biome**: PEOS no edita tu configuración. Copia en `files` la línea `includes` que imprime el comando.
 
@@ -85,7 +94,8 @@ ejecútalo otra vez: los vuelve a crear. Si uno tiene texto tuyo, como `AGENTS.m
 
 Usa el comando `rollback` que imprimió la adopción. Tus archivos vuelven byte a byte y los de PEOS se
 retiran. Si cambiaste después alguno de ellos, se detiene sin tocar nada: guarda una copia, devuélvelo a como
-quedó al adoptar y repite. Hay más casos en [recuperación](RECOVERY.md).
+quedó al adoptar y repite. Si PEOS hizo otra operación después, el mensaje dice cuál revertir primero. Si el
+rollback se corta, repite el mismo comando. Hay más casos en [recuperación](RECOVERY.md).
 
 Si ya habías instalado, ejecuta `npm install` otra vez para limpiar el lock. `rollback` no retira lo que se
 generó después. Puedes borrar:
@@ -99,11 +109,12 @@ generó después. Puedes borrar:
 
 | Código | Qué hacer |
 |---|---|
-| `ADOPTION_REPO_DIRTY` | Haz commit de tus cambios |
+| `ADOPTION_REPO_DIRTY` | Haz commit de los archivos que nombra. Un `.env` va en `.gitignore`, no en un commit |
 | `ADOPTION_ALREADY_INSTALLED` | Ya tienes PEOS: usa `upgrade`, o `sync` si cambiaste `.project-os/` |
 | `ADOPTION_TOOLCHAIN_REQUIRED` | Prepara las [herramientas separadas](ISOLATED_TOOLCHAIN.md) y repite |
 | `ADOPTION_PACKAGE_INVALID` | Corrige el JSON de `package.json` y guárdalo en UTF-8 sin BOM |
-| `ADOPTION_LINK_UNSAFE`, `SYMLINK_ESCAPE`, `TARGET_COLLISION_NOT_FILE` | Reemplaza el enlace por un archivo normal |
+| `ADOPTION_LINK_UNSAFE`, `SYMLINK_ESCAPE`, `TARGET_COLLISION_NOT_FILE` | Reemplaza el enlace por un archivo normal, o quítalo con el `git rm` que indica |
+| `ADOPTION_NAME_CASE` | Tu archivo solo difiere en mayúsculas: usa el `git mv` que indica |
 | `ADOPTION_ENCODING_UNSUPPORTED` | Guarda el archivo en UTF-8 |
 | `TARGET_READ_ONLY` | Permite escribir en el archivo |
 | `TARGET_PARENT_NOT_DIRECTORY` | Cambia el nombre del archivo: PEOS necesita una carpeta con ese nombre |

@@ -65,8 +65,9 @@ export async function assertAdoptionPath(targetRoot, target) {
     linked ||= stats.isSymbolicLink() || (cursor === absolute && (!stats.isFile() || stats.nlink !== 1));
   }
   if (linked || isGitSymlink(targetRoot, target)) {
+    // Editar un enlace que Windows muestra como archivo no lo convierte: Git conserva el modo hasta quitarlo.
     throw new ConstructorError('ADOPTION_LINK_UNSAFE', `${target} es un enlace a otro archivo.`, {
-      remediation: 'Reemplázalo por un archivo normal y repite el comando. No se escribió nada.',
+      remediation: `${linked ? 'Reemplázalo por un archivo normal' : `Quítalo con \`git rm ${target}\`, haz un commit`} y repite el comando. No se escribió nada.`,
     });
   }
   // Sin distinguir mayúsculas, escribir en `target` le cambiaría el nombre al archivo del proyecto.
