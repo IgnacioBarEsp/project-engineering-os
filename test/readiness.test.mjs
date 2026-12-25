@@ -360,6 +360,10 @@ test('en la rama principal se compara desde que empezó el cambio y nadie elige 
 
   web.write('src/cart/total.js', 'export const total = () => 0;\n');
   expectFail(await web.close(), 'change.uncommitted');
+  web.write('src/cart/checkout/pay.js', 'export const pay = () => {};\n');
+  web.commit();
+  expectFail(await web.close(), 'change.design');
+  web.write(`${CHANGE}/design.md`, 'Si el cobro falla, no se vacía el carrito.\n');
   web.commit();
   expectPass(await web.close());
 
