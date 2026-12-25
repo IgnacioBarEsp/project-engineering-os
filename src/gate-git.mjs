@@ -3,7 +3,7 @@ import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync } fr
 import path from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
-import { BLOCKED_ADVICE, run, start } from '../blueprint/core/project-constructor/run.mjs';
+import { ASK_OUTSIDE, BLOCKED_ADVICE, run, start } from '../blueprint/core/project-constructor/run.mjs';
 
 // Lo que la compuerta necesita de Git y de los procesos. Aquí no hay reglas: están en gate.mjs.
 // Nada escribe en el repositorio. Si algo no se puede leer se lanza un error: aproximar dejaría pasar en silencio.
@@ -22,9 +22,12 @@ function createGit(cwd) {
       cwd, encoding: null, input, maxBuffer: 2 ** 29,
     });
     if (!error && allowed.includes(status)) return stdout;
+    const said = stderr.toString('utf8').trim();
+    // Un entorno cerrado puede dejar leer `.git` y no escribir en ella.
+    const denied = /Permission denied|Operation not permitted|Read-only file system/.test(said);
     const remediation = { ENOENT: 'Instala Git y comprueba que está en el PATH.', EPERM: BLOCKED_ADVICE }[error?.code]
-      ?? 'Corrige lo que indica Git y repite.';
-    throw cannotCompare('GATE_GIT_FAILED', message, remediation, error?.message ?? stderr.toString('utf8').trim().split('\n').slice(0, 5));
+      ?? `${denied ? `${ASK_OUTSIDE} Si no, c` : 'C'}orrige lo que indica Git y repite.`;
+    throw cannotCompare('GATE_GIT_FAILED', message, remediation, error?.message ?? said.split('\n').slice(0, 5));
   };
 }
 

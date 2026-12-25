@@ -1,6 +1,6 @@
 ## Why
 
-En el entorno cerrado de Codex en Windows (`windows.sandbox = "unelevated"`), Node no puede abrir las tuberías con los programas que lanza y da EPERM antes de lanzarlos (openai/codex#57122 y libuv/libuv#5464, abiertos). Medido dentro: `gate` sale con 2, `doctor` pasa de 1 a 5 FAIL y `sync --check` termina con `reading 'trim'`. El agente lee un proyecto roto donde no lo hay.
+En el entorno cerrado de Codex en Windows (`windows.sandbox = "unelevated"`), Node no puede abrir las tuberías con los programas que lanza y da EPERM antes de lanzarlos (openai/codex#57122 y libuv/libuv#5464, abiertos). Medido dentro: `gate` sale con 2, `doctor` pasa de 1 a 5 FAIL y `sync --check` termina con `reading 'trim'`. En el proyecto, `gate --staged` deja pasar con un aviso 200 líneas que nadie pidió. El agente lee un proyecto roto donde no lo hay, o uno sano donde falta revisar.
 
 Refs [#254](https://github.com/IgnacioBarEsp/project-engineering-os/issues/254), parte de [#223](https://github.com/IgnacioBarEsp/project-engineering-os/issues/223).
 
@@ -12,7 +12,8 @@ Refs [#254](https://github.com/IgnacioBarEsp/project-engineering-os/issues/254),
 
 ## Alcance
 
-- `src/run.mjs`, `src/gate-git.mjs`, `src/gate.mjs`
+- `blueprint/core/project-constructor/run.mjs`, `blueprint/core/project-constructor/project-os.mjs`, `blueprint/manifest.json`
+- `src/gate-git.mjs`, `src/gate.mjs`
 - `src/doctor.mjs`, `src/preflight.mjs`, `src/readiness.mjs`, `src/git-upgrade-pr.mjs`, `src/onboarding.mjs`
 - `src/tracker/model.mjs`, `src/debt/github.mjs`
 
@@ -24,4 +25,4 @@ Refs [#254](https://github.com/IgnacioBarEsp/project-engineering-os/issues/254),
 
 ## Impact
 
-Fuera del entorno cerrado cada programa se lanza una vez, como hoy. Sin dependencias nuevas. Los proyectos sembrados no cambian: `openspec.mjs` hereda la salida y ya funciona dentro.
+Fuera del entorno cerrado cada programa se lanza una vez, como hoy. Sin dependencias nuevas. Los proyectos reciben un archivo más, `.project-constructor/run.mjs`, con `upgrade`. `openspec.mjs` no cambia: hereda la salida y ya funciona dentro.

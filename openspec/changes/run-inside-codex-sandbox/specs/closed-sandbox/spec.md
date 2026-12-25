@@ -2,13 +2,19 @@
 
 ### Requirement: Commands give the same answer inside a sandbox that blocks pipes
 
-PEOS SHALL read the output of other programs through one shared launcher. On Windows, when opening a pipe fails with EPERM and the program never started, the launcher SHALL run it once more with its output in temporary files, and SHALL delete them when it ends. In any other case it SHALL launch the program exactly once.
+PEOS and the scripts it leaves in a project SHALL read the output of other programs through one shared launcher. On Windows, when opening a pipe fails with EPERM and the program never started, the launcher SHALL run it once more with its output in temporary files, and SHALL delete them when it ends. In any other case it SHALL launch the program exactly once.
 
 #### Scenario: Same result inside and outside (P1)
 
 - **WHEN** each command that reads git, npm or gh runs where pipes are denied
 - **THEN** it returns the same status and output as outside and leaves no temporary files
 - **PRUEBA** `test/run.test.mjs` :: cada sitio que lee la salida de otro programa responde igual dentro que fuera
+
+#### Scenario: The seeded scripts (P1)
+
+- **WHEN** the project runs `status`, `session-start` or `gate --staged` where pipes are denied
+- **THEN** each one answers as it does outside, and undeclared code is still rejected
+- **PRUEBA** `test/hooks.test.mjs` :: dentro del entorno cerrado de Codex el proyecto contesta igual que fuera
 
 #### Scenario: A real block (P2)
 

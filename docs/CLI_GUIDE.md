@@ -244,6 +244,10 @@ Lo que PEOS no puede resolver es lo que hagan tus propias pruebas. `node --test`
 falla, así que `gate --run` sale con `2`, «no evaluada», y pide permiso para correr el mismo comando fuera. No es un
 fallo de tu código. Si un comando se cuelga dentro, puede quedar un programa corriendo; el mensaje lo avisa.
 
+Codex tampoco deja escribir en `.git`. Por eso `git commit` y `project-os hooks` corren fuera, cuando le das permiso, y
+ahí el commit se revisa como siempre. Si abres `.git` en la configuración de Codex, los commits de dentro entran sin
+revisar, porque ningún hook de Git arranca ahí; los revisa la CI.
+
 ## Resultados y códigos de salida
 
 `sync --check` distingue tres resultados:

@@ -11,7 +11,8 @@ import path from 'node:path';
 // hijos y da EPERM antes de lanzarlos (openai/codex#57122, libuv/libuv#5464). Con archivos sí puede. Se repite así solo
 // si el programa no llegó a empezar; si con archivos también da EPERM, el bloqueo es otro y se devuelve ese error.
 
-export const BLOCKED_ADVICE = 'Si estás en un entorno cerrado, como el de Codex, pide permiso para correr este mismo comando fuera y repite. Si no, mira si el antivirus bloquea ese programa.';
+export const ASK_OUTSIDE = 'Si estás en un entorno cerrado, como el de Codex, pide permiso para correr este mismo comando fuera y repite.';
+export const BLOCKED_ADVICE = `${ASK_OUTSIDE} Si no, mira si el antivirus bloquea ese programa.`;
 
 // Los archivos pueden llevar contenido del repositorio: van en una carpeta propia, que se borra al terminar.
 function openFiles(input) {
