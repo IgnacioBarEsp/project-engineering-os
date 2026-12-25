@@ -143,9 +143,10 @@ pruebas y las imágenes no cuentan. No escribe nada. La ejecutan el pre-commit, 
 Sale con `0` si pasa, `1` si lo puede arreglar el agente, `2` si no pudo comparar y `3` si hace falta que
 una persona mire:
 
-- Se quitó una prueba, se descartó un pedido o cambió un comando de comprobación. Dura hasta el commit; con
-  `--cambio`, hasta que lo unas a la rama principal, porque ahí el commit lo hace el agente.
-- Se borró o se reescribió un pedido ya anotado, aunque tenga commit. El mensaje muestra qué decía y qué dice.
+- Cambió algo que el alcance dice que no se toca, se quitó una prueba, se descartó un pedido o cambió un comando de
+  comprobación. Dura hasta el commit; con `--cambio`, hasta que lo unas a la rama principal, porque ahí el commit lo hace el agente.
+- Se borró o se reescribió un pedido ya anotado, o se quitó o aflojó un «No tocar», aunque tenga commit. El mensaje
+  muestra qué decía y qué dice.
 - Con `--run`, un cambio en un proyecto sin script `test` no dice qué se mira a mano.
 
 Con `--staged` y `--base` los dos primeros son solo un aviso. Para un agente que trabaja en bucle, solo `0` con
@@ -157,6 +158,26 @@ título, y si tu trabajo actualizó algo en su carpeta. Un cambio viejo que nadi
 copiar un requisito ya publicado, solo piden prueba los escenarios nuevos o distintos; no cambies el título de los
 demás ni les pongas `(P1)`, porque OpenSpec los reconoce por él y no archivaría. Si un cambio solo quita
 algo, nombra el pedido (`P1`) bajo el requisito de `## REMOVED Requirements`.
+
+**Rutas prohibidas.** En `## Alcance` van rutas. Para prohibir una: ``- No tocar: `src/legado/**` ``. Cuenta crear, editar,
+borrar y mover, y el mensaje cita la línea.
+
+- Prohíbe la línea que empieza por «No tocar», «No se toca», «Prohibido», «Rutas prohibidas», «Fuera», «Fuera de alcance»,
+  «Do not touch», «Don't touch», «Forbidden» u «Out of scope». Un título con solo esas palabras prohíbe su lista,
+  dentro de `## Alcance` o a su misma altura, como `## No tocar`.
+- Una viñeta «No tocar» con su ruta puede colgar de otra: la de arriba se permite y la de abajo no.
+- Gana la ruta más específica. Para abrir una parte, ponla en su propia línea: ``- `src/legado/nuevo/**` ``.
+- Si una línea con ruta niega o exceptúa de otra forma, como ``- `src/a/**` sin `src/b/**` `` o ``- `!src/b/**` ``, no
+  permite ni prohíbe. `readiness-check --phase propose --change <id>` la rechaza y la compuerta avisa.
+- También duda con descripciones normales: ``- `src/ui/**`: el menú ya no se corta``. Si eso deja código sin anotar, la falla
+  cita la línea. Quita la frase que niega o escríbela en otra sección. Si la línea ya tenía commit, sale un aviso con el
+  texto anterior.
+- Avisa si la ruta prohibida no coincide con ningún archivo o si Git la ignora, como `.env`: ahí no puede vigilar.
+  No lee `## Qué no` ni `DECISIONES.md`.
+- Otro cambio que ya pedía esa ruta en la rama principal la abre, con un aviso. Uno creado en tu rama no.
+
+No entiende una frase sin negación: ``- `src/legado/**` es de mi hermano `` permite esa carpeta.
+Tampoco entiende una nota al pie, ni una frase con punto puesta como título.
 
 **Qué es sensible.** Se decide por palabras del nombre del archivo, no por lo que hace: `auth`, `login`,
 `password`, `db`, `sql`, `pagos`, `factura`, `.env` y similares. Los estilos, las traducciones y `.env.example`

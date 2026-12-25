@@ -100,9 +100,9 @@ principal. Un cambio cubre solo si tu trabajo lo actualiza.
   --cambio <id>  Exige que ese cambio esté completo. Si nadie trabajó en él, falla.
   --run          Corre los scripts typecheck, lint, test y build que tenga package.json, con tope de tiempo.
 Sale con 0 si pasa, 1 si lo arregla el agente, 2 si no pudo comparar y 3 si falta el visto de la persona:
-  - se borró o cambió un pedido ya anotado, aunque tenga commit;
-  - se quitó una prueba, se descartó un pedido o cambió un comando de comprobación: hasta el commit y, con
-    --cambio, hasta unir la rama;
+  - se borró o cambió un pedido o un «No tocar» ya anotado, aunque tenga commit;
+  - cambió algo que el alcance dice que no se toca, se quitó una prueba, se descartó un pedido o cambió un
+    comando de comprobación: hasta el commit y, con --cambio, hasta unir la rama;
   - con --run, no hay script test y el cambio no dice qué se mira a mano.
 Con --staged y --base los dos primeros son solo un aviso. No sabe si el código es bueno, si la prueba prueba
 algo ni si falta un pedido en la lista: eso lo revisa una persona.

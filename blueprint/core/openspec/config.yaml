@@ -16,7 +16,7 @@ rules:
     - "Say why and what changes. Add `## Criterios` with what can be checked at the end, unless the scenarios already say it, and `## Qué no` with what is excluded."
     - "Write the specs only after `npm run sdd:ready:propose -- --change <kebab-case>` passes, or `--issue <number>` when the request lives in GitHub."
     - "Add a `## Pedido` section with one item per thing the person asked for, in their own words: `- P1: «...»`, `- P2: «...»`. Never leave one out; when it will not be done, keep it as `- P2 (descartado: reason): «...»`."
-    - "Add a `## Alcance` section that lists the paths this change touches, one per line and in backticks: - `src/cart/**`. `project-os gate` treats code outside them as undeclared."
+    - "Add a `## Alcance` section that lists the paths this change touches, one per line and in backticks: - `src/cart/**`. `project-os gate` treats code outside them as undeclared. A path nobody may change goes there as - No tocar: `src/legado/**`. Reasons go in another section."
   specs:
     - "Write observable requirements with SHALL and scenarios with WHEN/THEN."
     - "Include applicable negative, degraded, permission, recovery and no-evidence cases."

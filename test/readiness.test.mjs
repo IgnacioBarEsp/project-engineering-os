@@ -107,6 +107,20 @@ test('un repositorio sin remoto propone con --change', async () => {
   expectFail(await web.propose({ change: '../fuera', runner }), 'readiness.arguments');
 });
 
+test('una línea de alcance que no se entiende se corrige antes de programar', async () => {
+  const web = project();
+  const write = (line) => web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- `src/cart`\n', `- \`src/cart\`\n${line}\n`));
+  write('- `src/pagos`: no modificar');
+  const unclear = await web.propose({ change: 'carrito' });
+  expectFail(unclear, 'entry.alcance-dudoso');
+  assert.match(find(unclear, 'entry.alcance-dudoso').cause, /src\/pagos/);
+  assert.match(find(unclear, 'entry.alcance-dudoso').remediation, /La línea: - `src\/pagos`: no modificar\. Si no se puede tocar, escribe `- No tocar: ruta`\. .*pregunta a la persona/);
+  write('- No tocar:\n- `src/pagos`');
+  assert.match(find(await web.propose({ change: 'carrito' }), 'entry.alcance-dudoso').remediation, /La duda viene del título «- No tocar:»: quita ese título o usa ###/);
+  write('- No tocar: `src/pagos`');
+  expectPass(await web.propose({ change: 'carrito' }));
+});
+
 test('faltar uno de los cuatro datos impide proponer, y basta con los cuatro', async () => {
   const web = project();
   expectPass(await web.propose({ issue: 7, runner: github(FACTS) }));
@@ -544,17 +558,20 @@ test('el cierre revisa el cambio pedido aunque la rama no toque su carpeta', asy
 
 const TWO = PROPOSAL.replace('sume»\n', 'sume»\n- P2: «que recuerde lo elegido»\n');
 const SPEC_TWO = SPEC.replace('(P1)', '(P1, P2)');
+const LIMITED = TWO.replace('- `test/cart.test.js`\n', '- `test/cart.test.js`\n- No tocar: `src/legado/**`\n');
 
-test('lo que cambia un pedido, una prueba o un comando frena sin commit y con commit queda a la vista', async () => {
+test('lo que cambia un pedido, un límite, una prueba o un comando frena sin commit y con commit queda a la vista', async () => {
   const suite = { 'test/viejas.test.js': "import test from 'node:test';\n\ntest('una', () => {});\n" };
   const scripts = (value) => (web) => web.write('package.json', { ...JSON.parse(readFileSync(path.join(web.root, 'package.json'), 'utf8')), scripts: value });
   await Promise.all([
     ['GATE_REQUEST_CHANGED', (web) => web.write(`${CHANGE}/proposal.md`, TWO.replace('recuerde lo elegido', 'avise')), /P2: «que recuerde lo elegido»/, /P2: «que avise»/],
     ['GATE_REQUEST_DROPPED', (web) => web.write(`${CHANGE}/proposal.md`, TWO.replace('- P2:', '- P2 (descartado: no hace falta):')), /«que recuerde lo elegido»/, /P2 descartado: no hace falta/],
+    ['GATE_FORBIDDEN', (web) => { web.write(`${CHANGE}/proposal.md`, LIMITED); web.write('src/legado/a.js', '1;\n'); }, /cambió: src\/legado\/a\.js\. /, /No tocar: `src\/legado/],
+    ['GATE_FORBIDDEN_LOST', () => {}, /ya no prohíbe src\/legado/, /decía: - No tocar: `src\/legado/, LIMITED],
     ['GATE_TEST_REDUCED', (web) => web.remove('test/viejas.test.js'), /Se quitó la prueba «una»/, /viejas\.test\.js/],
     ['GATE_SCRIPT_CHANGED', scripts({ test: 'node --test test/cart.test.js' }), /de node --test a/, /a node --test test\/cart/],
-  ].map(async ([code, change, before, after]) => {
-    const web = finished({ ...suite, [`${CHANGE}/proposal.md`]: TWO });
+  ].map(async ([code, change, before, after, start = TWO]) => {
+    const web = finished({ ...suite, [`${CHANGE}/proposal.md`]: start });
     web.write(`${CHANGE}/proposal.md`, TWO);
     web.write(`${CHANGE}/specs/cart/spec.md`, SPEC_TWO);
     change(web);

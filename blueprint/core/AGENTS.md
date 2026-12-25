@@ -18,14 +18,14 @@ Abre solo si hace falta: [flujo completo](docs/engineering/SDD_WORKFLOW.md), [qu
 2. **Cambio.** Un ajuste de hasta 80 líneas que no toque datos, acceso ni dinero se hace directamente. Para todo lo demás, abre un cambio antes de programar.
    - Si el pedido está en un issue de GitHub, primero `npm run sdd:ready:propose -- --issue <n>`.
    - Ábrelo con `node .project-constructor/openspec.mjs new change <id>`; no uses una OpenSpec global.
-   - En `proposal.md`, `## Pedido` con una línea por pedido (`- P1: «…»`), `## Alcance` con las rutas que vas a tocar, entre comillas invertidas, `## Criterios` y `## Qué no`. Si no hay issue, compruébalo con `npm run sdd:ready:propose -- --change <id>`.
+   - En `proposal.md`, `## Pedido` con una línea por pedido (`- P1: «…»`), `## Alcance` solo con las rutas que vas a tocar, entre comillas invertidas, y las prohibidas (``- No tocar: `ruta` ``; los motivos, en otra sección), `## Criterios` y `## Qué no`. Si no hay issue, compruébalo con `npm run sdd:ready:propose -- --change <id>`.
    - En `specs/`, al menos un escenario por pedido, con su id en el título. Cada requisito lleva `SHALL` y cada escenario `**WHEN**` y `**THEN**`, también en español.
    - Si toca datos, acceso o dinero, `design.md` con qué puede salir mal y cómo se deshace.
    - Enseña pedido y alcance, y espera un «sí». Basta uno por cambio.
 3. **Prueba.** Escribe primero la prueba de cada escenario y comprueba que falla. Cítala en el escenario: ``- **PRUEBA** `archivo` :: título``. Si solo se puede mirar: `- **PRUEBA** manual: qué mirar`.
 4. **Revisión limpia.** Con todo en verde, pide a un agente con contexto nuevo que intente refutar el resultado. Dale solo el pedido, la spec y el diff. Corrige lo grave; máximo dos rondas.
 
-Si necesitas tocar una ruta fuera del alcance, añádela a `## Alcance` y dilo.
+Si necesitas tocar una ruta fuera del alcance, añádela a `## Alcance` y dilo; si está prohibida, pregunta antes.
 
 ## Verifica
 

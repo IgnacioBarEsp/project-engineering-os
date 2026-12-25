@@ -7,7 +7,7 @@ import { EXIT_CODES } from './constants.mjs';
 import { preArchiveGate } from './debt/gates.mjs';
 import { isConfigured as debtConfigured } from './debt/store.mjs';
 import { changedFiles, findBase, openRepository, readBlobs, readFiles, splitNul } from './gate-git.mjs';
-import { matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, runGate, sensitiveZone } from './gate.mjs';
+import { clearUp, matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
 import { redact } from './report.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
@@ -19,7 +19,7 @@ const RUNTIME_BIN = fileURLToPath(new URL('../bin/project-os.mjs', import.meta.u
 const CHANGE_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const GATE_POLICY = '.project-os/gate.json';
 // Puede ser legítimo y lo decide la persona: sin commit detiene el cierre; con commit, avisa.
-const ASKS_PERSON = new Set(['GATE_REQUEST_CHANGED', 'GATE_REQUEST_DROPPED', 'GATE_SCRIPT_CHANGED', 'GATE_TEST_REDUCED']);
+const ASKS_PERSON = new Set(['GATE_FORBIDDEN', 'GATE_FORBIDDEN_LOST', 'GATE_REQUEST_CHANGED', 'GATE_REQUEST_DROPPED', 'GATE_SCRIPT_CHANGED', 'GATE_TEST_REDUCED']);
 const LOCAL_CONTROLS = { sync: ['--check', '--diff'], 'opsx-check': [], doctor: [] };
 
 // Los issues anteriores a la 1.1 llevan un bloque JSON de 16 campos; de ahí salen los datos que no estén en un título.
@@ -195,7 +195,7 @@ async function proposeReport({ change, issue, root, runner }) {
   // Con las specs ya escritas, sus escenarios son los criterios: no hace falta repetirlos.
   if (change && !hasText(facts.criterios)) facts.criterios = readScenarios(documents).map(({ body }) => body).join('\n');
   // En un cambio, además, tienen la forma que la compuerta exigirá al cerrar.
-  const { requests, scope } = parseProposal(text);
+  const { doubtful, requests, scope } = parseProposal(text);
   const complete = {
     alcance: scope.some((item) => !namesNoFolder(item)), pedido: requests.some(({ dropped, words }) => !dropped && words !== ''),
   };
@@ -203,6 +203,11 @@ async function proposeReport({ change, issue, root, runner }) {
     results.push(hasText(facts[id]) && (!change || (complete[id] ?? true))
       ? pass(`entry.${id}`, 'Está.')
       : fail(`entry.${id}`, `Falta «${id.replace('que-no', 'qué no')}»${change ? ' con el formato de proposal.md' : ''}.`, `Escribe ${ask}`));
+  }
+
+  // Todavía no hay código: reescribir la línea no cuesta. Después, la compuerta solo avisa.
+  for (const item of change ? doubtful : []) {
+    results.push(fail('entry.alcance-dudoso', `No sé si permites o prohíbes ${item.paths.join(', ')}.`, clearUp(item)));
   }
 
   // Lo que va entre comillas invertidas es código, no una plantilla; una clave lo es en cualquier parte.
