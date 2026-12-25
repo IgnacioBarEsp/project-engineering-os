@@ -7,6 +7,7 @@ import {
   pendingFiles, readBlobs, readFiles, runCommand, splitNul,
 } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
+import { BLOCKED_ADVICE } from '../blueprint/core/project-constructor/run.mjs';
 
 // La regla: el código que ningún pedido declarado cubre debe caber en `lineas` y no tocar zona sensible.
 // Todo se calcula del diff de git; nadie lo declara. docs/CLI_GUIDE.md dice lo que esto no puede ver.
@@ -459,24 +460,31 @@ async function runScripts(root, minutes, changes) {
   // Con Yarn Plug'n'Play no hay `node_modules/.bin`: solo yarn encuentra los comandos del proyecto.
   const [runner, quiet] = existsSync(path.join(root, '.pnp.cjs')) ? ['yarn run', 'yarn run'] : ['npm run', 'npm run -s'];
   for (const name of ran) {
-    const { failures: seen, status, tail, timedOut } = await runCommand(`${quiet} ${name}`, { cwd: root, timeoutMs: minutes * 60_000 });
-    if (status === 0 && !timedOut) continue;
+    const { alive, blocked, failures: seen, status, tail, timedOut } = await runCommand(`${quiet} ${name}`, { cwd: root, timeoutMs: minutes * 60_000 });
+    if (status === 0 && !timedOut && !blocked) continue; // Hay corredores que no pueden lanzar nada y terminan con 0.
     const silent = tail.length === 0 ? ' No escribió nada.' : '';
-    const failure = timedOut
-      ? fail('GATE_RUN_TIMEOUT', `${runner} ${name} no terminó en ${minutes} min y lo corté.${silent}`, `busca qué se queda esperando; si de verdad tarda más, sube «minutos» en ${POLICY}: vale cuando ese cambio está en la rama principal.`)
-      : fail('GATE_RUN_FAILED', `${runner} ${name} terminó con ${status ?? 'una interrupción'}.${silent}`, 'arréglalo y repite.');
+    const left = alive ? ' Este entorno no me dejó cerrar todo: puede quedar un programa corriendo. Ciérralo en el Administrador de tareas; suele llamarse «Node.js».' : '';
+    const failure = blocked
+      ? fail(RUN_BLOCKED, `${runner} ${name} no pudo lanzar sus procesos: este entorno no lo deja (EPERM). No sé si está bien o mal.${left}`, `no cambies el código ni las pruebas por esto. ${BLOCKED_ADVICE}`)
+      : timedOut
+        ? fail('GATE_RUN_TIMEOUT', `${runner} ${name} no terminó en ${minutes} min y lo corté.${silent}${left}`, `busca qué se queda esperando; si de verdad tarda más, sube «minutos» en ${POLICY}: vale cuando ese cambio está en la rama principal.`)
+        : fail('GATE_RUN_FAILED', `${runner} ${name} terminó con ${status ?? 'una interrupción'}.${silent}`, 'arréglalo y repite.');
     failures = [...failures, name, ...seen.map((line) => slashes(line).replaceAll(`${slashes(root)}/`, ''))]; // Con `push(...)`, miles de fallos desbordan la pila.
     findings.push({ ...failure, salida: tail });
   }
   return { failures, findings, ran };
 }
 
+const RUN_BLOCKED = 'GATE_RUN_BLOCKED';
+
 const NOTHING = { base: null, cambios: [], corrio: [], cubiertas: {}, limite: DEFAULT_POLICY.lineas, modo: null, producto: 0, sinCubrir: 0 };
 
 function buildResult(findings, details = NOTHING, { failures = [], verdict } = {}) {
   const fallas = findings.filter((item) => item.arregla);
   const settled = fallas.some((item) => item.arregla === 'persona') ? 'FALTA_PERSONA' : 'FALLA';
-  const veredicto = verdict ?? (fallas.length > 0 ? settled : 'PASA');
+  // Si lo único que el agente tiene pendiente es un comando que no pudo correr, no hay veredicto: ni bien ni mal.
+  const unknown = fallas.some(({ codigo }) => codigo === RUN_BLOCKED) && fallas.every(({ arregla, codigo }) => codigo === RUN_BLOCKED || arregla === 'persona');
+  const veredicto = verdict ?? (unknown ? 'NO_EVALUADA' : fallas.length > 0 ? settled : 'PASA');
   const parts = [...fallas.map(({ archivo, codigo, texto }) => `${codigo} ${archivo} ${texto}`), ...new Set(failures)].sort();
   return {
     ...details,

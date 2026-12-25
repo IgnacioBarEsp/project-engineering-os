@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
-  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { stableStringify } from '../src/json.mjs';
 
@@ -264,6 +264,45 @@ test('un commit que la compuerta no puede evaluar pasa y dice qué arreglar', ()
     assert.notEqual(stopped.code, 0);
     assert.match(stopped.out, /FALLA algo/);
   }
+});
+
+test('dentro del entorno cerrado de Codex el proyecto contesta igual que fuera', () => {
+  const temporary = path.join(workspace, 'temporal');
+  mkdirSync(temporary);
+  // Con NODE_OPTIONS lo heredan también los programas que PEOS lanza.
+  const closed = {
+    NODE_OPTIONS: `--import=${pathToFileURL(path.join(packageRoot, 'test', 'helpers', 'codex-sandbox.mjs')).href}`,
+    TEMP: temporary, TMP: temporary, TMPDIR: temporary,
+  };
+  const repo = project();
+  const both = (...args) => {
+    const [outside, inside] = [{}, closed].map((extra) => {
+      const { status, stderr, stdout } = spawnSync(process.execPath, ['.project-constructor/project-os.mjs', ...args], {
+        cwd: repo.root, encoding: 'utf8', env: { ...env, ...extra }, input: '{}',
+      });
+      return { status, stderr, stdout };
+    });
+    assert.deepEqual(inside, outside, args.join(' '));
+    return `${outside.status} ${outside.stdout}${outside.stderr}`;
+  };
+  assert.match(both('status'), /^0 [^]*que recuerde el carrito[^]*\/goal/);
+  assert.match(both('session-start'), /^0 [^]*que recuerde el carrito[^]*Falta:\n/);
+  repo.write('src/inventado.js', code(200));
+  repo.git('add', 'src/inventado.js');
+  assert.match(both('gate', '--staged'), /^1 FALLA .*200 líneas/);
+  // Sin remoto y con dos ramas no se sabe cuál es la principal: no lo revisa y lo dice.
+  repo.git('branch', '-m', 'main', 'desarrollo');
+  repo.git('branch', 'otra');
+  assert.match(both('gate', '--staged'), /^0 AVISO Este commit no se revisó.*rama principal/);
+  repo.git('config', 'project-os.sesion', 'false');
+  assert.equal(both('session-start'), '0 ');
+
+  // Codex no deja escribir en `.git`: activar los hooks se hace fuera, y el mensaje lo pide.
+  const hooks = spawnSync(process.execPath, ['.project-constructor/project-os.mjs', 'hooks'], { cwd: repo.root, encoding: 'utf8', env: { ...env, ...closed } });
+  assert.equal(hooks.status, 2);
+  assert.match(hooks.stdout + hooks.stderr, /could not lock config file[^]*pide permiso para correr este mismo comando fuera y repite\. Si no, corrige lo que indica Git/);
+  assert.equal(repo.hooksPath(), '');
+  assert.deepEqual(readdirSync(temporary), []);
 });
 
 test('sin node o sin PEOS instalado el commit pasa con un aviso, y la CI no', () => {

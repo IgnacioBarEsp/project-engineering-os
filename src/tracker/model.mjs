@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { ConstructorError } from '../errors.mjs';
 import { stableStringify } from '../json.mjs';
 import { normalizeRelativePath, resolveInside } from '../paths.mjs';
 import { migrateOnboardingState } from '../onboarding.mjs';
+import { run } from '../../blueprint/core/project-constructor/run.mjs';
 import { sanitize } from '../debt/report.mjs';
 
 export const REQUEST_PATH = '.project-os/tracker-request.json';
@@ -117,12 +117,9 @@ export async function context(targetRoot, requestPath = REQUEST_PATH) {
   const request = await readDocument(root, requestPath, true);
   const state = await readDocument(root, STATE_PATH, true);
   const canonical = state ? migrateOnboardingState(state.value) : null;
-  let origin = '';
-  try {
-    origin = execFileSync('git', ['config', '--local', '--get', 'remote.origin.url'], {
-      cwd: root, encoding: 'utf8', timeout: 5000, maxBuffer: 8192, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-    }).trim();
-  } catch (error) { if (error.status !== 1) fail('GIT_CONTEXT', 'No se pudo leer el origen Git local.'); }
+  const remote = run('git', ['config', '--local', '--get', 'remote.origin.url'], { cwd: root, timeout: 5000, maxBuffer: 8192 });
+  if (![0, 1].includes(remote.status)) fail('GIT_CONTEXT', 'No se pudo leer el origen Git local.');
+  const origin = remote.status === 0 ? remote.stdout.trim() : '';
   const github = /^(?:https:\/\/github\.com\/|git@github\.com:)[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+(?:\.git)?$/.test(origin);
   return { root, request: request?.value ?? null, tracker: canonical?.answers.tracker ?? 'unknown',
     remoteSetup: canonical?.answers.remoteSetup ?? 'unknown',
