@@ -1,6 +1,6 @@
 ## Why
 
-Un proyecto nuevo recibe 87 archivos y 348 KB antes de su primera línea de producto, y la mitad no la lee nadie. Además,
+Un proyecto nuevo recibe 87 archivos y 357 KB antes de su primera línea de producto, y la mitad no la lee nadie. Además,
 un segundo workflow lanza seis trabajos por PR solo para revisar archivos de PEOS.
 
 Refs [#287](https://github.com/IgnacioBarEsp/project-engineering-os/issues/287), parte de [#223](https://github.com/IgnacioBarEsp/project-engineering-os/issues/223). El mantenedor delegó la ejecución e integración de los arreglos del núcleo de #223 el 24 de diciembre de 2026.

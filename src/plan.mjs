@@ -28,6 +28,7 @@ import {
   stateFieldChanges,
   stateNeedsWrite,
 } from './state.mjs';
+import { OPSX_CONTRACT_PATH } from './opsx-check.mjs';
 import { isSuperseded } from './superseded-seeds.mjs';
 
 const LAUNCHER = /^\.project-constructor\/[^/]+\.mjs$/;
@@ -928,6 +929,9 @@ export function publicPlan(plan, externalOwnership = null) {
   };
 }
 
+// OpenSpec crea aquí sus skills en el paso siguiente: si un enlace no deja, se dice al instalar y no a medias.
+const OPENSPEC_SKILLS = ['.claude', '.codex', '.cursor', '.github', '.opencode'].map((folder) => `${folder}/skills/openspec`);
+
 export async function assertPlanWritable(targetRoot, plan) {
   if (plan.conflicts.length > 0) {
     throw new ConstructorError(
@@ -956,5 +960,9 @@ export async function assertPlanWritable(targetRoot, plan) {
       );
     }
   }
-  await assertLinksWritable(targetRoot, plan.materialItems.filter(({ operation }) => operation !== 'delete').map(({ target }) => target));
+  const installs = plan.materialItems.some(({ operation, target }) => operation === 'create' && target === OPSX_CONTRACT_PATH);
+  await assertLinksWritable(targetRoot, [
+    ...plan.materialItems.filter(({ operation }) => operation !== 'delete').map(({ target }) => target),
+    ...(installs ? OPENSPEC_SKILLS : []),
+  ]);
 }
