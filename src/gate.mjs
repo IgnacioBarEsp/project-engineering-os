@@ -140,7 +140,7 @@ function parseRequests(lines) {
 // las que siguen: 'scope' las permite, 'forbidden' las prohíbe y con null no se sabe, y no cuentan.
 const SCOPE_TOKEN = /`([^`]+)`|(?<![\p{L}\d/._-])[(*—–]*(no|ni|sin|nunca|tampoco|prohibid[oa]|not|never|don['’]t|(?:nada |quedan? )?fuera|out|salvo|excepto|except|menos(?=\s+`)|pero sí|solo|sólo|only)(?![\p{L}\d/_-]|\.\p{L})|;|[^\s`,;:«»"']+/giu;
 // Negar no es prohibir («hoy no funciona con `src/b`», «no solo `src/b`»): hace falta la ruta justo detrás, o una orden.
-const ORDER = /^(?!\S+\s+(?:solo|sólo|only|just)\b|[^`/]{0,80}\bm[aá]s que\b)(?:(?:no|not|sin|nunca|never|tampoco|prohibid.)[\s:*(]*(?:$|`|[^\s:*(]*\/)|\S+(?:\s+\p{L}+){0,3}?\s+(?:(?:toc|toqu|touch)\p{L}*|(?:cambi|modific|edit|borr)ar|change|modify|edit|delete)(?!\p{L}))/iu;
+const ORDER = /^(?![^`/]{0,80}\bm[aá]s que\b)(?:(?:no|not|sin|nunca|never|tampoco|prohibid.)[\s:*(]*(?:$|[^\s:*(]*[`/])|\S+(?:\s+(?:change|modify|edit|delete)|(?:\s+\p{L}+){0,3}?\s+(?:(?:toc|toqu|touch)\p{L}*|(?:cambi|modific|edit|borr)ar))(?!\p{L}))/iu;
 const ORDER_BEHIND = /^(?:(?:quedan? )?fuera|prohibid.|\S+\s+(?:se\s+)?(?:toc|toqu|touch)\p{L}*)\s*(?:$|[.,;—–)*])/iu; // «`src/b`: no tocar»
 const EXCEPT = /^(?:salvo|excepto|except|menos|pero sí)(?!\p{L}|\s+(?:que|si|cuando|if|when)\b)/iu;
 const ELSEWHERE = /^(?:nada |(?:quedan? )?(?:fuera|out)\s+(?:del?|of)\s+(?!alcance|scope)[^:`/]{0,80}[`/])/i; // «fuera de `src/a`» no prohíbe `src/a`.
@@ -150,7 +150,7 @@ function turn(state, text) {
   if (/^(?:solo|sólo|only)/i.test(text)) return state === 'scope' ? state : null;
   if (EXCEPT.test(text)) return state === 'scope' && !/^pero/i.test(text) ? 'forbidden' : state && 'scope';
   const out = /^(?:nada |quedan? )?(?:fuera|out)/i.test(text);
-  if (out ? state !== 'forbidden' && !ELSEWHERE.test(text) : ORDER.test(text)) return 'forbidden';
+  if (out ? !ELSEWHERE.test(text) : ORDER.test(text)) return 'forbidden';
   return out || state === 'scope' ? null : state;
 }
 
@@ -171,7 +171,7 @@ function readScopeLine(line, inherited) {
         paths.slice(first).forEach((item) => { item.state = state; });
       }
     } else if (state !== inherited && (token.endsWith('.') || (token === ';' && /^\s+(?!\S*\/)\p{L}/u.test(text)))) state = null; // Otra frase.
-    if (/[\p{L}\d.]/u.test(token)) afterPath = isPath && !token.endsWith('.');
+    if (/[\p{L}\d]/u.test(token)) afterPath = isPath;
   }
   return { paths, state };
 }
@@ -186,7 +186,7 @@ function parseScope(lines) {
     while (depth < (open.at(-1).level ??= depth)) open.pop();
     const inherited = open.at(-1).state;
     const { paths, state } = readScopeLine(line, inherited);
-    const title = paths.length === 0 ? heading || /[:*]\s*$|^\W*fuera/i.test(line) : /:\**\s*$/.test(line);
+    const title = paths.length === 0 ? heading || /[:*]\s*$/.test(line) : /:\**\s*$/.test(line);
     // Tras un título que excluye, nada más amplía el alcance.
     if (paths.length === 0 && state !== 'scope' && (title || /fuera/i.test(line))) open[0].state = null;
     if (state && state !== inherited && (title || paths.every((item) => item.state === state))) open.push({ level: title && !heading ? null : depth + 0.1, state });
@@ -318,7 +318,7 @@ const reviewScope = ({ id, proposal, scope, unreadScope }) => [
 ].map((text) => warn('GATE_SCOPE_IGNORED', text, proposal));
 
 // Las rutas de un alcance que caen dentro de otra ruta. En un empate no la abren, salvo que se pida.
-const inside = ({ scope }, path, same = false) => scope.filter((item) => !namesNoFolder(item) && matchesScope(path, normalizeScope(item))
+const inside = ({ scope }, path, same = false) => scope.filter((item) => matchesScope(path, normalizeScope(item))
   && (same || !matchesScope(item, normalizeScope(path))));
 
 // Lo que el alcance dice que no se toca. Gana la ruta más específica. Si otro cambio la pide, se dice y no frena.

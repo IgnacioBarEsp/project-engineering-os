@@ -1114,15 +1114,17 @@ test('una ruta prohibida se reconoce en las formas naturales, y lo dudoso se avi
     [`- ${A}, sin tocar ${B}`, a, b], [`- ${A} sin ${B}`, a, b], [`- ${A}, salvo ${B}`, a, b], [`- ${A} menos ${B}`, a, b], [`- ${A} (excepto ${B})`, a, b],
     // La orden va detrás de la ruta.
     [`- ${B}: no tocar`, '', b], [`- ${B} — no se toca, lo lleva mi hermano`, '', b], [`- ${B} queda fuera.`, '', b], [`- ${A} y ${B}: no tocar`, '', `${a} ${b}`],
-    [`- ${A} y ${B} (no tocar)`, a, b],
+    [`- ${A} y ${B} (no tocar)`, a, b], [`- ${B}. No se toca.`, '', b], [`- ${A} sin src/b/**`, a, b], ['- No `package.json`', '', 'package.json'], [`- Fuera de alcance ${B}`, '', b],
     // Un título prohíbe lo que cuelga de él, y solo eso.
     [`No tocar:\n- ${B}\n- ${A}`, '', `${b} ${a}`], [`- No tocar\n  - ${B}\n- ${A}`, a, b, ['- No tocar']], [`### Qué no\n- ${B}`, '', b],
     [`- Fuera:\n  - ${B}\n- ${A}`, '', b, [`- ${A}`]], [`### No tocar\n- ${B}\n### Pantallas\n- ${A}`, '', b, ['### Pantallas', `- ${A}`]],
+    [`### No tocar\n#### Legado\n- ${B}`, '', b], [`### No tocar\n### Pantallas\n- ${A}`, '', '', ['### Pantallas', `- ${A}`]], [`No tocar:\n- ${B}\n\nLo demás va en ${A}`, '', b, [`Lo demás va en ${A}`]],
     [`- ${A}, salvo:\n  - ${B}\n- \`test\``, `${a} test`, b], [`- No tocar:\n- ${B}`, '', b],
     // Lo permitido dentro de lo prohibido.
-    [`- No tocar ${B} salvo ${A}`, a, b], [`### Fuera\n- ${B}, excepto ${A}\n- \`c/d\``, a, `${b} c/d`], [`- No tocar ${B}, pero sí ${A}`, a, b],
+    [`- No tocar ${B} salvo ${A}`, a, b], [`- ${A}, pero sí ${B}`, `${a} ${b}`, ''], [`### Fuera\n- ${B}, excepto ${A}\n- \`c/d\``, a, `${b} c/d`], [`- No tocar ${B}, pero sí ${A}`, a, b],
     // No prohíbe: la duda se avisa, o se ignora si la línea ya da una ruta, como antes.
-    [`- No solo ${B}`, '', '', [`- No solo ${B}`]], [`- No tocar nada fuera de ${A}`, '', '', [`- No tocar nada fuera de ${A}`]],
+    [`- No solo ${B}`, '', '', [`- No solo ${B}`]], [`- No solo tocar ${B}`, '', '', [`- No solo tocar ${B}`]], [`- Ni ${B} ni ${A} cambian`, '', '', [`- Ni ${B} ni ${A} cambian`]],
+    [`- ${A}, el total no cambiará en ${B}`, a, ''], [`- ${A}, no hay ningún change en ${B}`, a, ''], [`- Do not edit ${B}`, '', b], [`- No tocar ${B}; el trabajo va en ${A}`, '', b], [`- Queda fuera el panel\n- ${A}`, '', '', ['- Queda fuera el panel', `- ${A}`]], [`- No tocar nada fuera de ${A}`, '', '', [`- No tocar nada fuera de ${A}`]],
     [`- Fuera de ${A}, nada`, '', '', [`- Fuera de ${A}, nada`]], [`- Nada fuera de estas rutas:\n  - ${A}`, '', '', ['- Nada fuera de estas rutas:', `- ${A}`]],
     [`- No tocar más que ${A}`, '', '', [`- No tocar más que ${A}`]], [`- ${A}, que hoy no funciona con ${B}`, a, ''],
     [`- ${A}: el total no cambia; se mueve a ${B}`, a, ''], [`- No tocar ${B}. El trabajo va en ${A}`, '', b], [`- No tocar ${B}, solo ${A}`, '', b],
@@ -1177,6 +1179,12 @@ test('tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar
     expect(await repo.gate(loop), 'FALTA_PERSONA', asks);
     expect(await repo.gate({ base: 'main' }), 'PASA', warns);
   }
+  // Instalar dependencias no es tocar una carpeta prohibida.
+  const installed = start();
+  installed.limit('- No tocar: `node_modules/**`');
+  installed.write('.git/info/exclude', 'node_modules/\n');
+  installed.write('node_modules/zod/index.js', 'x\n');
+  clean(await installed.gate(loop));
   // Devolverlo lo resuelve, y el commit que lo devuelve no se avisa.
   const undone = start();
   undone.write('src/legado/viejo.ts', lines(11));
@@ -1217,13 +1225,13 @@ test('tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar
 });
 
 test('quitar o aflojar un límite del alcance se nota como un pedido borrado', async () => {
-  const start = () => {
+  const start = (first = '- No tocar: `src/legado/**`') => {
     const repo = repository();
     const limit = (text, id = 'web') => {
       repo.change(id, ['src/**']);
       repo.write(`openspec/changes/${id}/proposal.md`, repo.read(`openspec/changes/${id}/proposal.md`).replace('- `src/**`\n', `- \`src/**\`\n${text}\n`));
     };
-    limit('- No tocar: `src/legado/**`');
+    limit(first);
     repo.commit();
     return { ...repo, limit };
   };
@@ -1242,6 +1250,8 @@ test('quitar o aflojar un límite del alcance se nota como un pedido borrado', a
     repo.commit();
     clean(await repo.gate());
   }
+  // Una excepción que ya estaba no es nueva.
+  clean(await start('- No tocar: `src/legado/**` salvo `src/legado/nuevo/**`').gate());
   // Decirlo de otra forma, ampliarlo, archivarlo o cambiarle el nombre no lo afloja.
   for (const text of ['### Fuera\n- src/legado', '- No tocar: `src/legado`, `src/pagos`', '- Fuera: `src/leg*/**`']) {
     const repo = start();
