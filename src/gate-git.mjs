@@ -34,7 +34,7 @@ export function openRepository(target) {
   const [root, shallow] = createGit(cwd)(
     ['rev-parse', '--show-toplevel', '--is-shallow-repository'], { message: `No puedo leer un repositorio de Git en ${cwd}.` },
   ).toString('utf8').trim().split('\n');
-  return { git: createGit(root), root, shallow: shallow === 'true' };
+  return { blobs: new Map(), git: createGit(root), root, shallow: shallow === 'true' };
 }
 
 // `commit` es el punto de comparación y `tip`, la punta de la rama base. Devuelve null en un repo sin commits.
@@ -79,7 +79,7 @@ export function findBase({ git, shallow }, requested, mainBranch) {
   if (requested !== null && commit === head) {
     throw cannotCompare('GATE_NOTHING_TO_COMPARE', 'Todavía no hay commits nuevos que revisar en esta rama.', 'Haz el commit, o quita --base para revisar tu carpeta. En un push a la rama principal pasa el commit anterior; en GitHub Actions, --base ${{ github.event.before }}.');
   }
-  const onItself = git(['symbolic-ref', '-q', 'HEAD'], { allowed: [0, 1] }).toString('utf8').trim() === found;
+  const onItself = tip === head && git(['symbolic-ref', '-q', 'HEAD'], { allowed: [0, 1] }).toString('utf8').trim() === found;
   return { commit, head, merging, name, onItself, tip };
 }
 
@@ -160,19 +160,20 @@ export function countLines({ git }, mode, from, files) {
 }
 
 // Textos de unos archivos en una revisión, en un solo proceso. Los que no existen quedan fuera del mapa.
-export function readBlobs({ git }, revision, files) {
-  const contents = new Map();
-  if (files.length === 0) return contents;
-  const output = git(['cat-file', '--batch'], { input: files.map((file) => `${revision}:${file}\n`).join('') });
+// Lo leído se guarda: en Windows cada proceso de git cuesta más que todo el análisis.
+export function readBlobs({ blobs, git }, revision, files) {
+  const key = (file) => `${revision}:${file}`;
+  const missing = files.filter((file) => !blobs.has(key(file)));
+  const output = missing.length > 0 ? git(['cat-file', '--batch'], { input: missing.map((file) => `${key(file)}\n`).join('') }) : null;
   let offset = 0;
-  for (const file of files) {
+  for (const file of missing) {
     const end = output.indexOf('\n', offset);
     const [, type, size] = output.toString('utf8', offset, end).match(/^[0-9a-f]+ (\w+) (\d+)$/) ?? [];
     offset = end + 1;
-    if (type === 'blob') contents.set(file, output.toString('utf8', offset, offset + Number(size)));
+    blobs.set(key(file), type === 'blob' ? output.toString('utf8', offset, offset + Number(size)) : null);
     if (type) offset += Number(size) + 1;
   }
-  return contents;
+  return new Map(files.map((file) => [file, blobs.get(key(file))]).filter(([, text]) => text !== null));
 }
 
 // Se lee lo mismo que se revisa: un alcance sin guardar no puede cubrir un commit que no lo incluye.
