@@ -17,6 +17,7 @@ const POLICY = '.project-os/gate.json';
 const DEFAULT_POLICY = Object.freeze({ lineas: 80, minutos: 10, rama: null, sensible: [] });
 const CHANGES = 'openspec/changes/';
 const ARCHIVE = `${CHANGES}archive/`;
+const ARCHIVER = '.project-constructor/openspec.mjs';
 const MANIFEST = /(?:^|\/)package\.json$/;
 const PROPOSAL = /^openspec\/changes\/(?!archive\/)([^/]+)\/proposal\.md$/;
 
@@ -566,7 +567,7 @@ async function runScripts(root, minutes, changes) {
     const failure = blocked
       ? fail(RUN_BLOCKED, `${runner} ${name} no pudo lanzar sus procesos: este entorno no lo deja (EPERM). No sé si está bien o mal.${left}`, `no cambies el código ni las pruebas por esto. ${BLOCKED_ADVICE}`)
       : timedOut
-        ? fail('GATE_RUN_TIMEOUT', `${runner} ${name} no terminó en ${minutes} min y lo corté.${silent}${left}`, `busca qué se queda esperando; si de verdad tarda más, sube «minutos» en ${POLICY}: vale cuando ese cambio está en la rama principal.`)
+        ? fail('GATE_RUN_TIMEOUT', `${runner} ${name} no terminó en ${minutes} min y lo corté: no es una prueba rota, no sé si está bien o mal.${silent}${left}`, `si el equipo está ocupado, repite cuando se libere. Si no, busca qué se queda esperando; si siempre tarda más, sube «minutos» en ${POLICY}: vale cuando ese cambio está en la rama principal.`)
         : fail('GATE_RUN_FAILED', `${runner} ${name} terminó con ${status ?? 'una interrupción'}.${silent}`, 'arréglalo y repite.');
     failures = [...failures, name, ...seen.map((line) => slashes(line).replaceAll(`${slashes(root)}/`, ''))]; // Con `push(...)`, miles de fallos desbordan la pila.
     findings.push({ ...failure, salida: tail });
@@ -682,6 +683,9 @@ async function review({ base: requested = null, changeId = null, closure = false
   const { invalid, policy } = readPolicy(policyAt(base.tip)); // Subir el límite en la propuesta no sirve para pasar.
   const proposed = readPolicy(readFiles(repository, mode, [POLICY]).get(POLICY));
   const known = readChanges(repository, mode, branch, base.commit);
+  const moved = known.filter(({ folder, proposal }) => folder.startsWith(ARCHIVE) && files.some(({ file }) => file === proposal));
+  const marks = readFiles(repository, mode, [ARCHIVER, ...moved.map(({ folder }) => `${folder}.openspec.yaml`)]);
+  const closed = (file) => marks.get(file)?.includes('cierre: comprobado');
   const asked = known.filter(({ id }) => id === changeId);
   if (changeId !== null && asked.length === 0) {
     throw cannotCompare('GATE_CHANGE_MISSING', `No encuentro el cambio «${changeId}» en ${CHANGES}.`, `Cambios que veo: ${list(known.map(({ id }) => id)) || 'ninguno'}.${repository.nested ? ` PEOS está en ${repository.nested}, dentro de un repositorio mayor, y solo leo los de la raíz.` : ''}`);
@@ -730,6 +734,10 @@ async function review({ base: requested = null, changeId = null, closure = false
     ...asked.filter((change) => !branch.some(({ file, previous }) => !file.startsWith(CHANGES) && (covers(change, file) || (previous && covers(change, previous)))))
       .map(({ id, proposal }) => fail('GATE_NO_WORK', `${id}: nada de su «## Alcance» cambió.`, unclear(names, 'haz el trabajo del cambio, o corrige las rutas de «## Alcance».'), proposal)),
     ...closing.flatMap((change) => reviewClosure(change, tests)),
+    // La marca la deja la orden de archivar, si es la de esta versión: así se sabe sin volver a correr las pruebas.
+    ...moved.filter(({ folder }) => closed(ARCHIVER) && !closed(`${folder}.openspec.yaml`)).map(({ folder, id, proposal }) => (
+      fail('GATE_ARCHIVE_UNCHECKED', `«${id}» se archivó sin pasar el cierre.`, `mueve ${folder.slice(0, -1)} a ${CHANGES}${id} y ejecuta \`node ${ARCHIVER} archive ${id}\`.`, proposal)
+    )),
     ...when(nothing, warn('GATE_NOTHING_TO_CLOSE', 'No cambió código de producto: no hay nada que cerrar.')),
   ];
 

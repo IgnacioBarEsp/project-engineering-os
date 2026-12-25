@@ -427,7 +427,7 @@ test("bootstrap prepara un repositorio Git vacío sin copiar un runtime editable
   assert.equal(baselineBootstrap.plan.externalOwnership.owner, "external-openspec");
   assert.equal(
     baselineBootstrap.plan.externalOwnership.generatedGlobs.includes(
-      ".codex/skills/openspec-*/SKILL.md",
+      ".*/skills/openspec-*/SKILL.md",
     ),
     true,
   );

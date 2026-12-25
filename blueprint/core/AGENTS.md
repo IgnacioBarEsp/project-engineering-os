@@ -31,7 +31,7 @@ Si necesitas tocar una ruta fuera del alcance, añádela a `## Alcance` y dilo; 
 
 - Antes de cada commit: `node .project-constructor/project-os.mjs gate --staged`. Si falla, corrige la causa.
 - Antes de decir «listo»: ejecuta las pruebas, el lint, los tipos y el build que tenga el proyecto, y muestra comandos y resultado.
-- Antes de archivar un cambio, y de fusionarlo: `npm run sdd:ready:archive -- --change <id>`. Qué exige: [flujo completo](docs/engineering/SDD_WORKFLOW.md).
+- Al terminar un cambio, y antes de fusionarlo: `node .project-constructor/openspec.mjs archive <id>`. Corre el cierre y las pruebas; si algo falla, no archiva. Qué exige: [flujo completo](docs/engineering/SDD_WORKFLOW.md).
 - Si tocaste `.project-os/` u `openspec/`: `npm run project-os:check`.
 - {{PROJECT_OS_PROFILES}}
 - Al terminar, responde pedido por pedido: hecho, no hecho o sin probar. Un control omitido no cuenta como aprobado.

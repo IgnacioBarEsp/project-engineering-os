@@ -29,7 +29,7 @@ npm run project-os:opsx:adapt
 The first command remains the external writer through the pinned local binary. The project-owned wrapper
 only supplies the documented telemetry default and process boundary. The adapter may only stabilize the
 explicitly delimited neutral `propose`, `apply`, and `archive` blocks declared in
-`openspec-ownership.json`; it never owns a complete OPSX file. Never use a global binary or floating
+`openspec-ownership.json`, and replace the steps that archive by hand with the command that closes the change; it never owns a complete OPSX file. Never use a global binary or floating
 fallback.
 
 ## Separate read-only check

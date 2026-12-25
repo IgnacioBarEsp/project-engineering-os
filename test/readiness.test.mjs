@@ -19,7 +19,7 @@ const OPENSPEC = 'node_modules/@fission-ai/openspec';
 const CHANGE = 'openspec/changes/carrito';
 const TEST_FILE = "import assert from 'node:assert';\nimport test from 'node:test';\n\ntest('suma dos productos', () => { assert.equal(1 + 1, 2); });\n";
 const PROPOSAL = '## Why\nHace falta un total.\n\n## Pedido\n- P1: «un carrito que sume»\n\n## Alcance\n- `src/cart`\n- `test/cart.test.js`\n\n## Criterios\n- Muestra el total.\n\n## Qué no\n- Descuentos.\n';
-const SPEC = '## ADDED Requirements\n\n### Requirement: Total\nThe cart SHALL show the total.\n\n#### Scenario: Two products (P1)\n- **WHEN** there are two products\n- **THEN** it shows the total\n- **PRUEBA** `test/cart.test.js` :: suma dos productos\n';
+const SPEC = '## Purpose\nLo que muestra el carrito.\n\n## ADDED Requirements\n\n### Requirement: Total\nThe cart SHALL show the total.\n\n#### Scenario: Two products (P1)\n- **WHEN** there are two products\n- **THEN** it shows the total\n- **PRUEBA** `test/cart.test.js` :: suma dos productos\n';
 let count = 0;
 
 /** Un proyecto con git en una rama de trabajo, sin remoto, y con la OpenSpec real detrás de su entrada local. */
@@ -188,7 +188,7 @@ test('una clave en cualquier texto del cambio o del issue falla y no se imprime'
   web.remove(`${CHANGE}/notas`);
   // La compuerta repite en sus mensajes el texto de una prueba manual y el título del escenario.
   web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('Two products', `Two ${secret}`).replace('`test/cart.test.js` :: suma dos productos', `manual: entra con ${secret}`));
-  await check(await web.close(), 'change.secrets', /spec\.md, línea 6/);
+  await check(await web.close(), 'change.secrets', /spec\.md, línea 9/);
   assert.ok(!(await runReadinessCheck({ change: 'carrito', phase: 'archive', target: web.root })).output.includes(secret));
 });
 
@@ -480,7 +480,7 @@ test('tareas pendientes, escenarios incompletos y specs inválidas fallan sin es
   expectFail(await web.close(), 'change.openspec');
 });
 
-const PUBLISHED = `# cart Specification\n\n## Purpose\nLo que muestra el carrito.\n\n## Requirements\n${SPEC.replace('## ADDED Requirements\n\n', '').replace(' (P1)', '')}`;
+const PUBLISHED = `# cart Specification\n\n## Purpose\nLo que muestra el carrito.\n\n## Requirements\n${SPEC.replace(/^[^]*## ADDED Requirements\n\n/, '').replace(' (P1)', '')}`;
 
 test('no aprueba lo que OpenSpec no puede archivar, y dice cómo arreglarlo', async () => {
   const web = finished({ 'openspec/specs/cart/spec.md': PUBLISHED });
@@ -520,6 +520,35 @@ test('solo perdona el rechazo de OpenSpec si este trabajo ya sincronizó todas s
   assert.match(find(whole, 'gate.closure').cause, /corrió test/);
   synced.write(`${CHANGE}/specs/zeta/spec.md`, SPEC);
   expectFail(await synced.close(), 'change.openspec');
+});
+
+test('el cierre pide el propósito antes de archivar y enseña lo que OpenSpec advierte', async () => {
+  const web = finished();
+  web.write('test/cart.test.js', `${TEST_FILE}throw new Error('las pruebas no debían correr');\n`);
+  const [, bare] = SPEC.split(/(?=## ADDED)/);
+  for (const text of [bare, `## Purpose\n\n${bare}`, `## Purpose\nTODO\n\n${bare}`]) {
+    web.write(`${CHANGE}/specs/cart/spec.md`, text);
+    const report = await web.close();
+    expectFail(report, 'change.purpose');
+    assert.equal(find(report, 'change.purpose').cause, `${CHANGE}/specs/cart/spec.md no dice para qué sirve «cart».`);
+    assert.match(find(report, 'change.purpose').remediation, /al principio «## Purpose»/);
+  }
+  // En una ya publicada manda lo publicado: OpenSpec descarta lo que diga el cambio.
+  const seeded = finished({ 'openspec/specs/cart/spec.md': PUBLISHED.replace('Lo que muestra el carrito.', 'TBD - created by archiving change viejo. Update Purpose after archive.') });
+  seeded.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('Requirement: Total', 'Requirement: Cart total'));
+  const old = await seeded.close();
+  expectFail(old, 'change.purpose');
+  assert.match(find(old, 'change.purpose').cause, /^openspec\/specs\/cart\/spec\.md /);
+  seeded.write('openspec/specs/cart/spec.md', PUBLISHED);
+  assert.deepEqual(failures(await seeded.close()), []);
+
+  // Lo que OpenSpec diría al archivar se ve aquí, porque después no se muestra.
+  const removing = finished();
+  removing.write(`${CHANGE}/specs/cart/spec.md`, `${SPEC}\n## REMOVED Requirements\n\n### Requirement: Descuentos\n**Reason**: x\n**Migration**: x\n`);
+  const warned = await removing.close();
+  assert.deepEqual(failures(warned), []);
+  assert.equal(find(warned, 'change.openspec').status, 'WARN');
+  assert.match(find(warned, 'change.openspec').cause, /1 REMOVED requirement/);
 });
 
 test('retirar un requisito que nombra el pedido no pide un escenario', async () => {

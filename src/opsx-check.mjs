@@ -556,19 +556,27 @@ export async function findOpsxGeneratedFiles(targetRoot, contract) {
 
 const BARE_OPEN_SPEC = /\bopenspec(?=(?::\*|\s+(?:archive|context|doctor|init|instructions|list|new|show|status|store|update|validate)\b))/g;
 
+// Lo que OpenSpec genera para archivar deja pasar lo que falte y mueve la carpeta a mano: se cambia, hasta el bloque de PEOS.
+const ARCHIVE_BY_HAND = /^2\. \*\*Check artifact completion status\*\*[^]*?(?=^<!-- PROJECT_OS_MANAGED|(?![^]))/m;
+const archiveStep = (command) => `2. **Cerrar y archivar**
+
+   Pide una revisión en contexto limpio y corrige Blockers y Majors. Después:
+
+   \`\`\`bash
+   ${command} archive "<name>"
+   \`\`\`
+
+   Comprueba el cierre, publica las specs y mueve la carpeta. Si algo falla no cambia nada: corrige lo que dice y
+   repite. No muevas la carpeta ni sincronices las specs a mano.
+
+`;
+
 export function hasBareOpenSpecCommand(text) {
-  const normalized = normalizeLf(text);
-  for (const match of normalized.matchAll(BARE_OPEN_SPEC)) {
-    const prefix = normalized.slice(Math.max(0, match.index - 32), match.index);
-    if (!prefix.endsWith('npm exec --yes=false -- ')) {
-      return true;
-    }
-  }
-  return false;
+  return rewriteBareOpenSpecCommands(text) !== normalizeLf(text);
 }
 
 export function rewriteBareOpenSpecCommands(text, replacement = LOCAL_OPEN_SPEC) {
-  return normalizeLf(text).replace(BARE_OPEN_SPEC, (match, offset, normalized) => {
+  return normalizeLf(text).replace(ARCHIVE_BY_HAND, () => archiveStep(replacement)).replace(BARE_OPEN_SPEC, (match, offset, normalized) => {
     const prefix = normalized.slice(Math.max(0, offset - 32), offset);
     return prefix.endsWith('npm exec --yes=false -- ') ? match : replacement;
   });
@@ -697,7 +705,7 @@ export async function runOpsxCheck({
     : check(
       'opsx.local-cli-references',
       'FAIL',
-      'Hay archivos OPSX que invocan openspec sin el wrapper local.',
+      'Hay archivos OPSX que usan openspec o archivan sin el wrapper local.',
       bareFiles.join(', '),
       ADAPT_RECOVERY,
     ));

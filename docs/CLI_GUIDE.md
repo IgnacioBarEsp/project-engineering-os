@@ -82,7 +82,16 @@ instalan ni autentican. Rollback sí modifica archivos propios tras comparar has
 `proposal.md` o en un issue (`--issue 123`). Al cerrar corre la [compuerta](#compuerta-de-cambios) con
 `--cambio <id> --run` y además revisa OpenSpec, las tareas, la deuda grave, que no haya claves escritas y, si
 según el nombre de la ruta el cambio toca datos, acceso o dinero, que `design.md` esté escrito. Otro cambio
-abierto en la misma rama no estorba mientras no traiga código. Hazlo antes de archivar.
+abierto en la misma rama no estorba mientras no traiga código.
+
+En un proyecto sembrado no hace falta correrlo aparte: `node .project-constructor/openspec.mjs archive <id>` hace el
+cierre y, solo si pasa, archiva el cambio, publica sus specs y escribe el propósito de cada capability nueva. Si algo
+falla, no cambia ningún archivo y dice qué corregir. Si las specs del cambio ya estaban publicadas a mano, OpenSpec no puede
+aplicarlas otra vez: revisa que digan lo mismo y agrega `--skip-specs`.
+
+Mover la carpeta a mano no sirve: la compuerta falla con «se archivó sin pasar el cierre», al hacer commit y en la CI, y dice
+cómo devolverla. Mira solo lo que se archiva en ese trabajo, no los cambios archivados antes. No es una defensa contra
+quien quiera falsear la marca que deja el cierre.
 
 El informe dice contra qué comparó, y eso no se elige: en una rama, desde donde salió de la principal; en la
 principal, desde antes del commit que trajo la propuesta. Ahí solo cuenta lo que ya tiene commit.

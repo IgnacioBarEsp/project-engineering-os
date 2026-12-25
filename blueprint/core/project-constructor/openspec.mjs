@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { run } from './run.mjs';
 import { resolvePinnedOpenSpec } from './toolchain.mjs';
+
+const SEEDED = /^TBD - created by archiving change .*$/m;
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export function openspecEnvironment(environment = process.env) {
   const next = { ...environment };
@@ -19,6 +23,34 @@ export function openspecEnvironment(environment = process.env) {
 export function resolveOpenSpecBinary(moduleUrl = import.meta.url) {
   const projectRoot = path.resolve(path.dirname(fileURLToPath(moduleUrl)), '..');
   return resolvePinnedOpenSpec(projectRoot);
+}
+
+// Archivar es cerrar: OpenSpec solo entra si pasa el cierre, y lo que él descarta de una spec nueva se escribe después.
+function archiveChange(args, id = '<id>', { binary, env, writeError }) {
+  const stop = (reason) => {
+    writeError(`No archivé «${id}». ${reason}\n`);
+    return 1;
+  };
+  if (id === '<id>') return stop('Falta decir qué cambio: usa el nombre de su carpeta en openspec/changes.');
+  // OpenSpec lo mira después de publicar las specs.
+  const target = `openspec/changes/archive/${new Date().toISOString().slice(0, 10)}-${id}`;
+  if (existsSync(path.join(ROOT, target))) return stop(`No cambié nada: ya existe ${target}. Cambia el nombre de la carpeta del cambio y repite.`);
+  const closing = [path.join(ROOT, '.project-constructor/project-os.mjs'), 'readiness-check', '--phase', 'archive', '--change', id];
+  if (spawnSync(process.execPath, closing, { cwd: ROOT, stdio: 'inherit', windowsHide: true }).status !== 0) return stop('No cambié nada: haz lo que se indica arriba y repite.');
+  // Con --json no pide un «## Why» que la guía no pide, y dice dónde quedó.
+  const { stderr, stdout } = run(process.execPath, [binary, ...args, '--yes', '--json'], { cwd: ROOT, env });
+  const { archive, status: problems } = stdout.startsWith('{') ? JSON.parse(stdout) : {};
+  if (!archive) return stop(`Mira con «git status» si algo quedó a medias. OpenSpec dice: ${problems?.map(({ message }) => message).join(' ') ?? `${stdout}${stderr}`}`);
+  appendFileSync(path.join(archive.path, '.openspec.yaml'), '\ncierre: comprobado\n');
+  for (const capability of readdirSync(path.join(archive.path, 'specs'))) {
+    const published = path.join(ROOT, 'openspec/specs', capability, 'spec.md');
+    const text = existsSync(published) ? readFileSync(published, 'utf8') : '';
+    if (!SEEDED.test(text)) continue;
+    const sections = readFileSync(path.join(archive.path, 'specs', capability, 'spec.md'), 'utf8').replaceAll('\r\n', '\n').split(/^##\s+/m);
+    writeFileSync(published, text.replace(SEEDED, () => `${sections.find((section) => /^Purpose\s*\n/.test(section)).slice(7).trim()}\n`));
+  }
+  process.stdout.write(`«${id}» quedó cerrado y archivado en openspec/changes/archive/${archive.archivedAs}.${archive.specsUpdated ? ' Sus specs ya están en openspec/specs.' : ''}\n`);
+  return 0;
 }
 
 export function runOpenSpec(args, {
@@ -42,6 +74,8 @@ export function runOpenSpec(args, {
   const generation = ['init', 'update'].includes(args[0]);
   const temporary = generation ? mkdtempSync(path.join(tmpdir(), 'project-os-openspec-')) : null;
   const env = openspecEnvironment(environment);
+  const [command, id] = args.filter((arg) => !arg.startsWith('-'));
+  if (command === 'archive' && !args.some((arg) => ['--help', '-h'].includes(arg))) return archiveChange(args, id, { binary, env, writeError });
   if (temporary) {
     env.XDG_CONFIG_HOME = path.join(temporary, 'config');
     env.CODEX_HOME = path.join(temporary, 'codex');
