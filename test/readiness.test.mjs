@@ -96,7 +96,7 @@ test('un repositorio sin remoto propone con --change', async () => {
 
   web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- P1: «un carrito que sume»', 'un carrito que sume').replace('- `src/cart`\n- `test/cart.test.js`', 'el carrito'));
   expectFail(await web.propose({ change: 'carrito', runner }), 'entry.pedido', 'entry.alcance');
-  web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- P1:', '- P1 (descartado: ya no):').replace('- `src/cart`\n- `test/cart.test.js`', '- `**`'));
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- P1:', '- P1 (descartado: ya no):').replace('- `src/cart`\n- `test/cart.test.js`', '- `**/*.js`'));
   expectFail(await web.propose({ change: 'carrito', runner }), 'entry.pedido', 'entry.alcance');
   expectFail(await web.propose({ change: 'otro', runner }), 'entry.source');
   expectFail(await web.propose({ change: '../fuera', runner }), 'readiness.arguments');
