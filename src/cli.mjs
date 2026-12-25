@@ -25,10 +25,6 @@ import {
   undoHint,
 } from './adoption.mjs';
 import {
-  onboardingPlanText,
-  runOnboardingPlan,
-} from './onboarding.mjs';
-import {
   runBootstrapOrSync,
   runOpsxAdapt,
   runOpsxCheck,
@@ -50,6 +46,7 @@ const PLANNERS = ['bootstrap', 'sync', 'upgrade'];
 const RETIRED = new Map([
   ['freshness', '`npm run project-os:doctor` avisa si un recibo guardado venció, y `npm outdated`, qué paquetes tienen versión nueva.'],
   ['github-plan', 'Crea el tablero y las etiquetas en GitHub, o pide a tu agente que lo haga con `gh` y te muestre antes qué va a crear.'],
+  ['onboarding-plan', 'Cuéntale a tu agente qué quieres construir: `AGENTS.md` le dice por dónde empezar.'],
   ['tool-catalog', 'Pide a tu agente opciones con su costo y su licencia, y anota la que elijas en `DECISIONES.md`.'],
   ['tracker', 'Crea o conecta el tablero en la página de su servicio. La deuda registrada se sigue enviando a GitHub con `npm run debt:sync`.'],
 ]);
@@ -70,7 +67,6 @@ Uso:
   project-os status [--sesion] [--target <ruta>]
   project-os hooks [--target <ruta>]
   project-os rollback --target <ruta> --transaction <id> [--json]
-  project-os onboarding-plan [--target <ruta>] [--answers <ruta>] [--state <ruta>] [--json]
   project-os debt <capture|check|sync|handoff|postfinish|gate> [opciones]
 
 Opciones de fixture:
@@ -110,8 +106,8 @@ status: qué se pidió, qué no se hará, qué falta, qué se terminó y qué se
 hooks: activa el pre-commit de este clon (core.hooksPath) y completa el hook de inicio de sesión. Se ejecuta una
 vez por clon. Si ya usas otros hooks no los toca: dice qué línea agregar y sale con 1.
 
-doctor, gate, status, onboarding-plan, opsx-check y readiness-check son read-only. opsx-adapt muta
-solo archivos generados por OpenSpec bajo su contrato separado. sync --check no escribe ni repara.
+doctor, gate, status, opsx-check y readiness-check son read-only. opsx-adapt muta solo archivos generados por
+OpenSpec bajo su contrato separado. sync --check no escribe ni repara.
 `;
 
 export function assertSupportedNode(version = process.versions.node) {
@@ -132,7 +128,6 @@ function parseArguments(argv) {
     adoptionPath: null,
     blueprintRoot: DEFAULT_BLUEPRINT_ROOT,
     apply: false,
-    answersPath: null,
     base: null,
     change: null,
     changeId: null,
@@ -144,7 +139,6 @@ function parseArguments(argv) {
     issue: null,
     json: false,
     openPr: false,
-    onboardingStatePath: null,
     phase: null,
     run: false,
     runLocal: false,
@@ -198,12 +192,6 @@ function parseArguments(argv) {
         break;
       case '--transaction':
         options.transactionId = consume();
-        break;
-      case '--answers':
-        options.answersPath = consume();
-        break;
-      case '--state':
-        options.onboardingStatePath = consume();
         break;
       case '--phase':
         options.phase = consume();
@@ -269,7 +257,6 @@ function parseArguments(argv) {
     'doctor',
     'gate',
     'hooks',
-    'onboarding-plan',
     'opsx-adapt',
     'opsx-check',
     'readiness-check',
@@ -346,15 +333,6 @@ function parseArguments(argv) {
   }
   if (options.session && command !== 'status') {
     throw new ConstructorError('CLI_SESSION_SCOPE', '--sesion solo está disponible para status.');
-  }
-  if (
-    command !== 'onboarding-plan'
-    && (options.answersPath !== null || options.onboardingStatePath !== null)
-  ) {
-    throw new ConstructorError(
-      'CLI_ONBOARDING_SCOPE',
-      '--answers y --state solo están disponibles para onboarding-plan.',
-    );
   }
 
   return { command, options };
@@ -548,9 +526,6 @@ export async function runCli(argv = process.argv.slice(2)) {
         result = await runRollback(parsed.options);
         result.hooksReleased = releaseHooks(parsed.options.targetRoot);
         break;
-      case 'onboarding-plan':
-        result = await runOnboardingPlan(parsed.options);
-        break;
       case 'opsx-check':
         result = await runOpsxCheck(parsed.options);
         break;
@@ -587,8 +562,6 @@ export async function runCli(argv = process.argv.slice(2)) {
       write(adoptionText(result, { ...parsed.options, journal }));
     } else if (parsed.command === 'rollback') {
       write(humanRollback(result));
-    } else if (parsed.command === 'onboarding-plan') {
-      write(onboardingPlanText(result));
     } else if (parsed.command === 'gate') {
       write(gateText(result));
     } else if (parsed.command === 'opsx-check') {

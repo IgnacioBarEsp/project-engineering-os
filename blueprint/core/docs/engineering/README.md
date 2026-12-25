@@ -5,7 +5,6 @@ This index is the operational entry point for the repository.
 ## Prepare and verify
 
 - [Bootstrap runbook](RUNBOOK_BOOTSTRAP.md)
-- [Prompt router: classify the folder and record the route first](PROMPT_ROUTER_INICIO.md)
 - [Prompt 00: prepare an empty repository](PROMPT_00_BOOTSTRAP_ENTORNO.md)
 - [Prompt 01: begin discovery after bootstrap approval](PROMPT_01_DISCOVERY_PROYECTO.md)
 - [Manual intervention guide](GUIA_MANUAL_USUARIO.md)
@@ -25,8 +24,7 @@ This index is the operational entry point for the repository.
 - `.project-os/profiles.json`
 - `.project-os/harness-capabilities.json`
 - `.project-os/mcp.json`
-- `.project-os/github/product-os.json`
-- `.project-os/github/discovery-issues.json`
+- `.project-os/historias.md`, only in new projects
 
 The constructor owns generated mirrors. Project-owned canonical files are seeded once and then changed
 through an explicit repository decision. OpenSpec owns OPSX workflows separately.

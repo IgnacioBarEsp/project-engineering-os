@@ -31,7 +31,6 @@ OpenSpec es el único owner de sus workflows OPSX. El renderer general no los cr
 npm run project-os:check
 npm run project-os:doctor
 npm run project-os:doctor:json
-npm run project-os:github-plan
 npm run project-os:bootstrap
 npm run project-os:check
 ```
