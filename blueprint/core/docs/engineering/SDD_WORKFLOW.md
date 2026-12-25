@@ -58,7 +58,7 @@ It is read-only apart from what your own scripts write. It requires:
   own paths to `sensible` in `.project-os/gate.json`. Only the owner adds a misleading name to `noSensible`;
 - no literal credential in the texts of the change;
 - no open Blocker or Major recorded by the change, if debt control is configured. Record a real finding with
-  `project-os debt capture`; there is nothing to declare when there is none.
+  `node .project-constructor/project-os.mjs debt capture`; there is nothing to declare when there is none.
 
 A declaration does not count as evidence. A test marked `manual` does, because nobody else can check it, and it
 leaves a `WARN`. So does a request that was changed or discarded, a test that was removed, a check script that

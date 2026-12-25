@@ -5,13 +5,16 @@
 1. Trabaja en la raíz Git y clasifica el working tree.
 2. Usa la versión exacta declarada en `package.json`/lockfile.
 3. Verifica Node `^22.22.0 || ^24.18.0 || ^26.13.0` y npm; se recomienda Node 24 LTS.
-4. En brownfield, ejecuta primero dry-run:
+4. En brownfield, guarda tu trabajo en un commit, revisa el plan y aplícalo sin `--dry-run`. Después sigue los
+   pasos que imprime, en lugar de los de «Instalación». `--adopt` existe desde la 1.1.0:
 
 ```sh
-npx --yes create-project-engineering-os@<VERSION> bootstrap --target . --dry-run
+npx --yes create-project-engineering-os@<VERSION> bootstrap --adopt --dry-run
 ```
 
 ## Instalación
+
+En una carpeta vacía:
 
 ```sh
 npx --yes create-project-engineering-os@<VERSION> bootstrap --target .

@@ -4,6 +4,9 @@
 existen hoy en npm, y pnpm 11 no soporta la mitad baja del rango de Node que este proyecto declara. La
 decisión se revisa el 1 de marzo de 2027.
 
+> Nota del 25 de diciembre de 2026: la versión 1.0.0 dejó de admitir Node 20, así que la incompatibilidad de pnpm con
+> Node 20 ya no es un motivo. La decisión se mantiene por los otros tres que da la sección «Decision».
+
 **Úsalo si:** vas a proponer cambiar de gestor de paquetes, o quieres saber qué protege realmente cada uno.
 
 - Status: accepted

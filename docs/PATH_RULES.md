@@ -1,6 +1,6 @@
 # Reglas según los archivos del proyecto
 
-Edita `.project-os/path-rules.json` y ejecuta primero `project-os sync --check` para revisar el plan.
+Edita `.project-os/path-rules.json` y ejecuta primero `npm run project-os:sync:check` para revisar el plan.
 Cada regla tiene un `id`, una lista `globs` y una lista `instructions`. La sincronización genera un archivo
 por regla; los archivos generados se editan desde esa fuente, no directamente.
 

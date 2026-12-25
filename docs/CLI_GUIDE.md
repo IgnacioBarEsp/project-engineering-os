@@ -44,8 +44,9 @@ pasos que faltan y cómo deshacerlo. Con pnpm, yarn o bun instala sus herramient
 
 ## Del entorno al primer cambio
 
-1. Usa el [prompt router](prompts/PROMPT_ROUTER_INICIO.md): clasifica la carpeta y registra la ruta aprobada.
-2. Sigue [Prompt 00](prompts/PROMPT_00_BOOTSTRAP_ENTORNO.md) para preparar y comprobar el entorno.
+1. Si ya ejecutaste los comandos de arriba, ve al paso 3. Si prefieres que lo haga tu agente, no los ejecutes y usa el
+   [prompt router](prompts/PROMPT_ROUTER_INICIO.md): clasifica la carpeta y registra la ruta aprobada.
+2. Sigue con [Prompt 00](prompts/PROMPT_00_BOOTSTRAP_ENTORNO.md), que prepara y comprueba el entorno.
 3. Comprueba segunda ejecución sin diferencias, workflows oficiales de OpenSpec y controles del núcleo.
 4. Resuelve las [decisiones manuales](GUIA_MANUAL_USUARIO.md) y aprueba el cierre del entorno.
 5. Continúa con [Prompt 01](prompts/PROMPT_01_DISCOVERY_PROYECTO.md): problema, usuarios y restricciones.
@@ -57,21 +58,24 @@ No asume que se pueda reemplazar el tracker ni las herramientas ya elegidas.
 
 ## Operación habitual
 
-Estos comandos están disponibles como `project-os` cuando el paquete está en el PATH del entorno elegido:
+Ejecútalos en la raíz de un proyecto que ya tiene PEOS. Ese archivo existe desde la 1.1.0, igual que `profile`,
+`freshness`, `status` y `gate`. Para los demás, en un proyecto de la 1.0.0, pon en su lugar
+`npx --yes create-project-engineering-os@<VERSION>`, con esa versión; ahí `readiness-check --phase propose` lleva
+`--issue <número>` en vez de `--change`:
 
 ```sh
-project-os sync --target . --check
-project-os doctor --target . --json
-project-os profile enable ui --target .
-project-os freshness --target . --json
-project-os onboarding-plan --target . --json
-project-os readiness-check --phase propose --change mi-change --target .
-project-os readiness-check --phase archive --change mi-change --target .
-project-os status --target .
-project-os gate --target .
-project-os debt check --root .
-project-os upgrade --target . --check
-project-os rollback --target . --transaction <id>
+node .project-constructor/project-os.mjs sync --target . --check
+node .project-constructor/project-os.mjs doctor --target . --json
+node .project-constructor/project-os.mjs profile enable ui --target .
+node .project-constructor/project-os.mjs freshness --target . --json
+node .project-constructor/project-os.mjs onboarding-plan --target . --json
+node .project-constructor/project-os.mjs readiness-check --phase propose --change mi-change --target .
+node .project-constructor/project-os.mjs readiness-check --phase archive --change mi-change --target .
+node .project-constructor/project-os.mjs status --target .
+node .project-constructor/project-os.mjs gate --target .
+node .project-constructor/project-os.mjs debt check --root .
+node .project-constructor/project-os.mjs upgrade --target . --check
+node .project-constructor/project-os.mjs rollback --target . --transaction <id>
 ```
 
 Sustituye issue, change e identificador de transacción por los de tu proyecto. Los checks no reparan,

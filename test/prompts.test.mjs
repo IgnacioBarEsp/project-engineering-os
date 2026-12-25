@@ -74,6 +74,27 @@ test('stage prompts consume the recorded route in root and blueprint', async () 
   }
 });
 
+test('las dos copias preparan un proyecto con contenido y verifican la ruta sin cambiarla', async () => {
+  const flat = async (relative) => (await read(relative)).replace(/\s+/g, ' ');
+  for (const relative of [ROOT_ROUTER, BLUEPRINT_ROUTER]) {
+    assert.ok((await flat(relative)).includes('--answers onboarding-answers.json --state .project-os/onboarding-state.json'), relative);
+  }
+  for (const relative of [ROOT_ROUTER, BLUEPRINT_ROUTER, ...STAGE_PROMPTS.slice(0, 2).map(([, file]) => file)]) {
+    assert.ok((await flat(relative)).includes('bootstrap --adopt --dry-run'), relative);
+  }
+});
+
+test('las dos copias del Prompt 00 instalan antes de usar los comandos, y no guardan claves', async () => {
+  for (const [, relative] of STAGE_PROMPTS.slice(0, 2)) {
+    const text = await read(relative);
+    const install = text.indexOf('npm ci');
+    assert.ok(install > 0 && install < text.indexOf('npm run '), relative);
+    assert.match(text.replace(/\s+/g, ' '), /commit.{0,160} salvo `?\.env`? y claves/, relative);
+  }
+  // Con pnpm, yarn o bun, `npm ci` a secas falla: no hay `package-lock.json` en la raíz.
+  assert.ok((await read(STAGE_PROMPTS[1][1])).includes('npm ci --ignore-scripts --prefix .project-os/toolchain'));
+});
+
 test('a router that drops a route or adds a sixth question fails the contract', () => {
   assert.deepEqual(routerContractFailures(extractPromptContract(VALID_ROUTER)), []);
 
