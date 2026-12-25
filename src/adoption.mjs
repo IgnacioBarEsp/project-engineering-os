@@ -182,9 +182,9 @@ async function announceSteps(targetRoot, lock) {
   const named = [...hooks, ...marked, ...openspec];
   if (lock.length + named.length === 0) return [];
   const git = (...args) => run('git', ['-C', targetRoot, ...args]).stdout;
-  const commit = git('rev-parse', '--short', '--verify', '-q', 'HEAD').trim();
+  const commit = git('rev-parse', '--short', '--verify', 'HEAD').trim();
   // La orden se copia en una terminal: un nombre con otros signos no entra en ella.
-  const saved = git('ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', ...named).split('\0').filter((target) => /^[\w./-]+$/.test(target));
+  const saved = git('ls-tree', '-z', '--name-only', 'HEAD', '--', ...named).split('\0').filter((target) => /^[\w./-]+$/.test(target));
   const lost = named.filter((target) => !saved.includes(target));
   const orders = Object.entries({ OpenSpec: openspec, Hooks: hooks }).map(([name, targets]) => [name, targets.filter((target) => saved.includes(target))])
     .filter(([, targets]) => targets.length > 0).map(([name, targets]) => `- ${name}: \`git restore --source=${commit} -- ${targets.join(' ')}\``);
