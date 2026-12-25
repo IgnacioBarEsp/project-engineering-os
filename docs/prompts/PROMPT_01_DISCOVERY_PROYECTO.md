@@ -68,9 +68,8 @@ Cuando el discovery esté aprobado:
 5. Propón plan maestro con olas; materializa solo ola activa y siguiente.
 6. Detente para aprobación humana de arquitectura y perfiles.
 
-Todo cambio empieza con cuatro datos (pedido, alcance, criterios y qué no) y lleva proposal, specs con SHALL y
-WHEN/THEN, y tasks; design solo si toca datos, acceso o dinero, o si una decisión lo necesita. Se cierra con
-pruebas en verde y revisión en contexto limpio, sin Blockers ni Majors; lo que quede se registra como deuda.
+Todo cambio sigue el flujo de docs/engineering/SDD_WORKFLOW.md: cuatro datos, specs con su prueba, revisión
+en contexto limpio y cierre comprobado. No cierres con Blockers ni Majors; registra como deuda lo que quede.
 
 Al cerrar, pregunta si conviene continuar en este chat o generar un prompt excelente para uno nuevo.
 Recomienda chat nuevo si la implementación técnica excederá un change pequeño o el contexto está cargado.
