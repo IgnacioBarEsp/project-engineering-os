@@ -7,7 +7,7 @@
 ## ADDED Requirements
 
 ### Requirement: Readiness trusts results, not declarations
-Before propose, the CLI SHALL require four facts: the request, the scope, the criteria (or scenarios already written) and what is excluded. It SHALL read them from an open GitHub issue or from the `proposal.md` of a change, and the second source SHALL NOT need a remote or GitHub. Before archive, it SHALL require a passing change gate closure that ran the project's checks, strict OpenSpec validation, WHEN and THEN in every scenario, completed tasks and no serious open debt; it SHALL require a written `design.md` only when a path in the diff of the change belongs to data, access or money. It SHALL judge the requested change and SHALL NOT fail because another one is only proposed. It SHALL choose the commit to compare with and report it: where the branch left the main branch or, for work already there, the commit before the proposal was first added. A change that is archived or has no `proposal.md` SHALL fail. A declaration SHALL NOT count as evidence, except a test cited as manual, which SHALL remain visible as a warning. A literal credential in any Markdown file of the change or in the issue SHALL fail in both phases. It SHALL NOT write files or execute commands supplied by an issue or a change.
+Before propose, the CLI SHALL require four facts: the request, the scope, the criteria (or scenarios already written) and what is excluded. It SHALL read them from an open GitHub issue or from the `proposal.md` of a change, and the second source SHALL NOT need a remote or GitHub. Before archive, it SHALL require a passing change gate closure that ran the project's checks, strict OpenSpec validation, WHEN and THEN in every scenario, completed tasks and no serious open debt; it SHALL require a written `design.md` only when a path in the diff of the change belongs to data, access or money. It SHALL judge the requested change and SHALL NOT fail because another one is only proposed. It SHALL choose the commit to compare with and report it: where the branch left the main branch or, for work already there, the commit before the proposal was first added. A request that was recorded and disappeared, or that only the main branch holds, SHALL fail. A changed or discarded request, a removed test or a changed check script SHALL fail before it is committed and, once committed, SHALL be a warning that asks the person and shows what there was and what there is. A change that is archived or has no `proposal.md` SHALL fail. A declaration SHALL NOT count as evidence, except a test cited as manual, which SHALL remain visible as a warning. A literal credential in any Markdown file of the change or in the issue SHALL fail in both phases. It SHALL NOT write files or execute commands supplied by an issue or a change.
 
 #### Scenario: A change without work is closed (P2)
 - **WHEN** a payments change has no code, declares itself documentation and fills every former field with «x»
@@ -33,6 +33,21 @@ Before propose, the CLI SHALL require four facts: the request, the scope, the cr
 - **WHEN** the change is committed on the main branch, with or without later commits
 - **THEN** readiness archive SHALL compare with the commit before the change, SHALL close it when it is finished and SHALL fail if unrequested code came after that commit
 - **PRUEBA** `test/readiness.test.mjs` :: en la rama principal se compara desde que empezó el cambio y nadie elige la base
+
+#### Scenario: The person changed their mind (P1)
+- **WHEN** a request was changed or discarded, a test was removed or a check script changed
+- **THEN** readiness archive SHALL fail while it is not committed and SHALL pass with a visible warning once it is, in a branch and on the main branch
+- **PRUEBA** `test/readiness.test.mjs` :: lo que cambia un pedido, una prueba o un comando frena sin commit y con commit queda a la vista
+
+#### Scenario: A request disappears (P2)
+- **WHEN** a request recorded in any commit of the change is no longer in its proposal
+- **THEN** readiness archive SHALL fail and say to restore the line, marked as discarded if it is no longer wanted
+- **PRUEBA** `test/readiness.test.mjs` :: un pedido que desaparece impide cerrar aunque tenga commit, y el mensaje dice cómo salir
+
+#### Scenario: The main branch holds a newer request (P2)
+- **WHEN** a person added a request on the main branch and the branch does not have it
+- **THEN** readiness archive SHALL fail until the main branch is merged
+- **PRUEBA** `test/readiness.test.mjs` :: un pedido que la persona agregó en la rama principal impide cerrar hasta traerlo
 
 #### Scenario: Another change is only proposed (P1)
 - **WHEN** the branch also holds a second change that has a proposal but no scenarios or code

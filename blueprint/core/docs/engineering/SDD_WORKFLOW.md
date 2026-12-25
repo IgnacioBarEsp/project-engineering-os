@@ -55,8 +55,10 @@ It is read-only apart from what your own scripts write. It requires:
   `project-os debt capture`; there is nothing to declare when there is none.
 
 A declaration does not count as evidence. A test marked `manual` does, because nobody else can check it, and it
-leaves a `WARN`. A `WARN` does not block, but read it: it names what no machine checked. `--run-local` also runs
-`sync --check`, `opsx-check` and `doctor`.
+leaves a `WARN`. So does a request that was changed or discarded, a test that was removed or a check script that
+changed, once committed; before the commit it blocks. A request that disappears always blocks: restore its line
+and, if it is no longer wanted, mark it `(descartado: reason)`. A `WARN` does not block, but read it.
+`--run-local` also runs `sync --check`, `opsx-check` and `doctor`.
 
 A change opened with the former files closes the same way: add `## Pedido` and `## Alcance` to `proposal.md`,
 and to each scenario its request, as `(P1)`, and one `PRUEBA` line. The former files are ignored.

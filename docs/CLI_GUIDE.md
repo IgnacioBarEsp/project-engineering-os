@@ -83,6 +83,10 @@ abierto en la misma rama no estorba mientras no traiga código. Hazlo antes de a
 El informe dice contra qué comparó, y eso no se elige: en una rama, desde donde salió de la principal; en la
 principal, desde antes del commit que trajo la propuesta. Ahí solo cuenta lo que ya tiene commit.
 
+Un pedido que desaparece impide cerrar: devuelve la línea y, si ya no lo quieres, márcala `(descartado: motivo)`.
+Si cambió o se descartó un pedido, se quitó una prueba o cambió un comando de comprobación, no cierra hasta el
+commit; después cierra con un aviso que muestra qué había y qué hay.
+
 ### Proyectos web
 
 `profile enable ui` activa el perfil web en un solo paso. Desde entonces `doctor` avisa si tu `package.json` no

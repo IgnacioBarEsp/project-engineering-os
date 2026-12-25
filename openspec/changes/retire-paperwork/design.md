@@ -29,13 +29,14 @@
 - **Las semillas intactas se reconocen por el hash de 1.0.0** y se renuevan en la transacción de `upgrade`. Los bloques de OpenSpec los sigue escribiendo solo `opsx-adapt`, después de `upgrade` y de `rollback`.
 - **La base no se elige.** En una rama es el punto donde salió de la principal. En la principal, o si la rama ya se unió, es el commit anterior al que trajo la propuesta. Una opción `--base` dejaba esconder trabajo con un commit posterior.
 - **Se juzga solo el cambio que se cierra.** Otro que esté a medias no estorba; su código sin escenario sigue contando como no anotado.
+- **Cambiar de idea no traba el cierre.** La compuerta con `--cambio` espera a la persona hasta unir la rama, que es lo correcto en un bucle. Aquí un pedido cambiado o descartado, una prueba quitada o un comando cambiado frenan sin commit y avisan con commit. Un pedido que desaparece o que solo está en la rama principal siempre frena, porque la salida es devolverlo o traerlo.
 - **Los escenarios valen como criterios** cuando ya existen: repetirlos no comprueba nada.
 
 ## Lo que sigue sin verse
 
 - Un cambio con alcance solo en documentos y `PRUEBA manual` pasa con un aviso: es el contrato de la compuerta.
 - Un archivo sensible con un nombre corriente no exige `design.md`: se añade su ruta a `sensible` en `.project-os/gate.json`.
-- En la rama principal no se ve el código que tuviera commit antes que la propuesta. Un clon superficial que no llega hasta ella compara con la punta de la rama.
+- En la rama principal no se ve el código que tuviera commit antes que la propuesta.
 - Un cambio que repite el nombre de uno viejo se compara desde el viejo: el informe lo muestra y se arregla con otro nombre.
 - `rollback` devuelve los comandos de OpenSpec con LF aunque estuvieran con CRLF. El contenido es el mismo.
 

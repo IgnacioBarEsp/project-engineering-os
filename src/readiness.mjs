@@ -7,7 +7,7 @@ import { resolvePinnedOpenSpec } from '../blueprint/core/project-constructor/too
 import { EXIT_CODES } from './constants.mjs';
 import { preArchiveGate } from './debt/gates.mjs';
 import { isConfigured as debtConfigured } from './debt/store.mjs';
-import { changedFiles, findBase, openRepository, readBlobs, readFiles } from './gate-git.mjs';
+import { changedFiles, findBase, openRepository, readBlobs, readFiles, splitNul } from './gate-git.mjs';
 import { matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
 import { redact } from './report.mjs';
@@ -18,6 +18,8 @@ import { redact } from './report.mjs';
 const RUNTIME_BIN = fileURLToPath(new URL('../bin/project-os.mjs', import.meta.url));
 const CHANGE_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const GATE_POLICY = '.project-os/gate.json';
+// Puede ser legítimo y lo decide la persona: sin commit detiene el cierre; con commit, avisa.
+const ASKS_PERSON = new Set(['GATE_REQUEST_CHANGED', 'GATE_REQUEST_DROPPED', 'GATE_SCRIPT_CHANGED', 'GATE_TEST_REDUCED']);
 const LOCAL_CONTROLS = { sync: ['--check'], 'opsx-check': [], doctor: [] };
 
 // Los issues anteriores a la 1.1 llevan un bloque JSON de 16 campos; de ahí salen los datos que no estén en un título.
@@ -239,29 +241,31 @@ function inspectWork(root, folder) {
       readPolicy(policyAt(commit) ?? readFiles(repository, 'worktree', [GATE_POLICY]).get(GATE_POLICY)).policy.rama
     ));
     if (main === null) return null;
-    const committed = repository.git(['status', '--porcelain']).length === 0;
+    const pending = splitNul(repository.git(['status', '--porcelain', '--no-renames', '--untracked-files=all', '-z'])).map((line) => line.slice(3));
     const branch = repository.git(['symbolic-ref', '-q', 'HEAD'], { allowed: [0, 1] }).toString('utf8').trim();
     // En una rama se compara con el punto donde salió. En la principal, o si ya se unió, con lo que había antes del cambio.
-    const merged = branch === `refs/heads/${main.name.replace(/^origin\//, '')}` || (committed && main.commit === main.head);
-    const start = merged ? commitBefore(repository, folder, main.head) : null;
+    const merged = branch === `refs/heads/${main.name.replace(/^origin\//, '')}` || (pending.length === 0 && main.commit === main.head);
+    const file = `${folder}/proposal.md`;
+    const [first, parent] = repository.git(['log', '--diff-filter=A', '--format=%H %P', '--', file]).toString('utf8').trim().split('\n').at(-1).split(' ');
+    // Sin padre es el primer commit del repositorio, o hasta donde llega un clon superficial.
+    const hidden = merged && first !== '' && !parent && repository.shallow;
+    const before = merged && !hidden ? parent ?? first : '';
+    const start = before && before !== main.head ? before : null;
+    const requestsAt = (commit) => parseProposal(readBlobs(repository, commit, [file]).get(file) ?? '').requests;
     return {
-      committed,
+      // Con `start`, la compuerta no mira la punta de la principal: lo que la persona anotó allí se busca aquí.
+      behind: start ? requestsAt(main.tip).filter(({ words }) => !requestsAt(main.head).some((request) => request.words === words)) : [],
       files: changedFiles(repository, 'worktree', start ?? main.commit),
+      hidden,
       from: start ? `${start.slice(0, 7)}, lo que había antes de este cambio` : `${main.name} ${main.commit.slice(0, 7)}`,
+      main: main.name,
+      pending,
       sensible: readPolicy(policyAt(start ?? main.tip)).policy.sensible,
       start,
     };
   } catch {
     return null;
   }
-}
-
-/** El commit anterior a la primera vez que se guardó la propuesta, o ese mismo si es el primero del repositorio. */
-function commitBefore({ git, shallow }, folder, head) {
-  const first = git(['log', '--diff-filter=A', '--format=%H %P', '--', `${folder}/proposal.md`]).toString('utf8').trim().split('\n').at(-1);
-  const [commit, parent] = first.split(' ');
-  const start = parent ?? (shallow ? null : commit); // En un clon superficial, sin padre no quiere decir que sea el primero.
-  return start && start !== head ? start : null;
 }
 
 function reviewTasks(tasks) {
@@ -303,6 +307,26 @@ function reviewDesign(design, scope, { files, sensible }) {
   return fail('change.design', `${sensitive} tiene que ver con ${sensitiveZone(sensitive, sensible)} y design.md falta o está sin rellenar.`, 'Escribe en design.md qué puede salir mal y cómo se deshace.');
 }
 
+/** Un hallazgo de la compuerta como resultado del cierre. */
+function reviewFinding({ accion, archivo, arregla, codigo, salida, texto }, { pending, root }) {
+  const id = `gate.${codigo}`;
+  if (codigo === 'GATE_REQUEST_LOST') {
+    return fail(id, texto, 'Devuelve la línea a «## Pedido». Si la persona ya no lo quiere, márcala (descartado: motivo).', { archivo });
+  }
+  if (ASKS_PERSON.has(codigo)) {
+    const line = codigo === 'GATE_REQUEST_DROPPED' && parseProposal(readText(root, archivo) ?? '').requests
+      .find((request) => request.dropped && texto.includes(`: ${request.id} descartado:`));
+    const cause = line ? `${texto} La línea dice: ${line.text}` : texto;
+    return arregla && pending.includes(archivo)
+      ? fail(id, cause, 'pregunta a la persona: ¿está de acuerdo? Si sí, haz commit y repite; si no, devuélvelo.', { archivo })
+      : warn(id, cause, 'pregunta a la persona: ¿está de acuerdo? Si no, devuélvelo. No impide cerrar.', { archivo });
+  }
+  if (!arregla) return warn(id, texto, 'Míralo; no impide cerrar.', { archivo });
+  // --base es una opción de `project-os gate`; aquí la rama principal se declara.
+  const action = accion.replace(/[^.]*--base[^.]*\.$/, '').trim() || 'Escribe en .project-os/gate.json: "rama": la rama de la que sale este trabajo.';
+  return fail(id, texto, `${arregla === 'persona' ? 'pregunta a la persona: ' : ''}${action}`, { archivo, salida });
+}
+
 async function archiveReport({ change, root, runLocal, runner }) {
   const folder = `openspec/changes/${change}`;
   const proposal = readText(root, `${folder}/proposal.md`);
@@ -321,10 +345,15 @@ async function archiveReport({ change, root, runLocal, runner }) {
     ...reviewSecrets('change.secrets', documents),
   ];
   if (work) {
-    results.push(pass('change.base', `Comparo con ${work.from}.`), reviewDesign(readText(root, `${folder}/design.md`), parseProposal(proposal).scope, work));
-    if (work.start && !work.committed) {
+    results.push(work.hidden
+      ? fail('change.base', 'Este clon es superficial y no muestra qué había antes de este cambio.', 'Ejecuta `git fetch --unshallow` y repite.')
+      : pass('change.base', `Comparo con ${work.from}.`), reviewDesign(readText(root, `${folder}/design.md`), parseProposal(proposal).scope, work));
+    if (work.start && work.pending.length > 0) {
       results.push(fail('change.uncommitted', 'En la rama principal solo reviso lo que tiene commit, y hay trabajo sin guardar.', 'Haz commit o apártalo, y repite.'));
     }
+    results.push(...work.behind.map(({ text }) => (
+      fail('gate.GATE_REQUEST_BEHIND', `${work.main} tiene un pedido de «${change}» que aquí falta: ${text}.`, `trae ${work.main} con \`git merge ${work.main}\` y repite.`)
+    )));
   }
   if (debtConfigured(root)) {
     results.push(...preArchiveGate({ change, root }).map(({ id, recovery, status, summary }) => (
@@ -341,13 +370,9 @@ async function archiveReport({ change, root, runLocal, runner }) {
   // Las pruebas pueden tardar: solo corren si lo demás ya está bien.
   const run = results.every(({ status }) => status === 'PASS');
   const gate = await runGate({ base: work?.start ?? null, changeId: change, run, targetRoot: root });
-  for (const { accion, archivo, arregla, codigo, salida, texto } of gate.fallas) {
-    // --base es una opción de `project-os gate`; aquí la rama principal se declara.
-    const action = accion.replace(/[^.]*--base[^.]*\.$/, '').trim() || 'Escribe en .project-os/gate.json: "rama": la rama de la que sale este trabajo.';
-    results.push(fail(`gate.${codigo}`, texto, `${arregla === 'persona' ? 'pregunta a la persona: ' : ''}${action}`, { archivo, salida }));
-  }
-  results.push(...gate.avisos.map(({ archivo, codigo, texto }) => warn(`gate.${codigo}`, texto, 'Míralo; no impide cerrar.', { archivo })));
-  if (run && gate.fallas.length === 0) {
+  const findings = [...gate.fallas, ...gate.avisos].map((finding) => reviewFinding(finding, { pending: work?.pending ?? [], root }));
+  results.push(...findings);
+  if (run && findings.every(({ status }) => status !== 'FAIL')) {
     results.push(pass('gate.closure', `La compuerta pasa${gate.corrio.length > 0 ? ` y corrió ${gate.corrio.join(', ')}` : ''}.`));
   }
   if (!run) results.push(warn('gate.not-run', 'No corrí las pruebas del proyecto.', 'Corrige lo anterior y repite.'));

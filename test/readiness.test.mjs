@@ -17,7 +17,7 @@ for (const name of Object.keys(process.env)) if (/^(?:GIT_|NODE_TEST_CONTEXT$)/.
 
 const OPENSPEC = 'node_modules/@fission-ai/openspec';
 const CHANGE = 'openspec/changes/carrito';
-const TEST_FILE = "import test from 'node:test';\n\ntest('suma dos productos', () => {});\n";
+const TEST_FILE = "import assert from 'node:assert';\nimport test from 'node:test';\n\ntest('suma dos productos', () => { assert.equal(1 + 1, 2); });\n";
 const PROPOSAL = '## Why\nHace falta un total.\n\n## Pedido\n- P1: «un carrito que sume»\n\n## Alcance\n- `src/cart`\n- `test/cart.test.js`\n\n## Criterios\n- Muestra el total.\n\n## Qué no\n- Descuentos.\n';
 const SPEC = '## ADDED Requirements\n\n### Requirement: Total\nThe cart SHALL show the total.\n\n#### Scenario: Two products (P1)\n- **WHEN** there are two products\n- **THEN** it shows the total\n- **PRUEBA** `test/cart.test.js` :: suma dos productos\n';
 let count = 0;
@@ -392,6 +392,23 @@ test('un cambio propuesto en el primer commit se cierra en la rama principal', a
   expectPass(await web.close());
 });
 
+test('una rama recién abierta se compara con la principal, no con lo que otros hicieron antes', async () => {
+  const web = project();
+  web.git('checkout', '-q', 'main');
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL);
+  web.commit();
+  web.write('src/otro/extra.js', 'export const x = 1;\n'.repeat(300));
+  web.commit();
+  web.git('checkout', '-q', '-b', 'nueva');
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC);
+  web.write(`${CHANGE}/tasks.md`, '- [x] 1.1 Total\n');
+  web.write('src/cart/total.js', 'export const total = (items) => items.length;\n');
+  web.write('test/cart.test.js', TEST_FILE);
+  expectPass(await web.close());
+  web.commit();
+  expectPass(await web.close());
+});
+
 test('si no se sabe cuál es la rama principal, dice dónde escribirla y no nombra una opción que no existe', async () => {
   const web = finished();
   web.git('branch', '-m', 'main', 'produccion');
@@ -411,7 +428,7 @@ test('si no se sabe cuál es la rama principal, dice dónde escribirla y no nomb
 
 test('tareas pendientes, escenarios incompletos y specs inválidas fallan sin esperar a las pruebas', async () => {
   const web = finished();
-  web.write('test/cart.test.js', TEST_FILE.replace('{}', '{ throw new Error(); }'));
+  web.write('test/cart.test.js', TEST_FILE.replace('2);', '3);'));
   web.write(`${CHANGE}/tasks.md`, '- [x] 1.1 Total\n  - [ ] 1.2 Falta esto\n');
   const pending = await web.close();
   expectFail(pending, 'change.tasks');
@@ -466,25 +483,109 @@ test('el cierre revisa el cambio pedido aunque la rama no toque su carpeta', asy
   assert.match(find(report, 'gate.GATE_CLOSURE').cause, /P2 no tiene ningún escenario/);
 });
 
-test('descartar un pedido lo decide la persona y un clon superficial dice cómo completarlo', async () => {
-  const two = PROPOSAL.replace('sume»\n', 'sume»\n- P2: «que recuerde lo elegido»\n');
-  const web = finished({ [`${CHANGE}/proposal.md`]: two });
-  web.write(`${CHANGE}/proposal.md`, two.replace('- P2:', '- P2 (descartado: no hace falta):'));
-  const dropped = await web.close();
-  expectFail(dropped, 'gate.GATE_REQUEST_DROPPED');
-  assert.match(find(dropped, 'gate.GATE_REQUEST_DROPPED').cause, /P2 descartado: no hace falta/);
-  assert.match(find(dropped, 'gate.GATE_REQUEST_DROPPED').remediation, /^pregunta a la persona: /);
-  web.commit();
-  const decided = await web.close();
-  expectPass(decided);
-  assert.equal(find(decided, 'gate.GATE_REQUEST_DROPPED').status, 'WARN');
+const TWO = PROPOSAL.replace('sume»\n', 'sume»\n- P2: «que recuerde lo elegido»\n');
+const SPEC_TWO = SPEC.replace('(P1)', '(P1, P2)');
 
+test('lo que cambia un pedido, una prueba o un comando frena sin commit y con commit queda a la vista', async () => {
+  const suite = { 'test/viejas.test.js': "import test from 'node:test';\n\ntest('una', () => {});\n" };
+  const scripts = (value) => (web) => web.write('package.json', { ...JSON.parse(readFileSync(path.join(web.root, 'package.json'), 'utf8')), scripts: value });
+  await Promise.all([
+    ['GATE_REQUEST_CHANGED', (web) => web.write(`${CHANGE}/proposal.md`, TWO.replace('recuerde lo elegido', 'avise')), /P2: «que recuerde lo elegido»/, /P2: «que avise»/],
+    ['GATE_REQUEST_DROPPED', (web) => web.write(`${CHANGE}/proposal.md`, TWO.replace('- P2:', '- P2 (descartado: no hace falta):')), /«que recuerde lo elegido»/, /P2 descartado: no hace falta/],
+    ['GATE_TEST_REDUCED', (web) => web.remove('test/viejas.test.js'), /Se quitó la prueba «una»/, /viejas\.test\.js/],
+    ['GATE_SCRIPT_CHANGED', scripts({ test: 'node --test test/cart.test.js' }), /de node --test a/, /a node --test test\/cart/],
+  ].map(async ([code, change, before, after]) => {
+    const web = finished({ ...suite, [`${CHANGE}/proposal.md`]: TWO });
+    web.write(`${CHANGE}/proposal.md`, TWO);
+    web.write(`${CHANGE}/specs/cart/spec.md`, SPEC_TWO);
+    change(web);
+    const pending = await web.close();
+    expectFail(pending, `gate.${code}`);
+    assert.match(find(pending, `gate.${code}`).remediation, /^pregunta a la persona: .*haz commit y repite/);
+    assert.equal(find(pending, 'gate.closure'), undefined);
+    web.commit();
+    const reports = [await web.close()];
+    web.git('checkout', '-q', 'main');
+    web.git('merge', '-q', '--no-ff', 'trabajo', '-m', 'm');
+    reports.push(await web.close());
+    for (const report of reports) {
+      expectPass(report);
+      const { cause, remediation, status } = find(report, `gate.${code}`);
+      assert.equal(status, 'WARN');
+      assert.match(cause, before);
+      assert.match(cause, after);
+      assert.match(remediation, /^pregunta a la persona: /);
+    }
+  }));
+});
+
+test('un pedido que desaparece impide cerrar aunque tenga commit, y el mensaje dice cómo salir', async () => {
+  const web = finished();
+  web.write(`${CHANGE}/proposal.md`, TWO);
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC_TWO);
+  web.commit();
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL);
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC);
+  web.commit();
+  const inBranch = await web.close();
+  web.git('checkout', '-q', 'main');
+  web.git('merge', '-q', '--no-ff', 'trabajo', '-m', 'm');
+  for (const report of [inBranch, await web.close()]) {
+    expectFail(report, 'gate.GATE_REQUEST_LOST');
+    assert.match(find(report, 'gate.GATE_REQUEST_LOST').cause, /P2: «que recuerde lo elegido»/);
+    assert.match(find(report, 'gate.GATE_REQUEST_LOST').remediation, /devuelve la línea .* \(descartado: motivo\)/i);
+  }
+  web.write(`${CHANGE}/proposal.md`, TWO.replace('- P2:', '- P2 (descartado: ya no):'));
+  web.commit();
+  const back = await web.close();
+  expectPass(back);
+  assert.equal(find(back, 'gate.GATE_REQUEST_DROPPED').status, 'WARN');
+});
+
+test('un pedido que la persona agregó en la rama principal impide cerrar hasta traerlo', async () => {
+  const web = project({ [`${CHANGE}/proposal.md`]: PROPOSAL });
+  for (const [file, text] of [[`${CHANGE}/specs/cart/spec.md`, SPEC], [`${CHANGE}/tasks.md`, '- [x] 1.1 Total\n'], ['src/cart/total.js', 'export const total = 1;\n'], ['test/cart.test.js', TEST_FILE]]) web.write(file, text);
+  web.commit();
+  web.git('checkout', '-q', 'main');
+  web.write(`${CHANGE}/proposal.md`, TWO);
+  web.commit();
+  web.git('checkout', '-q', 'trabajo');
+  const behind = async () => {
+    const report = await web.close();
+    expectFail(report, 'gate.GATE_REQUEST_BEHIND');
+    assert.match(find(report, 'gate.GATE_REQUEST_BEHIND').cause, /P2: «que recuerde lo elegido»/);
+    assert.match(find(report, 'gate.GATE_REQUEST_BEHIND').remediation, /git merge main/);
+  };
+  await behind();
+  // Tampoco se cuela en una rama que ya se unió y se quedó atrás.
+  web.git('checkout', '-q', 'main');
+  web.git('merge', '-q', 'trabajo', '-m', 'm');
+  web.git('checkout', '-q', 'trabajo');
+  await behind();
+  web.git('merge', '-q', 'main');
+  const merged = await web.close();
+  expectFail(merged, 'gate.GATE_CLOSURE');
+  assert.match(find(merged, 'gate.GATE_CLOSURE').cause, /P2 no tiene ningún escenario/);
+});
+
+test('un clon superficial dice cómo completarlo', async () => {
+  const web = finished();
+  web.commit();
   const shallow = `${web.root}-superficial`;
   web.git('clone', '-q', '--depth', '1', pathToFileURL(web.root).href, shallow);
   const report = await web.close({ target: shallow });
   assert.ok(failures(report).includes('gate.GATE_SHALLOW'), JSON.stringify(report.results, null, 1));
   assert.match(find(report, 'gate.GATE_SHALLOW').remediation, /git fetch --unshallow/);
   assert.doesNotMatch(find(report, 'gate.GATE_SHALLOW').remediation, /--base/);
+
+  // Con un commit más encima, lo anterior sigue sin verse.
+  const git = (...args) => assert.equal(spawnSync('git', ['-C', shallow, '-c', 'user.email=t@example.test', '-c', 'user.name=t', ...args]).status, 0);
+  writeFileSync(path.join(shallow, 'src/cart/total.js'), 'export const total = () => 0;\n');
+  git('add', '-A');
+  git('commit', '-qm', 'c');
+  const later = await web.close({ target: shallow });
+  assert.equal(find(later, 'change.base').status, 'FAIL');
+  assert.match(find(later, 'change.base').remediation, /git fetch --unshallow/);
 });
 
 test('otro cambio solo propuesto en la misma rama no impide cerrar', async () => {
@@ -492,16 +593,6 @@ test('otro cambio solo propuesto en la misma rama no impide cerrar', async () =>
   web.write('openspec/changes/otro/proposal.md', PROPOSAL.replace('un carrito que sume', 'un descuento'));
   expectPass(await web.close());
   expectFail(await web.close({ change: 'otro' }), 'change.tasks', 'change.openspec', 'gate.GATE_CLOSURE');
-});
-
-test('quitar una prueba espera a la persona hasta el commit y después queda a la vista', async () => {
-  const web = finished();
-  web.write('test/viejas.test.js', "import test from 'node:test';\n\ntest('una', () => {});\n");
-  expectFail(await web.close(), 'gate.GATE_TEST_REDUCED');
-  web.commit();
-  const report = await web.close();
-  expectPass(report);
-  assert.equal(find(report, 'gate.GATE_TEST_REDUCED').status, 'WARN');
 });
 
 test('no aprueba si no puede evaluar: cambio ausente, sin git o sin OpenSpec local', async () => {
