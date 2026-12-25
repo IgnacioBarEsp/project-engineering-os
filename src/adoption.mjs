@@ -1,8 +1,11 @@
-import { lstat, open, readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { isUtf8 } from 'node:buffer';
+import { lstat, open, readFile, readdir, realpath } from 'node:fs/promises';
+import { relative, resolve } from 'node:path';
+import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME, WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
-import { normalizeRelativePath, resolveInside } from './paths.mjs';
+import { normalizeRelativePath, pathExists, resolveInside } from './paths.mjs';
+import { isGitSymlink } from './preflight.mjs';
 
 const MAX_CONSENT_BYTES = 64 * 1024;
 const MAX_CONSENT_ENTRIES = 256;
@@ -55,14 +58,24 @@ export async function readAdoptionConsent(file) {
 export async function assertAdoptionPath(targetRoot, target) {
   const absolute = resolveInside(targetRoot, target, 'adopción');
   let cursor = resolve(targetRoot);
+  let linked = false;
   for (const segment of [null, ...target.split('/')]) {
     if (segment !== null) cursor = resolve(cursor, segment);
     const stats = await lstat(cursor);
-    if (stats.isSymbolicLink() || (cursor === absolute && (!stats.isFile() || stats.nlink !== 1))) {
-      throw new ConstructorError('ADOPTION_LINK_UNSAFE', `La adopción de ${target} requiere un archivo regular sin enlaces.`, {
-        remediation: 'Selecciona un archivo independiente y vuelve a revisar el plan.',
-      });
-    }
+    linked ||= stats.isSymbolicLink() || (cursor === absolute && (!stats.isFile() || stats.nlink !== 1));
+  }
+  if (linked || isGitSymlink(targetRoot, target)) {
+    // Editar un enlace que Windows muestra como archivo no lo convierte: Git conserva el modo hasta quitarlo.
+    throw new ConstructorError('ADOPTION_LINK_UNSAFE', `${target} es un enlace a otro archivo.`, {
+      remediation: `${linked ? 'Reemplázalo por un archivo normal' : `Quítalo con \`git rm ${target}\`, haz un commit`} y repite el comando. No se escribió nada.`,
+    });
+  }
+  // Sin distinguir mayúsculas, escribir en `target` le cambiaría el nombre al archivo del proyecto.
+  const actual = relative(await realpath(targetRoot), await realpath(absolute)).replaceAll('\\', '/');
+  if (actual !== target) {
+    throw new ConstructorError('ADOPTION_NAME_CASE', `Tu archivo se llama ${actual} y PEOS usa ${target}.`, {
+      remediation: `Ejecuta \`git mv ${actual} ${target}\`, haz un commit y repite el comando. No se escribió nada.`,
+    });
   }
 }
 
@@ -78,4 +91,298 @@ export async function verifyAdoptionGuards(targetRoot, guards = []) {
       remediation: 'Conserva tus archivos y vuelve a revisar sus rutas y hashes antes de continuar.',
     });
   }
+}
+
+// Marcas del bloque que PEOS mantiene dentro de un Markdown del proyecto.
+export const ADOPTED_SECTION = Object.freeze({
+  end: '<!-- project-os:end -->',
+  start: '<!-- project-os:start (generado: escribe fuera de este bloque) -->',
+});
+const FOREIGN_LOCKS = Object.freeze({
+  'bun.lock': 'bun',
+  'bun.lockb': 'bun',
+  'pnpm-lock.yaml': 'pnpm',
+  'yarn.lock': 'yarn',
+});
+const TOOLCHAIN_ROOT = '.project-os/toolchain';
+export const DOCS = 'https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs';
+const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
+
+function parseManifest(content) {
+  try {
+    const manifest = JSON.parse(content.toString('utf8'));
+    const sections = ['scripts', 'overrides', ...DEPENDENCY_FIELDS];
+    const wrong = [manifest, ...sections.filter((field) => manifest?.[field] !== undefined).map((field) => manifest[field])]
+      .some((value) => value === null || typeof value !== 'object' || Array.isArray(value));
+    if (!wrong) return manifest;
+    throw new Error('El archivo y sus secciones de scripts y dependencias deben ser objetos.');
+  } catch (error) {
+    throw new ConstructorError('ADOPTION_PACKAGE_INVALID', 'Tu package.json no se puede leer; no se escribió nada.', {
+      cause: error,
+      details: error.message,
+      remediation: 'Corrige el JSON de package.json, guárdalo en UTF-8 sin BOM y vuelve a ejecutar el comando.',
+    });
+  }
+}
+
+// packageManager manda; después el lock. Un package-lock.json gana a un lock viejo de otro gestor.
+function detectManager(names, declared) {
+  const foreign = names.includes('package-lock.json') ? undefined : names.find((name) => Object.hasOwn(FOREIGN_LOCKS, name));
+  return /^(npm|pnpm|yarn|bun)@/.exec(declared)?.[1] ?? FOREIGN_LOCKS[foreign] ?? 'npm';
+}
+
+// Cómo restaurar las herramientas locales sin tocar el gestor de paquetes del proyecto.
+export async function toolchainRecovery(targetRoot, location) {
+  if (location?.isolated) return `Ejecuta \`npm ci --ignore-scripts --prefix ${location.relative}\` fuera del doctor.`;
+  const names = await readdir(targetRoot);
+  const manager = detectManager(names, await readFile(resolve(targetRoot, 'package.json'), 'utf8')
+    .then((text) => JSON.parse(text).packageManager).catch(() => undefined));
+  if (manager !== 'npm') {
+    return `Tu proyecto usa ${manager}: no ejecutes npm en la raíz. Instala las herramientas de PEOS aparte: ${DOCS}/ISOLATED_TOOLCHAIN.md`;
+  }
+  return `Ejecuta \`npm ${names.includes('package-lock.json') ? 'ci' : 'install'}\` en la raíz, fuera del doctor.`;
+}
+
+export async function startAdoption(targetRoot) {
+  const names = await readdir(targetRoot);
+  const own = names.includes('package.json')
+    ? parseManifest(await readFile(resolveInside(targetRoot, 'package.json')))
+    : {};
+  const manager = detectManager(names, own.packageManager);
+  return {
+    biome: names.find((name) => /^biome\.jsonc?$/.test(name)) ?? null,
+    eslint: names.find((name) => /^eslint\.config\./.test(name)) ?? null,
+    files: {},
+    generatedGlobs: [],
+    manager,
+    next: `${manager} install`,
+    notes: names.includes('.pnp.cjs')
+      ? ['Tu proyecto usa Plug\'n\'Play: antes del paso 2, agrega pnpIgnorePatterns: ["./.project-os/**"] a .yarnrc.yml y ejecuta yarn install.']
+      : [],
+    prettier: names.some((name) => /^\.prettier(?:rc|ignore)|^prettier\.config\./.test(name))
+      || ['prettier' in own, ...DEPENDENCY_FIELDS.map((field) => 'prettier' in (own[field] ?? {}))].includes(true),
+    sharesDocs: names.includes('docs'),
+    toolchainRoot: null,
+  };
+}
+
+// El wrapper y doctor exigen un lock de npm. Con otro gestor, las herramientas van en su propia carpeta y
+// package.json solo recibe scripts.
+export function isolateToolchain(adoption, entries, configuration) {
+  const seed = (target) => entries.find((entry) => entry.target === target).content;
+  const { scripts: _scripts, ...manifest } = JSON.parse(seed('package.json').toString('utf8'));
+  const json = (value) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`, 'utf8');
+  adoption.files[`${TOOLCHAIN_ROOT}/package.json`] = json(manifest);
+  adoption.files[`${TOOLCHAIN_ROOT}/package-lock.json`] = seed('package-lock.json');
+  adoption.notes.push(
+    `Tu proyecto usa ${adoption.manager}: las herramientas de PEOS se instalan aparte, en ${TOOLCHAIN_ROOT}, con npm. No se escribe un package-lock.json en la raíz.`,
+    'No se agregó el workflow project-constructor de GitHub, y `project-os upgrade` todavía falla: esperan package-lock.json en la raíz.',
+  );
+  return {
+    configuration: { ...configuration, toolchainRoot: TOOLCHAIN_ROOT },
+    entries: entries.map((entry) => (entry.target === CONFIG_RELATIVE_PATH
+      ? { ...entry, content: json({ ...JSON.parse(entry.content.toString('utf8')), toolchainRoot: TOOLCHAIN_ROOT }) }
+      : entry)),
+  };
+}
+
+// Reformatear los archivos de PEOS los convierte en conflictos para sync y rollback.
+export function protectFromFormatters(adoption, items) {
+  const own = items.filter(({ stateRecord, target }) => !['.gitignore', 'package.json'].includes(target)
+    && (['constructor', 'human-overlay'].includes(stateRecord?.owner) || stateRecord?.seeded === true));
+  const paths = (pattern, list) => [...new Set(list.map(({ target }) => pattern.exec(target)?.[0] ?? target))].sort();
+  if (adoption.prettier) {
+    // Un Markdown compartido no va en la lista: su bloque ya lleva prettier-ignore.
+    const listed = paths(/^(?:\.project-[^/]+|docs\/engineering)\//, own.filter(({ stateRecord }) => stateRecord.owner !== 'human-overlay'));
+    adoption.files['.prettierignore'] = (content) => (content.includes('# project-os:start') ? content : appendText(content, [
+      ...(content.length > 0 ? [''] : []),
+      '# project-os:start (archivos de PEOS: si se reformatean, sync y rollback se detienen)',
+      ...[...listed, ...adoption.generatedGlobs, '.*/skills/openspec-*/'].map((target) => `/${target}`),
+      '# project-os:end',
+    ].join('\n')));
+  }
+  if (adoption.eslint) {
+    adoption.notes.push(`Si tus reglas de ESLint usan tipos, agrega en ${adoption.eslint}: globalIgnores(['.project-*']). Se importa de 'eslint/config'.`);
+  }
+  if (adoption.biome) {
+    const excluded = paths(/^(?:docs\/engineering|[^/]+)(?=\/)/, own).map((target) => `"!${target}"`);
+    adoption.notes.push(`Biome revisaría los archivos de PEOS. En ${adoption.biome}, dentro de "files", deja: "includes": ["**", ${excluded.join(', ')}]`);
+  }
+}
+
+// Ubica los miembros del objeto que abre en `from`. El texto ya pasó por JSON.parse.
+function objectMembers(text, from) {
+  const tokens = /"(?:[^"\\]|\\.)*"|[{}[\]:,]|[^\s{}[\]:,"]+/g;
+  const members = new Map();
+  let depth = 0;
+  let end = from + 1;
+  let key = null;
+  let value = null;
+  tokens.lastIndex = from;
+  for (;;) {
+    const { 0: token, index } = tokens.exec(text);
+    const closes = token === '}' || token === ']';
+    if (depth === 1 && (closes || token === ',')) {
+      if (key !== null) members.set(key, value);
+      if (closes) return { close: index, end, members };
+      key = null;
+      value = null;
+    } else if (depth === 1 && key === null) {
+      key = JSON.parse(token);
+    } else if (depth === 1 && value === null && token !== ':') {
+      value = index;
+    }
+    if (token === '{' || token === '[') depth += 1;
+    if (closes) depth -= 1;
+    end = tokens.lastIndex;
+  }
+}
+
+// Inserta al final de un objeto sin reescribir lo demás: ni sangría, ni orden, ni listas en una línea.
+function insertMembers(text, from, additions, depth) {
+  const eol = /\r?\n/.exec(text.trim())?.[0] ?? '';
+  const indent = eol && (/\n([ \t]*)"/.exec(text)?.[1] ?? '  ');
+  const line = eol + indent.repeat(depth);
+  const { close, end, members } = objectMembers(text, from);
+  const added = Object.entries(additions).map(([key, value]) => (
+    `${line}${JSON.stringify(key)}:${eol && ' '}${JSON.stringify(value, null, indent).replaceAll('\n', line)}`
+  )).join(',');
+  return members.size > 0
+    ? `${text.slice(0, end)},${added}${text.slice(end)}`
+    : `${text.slice(0, from + 1)}${added}${eol}${eol && indent.repeat(depth - 1)}${text.slice(close)}`;
+}
+
+function adoptManifest(content, seedContent, adoption) {
+  const own = parseManifest(content);
+  const seed = JSON.parse(seedContent.toString('utf8'));
+  const direct = Object.assign({}, ...[...DEPENDENCY_FIELDS].reverse().map((field) => own[field]));
+  const isolated = adoption.toolchainRoot;
+  const additions = { scripts: {}, devDependencies: {}, overrides: {} };
+
+  for (const [name, value] of Object.entries(seed.scripts ?? {})) {
+    const command = isolated
+      ? value.replace(/^project-os /, `node ./${isolated}/node_modules/${PACKAGE_NAME}/bin/project-os.mjs `)
+        .replaceAll('npm run ', `${adoption.manager} run `)
+      : value;
+    if (!Object.hasOwn(own.scripts ?? {}, name)) additions.scripts[name] = command;
+    else if (own.scripts[name] !== command) {
+      adoption.notes.push(`Se conserva tu script "${name}". El de PEOS no se agregó: ${command}`);
+    }
+  }
+  for (const [name, version] of Object.entries(isolated ? {} : seed.devDependencies ?? {})) {
+    if (!Object.hasOwn(direct, name)) additions.devDependencies[name] = version;
+    else if (direct[name] !== version) {
+      adoption.notes.push(`Se conserva tu ${name} ${direct[name]}. PEOS se prueba con ${version}.`);
+    }
+  }
+  for (const [name, version] of Object.entries(isolated ? {} : seed.overrides ?? {})) {
+    const current = own.overrides?.[name];
+    if (Object.hasOwn(direct, name)) {
+      // npm rechaza forzar un paquete del que el proyecto depende directamente (EOVERRIDE).
+      adoption.notes.push(`Tu proyecto ya declara ${name} ${direct[name]}; PEOS recomienda ${version} por seguridad.`);
+    } else if (current === undefined) {
+      additions.overrides[name] = version;
+    } else if (current !== version) {
+      adoption.notes.push(`Se conserva tu versión forzada de ${name}. PEOS recomienda ${version} por seguridad.`);
+    }
+  }
+
+  let text = content.toString('utf8');
+  for (const [section, members] of Object.entries(additions)) {
+    if (Object.keys(members).length === 0) continue;
+    const root = text.indexOf('{');
+    const start = objectMembers(text, root).members.get(section);
+    text = start === undefined
+      ? insertMembers(text, root, { [section]: members }, 1)
+      : insertMembers(text, start, members, 2);
+  }
+  return Buffer.from(text, 'utf8');
+}
+
+function appendText(content, added) {
+  const eol = content.includes('\r\n') ? '\r\n' : '\n';
+  const open = content.length > 0 && content.at(-1) !== 0x0a ? '\n' : '';
+  return Buffer.concat([content, Buffer.from(`${open}${added}\n`.replaceAll('\n', eol), 'utf8')]);
+}
+
+function adoptGitignore(content, seedContent, adoption) {
+  // `/node_modules` no cubre la carpeta de herramientas separada.
+  const plain = (line) => line.trim().replace(adoption.toolchainRoot ? /\/$/ : /^\/|\/$/g, '');
+  const own = new Set(content.toString('utf8').split('\n').map(plain));
+  const missing = seedContent.toString('utf8').split('\n')
+    .filter((line) => /^(?:node_modules|\.project-constructor)\//.test(line) && !own.has(plain(line)));
+  return missing.length === 0 ? content : appendText(content, missing.join('\n'));
+}
+
+const MERGERS = Object.freeze({ '.gitignore': adoptGitignore, 'package.json': adoptManifest });
+
+export function adoptProjectFile(target, content, seedContent, adoption) {
+  if (!Object.hasOwn(MERGERS, target)) return content;
+  assertUtf8(target, content);
+  return MERGERS[target](content, seedContent, adoption);
+}
+
+export function appendManagedBlock(target, content, block) {
+  assertUtf8(target, content);
+  return appendText(content, content.length > 0 ? `\n${block}` : block);
+}
+
+function assertUtf8(target, content) {
+  if (isUtf8(content)) return;
+  throw new ConstructorError('ADOPTION_ENCODING_UNSUPPORTED', `${target} no está guardado en UTF-8; no se escribió nada.`, {
+    remediation: `Guarda ${target} en UTF-8 y vuelve a ejecutar el comando.`,
+  });
+}
+
+// Lo que empieza a actuar por su cuenta en GitHub no debe descubrirse después.
+function activeSurfaces(created, { sharesDocs }) {
+  const templates = created.filter((target) => /^\.github\/(?:ISSUE_TEMPLATE\/|PULL_REQUEST)/.test(target));
+  return [
+    created.includes(WORKFLOW_RELATIVE_PATH)
+      ? 'GitHub ejecutará el workflow project-constructor en los PR que toquen archivos de PEOS o package.json.' : null,
+    templates.length > 0
+      ? 'Los issues y PR nuevos usarán las plantillas de PEOS, y GitHub dejará de ofrecer issues en blanco.' : null,
+    sharesDocs && created.some((target) => target.startsWith('docs/'))
+      ? 'Si publicas un sitio desde docs/, también publicará docs/engineering/.' : null,
+  ].filter(Boolean);
+}
+
+export function adoptionText({ adoption, dryRun = false, plan, transaction }) {
+  const targets = (name) => plan.operations.filter((item) => item.operation === name).map((item) => item.target);
+  const created = targets('create').filter((target) => target !== '.prettierignore');
+  const folders = new Map();
+  for (const target of created) {
+    const folder = target.includes('/') ? `${target.split('/')[0]}/` : target;
+    folders.set(folder, (folders.get(folder) ?? 0) + 1);
+  }
+  const changed = plan.hasDrift || Boolean(transaction?.transactionId);
+  const lines = [
+    dryRun ? 'Plan para agregar PEOS. No se escribió nada.'
+      : changed ? 'PEOS quedó agregado a tu proyecto.' : 'PEOS ya estaba agregado. No se escribió nada.',
+  ];
+  if (created.length > 0) {
+    lines.push('', `Archivos nuevos (${created.length}): ${[...folders].map(([name, count]) => (
+      count > 1 ? `${name} ${count}` : name)).join(' · ')}`);
+  }
+  if (targets('adopt').length > 0) lines.push('', `Sin tocar: ${targets('adopt').join(' · ')}`);
+  for (const item of plan.operations.filter(({ operation, target }) => (
+    ['conflict', 'update'].includes(operation) || (operation === 'create' && target === '.prettierignore')))) {
+    lines.push('', item.operation === 'conflict' ? `Conflicto en ${item.target}: ${item.reason}`
+      : !dryRun && item.diff.includes(ADOPTED_SECTION.start)
+        ? `${item.target}: tu texto queda igual; el bloque de PEOS va entre sus marcas (${item.diff.match(/^\+(?!\+\+)/gm).length} líneas).`
+        : item.diff);
+  }
+  const notes = [...adoption.notes, ...activeSurfaces(created, adoption)];
+  if (changed && notes.length > 0) lines.push('', 'Avisos:', ...notes.map((note) => `- ${note}`));
+  if (changed && !dryRun) {
+    const run = `${adoption.manager} run`;
+    lines.push(
+      '',
+      'Revisa con `git status` y `git diff`.',
+      `Falta: 1) ${adoption.next} 2) ${run} openspec:init 3) ${run} project-os:opsx:adapt 4) ${run} project-os:check 5) guarda todo con un commit.`,
+      `Guía: ${DOCS}/EXISTING_PROJECTS.md`,
+      `Para deshacer: npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} rollback --target . --transaction ${transaction.transactionId}`,
+    );
+  }
+  return `${lines.join('\n')}\n`;
 }
