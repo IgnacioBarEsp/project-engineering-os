@@ -11,8 +11,9 @@ Refs [#251](https://github.com/IgnacioBarEsp/project-engineering-os/issues/251),
 ## What Changes
 
 - `opsx-adapt` y `opsx-check` ignoran una carpeta de transacción sin journal, aunque tenga copias, y no la borran.
-- Con un journal ilegible se detienen y dicen qué carpeta mover y qué orden ejecutar.
-- Los consejos de `opsx-check` usan `npm run project-os:opsx:adapt`, que existe en todo proyecto con PEOS.
+- Si no se puede revertir (journal ilegible, copia dañada o archivo editado), se detienen sin cambiar nada y dicen qué carpeta mover antes de repetir la orden.
+- `opsx-adapt` retira los temporales de PEOS que un corte dejó junto a los archivos generados.
+- Los consejos de `opsx-check` y `doctor` nombran `project-os` o un script de PEOS, no un ejecutable que no existe.
 
 ## Capabilities
 
@@ -22,4 +23,4 @@ Refs [#251](https://github.com/IgnacioBarEsp/project-engineering-os/issues/251),
 
 ## Impact
 
-`src/opsx-adapt.mjs` y `src/opsx-check.mjs`. No cambia el formato del journal.
+`src/opsx-adapt.mjs`, `src/opsx-check.mjs` y un consejo de `src/doctor.mjs`. No cambia el formato del journal.

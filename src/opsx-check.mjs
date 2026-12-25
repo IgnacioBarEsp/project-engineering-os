@@ -26,20 +26,23 @@ import { readInstalledState } from './state.mjs';
 import { inspectLocalPackage, PINNED_OPENSPEC_VERSION, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 export const OPSX_CONTRACT_PATH = '.project-os/openspec-ownership.json';
-const ADAPT_RECOVERY = 'Ejecute `npm run project-os:opsx:adapt`.';
+const ADAPT_RECOVERY = 'Ejecute `project-os opsx-adapt --target .` (con los scripts de PEOS, `npm run project-os:opsx:adapt`).';
 const LOCAL_OPEN_SPEC = 'node ./.project-constructor/openspec.mjs';
 const REQUIRED_WORKFLOWS = Object.freeze(['apply', 'archive', 'propose']);
 
 export const ACTIVE_STATUSES = new Set(['applying', 'failed', 'rolling-back']);
 const TERMINAL_STATUSES = new Set(['completed', 'rolled-back']);
 
+// Mover la carpeta basta: opsx-adapt recalcula sus cambios sobre los archivos que encuentre.
+export const opsxRecovery = (transactionId) => (
+  `Mueva ${OPSX_TRANSACTIONS_RELATIVE_PATH}/${transactionId} fuera de ${OPSX_TRANSACTIONS_RELATIVE_PATH} y repita la misma orden.`
+);
+
 // opsx-adapt y opsx-check leen el journal con esta misma función. Devuelve null si no existe: antes de guardarlo
 // solo se escriben copias, así que esa transacción no cambió ningún archivo del proyecto.
 export async function readOpsxJournal(targetRoot, transactionId) {
-  const folder = `${OPSX_TRANSACTIONS_RELATIVE_PATH}/${transactionId}`;
-  const relative = `${folder}/journal.json`;
-  // Mover la carpeta basta: opsx-adapt recalcula sus cambios sobre los archivos que encuentre.
-  const remediation = `Mueva ${folder} fuera de ${OPSX_TRANSACTIONS_RELATIVE_PATH} y ejecute \`npm run project-os:opsx:adapt\`.`;
+  const relative = `${OPSX_TRANSACTIONS_RELATIVE_PATH}/${transactionId}/journal.json`;
+  const remediation = opsxRecovery(transactionId);
   let journal;
   try {
     journal = JSON.parse(await readFile(resolveInside(targetRoot, relative), 'utf8'));
@@ -669,7 +672,7 @@ export async function runOpsxCheck({
       'FAIL',
       'Hay archivos OPSX que invocan openspec sin el wrapper local.',
       bareFiles.join(', '),
-      'Ejecute `npm run project-os:opsx:adapt` después de instalar OpenSpec local.',
+      ADAPT_RECOVERY,
     ));
 
   if (contract.managedBlocks.length === 0) {
