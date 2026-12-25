@@ -45,7 +45,8 @@ El rollback verifica hashes antes de restaurar. Si detecta una edición posterio
 una restauración parcial. Conserva esa edición, revisa el journal y decide manualmente.
 
 Si el rollback se corta, `sync`, `upgrade` y `bootstrap` se detienen con `ROLLBACK_INCOMPLETE` y dan el comando que lo
-termina: es el mismo `rollback`, con el mismo id.
+termina: es el mismo `rollback`, con el mismo id. Si en vez de terminarlo restauras el proyecto con Git, no queda nada
+pendiente y puedes seguir.
 
 ## Fallo de `--open-pr`
 

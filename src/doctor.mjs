@@ -25,7 +25,7 @@ import {
   unsupportedNodeCause,
 } from "./runtime-support.mjs";
 import { matchesInstalledHash } from "./state.mjs";
-import { readTransaction, startedTransactions } from "./transaction.mjs";
+import { readTransaction, rollbackPending, startedTransactions } from "./transaction.mjs";
 import { checkState as checkDebtState } from "./debt/gates.mjs";
 import { isConfigured as debtConfigured } from "./debt/store.mjs";
 import {
@@ -409,9 +409,9 @@ async function inspectTransactionJournals(target) {
       remediation ??= error.remediation;
       return null;
     });
-    if (["applying", "failed", "rolling-back"].includes(journal?.status)) {
+    if (["applying", "failed"].includes(journal?.status) || (journal && await rollbackPending(target, journal))) {
       incomplete.push(id);
-    } else if (!["completed", "rolled-back"].includes(journal?.status)) {
+    } else if (!["completed", "rolled-back", "rolling-back"].includes(journal?.status)) {
       corrupt.push(`${relativeRoot}/${id}/journal.json`);
     }
   }

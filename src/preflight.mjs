@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import {
   access,
@@ -21,6 +20,13 @@ function samePath(left, right) {
     return normalizedLeft.toLowerCase() === normalizedRight.toLowerCase();
   }
   return normalizedLeft === normalizedRight;
+}
+
+// La carpeta de prueba tiene un nombre fijo: si el proceso muere aquí, la siguiente orden la quita.
+async function canCreateIn(folder) {
+  const probe = join(folder, '.project-constructor-prueba');
+  await rmdir(probe).catch(() => {});
+  return mkdir(probe).then(() => rmdir(probe)).then(() => true, () => false);
 }
 
 export async function preflightTarget(targetRoot, { writable = true } = {}) {
@@ -91,6 +97,12 @@ export async function preflightTarget(targetRoot, { writable = true } = {}) {
     );
   }
 
+  if (writable && !samePath(targetReal, target) && !await canCreateIn(target)) {
+    throw new ConstructorError('TARGET_LINKED', 'Llegaste al proyecto por un enlace y este sistema no deja crear nada a través de él. No se escribió nada.', {
+      remediation: `Repite el comando con la carpeta real: --target "${targetReal.replaceAll('\\', '/')}"`,
+    });
+  }
+
   // Un corte muy temprano deja un temporal de atomicWrite: es de PEOS, no trabajo sin guardar.
   const status = run('git', ['-c', 'core.quotepath=false', '-C', target, 'status', '--short', '--untracked-files=normal',
     '--', '.', ':(exclude,glob).project-constructor/*/..gitignore.project-constructor-*.tmp']);
@@ -119,9 +131,10 @@ export function isGitSymlink(targetRoot, target) {
 // Una ruta ocupada o protegida se detecta antes de escribir, no a mitad de la transacción.
 export async function assertFoldersAvailable(targetRoot, targets) {
   for (const directory of new Set(targets.flatMap((target) => parentDirectories(target)))) {
-    const stats = await stat(resolveInside(targetRoot, directory)).catch(() => null);
+    const absolute = resolveInside(targetRoot, directory);
+    const stats = await stat(absolute).catch(() => lstat(absolute)).catch(() => null);
     if (stats === null || stats.isDirectory()) continue;
-    throw new ConstructorError('TARGET_PARENT_NOT_DIRECTORY', `${directory} es un archivo y PEOS necesita una carpeta con ese nombre.`, {
+    throw new ConstructorError('TARGET_PARENT_NOT_DIRECTORY', `${directory} es un ${stats.isSymbolicLink() ? 'enlace roto' : 'archivo'} y PEOS necesita una carpeta con ese nombre.`, {
       remediation: 'Cámbiale el nombre y repite el comando. No se escribió nada.',
     });
   }
@@ -132,13 +145,11 @@ export async function assertLinksWritable(targetRoot, targets) {
   for (const directory of new Set(targets.flatMap((target) => parentDirectories(target)))) {
     const absolute = resolveInside(targetRoot, directory);
     if (!(await lstat(absolute).catch(() => null))?.isSymbolicLink()) continue;
-    const probe = join(absolute, `.project-constructor-${randomUUID()}`);
-    if (!await mkdir(probe).then(() => true, () => false)) {
-      throw new ConstructorError('TARGET_PARENT_LINKED', `${directory} es un enlace a otra carpeta y este sistema no deja crear nada a través de él.`, {
-        remediation: `Cambia el enlace por una copia de esa carpeta, que no se toca. Desde la raíz del proyecto: \`node -e "const l='${directory}', r=fs.realpathSync(l); fs.unlinkSync(l); fs.promises.cp(r, l, {recursive:true, dereference:true})"\`. Después repite el comando. No se escribió nada.`,
-      });
-    }
-    await rmdir(probe);
+    if (await canCreateIn(absolute)) continue;
+    // Copia primero: si algo dentro no se puede copiar, el enlace sigue donde estaba.
+    throw new ConstructorError('TARGET_PARENT_LINKED', `${directory} es un enlace a otra carpeta y este sistema no deja crear nada a través de él.`, {
+      remediation: `Cambia el enlace por una copia de esa carpeta, que no se toca. Desde la raíz del proyecto: \`node -e "const l='${directory}', c=l+'.copia-peos'; fs.promises.cp(fs.realpathSync(l), c, {recursive:true, dereference:true}).then(()=>{fs.unlinkSync(l); fs.renameSync(c, l)}, e=>{fs.rmSync(c, {recursive:true, force:true}); throw e})"\`. Guarda ese cambio con un commit y repite el comando. No se escribió nada.`,
+    });
   }
 }
 

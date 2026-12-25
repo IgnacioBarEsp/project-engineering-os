@@ -21,6 +21,7 @@ import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
 import { stableStringify } from './json.mjs';
 import { normalizeAdoptionConsent, undoHint, verifyAdoptionGuards } from './adoption.mjs';
+import { assertLinksWritable } from './preflight.mjs';
 import {
   assertNoSymlinkEscape,
   normalizeRelativePath,
@@ -170,20 +171,29 @@ export async function startedTransactions(targetRoot) {
   return started;
 }
 
+// Un rollback devuelve primero state.json. Si ya no está como antes de la operación, Git lo restauró u otra operación
+// escribió encima: no queda nada a medias. Si la operación no lo cambiaba, lo dicen los archivos.
+export async function rollbackPending(targetRoot, { operations, state, status }) {
+  if (status !== 'rolling-back' || !hasHash(await readFileSnapshot(stateAbsolutePath(targetRoot)), state?.beforeHash)) return false;
+  if (state.status !== 'not-required') return true;
+  for (const { beforeHash, target } of operations) {
+    if (hasHash(await readFileSnapshot(resolveInside(targetRoot, target)), beforeHash)) return true;
+  }
+  return false;
+}
+
 export async function findIncompleteTransaction(targetRoot) {
   const incomplete = [];
   let undoing = null;
   for (const id of await startedTransactions(targetRoot)) {
     const journal = await readTransaction(targetRoot, id);
-    // Si otra operación escribió encima, ya no hay nada que terminar de deshacer.
-    if (journal.status === 'rolling-back') undoing = id;
-    else if (journal.status !== 'rolled-back') undoing = null;
+    if (await rollbackPending(targetRoot, journal)) undoing = id;
     if (journal.status === 'applying' || journal.status === 'failed') {
       incomplete.push(journal);
     }
   }
 
-  if (undoing) {
+  if (undoing && incomplete.length === 0) {
     throw new ConstructorError('ROLLBACK_INCOMPLETE', 'Se cortó un `rollback` y el proyecto quedó a medio deshacer. No se escribió nada.', {
       remediation: `Termínalo antes de seguir. ${undoHint(undoing, targetRoot)}`,
     });
@@ -585,7 +595,6 @@ function lastTransactionIn({ content }) {
 // El original puede haber vuelto ya, por Git o por un rollback cortado. Y una operación cortada pudo escribir sin
 // llegar a anotarlo. Decide lo que hay en el disco, no solo el journal.
 async function needsRollback(targetRoot, operation) {
-  if (operation.status === 'rolled-back') return false;
   const current = await readFileSnapshot(resolveInside(targetRoot, operation.target));
   return !hasHash(current, operation.beforeHash)
     && (operation.status === 'applied' || hasHash(current, operation.afterHash));
@@ -733,6 +742,11 @@ export async function rollbackTransaction({
     );
   }
 
+  if (journal.status === 'rolling-back' && !await rollbackPending(targetRoot, journal)) {
+    // Lo que ya se había deshecho volvió: se empieza de nuevo.
+    for (const operation of journal.operations) if (operation.status === 'rolled-back') operation.status = 'applied';
+    if (journal.state.status !== 'not-required') journal.state.status = 'applied';
+  }
   await settleStateStatus(targetRoot, journal);
   const later = lastTransactionIn(await readFileSnapshot(stateAbsolutePath(targetRoot)));
   if (journal.state.status === 'applied' && later && later !== transactionId) {
@@ -771,6 +785,7 @@ export async function rollbackTransaction({
     );
   }
 
+  await assertLinksWritable(targetRoot, applied.filter(({ beforeHash }) => beforeHash !== null).map(({ target }) => target));
   journal.status = 'rolling-back';
   await writeJournal(targetRoot, journal);
 

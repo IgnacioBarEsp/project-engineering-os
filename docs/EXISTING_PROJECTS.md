@@ -146,11 +146,12 @@ hiciste un commit:
 | `ADOPTION_NAME_CASE` | Tu archivo solo difiere en mayúsculas: usa el `git mv` que indica |
 | `ADOPTION_ENCODING_UNSUPPORTED` | Guarda el archivo en UTF-8 |
 | `TARGET_READ_ONLY` | Permite escribir en el archivo |
-| `TARGET_PARENT_NOT_DIRECTORY` | Cambia el nombre del archivo: PEOS necesita una carpeta con ese nombre |
-| `TARGET_PARENT_LINKED` | Una carpeta como `.claude/skills` es un enlace y Windows no deja crear nada a través de él. Ejecuta el comando que imprime: lo cambia por una copia |
+| `TARGET_PARENT_NOT_DIRECTORY` | Cambia el nombre del archivo o del enlace roto: PEOS necesita una carpeta con ese nombre |
+| `TARGET_PARENT_LINKED` | Una carpeta como `.claude/skills` es un enlace y Windows no deja crear nada a través de él. Ejecuta el comando que imprime: lo cambia por una copia. Guárdalo con un commit y repite |
+| `TARGET_LINKED` | Llegaste al proyecto por un enlace y Windows no deja crear nada a través de él. Repite con el `--target` que imprime |
 | `ROLLBACK_INCOMPLETE` | Se cortó un `rollback`: ejecuta el comando que imprime y repite |
 
-Ninguno de estos casos escribe algo. `--dry-run` no detecta `TARGET_PARENT_LINKED`: comprobarlo exige crear una carpeta. Si la adopción se interrumpe a medias, repite el mismo comando.
+Ninguno de estos casos escribe algo. `--dry-run` no detecta `TARGET_PARENT_LINKED` ni `TARGET_LINKED`: comprobarlo exige crear una carpeta. Si la adopción se interrumpe a medias, repite el mismo comando.
 
 ## Aprobar archivo por archivo
 

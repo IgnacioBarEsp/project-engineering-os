@@ -951,5 +951,5 @@ export async function assertPlanWritable(targetRoot, plan) {
       );
     }
   }
-  await assertLinksWritable(targetRoot, plan.materialItems.map(({ target }) => target));
+  await assertLinksWritable(targetRoot, plan.materialItems.filter(({ operation }) => operation !== 'delete').map(({ target }) => target));
 }

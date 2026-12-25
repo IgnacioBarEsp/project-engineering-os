@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+
+import { collectDoctorReport } from '../src/doctor.mjs';
 
 const CLI = fileURLToPath(new URL('../bin/project-os.mjs', import.meta.url));
 const TRANSACTIONS = '.project-constructor/transactions';
@@ -39,6 +41,7 @@ async function snapshot(root) {
     .filter(([, target]) => !/^\.git(?:\/|$)|^\.project-constructor(?:$|\/(?:opsx-)?transactions)/.test(target))
     .map(async ([entry, target]) => [target, entry.isFile() ? await readFile(path.join(root, target), 'utf8') : entry.isSymbolicLink() ? 'enlace' : 'carpeta'])));
 }
+const unix = (files) => Object.fromEntries(Object.entries(files).map(([target, content]) => [target, content.replaceAll('\r\n', '\n')]));
 const preload = (code) => ['--import', `data:text/javascript,${encodeURIComponent(`import fs from 'node:fs/promises';
   import path from 'node:path'; import { syncBuiltinESMExports } from 'node:module'; ${code} syncBuiltinESMExports();`)}`];
 // Mata el proceso de verdad la vez número `turn` que va a dar nombre definitivo a un archivo terminado en `suffix`.
@@ -49,6 +52,12 @@ const cut = (root, args, ...at) => assert.equal(cli(root, args, killAt(...at)).o
 const transactions = async (root) => (await readdir(path.join(root, TRANSACTIONS))).filter((name) => name.startsWith('tx-')).sort();
 const journalPath = (root, id) => path.join(root, TRANSACTIONS, id, 'journal.json');
 const journalOf = async (root, id) => JSON.parse(await readFile(journalPath(root, id), 'utf8'));
+// Lo que diría doctor del registro, sin ejecutar nada más.
+const doctor = async (root) => (await collectDoctorReport({
+  target: root,
+  runner: async () => ({ ok: true, exitCode: 0, stdout: '', stderr: '', timedOut: false }),
+  parityChecker: async () => ({ changes: [], conflicts: [], ok: true }),
+})).results.find(({ id }) => id === 'constructor.transactions').status;
 const setStatus = async (root, id, status) => writeFile(journalPath(root, id), JSON.stringify({ ...await journalOf(root, id), status }));
 
 async function assertRepeatsAdoption(t, folder) {
@@ -83,6 +92,7 @@ async function assertStopsUntilFinished(t, prepare) {
     const id = (await transactions(root)).at(-1);
     cut(root, ['rollback', '--transaction', id], 'journal.json', turn);
     assert.equal((await journalOf(root, id)).status, 'rolling-back');
+    assert.equal(await doctor(root), 'FAIL');
 
     const half = await snapshot(root);
     const orders = turn === 3 ? [['sync']] : [['sync', '--check'], ['sync'], ['upgrade', '--check'], ['upgrade', '--apply'],
@@ -115,25 +125,166 @@ test('si se corta el rollback de un sync, toda orden se detiene y da el comando 
   return before;
 }));
 
-test('un rollback a medias al que otra operación ya le escribió encima no bloquea', TIMEOUT, async (t) => {
+test('profile también da el comando cuando el rollback cortado ya se llevó sus archivos', TIMEOUT, async (t) => {
+  const root = await project(t);
+  ok(cli(root, ['bootstrap', '--adopt']));
+  const [id] = await transactions(root);
+  cut(root, ['rollback', '--transaction', id], 'journal.json', (await journalOf(root, id)).operations.length + 2);
+  assert.equal(existsSync(path.join(root, '.project-os/profiles.json')), false);
+  assert.match(cli(root, ['profile', 'enable', 'ui']).output, new RegExp(`^\\[FAIL\\] ROLLBACK_INCOMPLETE: [^]*--transaction ${id}\n`));
+});
+
+test('si Git devuelve el proyecto tras el corte, nada se detiene y otro rollback lo deshace entero', TIMEOUT, async (t) => {
+  // Al anotar que devolvió el registro, y con parte de los archivos ya deshecha.
+  for (const turn of [2, 30]) {
+    const root = await project(t);
+    const before = await snapshot(root);
+    ok(cli(root, ['bootstrap', '--adopt']));
+    save(root);
+    const adopted = await snapshot(root);
+    const [id] = await transactions(root);
+    cut(root, ['rollback', '--transaction', id], 'journal.json', turn);
+    assert.match(cli(root, ['sync']).output, /ROLLBACK_INCOMPLETE/);
+    git(root, 'restore', '.');
+    // Con core.autocrlf, Git los devuelve con otros fines de línea.
+    assert.deepEqual(unix(await snapshot(root)), unix(adopted));
+
+    assert.match(ok(cli(root, ['sync', '--check'])), /IN_SYNC/);
+    assert.equal(await doctor(root), 'PASS');
+    // Lo que la persona edita desde entonces se respeta, como en cualquier rollback.
+    const agents = await readFile(path.join(root, 'AGENTS.md'), 'utf8');
+    await appendFile(path.join(root, 'AGENTS.md'), '\nUna regla nueva mía.\n');
+    const edited = await snapshot(root);
+    assert.match(cli(root, ['rollback', '--transaction', id]).output, /^\[FAIL\] ROLLBACK_CONFLICT: Cambiaste estos archivos[^]*\n- AGENTS\.md cambió\.\n/);
+    assert.deepEqual(await snapshot(root), edited);
+    await writeFile(path.join(root, 'AGENTS.md'), agents);
+    ok(cli(root, ['rollback', '--transaction', id]));
+    assert.deepEqual(await snapshot(root), before);
+  }
+});
+
+test('un archivo que Git devuelve a mitad de un rollback cortado también se deshace', TIMEOUT, async (t) => {
+  const root = await project(t);
+  const before = await snapshot(root);
+  ok(cli(root, ['bootstrap', '--adopt']));
+  save(root);
+  const [id] = await transactions(root);
+  const { operations } = await journalOf(root, id);
+  cut(root, ['rollback', '--transaction', id], 'journal.json', 5);
+  git(root, 'restore', operations.at(-1).target);
+  ok(cli(root, ['rollback', '--transaction', id]));
+  assert.deepEqual(await snapshot(root), before);
+});
+
+test('lo que la persona edita en un archivo ya devuelto se queda, y el rollback cortado termina', TIMEOUT, async (t) => {
+  const root = await project(t);
+  const before = await snapshot(root);
+  ok(cli(root, ['bootstrap', '--adopt']));
+  const [id] = await transactions(root);
+  const { operations } = await journalOf(root, id);
+  const mine = operations.find(({ beforeHash }) => beforeHash !== null).target;
+  cut(root, ['rollback', '--transaction', id], 'journal.json', operations.length + 2);
+  assert.equal((await snapshot(root))[mine], before[mine]);
+  await appendFile(path.join(root, mine), '\n');
+  ok(cli(root, ['rollback', '--transaction', id]));
+  assert.deepEqual(await snapshot(root), { ...before, [mine]: `${before[mine]}\n` });
+});
+
+test('un sync anterior al corte que no cambió el registro no lo esconde', TIMEOUT, async (t) => {
+  const root = await project(t);
+  const before = await snapshot(root);
+  ok(cli(root, ['bootstrap', '--adopt']));
+  await rm(path.join(root, '.cursor/rules/project-os-tests.mdc'));
+  ok(cli(root, ['sync']));
+  const [id, later] = await transactions(root);
+  assert.equal((await journalOf(root, later)).state.status, 'not-required');
+  cut(root, ['rollback', '--transaction', id], 'journal.json', 9);
+  for (const order of [['sync'], ['rollback'], ['bootstrap', '--adopt']]) {
+    assert.match(cli(root, order).output, new RegExp(`^\\[FAIL\\] ROLLBACK_INCOMPLETE: [^]*--transaction ${id}\n`), order.join(' '));
+  }
+  ok(cli(root, ['rollback', '--transaction', id]));
+  assert.deepEqual(await snapshot(root), before);
+});
+
+// Las versiones anteriores no veían el corte y escribían encima. `over` hace esa otra operación.
+async function writeOver(root, id, over) {
+  await setStatus(root, id, 'rolled-back');
+  await over();
+  await setStatus(root, id, 'rolling-back');
+  const later = (await transactions(root)).at(-1);
+  assert.notEqual(later, id);
+  return later;
+}
+async function assertNotBlocked(t, edit) {
   const root = await project(t);
   ok(cli(root, ['bootstrap', '--adopt']));
   await rm(path.join(root, 'AGENTS.md'));
+  await edit(root);
   ok(cli(root, ['sync']));
   const id = (await transactions(root)).at(-1);
-  cut(root, ['rollback', '--transaction', id], 'journal.json', 2);
-  // La versión anterior ignoraba ese corte y volvía a sincronizar.
-  await setStatus(root, id, 'rolled-back');
-  await rm(path.join(root, 'AGENTS.md'), { force: true });
-  ok(cli(root, ['sync']));
-  const later = (await transactions(root)).at(-1);
-  assert.notEqual(later, id);
-  await setStatus(root, id, 'rolling-back');
+  cut(root, ['rollback', '--transaction', id], 'journal.json', 3);
+  const later = await writeOver(root, id, async () => {
+    await rm(path.join(root, 'AGENTS.md'), { force: true });
+    ok(cli(root, ['sync']));
+  });
   assert.match(ok(cli(root, ['sync', '--check'])), /IN_SYNC/);
+  assert.equal(await doctor(root), 'PASS');
   // Si esa otra operación también se deshizo, vuelve a faltar terminar la primera.
   ok(cli(root, ['rollback', '--transaction', later]));
   assert.match(cli(root, ['sync', '--check']).output, new RegExp(`ROLLBACK_INCOMPLETE[^]*--transaction ${id}\\n`));
+  return { id, later };
+}
+test('un rollback a medias al que otra operación ya le escribió encima no bloquea', TIMEOUT, (t) => assertNotBlocked(t, (root) => (
+  writeFile(path.join(root, '.project-os/instructions.md'), '# Mis reglas\n\n- Una mía.\n')
+)));
+test('un rollback a medias al que otra operación ya le escribió encima no bloquea aunque ninguna cambie el registro', TIMEOUT, (t) => assertNotBlocked(t, () => {}));
+
+test('si la operación que escribió encima también se cortó, primero se termina esa', TIMEOUT, async (t) => {
+  const root = await project(t);
+  const before = await snapshot(root);
+  ok(cli(root, ['bootstrap', '--adopt']));
+  const [id] = await transactions(root);
+  cut(root, ['rollback', '--transaction', id], 'journal.json', 9);
+  save(root);
+  const later = await writeOver(root, id, () => cut(root, ['bootstrap', '--adopt'], 'journal.json', 4));
+  assert.match(cli(root, ['rollback']).output, new RegExp(`La última es: --transaction ${later}\\n`));
+  ok(cli(root, ['rollback', '--transaction', later]));
+  assert.match(cli(root, ['rollback']).output, new RegExp(`ROLLBACK_INCOMPLETE[^]*--transaction ${id}\\n`));
+  ok(cli(root, ['rollback', '--transaction', id]));
+  assert.deepEqual(await snapshot(root), before);
 });
+
+async function assertLaterSurvives(t, adoptionCut) {
+  const root = await project(t);
+  const before = await snapshot(root);
+  if (adoptionCut) cut(root, ['bootstrap', '--adopt'], 'journal.json', 30);
+  else ok(cli(root, ['bootstrap', '--adopt']));
+  save(root);
+  const [id] = await transactions(root);
+  cut(root, ['rollback', '--transaction', id], 'journal.json', 6);
+  save(root);
+  const later = await writeOver(root, id, () => ok(cli(root, ['bootstrap', '--adopt'])));
+  save(root);
+  const agents = await readFile(path.join(root, 'AGENTS.md'), 'utf8');
+  await appendFile(path.join(root, 'AGENTS.md'), '\nUna regla nueva mía.\n');
+  const after = await snapshot(root);
+
+  assert.equal(await doctor(root), 'PASS');
+  const refused = cli(root, ['rollback', '--transaction', id]);
+  assert.equal(refused.status, 2);
+  assert.match(refused.output, new RegExp(`^\\[FAIL\\] ROLLBACK_CONFLICT: PEOS hizo otra operación después[^]*rollback --transaction ${later} `));
+  assert.deepEqual(await snapshot(root), after);
+
+  // En el orden que dice el mensaje, vuelve todo.
+  await writeFile(path.join(root, 'AGENTS.md'), agents);
+  ok(cli(root, ['rollback', '--transaction', later]));
+  assert.equal(await doctor(root), 'FAIL');
+  ok(cli(root, ['rollback', '--transaction', id]));
+  assert.deepEqual(await snapshot(root), before);
+  assert.equal(await doctor(root), 'PASS');
+}
+test('doctor no aconseja deshacer un rollback cortado que otra adopción ya reemplazó, y deshacerlo no la toca', TIMEOUT, (t) => assertLaterSurvives(t, false));
+test('tampoco si la adopción reemplazada se había cortado antes de su registro', TIMEOUT, (t) => assertLaterSurvives(t, true));
 
 const linked = { 'mis-skills/mia/SKILL.md': '---\nname: mia\n---\n' };
 const link = async (root) => {
@@ -167,6 +318,7 @@ async function assertWorksOrRefuses(t, node, refuses) {
     assert.deepEqual(await snapshot(root), before);
     assert.equal(existsSync(path.join(root, '.project-constructor')), false);
     // La orden, tal como se lee: cambia el enlace por una copia y no toca la carpeta original.
+    assert.match(first.output, /Guarda ese cambio con un commit y repite el comando\./);
     copyInstead(root, first.output);
     assert.deepEqual(await snapshot(root), { ...before, '.claude/skills': 'carpeta', '.claude/skills/mia': 'carpeta', '.claude/skills/mia/SKILL.md': linked['mis-skills/mia/SKILL.md'] });
     save(root);
@@ -208,4 +360,104 @@ test('un enlace donde no hay nada que escribir no detiene la orden', TIMEOUT, as
   await rm(path.join(root, 'AGENTS.md'));
   ok(cli(root, ['sync'], blockedSystem));
   assert.equal(existsSync(path.join(root, 'AGENTS.md')), true);
+});
+
+test('el comando que cambia el enlace por una copia no lo quita si algo no se puede copiar', TIMEOUT, async (t) => {
+  const root = await project(t, linked, link);
+  await symlink(path.join(root, 'no-existe'), path.join(root, 'mis-skills/rota'), 'junction');
+  const before = await snapshot(root);
+  const { output } = cli(root, ['bootstrap', '--adopt'], blockedSystem);
+  assert.throws(() => copyInstead(root, output));
+  assert.deepEqual(await snapshot(root), before);
+  await rm(path.join(root, 'mis-skills/rota'));
+  copyInstead(root, output);
+  assert.deepEqual(await readdir(path.join(root, '.claude')), ['skills']);
+  assert.deepEqual(await readdir(path.join(root, '.claude/skills')), ['mia']);
+});
+
+// Un proyecto con una versión de PEOS que traía otro texto y un archivo que ya no existe.
+async function oldProject(t) {
+  const blueprint = path.join(await mkdtemp(path.join(tmpdir(), 'project-os cuts-blueprint-')), 'blueprint');
+  t.after(() => rm(path.dirname(blueprint), { recursive: true, force: true }));
+  await cp(fileURLToPath(new URL('../blueprint', import.meta.url)), blueprint, { recursive: true });
+  const manifest = JSON.parse(await readFile(path.join(blueprint, 'manifest.json'), 'utf8'));
+  const skill = manifest.files.find(({ target }) => target === '.claude/skills/project-os/SKILL.md');
+  await appendFile(path.join(blueprint, skill.source), '\nTexto anterior.\n');
+  manifest.files.push({ ...skill, id: 'viejo', source: 'core/viejo.md', target: 'viejos/viejo.md' });
+  await writeFile(path.join(blueprint, 'core/viejo.md'), '# Viejo\n');
+  await writeFile(path.join(blueprint, 'manifest.json'), JSON.stringify(manifest));
+  const root = await project(t);
+  ok(cli(root, ['bootstrap', '--adopt', '--blueprint', blueprint]));
+  save(root);
+  return root;
+}
+const linkInstead = async (root, folder) => {
+  await rename(path.join(root, folder), path.join(root, 'aparte'));
+  await symlink(path.join(root, 'aparte'), path.join(root, folder), 'junction');
+};
+
+test('rollback se niega antes de escribir si tiene que devolver un archivo por un enlace donde no se puede crear', TIMEOUT, async (t) => {
+  const root = await oldProject(t);
+  const before = await snapshot(root);
+  ok(cli(root, ['sync']));
+  const id = (await transactions(root)).at(-1);
+  await linkInstead(root, '.claude/skills');
+  const after = await snapshot(root);
+  const refused = cli(root, ['rollback', '--transaction', id], blockedSystem);
+  assert.equal(refused.status, 2, refused.output);
+  assert.match(refused.output, /^\[FAIL\] TARGET_PARENT_LINKED: \.claude\/skills es un enlace/);
+  assert.deepEqual(await snapshot(root), after);
+  assert.equal((await journalOf(root, id)).status, 'completed');
+  copyInstead(root, refused.output);
+  ok(cli(root, ['rollback', '--transaction', id], blockedSystem));
+  await rm(path.join(root, 'aparte'), { recursive: true });
+  assert.deepEqual(await snapshot(root), before);
+});
+
+test('borrar a través de un enlace no necesita crear nada y no detiene la orden', TIMEOUT, async (t) => {
+  const root = await oldProject(t);
+  await linkInstead(root, 'viejos');
+  save(root);
+  ok(cli(root, ['sync'], blockedSystem));
+  assert.deepEqual(await readdir(path.join(root, 'aparte')), []);
+
+  // Deshacer una adopción también es solo borrar.
+  const other = await project(t);
+  ok(cli(other, ['bootstrap', '--adopt']));
+  await linkInstead(other, '.claude/skills');
+  ok(cli(other, ['rollback', '--transaction', (await transactions(other)).at(-1)], blockedSystem));
+  assert.equal(existsSync(path.join(other, 'aparte/project-os/SKILL.md')), false);
+});
+
+test('un corte mientras se prueba el enlace no deja nada en la carpeta de la persona', TIMEOUT, async (t) => {
+  const root = await project(t, linked, link);
+  const before = await snapshot(root);
+  const killed = cli(root, ['bootstrap', '--adopt'], [...openSystem, ...preload("fs.rmdir = async (target) => { await fs.access(target); process.kill(process.pid, 'SIGKILL'); };")]);
+  assert.equal(killed.output, '');
+  assert.equal((await readdir(path.join(root, 'mis-skills'))).length, 2);
+  ok(cli(root, ['bootstrap', '--adopt'], openSystem));
+  ok(cli(root, ['rollback', '--transaction', (await transactions(root)).at(-1)], openSystem));
+  assert.deepEqual(await snapshot(root), before);
+});
+
+test('un proyecto al que se llega por un enlace, o con un enlace roto, lo dice antes de escribir', TIMEOUT, async (t) => {
+  const root = await project(t);
+  const before = await snapshot(root);
+  const door = `${root}-enlace`;
+  await symlink(path.dirname(root), door, 'junction');
+  t.after(() => rm(door, { force: true }));
+  // Mirar no crea nada, y donde el sistema lo permite el enlace no estorba.
+  assert.match(ok(cli(path.join(door, path.basename(root)), ['bootstrap', '--adopt', '--dry-run'], blockedSystem)), /Archivos nuevos/);
+  assert.doesNotMatch(cli(path.join(door, path.basename(root)), ['sync'], openSystem).output, /TARGET_LINKED/);
+  const refused = cli(path.join(door, path.basename(root)), ['bootstrap', '--adopt'], blockedSystem);
+  assert.equal(refused.status, 2, refused.output);
+  assert.match(refused.output, /^\[FAIL\] TARGET_LINKED: /);
+  assert.deepEqual(await snapshot(root), before);
+  assert.equal(refused.output.match(/--target "([^"]+)"/)[1], root.replaceAll('\\', '/'));
+
+  await mkdir(path.join(root, '.claude'));
+  await symlink(path.join(root, 'no-existe'), path.join(root, '.claude/skills'), 'junction');
+  const broken = cli(root, ['bootstrap', '--adopt', '--dry-run']);
+  assert.equal(broken.status, 2, broken.output);
+  assert.match(broken.output, /^\[FAIL\] TARGET_PARENT_NOT_DIRECTORY: \.claude\/skills es un enlace roto y/);
 });
