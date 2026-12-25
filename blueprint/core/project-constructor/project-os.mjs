@@ -41,26 +41,47 @@ function projectOs(args, options) {
   return result;
 }
 
-// Sin PEOS no se puede calcular qué falta, pero el pedido está escrito: se copia tal cual.
+const read = (file) => clean(readFileSync(path.join(ROOT, file), 'utf8'));
+
+// Las reglas nuevas están al final de cada lista: si no caben, faltan las más viejas.
+function rawRules() {
+  let text;
+  try {
+    text = read('DECISIONES.md').replace(/<!--[\s\S]*?-->/g, '');
+  } catch {
+    return [];
+  }
+  return text.split(/^(?=## )/m).map((list) => list.split('\n').filter((line) => line.trim()))
+    .filter((list) => list[0]?.startsWith('## ') && list.length > 1).map(([title, ...rules]) => {
+    const { length } = rules;
+    while (rules.length > 1 && Buffer.byteLength(rules.join('\n')) > 400) rules.shift();
+    if (rules.length < length) rules.push(`Hay ${length - rules.length} línea(s) más viejas: lee DECISIONES.md completo antes de seguir.`);
+    return [title, ...rules].join('\n');
+  });
+}
+
+// Sin PEOS no se puede calcular qué falta, pero las reglas y el pedido están escritos: se copian tal cual.
 function rawRequests(reason) {
   const folder = path.join(ROOT, CHANGES);
   const files = (existsSync(folder) ? readdirSync(folder) : []).filter((id) => id !== 'archive')
     .map((id) => `${CHANGES}/${id}/proposal.md`).filter((file) => existsSync(path.join(ROOT, file)));
   const shown = files.slice(0, MAX_CHANGES);
+  const rules = rawRules();
   const parts = shown.map((file) => {
     let proposal;
     try {
-      proposal = clean(readFileSync(path.join(ROOT, file), 'utf8'));
+      proposal = read(file);
     } catch (error) {
       return `No puedo leer ${file} (${error.code}).`;
     }
     const request = proposal.slice(Math.max(0, proposal.search(/^## Pedido/m))).trimEnd();
-    const part = cut(request, Math.max(40, Math.floor(1700 / shown.length) - 2 * Buffer.byteLength(file) - 60));
+    const part = cut(request, Math.max(40, Math.floor((1700 - Buffer.byteLength(rules.join(''))) / shown.length) - 2 * Buffer.byteLength(file) - 60));
     return `${file} dice:\n${part === request ? part : `${part}…\nTexto cortado: lee ${file} completo antes de seguir.`}`;
   });
   return `${cut([
     clean(`No pude calcular qué falta: ${reason}`),
     `Lee completo el cambio que toque${files.length > shown.length ? ` (hay ${files.length - shown.length} más en ${CHANGES}/)` : ''}, y DECISIONES.md.`,
+    ...rules,
     ...parts,
   ].join('\n\n'), MAX_BYTES - 1)}\n`;
 }

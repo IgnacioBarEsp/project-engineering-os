@@ -210,9 +210,38 @@ test('las decisiones llegan de la más nueva a la más vieja y los ejemplos come
   repo.change('carrito');
   repo.write('DECISIONES.md', '# Decisiones\r\n\r\nIntroducción.\r\n\r\n## Vigentes\r\n\r\n<!--\r\n- ejemplo\r\n-->\r\n- Postgres.\r\n- Pagos con Stripe,\r\n  porque ya hay cuenta.\r\n\r\n## Rechazadas\r\n\r\n1. Firebase: los datos se quedan en Postgres.\r\n');
   const text = repo.status();
-  assert.match(text, /Decisiones vigentes, la más nueva primero:\n- Pagos con Stripe, porque ya hay cuenta\.\n- Postgres\.\n/);
+  assert.match(text, /Decisiones y reglas vigentes, la más nueva primero:\n- Pagos con Stripe, porque ya hay cuenta\.\n- Postgres\.\n/);
   assert.match(text, /no lo propongas otra vez:\n- Firebase: los datos se quedan en Postgres\.\n/);
   assert.doesNotMatch(text, /ejemplo|no entiendo/);
+});
+
+test('las reglas de la persona salen siempre y son lo último que se recorta', () => {
+  const rules = Array.from({ length: 9 }, (_, index) => `Regla ${index + 1}: los textos de esa pantalla siempre de usted, sin abreviar.`);
+  const whole = (text) => rules.forEach((rule) => assert.ok(text.includes(`- ${rule}\n`), `${rule}\n${text}`));
+  const file = `## Vigentes\n${rules.slice(0, 6).map((rule) => `- ${rule}\n`).join('')}\n## Rechazadas\n${rules.slice(6).map((rule) => `- ${rule}\n`).join('')}`;
+  const repo = repository();
+  repo.write('DECISIONES.md', file);
+  whole(repo.status('--sesion')); // Sin ningún cambio abierto.
+
+  const request = Array.from({ length: 30 }, (_, index) => `- P${index + 1}: «${'un pedido largo que no cabe '.repeat(8)}»`).join('\n');
+  repo.change('carrito', { request });
+  repo.git('add', '-A');
+  repo.git('commit', '-qm', 'en main');
+  for (const args of [[], ['--sesion'], ['--json']]) {
+    const text = repo.status(...args);
+    if (args[0] === '--json') assert.equal(JSON.parse(text).vigentes.length, 6);
+    else whole(text);
+    assert.match(text, /y \d+ más: lee openspec\/changes\/carrito\/proposal\.md/);
+  }
+  repo.change('pagos');
+  repo.git('add', '-A');
+  repo.git('commit', '-qm', 'dos cambios');
+  repo.git('checkout', '-qb', 'otra');
+  whole(repo.status('--sesion')); // Varios abiertos y ninguno en marcha.
+
+  const plain = folder();
+  plain.write('DECISIONES.md', file);
+  whole(plain.status()); // Ni siquiera hay repositorio.
 });
 
 test('avisa si DECISIONES.md tiene algo que no entiende', () => {
@@ -239,12 +268,18 @@ test('acorta antes de quitar, dice cuánto falta y manda a leer el archivo', () 
   const repo = repository();
   const words = 'que el carrito recuerde lo elegido al volver';
   const many = (size, item) => Array.from({ length: size }, (_, index) => `- P${index + 1}: «${item(index + 1)}»`).join('\n');
-  repo.change('carrito', { request: many(14, (index) => `${words} ${index}`) });
-  repo.write('DECISIONES.md', `## Vigentes\n${Array.from({ length: 60 }, (_, index) => `- Decisión ${index + 1}, una línea larga que se repite para ocupar espacio.\n`).join('')}`);
+  const scope = Array.from({ length: 40 }, (_, index) => `- \`src/pantalla-${index}/**\``).join('\n');
+  repo.change('carrito', { request: many(14, (index) => `${words} ${index}`), scope });
   const text = repo.status();
   for (let index = 1; index <= 14; index += 1) assert.ok(text.includes(`«${words} ${index}»`), `P${index} llega entero`);
-  assert.match(text, /primero:\n- Decisión 60,[\s\S]*y \d+ más: lee DECISIONES\.md completo antes de seguir\./);
+  assert.match(text, /Alcance:\n- src\/pantalla-0\/\*\*\n[\s\S]*- y \d+ más: lee openspec\/changes\/carrito\/proposal\.md completo antes de seguir\./);
   assert.match(lastLine(text), /^\/goal /);
+
+  // Una lista larguísima de reglas no echa a los pedidos: pierde las más viejas.
+  repo.write('DECISIONES.md', `## Vigentes\n${Array.from({ length: 60 }, (_, index) => `- Decisión ${index + 1}, una línea larga que se repite para ocupar espacio.\n`).join('')}`);
+  const rules = repo.status('--sesion');
+  assert.match(rules, /- P10: [\s\S]*primero:\n- Decisión 60,[\s\S]*y \d+ más: lee DECISIONES\.md completo antes de seguir\./);
+  repo.write('DECISIONES.md', '## Vigentes\n');
 
   // Cada pedido largo se corta por el medio: el final suele traer el límite.
   repo.change('carrito', { request: many(12, (index) => `sección ${index} ${'con un texto largo '.repeat(12)}y NO toques el ${index}`) });

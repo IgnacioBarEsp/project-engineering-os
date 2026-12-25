@@ -1,7 +1,7 @@
 # Decisiones
 
-Una línea por decisión, con su motivo; las nuevas, al final. El agente recibe las que quepan, empezando por la más
-nueva, para no volver a proponer lo rechazado.
+Lo que la persona decidió, lo que rechazó y las reglas que siguen valiendo, aunque las dijera de pasada. Una línea por
+regla, con sus palabras; las nuevas, al final. El agente las recibe en cada sesión: si no caben, faltan las más viejas.
 
 ## Vigentes
 

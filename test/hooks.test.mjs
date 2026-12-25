@@ -130,6 +130,30 @@ test('con PEOS ausente, roto o colgado el hook sale con 0 y copia el pedido', ()
   assert.match(session(repo), /hay 2 más en openspec\/changes\//);
 });
 
+test('una sesión nueva recibe las reglas de la persona sin cambio abierto y sin PEOS instalado', () => {
+  for (const installed of [true, false]) {
+    const repo = project({ installed });
+    rmSync(path.join(repo.root, 'openspec/changes/carrito'), { recursive: true });
+    const seeded = repo.read('DECISIONES.md');
+    assert.doesNotMatch(session(repo), /Stripe|Firebase/, 'los ejemplos comentados no son reglas');
+    repo.write('DECISIONES.md', seeded.replace('## Vigentes\n', '## Vigentes\n\n- Los textos, siempre de usted.\n').replace('## Rechazadas\n', '## Rechazadas\n\n- Redis.\n'));
+    assert.match(session(repo), /- Los textos, siempre de usted\.\n[\s\S]*- Redis\.\n/);
+  }
+  const repo = project({ installed: false });
+  repo.write('openspec/changes/carrito/proposal.md', `## Pedido\n- P1: «${'largo '.repeat(900)}»\n`);
+  repo.write('DECISIONES.md', `## Vigentes\n${Array.from({ length: 60 }, (_, index) => `- Regla ${index + 1} de la persona.\n`).join('')}\n## Rechazadas\n- Redis.\n`);
+  const text = session(repo);
+  assert.match(text, /- Regla 60 de la persona\.\n[\s\S]*- Redis\./, 'si no caben, quedan las nuevas');
+  assert.match(text, /lee DECISIONES\.md completo antes de seguir/);
+  assert.match(text, /P1: «largo/);
+});
+
+test('AGENTS.md pide anotar en el momento las reglas dichas de pasada', () => {
+  const guide = readFileSync(path.join(seed, 'AGENTS.md'), 'utf8');
+  assert.match(guide, /Lo que decida o rechace va en `DECISIONES\.md`.*siga valiendo.*de pasada.*en el momento.*una línea por regla, con sus palabras/);
+  assert.ok(Buffer.byteLength(guide) < 5120);
+});
+
 test('el aviso de sesión se apaga en este clon sin tocar archivos', () => {
   const repo = project();
   repo.git('config', 'project-os.sesion', 'false');

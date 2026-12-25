@@ -44,7 +44,7 @@ function readDecisions(root) {
   try {
     text = joinBullets(readFileSync(path.join(root, DECISIONS), 'utf8')).replace(/<!--[\s\S]*?-->/g, '');
   } catch {
-    return { ...found, avisos: [`${DECISIONS} no existe: ahí va una línea por cada decisión vigente o rechazada.`] };
+    return { ...found, avisos: [`${DECISIONS} no existe: ahí va una línea por cada decisión o regla de la persona.`] };
   }
   const [intro, ...sections] = text.split(/^## /m);
   const written = (lines) => lines.filter((line) => line.trim() && !line.startsWith('#'));
@@ -158,8 +158,8 @@ function take(items, room) {
   return end < 0 ? items : items.slice(0, Math.max(1, end)).map((item) => cut(item, room));
 }
 
-function shorten(model, { count, room, width }) {
-  const { cambios } = model;
+function shorten(model, { count, room, rules, width }) {
+  const { cambios, rechazadas, vigentes } = model;
   const proposal = cambios.length === 1 && SAFE_ID.test(cambios[0]) ? proposalOf(cambios[0]) : `el proposal.md de cada cambio en ${CHANGES}/`;
   const part = (items, shorter, hint) => {
     const all = items.map(clean);
@@ -171,6 +171,8 @@ function shorten(model, { count, room, width }) {
   const rest = (items) => take(items, room);
   // Un pedido se corta por el medio: lo que la persona deja para el final suele ser un límite.
   const shortRequests = (items) => items.slice(0, count).map((item) => cut(item, width, Math.floor(width / 2)));
+  // Las dos listas de reglas se reparten su espacio; lo que una no usa le queda a la otra.
+  const besides = (other) => (items) => take(items, rules - Math.min(rules / 2, other.join('').length));
   const read = (file) => `lee ${file} completo antes de seguir.`;
   return {
     ...model,
@@ -179,17 +181,18 @@ function shorten(model, { count, room, width }) {
     estado: cut(clean(model.estado), Math.max(room, 300)),
     falta: part(model.falta, rest, `lo ves todo con ${cambios.length > 0 ? gateOn(cambios) : `${CLI} gate`}`),
     pedido: part(model.pedido, shortRequests, read(proposal)),
-    rechazadas: part(model.rechazadas, rest, read(DECISIONS)),
-    vigentes: part(model.vigentes, rest, read(DECISIONS)),
+    rechazadas: part(rechazadas, besides(vigentes), read(DECISIONS)),
+    vigentes: part(vigentes, besides(rechazadas), read(DECISIONS)),
   };
 }
 
-// Llena los 2 KB: primero cede lo que no es el pedido, después se acortan los pedidos largos y solo al final se
-// deja fuera alguno; si ni así cabe, el resto queda en unas letras. En cada paso busca el valor más grande que cabe.
+// Llena los 2 KB. Cede primero el alcance y lo que falta; después se acortan los pedidos largos, y luego se deja fuera
+// alguno. Las reglas de la persona son lo último, porque nada más las recuerda; solo una lista de más de 700 letras
+// pierde antes las más viejas. En cada paso busca el valor más grande que cabe.
 function fit(model, print) {
-  const size = { count: Infinity, room: Infinity, width: Infinity };
+  const size = { count: Infinity, room: Infinity, rules: Infinity, width: Infinity };
   const fits = (change) => Buffer.byteLength(print(shorten(model, { ...size, ...change }))) <= MAX_BYTES;
-  for (const [key, least] of [['room', 60], ['width', 40], ['count', 1], ['room', 9]]) {
+  for (const [key, least] of [['room', 60], ['width', 40], ['rules', 700], ['count', 1], ['room', 9], ['rules', 18]]) {
     if (fits()) break;
     let [low, high] = [least, MAX_BYTES];
     while (low < high) {
@@ -209,7 +212,7 @@ function toText({ alcance, avisos, estado, falta, meta, pedido, rechazadas, vige
     ...list('Se pidió, con sus palabras:', pedido),
     ...list('Alcance:', alcance),
     ...list('Falta, según la compuerta:', falta),
-    ...list('Decisiones vigentes, la más nueva primero:', vigentes),
+    ...list('Decisiones y reglas vigentes, la más nueva primero:', vigentes),
     ...list('Rechazado, no lo propongas otra vez:', rechazadas),
     ...avisos.map((text) => `AVISO ${text}`),
     ...(meta ? ['Para repetir hasta terminar, la persona puede pegar:', meta] : []),
@@ -222,9 +225,7 @@ export async function runStatus({ json = false, session = false, targetRoot }) {
     model = await describe(targetRoot, session);
   } catch (error) {
     const reason = [error.message, ...(error.details ?? []), error.remediation].filter(Boolean).join(' ');
-    model = {
-      alcance: [], avisos: [], cambios: [], estado: `No sé en qué vas. ${reason}`, falta: [], meta: null, pedido: [], rechazadas: [], vigentes: [],
-    };
+    model = { ...readDecisions(targetRoot), alcance: [], avisos: [], cambios: [], estado: `No sé en qué vas. ${reason}`, falta: [], meta: null, pedido: [] };
   }
   const print = json ? (value) => stableStringify({ command: 'status', ...value, mutationPerformed: false }) : toText;
   return { exitCode: 0, output: fit(model, print) };

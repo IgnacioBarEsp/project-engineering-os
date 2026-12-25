@@ -159,7 +159,8 @@ reemplaza la revisión.
 
 `project-os status` dice en 2 KB como máximo qué cambio está en vuelo, qué se pidió, qué falta según la compuerta
 y qué se decidió o rechazó en `DECISIONES.md`. Si no cabe, acorta los textos antes de quitar alguno, dice cuánto falta y
-qué archivo leer completo. Siempre sale con `0`. Termina con una línea `/goal` para que tu agente repita hasta que la
+qué archivo leer completo. Las reglas de `DECISIONES.md` salen siempre, también sin cambio abierto, y son lo último que se
+recorta: solo si la lista pasa de 700 letras pierde antes las más viejas. Siempre sale con `0`. Termina con una línea `/goal` para que tu agente repita hasta que la
 compuerta pase; pégala tú si quieres ese bucle. Si trabajas directo en la rama principal, esa línea solo cuenta lo que ya
 tiene commit.
 
@@ -179,8 +180,8 @@ El agente recibe solo ese texto, sin la línea `/goal`, si admite un hook de ini
 
 Leído en la documentación oficial el 24 de diciembre de 2026. Solo Claude Code y Codex avisan después de compactar;
 en los demás, y en Copilot en la nube, `AGENTS.md` pide ejecutar `status`. Si PEOS no está instalado, falla o tarda
-más de 8 segundos, el hook copia el principio de cada `proposal.md` desde `## Pedido` y dice por qué no calculó lo que
-falta. Nunca detiene al agente. Para apagarlo en tu copia: `git config project-os.sesion false`.
+más de 8 segundos, el hook copia tus reglas y el principio de cada `proposal.md` desde `## Pedido`, y dice por qué no
+calculó lo que falta. Nunca detiene al agente. Para apagarlo en tu copia: `git config project-os.sesion false`.
 
 `project-os hooks` hace dos cosas en tu copia, una sola vez por clon:
 

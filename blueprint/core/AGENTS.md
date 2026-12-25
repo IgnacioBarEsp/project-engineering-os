@@ -13,7 +13,8 @@ Abre solo si hace falta: [flujo completo](docs/engineering/SDD_WORKFLOW.md), [qu
 
 ## Flujo: pedido → cambio → prueba → revisión limpia
 
-1. **Pedido.** Anota cada cosa que pidió la persona, con sus palabras y un id: `P1`, `P2`. Si se te ocurre algo más, proponlo; no lo construyas. Lo que decida o rechace va al final de su lista en `DECISIONES.md`, una línea por decisión.
+1. **Pedido.** Anota cada cosa que pidió la persona, con sus palabras y un id: `P1`, `P2`. Si se te ocurre algo más, proponlo; no lo construyas.
+   - Lo que decida o rechace va en `DECISIONES.md`, y también toda regla que siga valiendo después de este pedido, aunque la diga de pasada («esa carpeta no se toca»). Anótala en el momento, al final de su lista: una línea por regla, con sus palabras.
 2. **Cambio.** Un ajuste de hasta 80 líneas que no toque datos, acceso ni dinero se hace directamente. Para todo lo demás, abre un cambio antes de programar.
    - Si el proyecto usa issues de GitHub, primero `npm run sdd:ready:propose -- --issue <n>`. Sin remoto no puede pasar: dilo y no lo des por aprobado.
    - Ábrelo con `node .project-constructor/openspec.mjs new change <id>`; no uses una OpenSpec global.

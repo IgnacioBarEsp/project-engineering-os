@@ -31,7 +31,7 @@
   [la semilla](blueprint/core/openspec/config.yaml), las dos reglas de `proposal` que nombran `## Pedido` y
   `## Alcance` y las dos de `specs` que nombran `(P1)` y `**PRUEBA**`.
 - Nuevo comando `project-os status`: resume en 2 KB qué se pidió, qué falta y qué se decidió en el nuevo
-  `DECISIONES.md`. Claude Code, Codex, Cursor, Copilot CLI y Antigravity lo reciben al empezar una sesión; Claude Code y
+  `DECISIONES.md`, donde el agente anota también las reglas dichas de pasada. Claude Code, Codex, Cursor, Copilot CLI y Antigravity lo reciben al empezar una sesión; Claude Code y
   Codex, también después de compactar (#233).
 - La CI sembrada corre la compuerta en todo PR y en cada push a la rama principal, y `project-os hooks` la activa en
   cada commit. Si encuentra husky, lefthook u otro gestor de hooks, no lo reemplaza: dice qué línea agregar. Consulta

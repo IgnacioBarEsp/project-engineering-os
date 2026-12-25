@@ -19,6 +19,11 @@
 - **THEN** all twelve keep their beginning and end, and the file to read is named
 - **PRUEBA** `test/status.test.mjs` :: acorta antes de quitar, dice cuánto falta y manda a leer el archivo
 
+#### Scenario: A rule outlives its request (P1)
+- **WHEN** `DECISIONES.md` has rules, with no open change, with idle changes or with requests that do not fit
+- **THEN** every rule is printed, and requests are cut first
+- **PRUEBA** `test/status.test.mjs` :: las reglas de la persona salen siempre y son lo último que se recorta
+
 #### Scenario: Something is broken (P3)
 - **WHEN** there is no repository, no open change or an unreadable proposal
 - **THEN** it exits 0 and says what to do
