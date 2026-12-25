@@ -3,4 +3,4 @@
 - [x] 1.3 Una sola función dice qué PEOS está instalado y el comando que lo corrige; la usan `upgrade`, `sync`, `doctor`, `rollback` y el lanzador.
 - [x] 1.4 Guía, compatibilidad, carpeta aparte, proyectos existentes y changelog.
 - [x] 1.5 Los tres casos de punta a punta, siguiendo solo la salida, y 54 mutaciones.
-- [ ] 1.6 Suite completa, controles y paquete.
+- [x] 1.6 Suite completa, controles y paquete.
