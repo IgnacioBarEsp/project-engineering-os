@@ -8,7 +8,7 @@ Refs [#231](https://github.com/IgnacioBarEsp/project-engineering-os/issues/231),
 
 - P1: «que sean útiles y que no estorben»
 - P2: que un cambio sin trabajo real no se pueda cerrar
-- P3: que lo ya creado con 1.0.0 siga sirviendo y lo ya archivado no estorbe
+- P3: que lo ya creado con 1.0.0 y lo ya archivado siga sirviendo
 
 ## Alcance
 

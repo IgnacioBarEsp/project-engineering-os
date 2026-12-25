@@ -592,7 +592,9 @@ test('otro cambio solo propuesto en la misma rama no impide cerrar', async () =>
   const web = finished();
   web.write('openspec/changes/otro/proposal.md', PROPOSAL.replace('un carrito que sume', 'un descuento'));
   expectPass(await web.close());
-  expectFail(await web.close({ change: 'otro' }), 'change.tasks', 'change.openspec', 'gate.GATE_CLOSURE');
+  const other = await web.close({ change: 'otro' });
+  expectFail(other, 'change.tasks', 'change.openspec', 'gate.GATE_CLOSURE');
+  assert.match(find(other, 'gate.GATE_CLOSURE').cause, /P1 no tiene ningún escenario/);
 });
 
 test('no aprueba si no puede evaluar: cambio ausente, sin git o sin OpenSpec local', async () => {
