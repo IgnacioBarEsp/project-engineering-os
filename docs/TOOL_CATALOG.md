@@ -59,8 +59,8 @@ presentarse como vigente.
 ## Investigar no es instalar
 
 ```sh
-npx project-os tool-catalog list --target .
-npx project-os tool-catalog evaluate --candidate candidates/mi-skill.json --target .
+node .project-constructor/project-os.mjs tool-catalog list --target .
+node .project-constructor/project-os.mjs tool-catalog evaluate --candidate candidates/mi-skill.json --target .
 ```
 
 Ambas acciones son read-only. Su salida es su única superficie: no crean ni modifican configuración, no

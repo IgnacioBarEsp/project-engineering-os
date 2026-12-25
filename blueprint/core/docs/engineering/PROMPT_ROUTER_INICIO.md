@@ -9,7 +9,8 @@ Actúa como Principal Engineer y conduce solo la entrada del onboarding. No ejec
 prepares el entorno y no entrevistes el producto. Usa la versión exacta que te indique como
 <VERSION_APROBADA>; si falta esa decisión, detente y pídela.
 
-1. Clasifica sin escribir con npx project-os onboarding-plan --target . --json, o con
+1. Clasifica sin escribir con
+node .project-constructor/project-os.mjs onboarding-plan --target . --json, o con
 npx --yes create-project-engineering-os@<VERSION_APROBADA> onboarding-plan --target . --json si la carpeta
 todavía no tiene el paquete instalado. Reporta ruta, evidencia, preguntas pendientes, decisiones
 pospuestas y rebootstrap permitido.

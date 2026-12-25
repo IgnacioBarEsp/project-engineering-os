@@ -23,8 +23,9 @@ decisión, detente y pídela; no uses latest ni una copia improvisada.
 La carpeta todavía no tiene el paquete instalado, así que ejecuta
 npx --yes create-project-engineering-os@<VERSION_APROBADA> onboarding-plan --target . --json y reporta
 ruta, evidencia, preguntas pendientes, decisiones pospuestas y si el rebootstrap está permitido. En un
-repositorio ya bootstrapeado el mismo comando es npx project-os onboarding-plan --target . --json. Es
-read-only: no escribe, no autentica y no contacta servicios remotos.
+repositorio ya bootstrapeado el mismo comando es
+node .project-constructor/project-os.mjs onboarding-plan --target . --json.
+Es read-only: no escribe, no autentica y no contacta servicios remotos.
 Preguntas de clasificación: project, guidance, tracker, agent, remoteSetup. No añadas una sexta.
 Responder "no sé" o "posponer" es válido: queda registrado y no bloquea el recorrido.
 

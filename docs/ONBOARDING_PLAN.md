@@ -14,8 +14,8 @@ npx --yes create-project-engineering-os@<VERSION_APROBADA> onboarding-plan --tar
 ```
 
 Cambia `<VERSION_APROBADA>` por una versión exacta: `npm view create-project-engineering-os version` dice cuál es la
-vigente. Si el proyecto ya tiene PEOS, usa `npx project-os onboarding-plan --target .`. Con `--json` la salida es para
-otro programa.
+vigente. Si el proyecto ya tiene PEOS, usa `node .project-constructor/project-os.mjs onboarding-plan --target .`.
+Con `--json` la salida es para otro programa.
 
 El comando no escribe archivos, no autentica cuentas y no consulta servicios remotos. La salida explica la
 ruta, la evidencia encontrada, las preguntas pendientes y los próximos pasos.

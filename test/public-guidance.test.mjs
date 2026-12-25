@@ -41,7 +41,7 @@ test('reports broken local links and missing surfaces', async () => {
     assert.ok(failures.includes('outside link README.md'));
   } finally { await rm(fixture, { recursive: true, force: true }); }
 });
-test('un bloque que manda `project-os` a secas falla; la prosa, npx y la ayuda del CLI no', async () => {
+test('un bloque que manda `project-os` a secas o con npx falla; el lanzador, la prosa y la ayuda del CLI no', async () => {
   const fixture = await mkdtemp(path.join(tmpdir(), 'peos-bare-command-'));
   const bare = async (name, text) => {
     await writeFile(path.join(fixture, name), text);
@@ -54,14 +54,14 @@ test('un bloque que manda `project-os` a secas falla; la prosa, npx y la ayuda d
     await mkdir(path.join(fixture, 'docs', 'guía'), { recursive: true });
     await mkdir(path.join(fixture, 'openspec'));
     assert.deepEqual(await bare('docs/sano.md', [
-      'El comando `project-os gate` compara.', '```sh', 'npx project-os gate --target .', 'npm run project-os:check',
+      'El comando `project-os gate` compara.', '```sh', 'node bin/project-os.mjs gate', 'npm run project-os:check',
       'node .project-constructor/project-os.mjs status', 'git restore .project-os docs', '```', 'Prosa: project-os gate.', '```text', 'Uso:',
       '  project-os sync [--check]', '```', ''].join('\n')), []);
     assert.deepEqual(await bare('openspec/historia.md', '```sh\nproject-os gate\n```\n'), []);
     assert.deepEqual(await bare('docs/guía/roto.md', '# Uso\r\n\r\n```sh\r\nnpm ci && project-os gate --target .\r\n```\r\n'),
-      ['bare command docs/guía/roto.md: «npm ci && project-os gate --target .»; usa «npx project-os …»']);
+      ['bare command docs/guía/roto.md: «npm ci && project-os gate --target .»; usa «node .project-constructor/project-os.mjs …»']);
     await writeFile(path.join(fixture, 'docs/guía/roto.md'), '');
-    assert.deepEqual(await bare('prompt.md', '1. Pega esto:\n   ```text\n   2. Repite con project-os doctor.\n   ```\n'),
-      ['bare command prompt.md: «2. Repite con project-os doctor.»; usa «npx project-os …»']);
+    assert.deepEqual(await bare('prompt.md', '1. Pega esto:\n   ```text\n   2. Repite con npx project-os doctor.\n   ```\n'),
+      ['bare command prompt.md: «2. Repite con npx project-os doctor.»; usa «node .project-constructor/project-os.mjs …»']);
   } finally { await rm(fixture, { recursive: true, force: true }); }
 });

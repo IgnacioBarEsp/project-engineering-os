@@ -55,7 +55,7 @@ consumidor para verificar el blueprint. La omisión no aplica a `sync --dry-run`
 
 ## Perfiles y evidencia estructural
 
-En un consumidor, `npx project-os profile enable <perfil> --target .` activa un perfil técnico y
+En un consumidor, `node .project-constructor/project-os.mjs profile enable <perfil> --target .` activa un perfil técnico y
 `profile disable` lo desactiva. El comando cambia `.project-constructor/config.json` y
 `.project-os/profiles.json` a la vez y sincroniza; si `sync` encuentra un conflicto, deja ambos como
 estaban. Un perfil declarado en uno solo de los dos cuenta como activo. En este upstream, que no tiene ese `config.json`, los perfiles se editan a mano en

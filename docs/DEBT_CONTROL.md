@@ -35,10 +35,10 @@ decisión en un flujo nuevo: recapturar puede haber restaurado la vieja.
 ## Comandos esenciales
 
 ```sh
-npx project-os debt capture --root . --flow mi-change --input assessment.json
-npx project-os debt sync --root .
-npx project-os debt check --root .
-npx project-os debt handoff --root . --plan product-roadmap
+node .project-constructor/project-os.mjs debt capture --root . --flow mi-change --input assessment.json
+node .project-constructor/project-os.mjs debt sync --root .
+node .project-constructor/project-os.mjs debt check --root .
+node .project-constructor/project-os.mjs debt handoff --root . --plan product-roadmap
 ```
 
 `product-roadmap` es el plan que trae `.project-os/debt/config.json`. `assessment.json` lo escribe quien revisa, con

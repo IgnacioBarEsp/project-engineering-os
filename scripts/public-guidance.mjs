@@ -44,12 +44,12 @@ export function guidanceContractFailures(files, imageHash) {
   return failures;
 }
 
-// `project-os` a secas solo existe dentro de `npm run`: quien copia el comando recibe «command not found». En
-// prosa es un nombre, y la ayuda del CLI se reconoce por su «Uso:».
+// `project-os` a secas solo existe dentro de `npm run`. Con `npx`, si PEOS no está instalado en la raíz, npm busca ese
+// nombre en su registro, donde no es nuestro. En prosa es un nombre, y la ayuda del CLI se reconoce por su «Uso:».
 function bareCommands(markdown) {
   return [...markdown.matchAll(/^ *```[^\n]*\n([\s\S]*?)^ *```/gm)]
     .filter(([, block]) => !/^Uso:/m.test(block))
-    .flatMap(([, block]) => block.split('\n').filter((line) => /(?<!npx |[\w./-])project-os [a-z-]/.test(line)))
+    .flatMap(([, block]) => block.split('\n').filter((line) => /(?<![\w./-])project-os [a-z-]/.test(line)))
     .map((line) => line.trim());
 }
 
@@ -65,7 +65,7 @@ export async function inspectPublicGuidance(root) {
   if (documents.length === 0) failures.push('no tracked documents');
   for (const relative of documents) {
     for (const line of bareCommands(await readFile(path.join(root, relative), 'utf8'))) {
-      failures.push(`bare command ${relative}: «${line}»; usa «npx project-os …»`);
+      failures.push(`bare command ${relative}: «${line}»; usa «node .project-constructor/project-os.mjs …»`);
     }
   }
   let imageHash;

@@ -22,7 +22,7 @@ manual evidence, negative cases, rollback, objective `N/A` conditions, and a clo
 An installed tool does not activate a profile. Activate one after discovery, when the project needs it:
 
 ```sh
-npx project-os profile enable ui --target .
+node .project-constructor/project-os.mjs profile enable ui --target .
 ```
 
 `profile disable` reverts it; `rollback` alone does not, because the profile stays declared. Neither installs dependencies nor edits `package.json`.

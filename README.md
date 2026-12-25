@@ -96,10 +96,12 @@ agente haga también esta preparación? No ejecutes esos comandos: empieza por e
 [Prompt 00](docs/prompts/PROMPT_00_BOOTSTRAP_ENTORNO.md).
 La [guía CLI](docs/CLI_GUIDE.md) cubre el inicio completo, carpetas existentes y decisiones manuales.
 
+Con PEOS en el proyecto, desde la 1.1.0; [la guía dice qué usar en la 1.0.0](docs/CLI_GUIDE.md#operación-habitual):
+
 ```sh
-npx project-os upgrade --target . --check
-npx project-os debt check --root .
-npx project-os rollback --target . --transaction <id>
+node .project-constructor/project-os.mjs upgrade --target . --check
+node .project-constructor/project-os.mjs debt check --root .
+node .project-constructor/project-os.mjs rollback --target . --transaction <id>
 ```
 
 Los comandos de comprobación leen sin reparar. El rollback es una acción explícita con verificación de

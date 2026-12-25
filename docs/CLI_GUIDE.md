@@ -58,22 +58,22 @@ No asume que se pueda reemplazar el tracker ni las herramientas ya elegidas.
 
 ## Operación habitual
 
-Ejecútalos en la raíz del proyecto. Con pnpm, yarn o bun, cambia `npx project-os` por
-`node .project-constructor/project-os.mjs`:
+Ejecútalos en la raíz de un proyecto que ya tiene PEOS. Ese archivo existe desde la 1.1.0; en un proyecto de la 1.0.0, pon
+en su lugar `npx --yes create-project-engineering-os@1.0.0`:
 
 ```sh
-npx project-os sync --target . --check
-npx project-os doctor --target . --json
-npx project-os profile enable ui --target .
-npx project-os freshness --target . --json
-npx project-os onboarding-plan --target . --json
-npx project-os readiness-check --phase propose --change mi-change --target .
-npx project-os readiness-check --phase archive --change mi-change --target .
-npx project-os status --target .
-npx project-os gate --target .
-npx project-os debt check --root .
-npx project-os upgrade --target . --check
-npx project-os rollback --target . --transaction <id>
+node .project-constructor/project-os.mjs sync --target . --check
+node .project-constructor/project-os.mjs doctor --target . --json
+node .project-constructor/project-os.mjs profile enable ui --target .
+node .project-constructor/project-os.mjs freshness --target . --json
+node .project-constructor/project-os.mjs onboarding-plan --target . --json
+node .project-constructor/project-os.mjs readiness-check --phase propose --change mi-change --target .
+node .project-constructor/project-os.mjs readiness-check --phase archive --change mi-change --target .
+node .project-constructor/project-os.mjs status --target .
+node .project-constructor/project-os.mjs gate --target .
+node .project-constructor/project-os.mjs debt check --root .
+node .project-constructor/project-os.mjs upgrade --target . --check
+node .project-constructor/project-os.mjs rollback --target . --transaction <id>
 ```
 
 Sustituye issue, change e identificador de transacción por los de tu proyecto. Los checks no reparan,
