@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import {
   CONSTRUCTOR_VERSION,
   DEFAULT_BLUEPRINT_ROOT,
@@ -12,7 +13,18 @@ import {
   unsupportedNodeCause,
 } from './runtime-support.mjs';
 import { CLI } from '../blueprint/core/project-constructor/status-text.mjs';
-import { adoptionText, nextSteps, readAdoptionConsent } from './adoption.mjs';
+import {
+  adoptionText,
+  cutAdvice,
+  DIFF_HINT,
+  grouped,
+  nextSteps,
+  readAdoptionConsent,
+  REGISTRY,
+  REVIEW,
+  shownPlan,
+  undoHint,
+} from './adoption.mjs';
 import {
   onboardingPlanText,
   runOnboardingPlan,
@@ -29,18 +41,24 @@ import { runReadinessCheck } from './readiness.mjs';
 import { freshnessText, runFreshness } from './freshness.mjs';
 import { gateError, gateText, runGate } from './gate.mjs';
 import { releaseHooks, runHooks } from './hooks.mjs';
+import { OPSX_CONTRACT_PATH } from './opsx-check.mjs';
 import { runStatus } from './status.mjs';
+import { OPSX_PENDING } from './superseded-seeds.mjs';
 import {
   runToolCatalog,
   toolCatalogText,
 } from './tool-catalog.mjs';
+import { readTransaction } from './transaction.mjs';
+
+// Los que planean cambios en los archivos del proyecto: dicen cuáles, y el contenido solo con --diff.
+const PLANNERS = ['bootstrap', 'sync', 'upgrade'];
 
 const HELP = `project-os ${CONSTRUCTOR_VERSION}
 
 Uso:
-  project-os bootstrap [--target <ruta>] [--adopt] [--dry-run] [--json]
-  project-os sync [--target <ruta>] [--check|--dry-run] [--json]
-  project-os upgrade [--target <ruta>] <--check|--apply> [--open-pr] [--json]
+  project-os bootstrap [--target <ruta>] [--adopt] [--dry-run] [--diff] [--json]
+  project-os sync [--target <ruta>] [--check|--dry-run] [--diff] [--json]
+  project-os upgrade [--target <ruta>] <--check|--apply> [--open-pr] [--diff] [--json]
   project-os doctor [--target <ruta>] [--json]
   project-os profile <enable|disable> <perfil> [--target <ruta>] [--json]
   project-os freshness [--target <ruta>] [--json]
@@ -62,6 +80,10 @@ Uso:
 Opciones de fixture:
   --blueprint <ruta>              Usa un blueprint local explícito.
   --inject-failure-after <n>      Interrumpe una mutación después de n archivos.
+
+bootstrap, sync y upgrade dicen qué archivos cambian, no su contenido:
+  --diff                          Imprime también el contenido de los cambios. Puede ser muy largo.
+                                  Con --adopt, solo el de tus archivos que cambian.
 
 Proyecto que ya existe:
   --adopt                         bootstrap suma PEOS sin pisar tus archivos y muestra lo que cambia.
@@ -121,6 +143,7 @@ function parseArguments(argv) {
     changeId: null,
     check: false,
     closure: false,
+    diff: false,
     dryRun: false,
     injectFailureAfter: null,
     issue: null,
@@ -220,6 +243,9 @@ function parseArguments(argv) {
       case '--dry-run':
         options.dryRun = true;
         break;
+      case '--diff':
+        options.diff = true;
+        break;
       case '--json':
         options.json = true;
         break;
@@ -298,6 +324,9 @@ function parseArguments(argv) {
       '--dry-run solo está disponible para bootstrap y sync.',
     );
   }
+  if (options.diff && !PLANNERS.includes(command)) {
+    throw new ConstructorError('CLI_DIFF_SCOPE', '--diff solo está disponible para bootstrap, sync y upgrade.');
+  }
   if (
     options.injectFailureAfter
     && !['bootstrap', 'opsx-adapt', 'sync', 'upgrade'].includes(command)
@@ -367,33 +396,53 @@ function parseArguments(argv) {
   return { command, options };
 }
 
-function humanPlan(result) {
+/** Lo que choca, por qué, y cómo seguir sin perder nada. */
+function conflictLines(conflicts, { apply, cut, installed }) {
+  if (conflicts.length === 0) return [];
+  const overlay = conflicts.some(({ owner }) => owner === 'human-overlay');
+  return [
+    `Choca (${conflicts.length}); no se escribe nada hasta resolverlo:`,
+    ...conflicts.map(({ reason, target }) => `  ${target}: ${reason}`),
+    ...(cut ? [] : [installed
+      ? `Para recuperarlo: guarda aparte lo tuyo (las reglas van en \`.project-os/instructions.md\`), borra el archivo y ${apply}.${
+        overlay ? ' Después devuelve tu texto fuera del bloque de PEOS.' : ''}`
+      : 'Si el proyecto ya existía, usa `bootstrap --adopt`: agrega PEOS y conserva tus archivos.']),
+  ];
+}
+
+export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
   const lines = [
     `[${result.status}] ${result.command}`,
     `Modo: ${result.mode ?? 'read-only'}`,
     `Mutación: ${result.mutationPerformed ? 'sí' : 'no'}`,
   ];
   if (result.incompleteTransaction) {
-    lines.push(`Transacción incompleta: ${result.incompleteTransaction}`);
+    lines.push(`Transacción incompleta: ${result.incompleteTransaction}`, undoHint(result.incompleteTransaction, targetRoot));
   }
   if (result.status === 'SKIP' && result.skipReason) {
     lines.push(`Motivo: ${result.skipReason}`);
   }
+  const plans = PLANNERS.includes(result.command);
+  const { done, operations, written } = shownPlan(result.plan, journal);
+  const targets = (...kinds) => operations.filter(({ operation }) => kinds.includes(operation)).map(({ target }) => target);
   if (result.plan?.summary) {
     const summary = result.plan.summary;
-    const stateFields = (result.plan.stateChanges ?? []).map((change) => change.field);
+    const stateChanges = result.plan.stateChanges ?? [];
+    const stateFields = stateChanges.map((change) => change.field);
     const stateStatus = result.status === 'PROVENANCE_MISMATCH'
       ? 'provenance-mismatch'
       : summary.stateUpdate
         ? `update (${stateFields.join(', ') || 'file metadata'})`
         : 'stable';
     lines.push(
-      `Plan: create=${summary.creates}, adopt=${summary.adopts ?? 0}, update=${summary.updates}, delete=${summary.deletes}, conflict=${summary.conflicts}, state=${stateStatus}`,
+      `Plan: ${['create', 'adopt', 'update', 'delete', 'conflict'].map((kind) => `${kind}=${targets(kind).length}`).join(', ')}, state=${stateStatus}`,
     );
     if (result.status === 'PROVENANCE_MISMATCH') {
       lines.push('El CLI proviene de otro árbol de paquete; no se propone reparar ni escribir el repositorio.');
     }
-    for (const change of result.plan.stateChanges ?? []) {
+    // En un proyecto nuevo todo el estado es nuevo: no hay nada que comparar.
+    const installed = !stateChanges.some(({ field, saved }) => field === 'packageVersion' && saved === null);
+    for (const change of installed ? stateChanges : []) {
       lines.push(
         `Estado: ${change.field} guardado=${JSON.stringify(change.saved)} observado=${JSON.stringify(change.observed)}`,
       );
@@ -401,16 +450,43 @@ function humanPlan(result) {
     for (const candidate of result.plan.adoptionCandidates ?? []) {
       lines.push(`Adopción disponible (requiere revisión): ${candidate.target} sha256=${candidate.hash}`);
     }
-    for (const operation of result.plan.operations.filter((item) => item.diff)) {
-      lines.push('', operation.diff);
+    const changes = operations.filter((item) => item.diff);
+    if (diff) lines.push(...changes.flatMap((operation) => ['', operation.diff]), '');
+    const apply = result.command === 'upgrade' ? 'repite con `--apply`' : `repite sin \`--${result.mode}\``;
+    const conflicts = operations.filter(({ operation }) => operation === 'conflict');
+    if (plans && targets('create', 'update', 'delete', 'conflict', 'adopt').length + done.length > 0) {
+      const deleted = targets('delete');
+      // `--apply` los reescribe después de la transacción, así que el plan no los trae.
+      const renewsOpsx = result.command === 'upgrade' && result.mode === 'check'
+        && [...targets('update'), ...written].includes(OPSX_CONTRACT_PATH);
+      lines.push(
+        ...done,
+        ...grouped('Crea', targets('create')),
+        ...grouped('Cambia', targets('update')),
+        ...(deleted.length > 0 ? [`Borra (${deleted.length}):`, ...deleted.map((target) => `  ${target}`)] : []),
+        ...(renewsOpsx ? [`Además, \`--apply\` pone al día los comandos de OpenSpec de tus agentes: ${result.plan.externalOwnership.generatedGlobs.join(', ')}.`] : []),
+        ...conflictLines(conflicts, { apply, cut: result.incompleteTransaction, installed }),
+        ...grouped('Conserva, por ser de tu proyecto', targets('preserve', 'orphan-preserve')),
+      );
     }
+    if (plans && summary.stateUpdate) lines.push(REGISTRY);
+    if (plans && !diff && changes.length > 0 && result.mode !== 'apply') lines.push(DIFF_HINT);
+    if (result.incompleteTransaction) lines.push(cutAdvice(journal));
+    else if (plans && result.plan.hasDrift && result.mode !== 'apply' && conflicts.length === 0) lines.push(`Para aplicarlo: ${apply}.`);
   }
-  if (result.transaction?.transactionId) {
-    lines.push(`Transacción: ${result.transaction.transactionId}`);
+  const transactionId = result.transaction?.transactionId;
+  if (transactionId) {
+    lines.push(`Transacción: ${transactionId}`);
+    if (plans) lines.push(undoHint(transactionId, targetRoot), REVIEW);
   }
-  const kept = (result.plan?.operations ?? []).filter(({ operation }) => operation === 'adopt').map(({ target }) => target);
+  const kept = targets('adopt');
   if (kept.length > 0) lines.push(`Se conserva lo tuyo, sin cambios: ${kept.join(', ')}. Si alguno es de hooks, \`${CLI} hooks\` le suma lo de PEOS.`);
-  if (result.command === 'bootstrap' && result.mutationPerformed) lines.push(nextSteps('npm ci', 'npm run'));
+  if (result.pullRequest) lines.push(`Falta: revisar y fusionar ${result.pullRequest.url}`);
+  else if (result.command === 'bootstrap' && result.mutationPerformed) lines.push(nextSteps('npm ci', 'npm run'));
+  else if (result.command === 'upgrade' && result.mutationPerformed) {
+    const adapt = (result.notices ?? []).some((notice) => notice.startsWith(OPSX_PENDING));
+    lines.push(nextSteps('npm ci', 'npm run', { init: false, adapt }));
+  }
   lines.push(...(result.notices ?? []).map((notice) => `Falta un paso: ${notice}`));
   return `${lines.join('\n')}\n`;
 }
@@ -549,12 +625,15 @@ export async function runCli(argv = process.argv.slice(2)) {
         throw new ConstructorError('CLI_COMMAND_UNREACHABLE', 'Comando no implementado.');
     }
 
+    // Qué se cortó y qué alcanzó a hacer lo sabe el registro de la transacción; `--json` no cambia por eso.
+    const cut = result?.incompleteTransaction ?? (result?.transaction?.resumed ? result.transaction.transactionId : null);
+    const journal = !jsonRequested && cut ? await readTransaction(resolve(parsed.options.targetRoot), cut) : null;
     if (typeof result?.output === 'string') {
       write(result.output);
     } else if (jsonRequested) {
       write(stableStringify(result));
     } else if (parsed.options.adopt) {
-      write(adoptionText(result));
+      write(adoptionText(result, { ...parsed.options, journal }));
     } else if (parsed.command === 'rollback') {
       write(humanRollback(result));
     } else if (parsed.command === 'github-plan') {
@@ -572,7 +651,7 @@ export async function runCli(argv = process.argv.slice(2)) {
         `[${item.status}] ${item.id}: ${item.summary}${item.remediation ? `\n  Recuperación: ${item.remediation}` : ''}`
       )).join('\n')}\n`);
     } else if (parsed.command !== 'doctor') {
-      write(humanPlan(result));
+      write(humanPlan(result, { ...parsed.options, journal }));
     }
     return result?.exitCode ?? EXIT_CODES.success;
   } catch (rawError) {

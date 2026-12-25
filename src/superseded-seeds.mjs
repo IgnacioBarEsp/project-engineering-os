@@ -13,6 +13,7 @@ const SEEDS_1_0_0 = {
 };
 const RETIRED = /TLDR\.md|brownfield-baseline\.md|readiness\.json|readiness metadata|Do not propose before `npm run sdd:ready:propose -- --issue <number>`/g;
 const ADAPT = '«npx project-os opsx-adapt --target .»';
+export const OPSX_PENDING = 'Los comandos de OpenSpec de tus agentes siguen como antes:';
 
 /** Las semillas intactas, para renovarlas, y qué quitar de las que el proyecto editó. */
 export async function reviewSupersededSeeds(entries, targetRoot) {
@@ -50,7 +51,7 @@ export async function followOpsxContract(before, targetRoot) {
     return { notices: [], operations: (await runOpsxAdapt({ targetRoot })).plan.operations };
   } catch (error) {
     return {
-      notices: [`Los comandos de OpenSpec de tus agentes siguen como antes: ${error.message} ${error.remediation ?? ''} Después ejecuta ${ADAPT}.`],
+      notices: [`${OPSX_PENDING} ${error.message} ${error.remediation ?? ''} Después ejecuta ${ADAPT}.`],
       operations: [],
     };
   }
