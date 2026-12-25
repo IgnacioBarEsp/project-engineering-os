@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -45,6 +45,12 @@ export function runOpenSpec(args, {
   if (temporary) {
     env.XDG_CONFIG_HOME = path.join(temporary, 'config');
     env.CODEX_HOME = path.join(temporary, 'codex');
+    if (args[0] === 'init') {
+      // Sin perfil, OpenSpec solo rehace los comandos que ya encuentra y faltan los que PEOS completa. En `update` no se
+      // fija: borraría los que sobran.
+      mkdirSync(path.join(env.XDG_CONFIG_HOME, 'openspec'), { recursive: true });
+      writeFileSync(path.join(env.XDG_CONFIG_HOME, 'openspec', 'config.json'), '{"profile":"core","delivery":"both"}\n');
+    }
   }
   let execution;
   try {
