@@ -13,6 +13,7 @@ import {
   protectFromFormatters,
   verifyAdoptionGuards,
 } from './adoption.mjs';
+import { WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { assertWritableFile } from './preflight.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
@@ -608,6 +609,20 @@ async function planActiveEntry(planContext) {
   const { adoption, stateRecord, targetRoot } = planContext;
   const context = { ...planContext, entry: adoptedEntry(planContext.entry, stateRecord) };
   const current = await readTargetFile(targetRoot, context.entry.target);
+  // Con las herramientas en su propia carpeta, el `npm ci` del workflow falla en la raíz.
+  if (
+    context.entry.target === WORKFLOW_RELATIVE_PATH && planContext.isolated
+    && !stateRecord && !current.exists && (adoption || planContext.previousState)
+  ) {
+    return makeItem({
+      after: null,
+      before: null,
+      entry: context.entry,
+      operation: 'preserve-missing',
+      reason: 'espera package-lock.json en la raíz',
+      stateRecord: null,
+    });
+  }
   // Un proyecto adoptado con la lista de hashes no recibió scripts: --adopt completa su package.json.
   const completes = context.entry.target === 'package.json' && stateRecord?.adopted === true;
   if (adoption && (!stateRecord || completes)) {
@@ -741,6 +756,7 @@ export async function buildPlan({
       adoption,
       adoptionConsent,
       entry,
+      isolated: Boolean(configuration?.toolchainRoot),
       previousState,
       resumeJournal,
       stateRecord: previousState?.files?.[entry.target] ?? null,

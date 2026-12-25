@@ -1,10 +1,11 @@
 import { isUtf8 } from 'node:buffer';
-import { lstat, open, readFile, readdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME } from './constants.mjs';
+import { lstat, open, readFile, readdir, realpath } from 'node:fs/promises';
+import { relative, resolve } from 'node:path';
+import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME, WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
 import { normalizeRelativePath, pathExists, resolveInside } from './paths.mjs';
+import { isGitSymlink } from './preflight.mjs';
 
 const MAX_CONSENT_BYTES = 64 * 1024;
 const MAX_CONSENT_ENTRIES = 256;
@@ -57,14 +58,23 @@ export async function readAdoptionConsent(file) {
 export async function assertAdoptionPath(targetRoot, target) {
   const absolute = resolveInside(targetRoot, target, 'adopción');
   let cursor = resolve(targetRoot);
+  let linked = false;
   for (const segment of [null, ...target.split('/')]) {
     if (segment !== null) cursor = resolve(cursor, segment);
     const stats = await lstat(cursor);
-    if (stats.isSymbolicLink() || (cursor === absolute && (!stats.isFile() || stats.nlink !== 1))) {
-      throw new ConstructorError('ADOPTION_LINK_UNSAFE', `${target} es un enlace a otro archivo.`, {
-        remediation: 'Reemplázalo por un archivo normal y repite el comando. No se escribió nada.',
-      });
-    }
+    linked ||= stats.isSymbolicLink() || (cursor === absolute && (!stats.isFile() || stats.nlink !== 1));
+  }
+  if (linked || isGitSymlink(targetRoot, target)) {
+    throw new ConstructorError('ADOPTION_LINK_UNSAFE', `${target} es un enlace a otro archivo.`, {
+      remediation: 'Reemplázalo por un archivo normal y repite el comando. No se escribió nada.',
+    });
+  }
+  // Sin distinguir mayúsculas, escribir en `target` le cambiaría el nombre al archivo del proyecto.
+  const actual = relative(await realpath(targetRoot), await realpath(absolute)).replaceAll('\\', '/');
+  if (actual !== target) {
+    throw new ConstructorError('ADOPTION_NAME_CASE', `Tu archivo se llama ${actual} y PEOS usa ${target}.`, {
+      remediation: `Ejecuta \`git mv ${actual} ${target}\`, haz un commit y repite el comando. No se escribió nada.`,
+    });
   }
 }
 
@@ -140,11 +150,14 @@ export async function startAdoption(targetRoot) {
   const manager = detectManager(names, own.packageManager);
   return {
     biome: names.find((name) => /^biome\.jsonc?$/.test(name)) ?? null,
+    eslint: names.find((name) => /^eslint\.config\./.test(name)) ?? null,
     files: {},
     generatedGlobs: [],
     manager,
     next: `${manager} install`,
-    notes: [],
+    notes: names.includes('.pnp.cjs')
+      ? ['Tu proyecto usa Plug\'n\'Play: antes del paso 2, agrega pnpIgnorePatterns: ["./.project-os/**"] a .yarnrc.yml y ejecuta yarn install.']
+      : [],
     prettier: names.some((name) => /^\.prettier(?:rc|ignore)|^prettier\.config\./.test(name))
       || ['prettier' in own, ...DEPENDENCY_FIELDS.map((field) => 'prettier' in (own[field] ?? {}))].includes(true),
     sharesDocs: names.includes('docs'),
@@ -162,7 +175,7 @@ export function isolateToolchain(adoption, entries, configuration) {
   adoption.files[`${TOOLCHAIN_ROOT}/package-lock.json`] = seed('package-lock.json');
   adoption.notes.push(
     `Tu proyecto usa ${adoption.manager}: las herramientas de PEOS se instalan aparte, en ${TOOLCHAIN_ROOT}, con npm. No se escribe un package-lock.json en la raíz.`,
-    'Con ese gestor, `project-os upgrade` y el workflow project-constructor de GitHub todavía fallan: esperan package-lock.json en la raíz.',
+    'No se agregó el workflow project-constructor de GitHub, y `project-os upgrade` todavía falla: esperan package-lock.json en la raíz.',
   );
   return {
     configuration: { ...configuration, toolchainRoot: TOOLCHAIN_ROOT },
@@ -186,6 +199,9 @@ export function protectFromFormatters(adoption, items) {
       ...[...listed, ...adoption.generatedGlobs, '.*/skills/openspec-*/'].map((target) => `/${target}`),
       '# project-os:end',
     ].join('\n')));
+  }
+  if (adoption.eslint) {
+    adoption.notes.push(`Si tus reglas de ESLint usan tipos, agrega en ${adoption.eslint}: globalIgnores(['.project-*']). Se importa de 'eslint/config'.`);
   }
   if (adoption.biome) {
     const excluded = paths(/^(?:docs\/engineering|[^/]+)(?=\/)/, own).map((target) => `"!${target}"`);
@@ -321,7 +337,7 @@ function assertUtf8(target, content) {
 function activeSurfaces(created, { sharesDocs }) {
   const templates = created.filter((target) => /^\.github\/(?:ISSUE_TEMPLATE\/|PULL_REQUEST)/.test(target));
   return [
-    created.includes('.github/workflows/project-constructor.yml')
+    created.includes(WORKFLOW_RELATIVE_PATH)
       ? 'GitHub ejecutará el workflow project-constructor en los PR que toquen archivos de PEOS o package.json.' : null,
     templates.length > 0
       ? 'Los issues y PR nuevos usarán las plantillas de PEOS, y GitHub dejará de ofrecer issues en blanco.' : null,

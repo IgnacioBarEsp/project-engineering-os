@@ -95,7 +95,7 @@ export async function preflightTarget(targetRoot, { writable = true } = {}) {
 
   const status = spawnSync(
     'git',
-    ['-C', target, 'status', '--short', '--untracked-files=normal'],
+    ['-c', 'core.quotepath=false', '-C', target, 'status', '--short', '--untracked-files=normal'],
     {
       encoding: 'utf8',
       shell: false,
@@ -104,19 +104,29 @@ export async function preflightTarget(targetRoot, { writable = true } = {}) {
   );
 
   return {
-    gitDirty: status.status === 0 && status.stdout.trim() !== '',
+    gitChanges: status.status === 0 ? status.stdout.split('\n').filter(Boolean).map((line) => line.slice(3)) : [],
     target,
   };
 }
 
 // Con el trabajo guardado, `git diff` muestra solo lo que agregó PEOS.
-export function assertCleanForAdoption({ gitDirty }) {
-  if (!gitDirty) return;
-  throw new ConstructorError(
-    'ADOPTION_REPO_DIRTY',
-    'Hay cambios sin guardar en Git; no se escribió nada.',
-    { remediation: 'Haz un commit con tu trabajo y vuelve a ejecutar el comando. Con --dry-run puedes ver el plan antes.' },
-  );
+export function assertCleanForAdoption({ gitChanges }) {
+  if (gitChanges.length === 0) return;
+  const secret = gitChanges.find((path) => /(?:^|\/)\.env(?:rc|\.(?!example|sample|template)[^/]*)?$/.test(path));
+  throw new ConstructorError('ADOPTION_REPO_DIRTY', 'Hay cambios sin guardar en Git; no se escribió nada.', {
+    details: [...gitChanges.slice(0, 10), ...(gitChanges.length > 10 ? [`y ${gitChanges.length - 10} más`] : [])],
+    remediation: `${secret ? `No guardes ${secret} en Git: puede tener secretos. Agrégalo a .gitignore. ` : ''}Haz un commit con ${secret ? 'lo demás' : 'tu trabajo'} y vuelve a ejecutar el comando. Con --dry-run puedes ver el plan antes.`,
+  });
+}
+
+// Con core.symlinks=false, Windows deja un enlace de Git como archivo normal con la ruta dentro.
+export function isGitSymlink(targetRoot, target) {
+  const { stdout } = spawnSync('git', ['-C', targetRoot, 'ls-files', '-s', '--', target], {
+    encoding: 'utf8',
+    shell: false,
+    windowsHide: true,
+  });
+  return stdout?.startsWith('120000 ') ?? false;
 }
 
 // Una ruta ocupada o protegida se detecta antes de escribir, no a mitad de la transacción.

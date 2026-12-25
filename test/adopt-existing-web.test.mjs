@@ -100,9 +100,11 @@ test('una web de Vite con lock adopta PEOS en un paso y vuelve byte a byte', { t
   assert.equal((await adopt(root)).mutationPerformed, false);
   assert.doesNotMatch(git(root, 'status', '--short', '--untracked-files=all'), /transactions/);
 
+  await mkdir(path.join(root, '.project-constructor/opsx-transactions/1'));
+  await writeFile(path.join(root, '.project-constructor/opsx-transactions/1/journal.json'), '{}');
   await runRollback({ targetRoot: root, transactionId: applied.transaction.transactionId });
   assert.deepEqual(await snapshot(root), before);
-  assert.equal(git(root, 'status', '--short'), '');
+  assert.equal(git(root, 'status', '--short'), '', 'ningún registro queda a la vista de Git');
   assert.equal((await adopt(root)).mutationPerformed, true);
 });
 
@@ -259,7 +261,8 @@ test('con pnpm, yarn y bun las herramientas quedan aparte y la raíz no recibe n
     const before = await snapshot(root);
     const applied = await adopt(root);
     assert.equal(applied.adoption.next, `npm ci --ignore-scripts --prefix ${toolchain}`);
-    assert.match(applied.adoption.notes.join('\n'), new RegExp(`usa ${manager}:[\\s\\S]*upgrade[\\s\\S]*workflow`));
+    assert.match(applied.adoption.notes.join('\n'), new RegExp(`usa ${manager}:[\\s\\S]*No se agregó el workflow[\\s\\S]*upgrade`));
+    assert.equal((await snapshot(root))['.github/workflows/project-constructor.yml'], undefined, 'su npm ci fallaría en la raíz');
     assert.equal((await snapshot(root))['package-lock.json'], undefined);
     assert.deepEqual(JSON.parse(await read(root, 'package.json')).devDependencies, { vite: '^8.4.5' });
     assert.match(await read(root, '.gitignore'), /^node_modules\/$/m, 'la carpeta separada también se ignora');
@@ -276,6 +279,8 @@ test('con pnpm, yarn y bun las herramientas quedan aparte y la raíz no recibe n
   const manager = async (files) => (await adopt(await project(t, { ...vite, ...files }), { dryRun: true })).adoption.manager;
   assert.equal(await manager({ 'package.json': '{"packageManager":"pnpm@11.15.0"}' }), 'pnpm');
   assert.equal(await manager({ 'package-lock.json': viteLock, 'yarn.lock': '' }), 'npm', 'un lock viejo de yarn no decide');
+  const pnp = await adopt(await project(t, { ...vite, '.pnp.cjs': '', 'yarn.lock': '' }), { dryRun: true });
+  assert.match(pnp.adoption.notes[0], /pnpIgnorePatterns: \["\.\/\.project-os\/\*\*"\] a \.yarnrc\.yml y ejecuta yarn install/);
 });
 
 test('doctor no manda npm ci a un proyecto que usa otro gestor', { timeout: 120_000 }, async (t) => {
@@ -283,11 +288,18 @@ test('doctor no manda npm ci a un proyecto que usa otro gestor', { timeout: 120_
   const run = spawnSync(process.execPath, ['bin/project-os.mjs', 'doctor', '--target', root], { encoding: 'utf8', windowsHide: true });
   assert.match(run.stdout, /usa pnpm: no ejecutes npm en la raíz/);
   assert.doesNotMatch(run.stdout, /npm ci/);
+  const ci = async (target) => {
+    const { stdout } = spawnSync(process.execPath, ['bin/project-os.mjs', 'doctor', '--target', target, '--json'], { encoding: 'utf8', windowsHide: true });
+    return JSON.parse(stdout).results.find(({ id }) => id === 'ci.configuration').status;
+  };
+  assert.equal(await ci(root), 'FAIL');
+  await adopt(root);
+  assert.equal(await ci(root), 'SKIP', 'no se agregó a propósito');
   assert.match(await toolchainRecovery(await project(t, { ...vite, 'package-lock.json': viteLock })), /`npm ci` en la raíz/);
 });
 
-test('Prettier no reformatea lo de PEOS y Biome recibe la línea exacta', { timeout: 120_000 }, async (t) => {
-  const root = await project(t, { ...vite, '.prettierrc': '{}\n', 'AGENTS.md': '# Mías\n', 'biome.json': '{}\n' });
+test('Prettier no reformatea lo de PEOS; ESLint y Biome reciben la línea exacta', { timeout: 120_000 }, async (t) => {
+  const root = await project(t, { ...vite, '.prettierrc': '{}\n', 'AGENTS.md': '# Mías\n', 'biome.json': '{}\n', 'eslint.config.js': '' });
   const before = await snapshot(root);
   const preview = await adopt(root, { dryRun: true });
   const applied = await adopt(root);
@@ -299,6 +311,7 @@ test('Prettier no reformatea lo de PEOS y Biome recibe la línea exacta', { time
   assert.match(await read(root, 'AGENTS.md'), /<!-- prettier-ignore-start -->\n\n[\s\S]+\n\n<!-- prettier-ignore-end -->\n<!-- project-os:end -->\n$/);
   assert.match(adoptionText({ adoption: preview.adoption, dryRun: true, plan: preview.plan }), /\+\/\.project-os\//, 'el diff se muestra antes');
   assert.match(applied.adoption.notes.join('\n'), /En biome\.json, dentro de "files", deja: "includes": \["\*\*", .*"!AGENTS\.md".*"!docs\/engineering"/);
+  assert.match(applied.adoption.notes.join('\n'), /agrega en eslint\.config\.js: globalIgnores\(\['\.project-\*'\]\)/);
   assert.equal(await read(root, 'biome.json'), '{}\n');
   assert.equal(await check(root), 'IN_SYNC');
   assert.equal((await readInstalledState(root)).files['.prettierignore'], undefined);
@@ -309,7 +322,7 @@ test('Prettier no reformatea lo de PEOS y Biome recibe la línea exacta', { time
   await adopt(own);
   assert.match(await read(own, '.prettierignore'), /^dist\n\n# project-os:start/);
   const none = await project(t, vite);
-  await adopt(none);
+  assert.deepEqual((await adopt(none)).adoption.notes, []);
   assert.equal((await snapshot(none))['.prettierignore'], undefined);
 });
 
@@ -461,6 +474,11 @@ test('los casos inseguros se detienen sin escribir nada', { timeout: 120_000 }, 
     ['ADOPTION_ENCODING_UNSUPPORTED', { 'AGENTS.md': Buffer.from('\ufeffReglas', 'utf16le') }],
     ['PLAN_CONFLICT', { 'AGENTS.md': `a\n${ADOPTED_SECTION.start}\nb\n` }],
     ['ADOPTION_LINK_UNSAFE', {}, (root) => link(path.join(outside, 'package.json'), path.join(root, 'package.json'))],
+    ['ADOPTION_LINK_UNSAFE', { 'AGENTS.md': '# Mías\n', 'CLAUDE.md': 'AGENTS.md' }, (root) => {
+      // Así deja Windows un enlace de Git: un archivo normal con la ruta dentro.
+      git(root, 'config', 'core.symlinks', 'false');
+      git(root, 'update-index', '--cacheinfo', `120000,${git(root, 'hash-object', 'CLAUDE.md').trim()},CLAUDE.md`);
+    }],
     ['SYMLINK_ESCAPE', {}, (root) => symlink(outside, path.join(root, 'docs'), 'junction')],
     ['TARGET_PARENT_NOT_DIRECTORY', { docs: 'un archivo\n' }],
     ['TARGET_READ_ONLY', { 'package.json': viteManifest }, (root) => chmod(path.join(root, 'package.json'), 0o444)],
@@ -476,9 +494,25 @@ test('los casos inseguros se detienen sin escribir nada', { timeout: 120_000 }, 
   assert.equal(await read(outside, 'package.json'), viteManifest);
 
   const dirty = await project(t, vite, { commit: false });
-  await assert.rejects(adopt(dirty), { code: 'ADOPTION_REPO_DIRTY' });
+  await assert.rejects(adopt(dirty), (error) => (
+    error.code === 'ADOPTION_REPO_DIRTY' && error.details.includes('package.json') && /^Haz un commit con tu trabajo/.test(error.remediation)));
+  await writeFile(path.join(dirty, '.env.local'), 'CLAVE=1\n');
+  await assert.rejects(adopt(dirty), (error) => /^No guardes \.env\.local en Git:.*\.gitignore/.test(error.remediation));
   assert.equal((await readdir(dirty)).includes('.project-constructor'), false);
   assert.equal((await adopt(dirty, { dryRun: true })).status, 'DRIFT');
+});
+
+test('un archivo propio con otras mayúsculas no cambia de nombre', { timeout: 120_000 }, async (t) => {
+  const own = '.github/pull_request_template.md';
+  const root = await project(t, { ...vite, [own]: 'Mi plantilla\n' });
+  const sensitive = !(await readdir(path.join(root, '.GITHUB')).catch(() => null));
+  if (sensitive) return t.skip('este disco distingue mayúsculas');
+  const before = await snapshot(root);
+  await assert.rejects(adopt(root), (error) => error.code === 'ADOPTION_NAME_CASE' && error.message.includes(own));
+  assert.deepEqual(await snapshot(root), before);
+  git(root, 'mv', own, '.github/PULL_REQUEST_TEMPLATE.md');
+  git(root, 'commit', '--quiet', '-m', 'nombre');
+  assert.equal((await adopt(root)).mutationPerformed, true);
 });
 
 test('una adopción interrumpida se reanuda igual o se revierte completa', { timeout: 120_000 }, async (t) => {

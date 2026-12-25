@@ -6,6 +6,7 @@ import {
   CONSTRUCTOR_VERSION,
   DEFAULT_BLUEPRINT_ROOT,
   EXIT_CODES,
+  OPSX_TRANSACTIONS_RELATIVE_PATH,
   PACKAGE_NAME,
   STATE_RELATIVE_PATH,
   TRANSACTIONS_RELATIVE_PATH,
@@ -538,10 +539,9 @@ export async function runBootstrapOrSync({
   await assertPlanWritable(prepared.preflight.target, prepared.plan);
   if (adopt && pending) {
     // El registro se ignora a sí mismo: ni un commit ni un rollback lo dejan a la vista de Git.
-    await atomicWrite(
-      resolveInside(prepared.preflight.target, `${TRANSACTIONS_RELATIVE_PATH}/.gitignore`),
-      Buffer.from('*\n'),
-    );
+    for (const folder of [TRANSACTIONS_RELATIVE_PATH, OPSX_TRANSACTIONS_RELATIVE_PATH]) {
+      await atomicWrite(resolveInside(prepared.preflight.target, `${folder}/.gitignore`), Buffer.from('*\n'));
+    }
   }
   const transaction = await executePlan({
     command,
