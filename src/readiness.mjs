@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +10,7 @@ import { changedFiles, findBase, openRepository, readBlobs, readFiles, splitNul 
 import { matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
 import { redact } from './report.mjs';
+import { run } from '../blueprint/core/project-constructor/run.mjs';
 
 // Entrada: cuatro datos. Cierre: lo que comprueba la compuerta, más OpenSpec, tareas y deuda.
 // Lo que alguien declara no cuenta, salvo una prueba manual, y esa queda como aviso.
@@ -76,8 +76,8 @@ export function formatReadinessHuman({ counts, phase, results, verdict }) {
 }
 
 export function spawnReadOnly(command, args, { cwd }) {
-  const { error, status, stderr, stdout } = spawnSync(command, args, {
-    cwd, encoding: 'utf8', env: { ...process.env, CI: 'true', NO_COLOR: '1', OPENSPEC_TELEMETRY: '0' }, timeout: 60_000, windowsHide: true,
+  const { error, status, stderr, stdout } = run(command, args, {
+    cwd, env: { ...process.env, CI: 'true', NO_COLOR: '1', OPENSPEC_TELEMETRY: '0' }, timeout: 60_000,
   });
   return { status, stderr: error?.message ?? stderr, stdout };
 }

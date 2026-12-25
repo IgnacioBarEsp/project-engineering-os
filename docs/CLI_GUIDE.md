@@ -235,6 +235,20 @@ herramientas. Si usas bun, agrega los pasos que lo preparan e instalan tus depen
 también los servicios o variables que necesiten tus pruebas. Para que un fallo impida fusionar, marca «Compuerta» como
 check obligatorio en la protección de la rama; eso solo lo puedes hacer tú en GitHub.
 
+## Dentro de Codex en Windows
+
+Codex puede correr los comandos en un entorno cerrado que no deja a Node leer la salida de otros programas. PEOS lo
+nota y usa archivos temporales, que borra al terminar: el resultado es el mismo que fuera.
+
+Lo que PEOS no puede resolver es lo que hagan tus propias pruebas. `node --test` abre un proceso por archivo y ahí
+falla, así que `gate --run` sale con `2`, «no evaluada», y pide permiso para correr el mismo comando fuera. No es un
+fallo de tu código. Si tu corredor calla ese error y termina bien, la compuerta no lo nota y aprueba; lo cubre la CI. Si
+un comando se cuelga dentro, puede quedar un programa corriendo; el mensaje lo avisa.
+
+Codex tampoco deja escribir en `.git`. Por eso `git commit` y `project-os hooks` corren fuera, cuando le das permiso, y
+ahí el commit se revisa como siempre. Si abres `.git` en la configuración de Codex, los commits de dentro entran sin
+revisar, porque ningún hook de Git arranca ahí; los revisa la CI.
+
 ## Resultados y códigos de salida
 
 `bootstrap`, `sync` y `upgrade` dicen qué archivos crean, cambian, borran y conservan, cuáles chocan y por qué,
