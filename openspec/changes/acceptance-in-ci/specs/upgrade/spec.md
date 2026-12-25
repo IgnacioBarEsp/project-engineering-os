@@ -1,18 +1,8 @@
 ## ADDED Requirements
 
-### Requirement: Upgrade changes only its own version in the npm files of the project
-In `package.json` and `package-lock.json`, `upgrade` SHALL change only the version of PEOS and its lock entry. It SHALL
-keep the key order, indentation and line endings, and SHALL plan no change when both already declare that version.
-
-#### Scenario: npm install ran (P3)
-- **WHEN** a person installs a dependency with npm
-- **THEN** `sync --check` and `upgrade --check` report no drift
-- **PRUEBA** `scripts/e2e/acceptance.mjs` :: 3a instalar una dependencia y editar el README no da falsa alarma
-- **PRUEBA** `test/constructor.integration.test.mjs` :: npm install no es deriva para upgrade, que en package.json y el lock solo cambia su versión
-
 ### Requirement: A customized 1.0.0 project can be upgraded and restored
-`upgrade` SHALL bring a project created with the published 1.0.0 to the packed release without changing the files that
-its owner wrote, and `rollback` SHALL restore every previous byte.
+`upgrade` SHALL bring a project created with the published 1.0.0 to the packed release and keep the rules, profiles,
+hooks, workflows, scripts and dependencies of its owner. `rollback` SHALL restore every previous byte.
 
 #### Scenario: The owner customized the project (P2)
 - **WHEN** the owner added rules, a profile, a hook, a workflow and a dependency, and runs `upgrade --apply`

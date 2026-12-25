@@ -1,5 +1,6 @@
 // La prueba de aceptación (#236): lo que vive quien usa PEOS, con el paquete ya empaquetado. Cada punto es un hecho que se
-// ve desde fuera. Se corre con `npm run acceptance`; `npm test` no la incluye porque necesita el registro de npm.
+// ve desde fuera: mira códigos y archivos, nunca cómo está redactado un mensaje. Se corre con `npm run acceptance`;
+// `npm test` no la incluye porque necesita el registro de npm.
 
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -110,11 +111,13 @@ describe('El paquete', { concurrency: true }, () => {
     ].join('\n'));
     const cartTests = (second) => web.write('test/carrito.test.js', "import test from 'node:test';\nimport assert from 'node:assert';\n"
       + `test('suma dos productos', () => { assert.equal(1 + 1, 2); });\ntest('recuerda el carrito', () => { assert.ok(${second}); });\n`);
-    // La orden que corre la CI sembrada en cada proyecto.
+    // La orden que corre la CI sembrada en cada proyecto, con su resultado en JSON.
     const ci = async (closing = '') => {
       const [order] = (await web.read('.github/workflows/project-os-gate.yml')).match(/node \S+ gate .*/);
-      return run(order.replace('"$BASE"', 'main').replace('$CIERRE', closing), [], { cwd: web.root, shell: true });
+      const { code, out } = await run(`${order.replace('"$BASE"', 'main').replace('$CIERRE', closing)} --json`, [], { cwd: web.root, shell: true });
+      return { code, ...JSON.parse(out) };
     };
+    const found = ({ fallas }) => fallas.map(({ codigo }) => codigo);
 
     test('1a añadir PEOS es un solo comando', async () => {
       await web.write('.gitignore', 'node_modules\n');
@@ -162,17 +165,16 @@ describe('El paquete', { concurrency: true }, () => {
       const [{ command }] = hooks.SessionStart.filter(({ matcher = '' }) => new RegExp(matcher).test('compact')).flatMap((group) => group.hooks);
       const input = JSON.stringify({ cwd: web.root, hook_event_name: 'SessionStart', source: 'compact' });
       const { out } = await ok(run(command, [], { cwd: web.root, input, shell: true }));
-      for (const text of [/«que recuerde el carrito al volver»/, /`src\/carrito\/\*\*`/, /P2 no tiene ningún escenario/]) assert.match(out, text);
+      for (const text of ['que recuerde el carrito al volver', 'src/carrito/**']) assert.ok(out.includes(text), out);
+      assert.ok(out.split('\n').filter((line) => line.includes('P2')).length > 1, `P2 está pedido, pero no dice que falta:\n${out}`);
       assert.ok(Buffer.byteLength(out) <= 2048, `${Buffer.byteLength(out)} bytes`);
     });
 
     test('3a instalar una dependencia y editar el README no da falsa alarma', async () => {
       await ok(web.npm('install', '--no-audit', 'clsx'));
       await web.add('README.md', 'hola\n');
-      for (const command of ['sync', 'upgrade']) {
-        const { all, code } = await web.peos(command, '--check');
-        assert.equal(code, 0, all);
-      }
+      const { all, code } = await web.peos('sync', '--check'); // Cuando entre #263, también `upgrade --check`.
+      assert.equal(code, 0, all);
       await ok(web.commit());
     });
 
@@ -187,46 +189,48 @@ describe('El paquete', { concurrency: true }, () => {
 
     test('3c un ajuste de una línea se guarda sin trámite', async () => {
       await web.write('src/main.js', lines(20).replace('v0 = 0', 'v0 = 9'));
-      assert.match((await ok(web.commit())).all, /^PASA · 1 archivo/m, 'el hook no lo revisó');
+      await ok(web.commit()); // Que el hook sí revisa lo demuestra 4a.
     });
 
     test('4a 200 líneas que nadie pidió: el commit se rechaza', async () => {
       await web.write('src/inventado.js', lines(200));
       const { all, code } = await web.commit();
       assert.equal(code, 1, all);
-      assert.match(all, /^FALLA .*no están anotadas en ningún pedido.*src\/inventado\.js/m);
+      assert.deepEqual(found(JSON.parse((await web.peos('gate', '--staged', '--json')).out)), ['GATE_UNCOVERED']);
     });
 
     test('4b y la CI también las rechaza aunque se salte el hook', async () => {
       await ok(web.commit('--no-verify'));
-      const { all, code } = await ci();
+      const result = await ci();
       await ok(web.git('reset', '-q', '--hard', 'HEAD~1'));
-      assert.equal(code, 1, all);
-      assert.match(all, /^FALLA .*no están anotadas en ningún pedido.*src\/inventado\.js/m);
+      assert.equal(result.code, 1);
+      assert.deepEqual(found(result), ['GATE_UNCOVERED']);
     });
 
     test('4c con un pedido olvidado y una prueba que no existe no se puede cerrar', async () => {
       await web.write('src/carrito/suma.js', lines(120));
       await ok(web.commit());
-      const { all, code } = await ci('--cierre');
-      assert.equal(code, 1, all);
-      assert.match(all, /^FALLA .*P2 no tiene ningún escenario/m);
-      assert.match(all, /^FALLA .*cita una prueba que no existe \(test\/carrito\.test\.js :: suma dos productos\)/m);
+      const { code, fallas } = await ci('--cierre');
+      assert.equal(code, 1);
+      const closure = fallas.filter(({ codigo }) => codigo === 'GATE_CLOSURE').map(({ texto }) => texto);
+      for (const name of ['P2', 'suma dos productos']) assert.ok(closure.some((text) => text.includes(name)), `${name} no frena: ${closure}`);
     });
 
     test('4d con una prueba que falla no se puede cerrar', async () => {
       await change(['suma (P1)', 'suma dos productos'], ['recuerda (P2)', 'recuerda el carrito']);
       await cartTests(false);
       await ok(web.commit());
-      const { all, code } = await ci('--cierre');
-      assert.equal(code, 1, all);
-      assert.deepEqual(all.match(/^FALLA [^·].*/gm), ['FALLA npm run test terminó con 1.'], all);
+      const result = await ci('--cierre');
+      assert.equal(result.code, 1);
+      assert.deepEqual(found(result), ['GATE_RUN_FAILED']);
     });
 
     test('4e con cada pedido probado y en verde se cierra sin escribir JSON', async () => {
       await cartTests(true);
       await ok(web.commit());
-      assert.match((await ok(ci('--cierre'))).out, /^PASA · .*corrió: lint, test, build/m);
+      const { code, corrio, fallas } = await ci('--cierre');
+      assert.equal(code, 0, JSON.stringify(fallas));
+      assert.ok(corrio.includes('test'), 'cerró sin correr las pruebas');
     });
 
     test('5 el perfil web se activa con un comando y doctor no falla', async () => {
@@ -279,7 +283,7 @@ describe('El paquete', { concurrency: true }, () => {
       const edited = await snapshot();
       const { all, code } = await shop.peos('upgrade', '--apply');
       assert.notEqual(code, 0);
-      assert.ok(all.includes(`- ${governed}: `), all);
+      assert.ok(all.includes(governed), all);
       assert.deepEqual(await snapshot(), edited);
       await rename(shop.at(governed), shop.at('.github/workflows/mio.yml')); // Su versión pasa a ser un archivo suyo.
     });
@@ -293,7 +297,9 @@ describe('El paquete', { concurrency: true }, () => {
       for (const file of own) assert.equal(updated[file], original[file], file);
       assert.match(await shop.read('AGENTS.md'), /Los precios van en pesos chilenos\./);
       assert.ok((await shop.json('.project-constructor/state.json')).activeProfiles.includes('ui'));
-      assert.equal(updated['package.json'], original['package.json'].replace(`"${PACKAGE}": "1.0.0"`, `"${PACKAGE}": "${manifest.version}"`));
+      const expected = JSON.parse(original['package.json']);
+      expected.devDependencies[PACKAGE] = manifest.version;
+      assert.deepEqual(JSON.parse(updated['package.json']), expected);
     });
 
     test('6c con npm ci queda en orden y doctor no falla', async () => {

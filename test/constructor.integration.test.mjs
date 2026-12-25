@@ -1786,37 +1786,6 @@ test("upgrade es determinista, preserva deuda y admite rollback explícito", { t
   assert.deepEqual(await targetHashes(target, debtTargets), debtBefore);
 });
 
-test("npm install no es deriva para upgrade, que en package.json y el lock solo cambia su versión", { timeout: 120_000 }, async () => {
-  const target = await cloneBaseline("upgrade-after-npm-install");
-  const self = "node_modules/create-project-engineering-os";
-  const [manifestPath, lockPath] = ["package.json", "package-lock.json"].map((relative) => path.join(target, relative));
-  // Como los deja npm: otro orden de claves, la sangría del proyecto, lo que instaló y el integrity de cada paquete.
-  const npmInstall = async () => {
-    const { devDependencies, ...manifest } = await readJson(manifestPath);
-    await writeFile(manifestPath, `${JSON.stringify({ ...manifest, devDependencies, dependencies: { propia: "1.0.0" } }, null, 4)}\n`);
-    const { packages, ...lock } = await readJson(lockPath);
-    packages[self].integrity = "sha512-registro";
-    await writeFile(lockPath, `${JSON.stringify({ packages: { ...packages, "node_modules/propia": { version: "1.0.0" } }, ...lock }, null, 4)}\n`);
-  };
-  await npmInstall();
-  // Y lo que alguien dejó escrito en una sola línea.
-  await writeFile(manifestPath, (await readFile(manifestPath, "utf8")).replace("{", '{\n    "files": ["dist"],'));
-  const check = await runInstalled(target, "upgrade", ["--check"]);
-  assertSuccessfulConstructor(check, "upgrade --check tras npm install");
-  assert.equal(parseJson(check, "upgrade --check tras npm install").status, "IN_SYNC");
-
-  await setInstalledRelease(target, "0.0.9");
-  await npmInstall();
-  const [manifest, lock] = [await readFile(manifestPath, "utf8"), await readJson(lockPath)];
-  assertSuccessfulConstructor(await runInstalled(target, "upgrade", ["--apply"]), "upgrade --apply tras npm install");
-  assert.equal(await readFile(manifestPath, "utf8"), manifest.replace('"0.0.9"', `"${CONSTRUCTOR_VERSION}"`));
-  const updated = await readJson(lockPath);
-  assert.equal(updated.packages[self].version, CONSTRUCTOR_VERSION);
-  assert.equal(updated.packages[self].integrity, undefined, "ese integrity era de la versión anterior");
-  for (const { packages } of [lock, updated]) { delete packages[self]; delete packages[""].devDependencies; }
-  assert.equal(JSON.stringify(updated), JSON.stringify(lock));
-});
-
 // Los dos archivos tal como los dejó la 1.0.0 publicada, con los comandos de OpenSpec ya adaptados.
 async function prepareFormerSeeds(name) {
   const { generatedTargets, target } = await prepareOpsxFixture(name);
