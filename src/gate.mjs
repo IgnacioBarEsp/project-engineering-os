@@ -162,7 +162,7 @@ function splitPaths(text) {
 
 // Una viñeta se lee entera con lo que cuelga de ella, y una línea partida con su continuación, que conserva el salto.
 const scopeBlocks = (lines) => lines.join('\n').replace(/^([ \t]*)(?:[-*+•]|\d+[.)])\s.*(?:\s*\n\1[ \t]+\S.*)*/gm, (item) => item.replace(/\s+/g, ' '))
-  .split(/\n(?=[ \t]*(?:$|(?:#{1,6}|[-*+•]|\d+[.)])\s)|[^\n`/]*:[ \t*_]*$)|(?<=^#[^\n]*)\n/m).map((text) => text.trim()).filter(Boolean);
+  .split(/\n(?:(?=[ \t]*(?:$|(?:#{1,6}|[-*+•]|\d+[.)])\s)|[^\n`/]*:[ \t*_]*$)|(?<=^#[^\n]*\n))/m).map((text) => text.trim()).filter(Boolean);
 
 function parseScope(lines) {
   const [doubtful, forbidden, scope, unreadScope] = [[], [], [], []];
