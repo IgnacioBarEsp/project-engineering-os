@@ -287,7 +287,7 @@ const CUTTABLE = {
   upgrade: [former, ['upgrade', '--apply'], ['upgrade', '--check'], CONTRACT],
 };
 
-async function followAfterCut(kind) {
+async function assertAdviceAfterCut(kind) {
   const [start, command, look, seed] = CUTTABLE[kind];
   for (const after of ['5', '60']) {
     const root = await start(`${kind}-${after}`);
@@ -313,7 +313,7 @@ async function followAfterCut(kind) {
   }
 }
 
-async function resumeAfterCut(kind, after = null) {
+async function assertResumeNamesAll(kind, after = null) {
   const [start, command, look] = CUTTABLE[kind];
   const root = await start(`${kind}-reanudado-${after}`);
   const planned = json(root, ...look);
@@ -343,16 +343,16 @@ async function resumeAfterCut(kind, after = null) {
   if (kind === 'adopt') assert.match(resumed.stdout, /\n- GitHub ejecutará el workflow project-constructor/);
 }
 
-test('tras cortar upgrade y editar archivos, seguir lo que dice la salida deja todo como estaba', TIMEOUT, () => followAfterCut('upgrade'));
-test('tras cortar bootstrap y editar archivos, seguir lo que dice la salida deja todo como estaba', TIMEOUT, () => followAfterCut('bootstrap'));
-test('tras cortar adopt y editar archivos, seguir lo que dice la salida deja todo como estaba', TIMEOUT, () => followAfterCut('adopt'));
+test('tras cortar upgrade y editar archivos, seguir lo que dice la salida deja todo como estaba', TIMEOUT, () => assertAdviceAfterCut('upgrade'));
+test('tras cortar bootstrap y editar archivos, seguir lo que dice la salida deja todo como estaba', TIMEOUT, () => assertAdviceAfterCut('bootstrap'));
+test('tras cortar adopt y editar archivos, seguir lo que dice la salida deja todo como estaba', TIMEOUT, () => assertAdviceAfterCut('adopt'));
 test('al reanudar upgrade también dice lo que ya estaba hecho', TIMEOUT, async () => {
-  await resumeAfterCut('upgrade', 60);
+  await assertResumeNamesAll('upgrade', 60);
   // Aquí ya solo faltaba guardar el registro.
-  await resumeAfterCut('upgrade');
+  await assertResumeNamesAll('upgrade');
 });
-test('al reanudar bootstrap también dice lo que ya estaba hecho', TIMEOUT, () => resumeAfterCut('bootstrap', 60));
-test('al reanudar adopt también dice lo que ya estaba hecho', TIMEOUT, () => resumeAfterCut('adopt', 60));
+test('al reanudar bootstrap también dice lo que ya estaba hecho', TIMEOUT, () => assertResumeNamesAll('bootstrap', 60));
+test('al reanudar adopt también dice lo que ya estaba hecho', TIMEOUT, () => assertResumeNamesAll('adopt', 60));
 
 test('un nombre con saltos de línea o colores no finge otra línea', TIMEOUT, async () => {
   const root = await installed('nombres');
