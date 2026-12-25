@@ -1,0 +1,217 @@
+{
+  "issues": [
+    {
+      "dependencies": [],
+      "evidence": [
+        "Documento de visión versionado",
+        "Notas o referencias de investigación"
+      ],
+      "id": "discovery-vision",
+      "observableCriteria": [
+        "La visión y el problema están descritos sin proponer todavía un stack.",
+        "Se identifican usuarios, trabajos principales y evidencia disponible.",
+        "Las hipótesis y preguntas abiertas quedan separadas de los hechos."
+      ],
+      "order": 1,
+      "owner": "Product owner",
+      "state": "Inbox",
+      "story": "Como responsable del producto quiero comprender el problema, la visión y las personas afectadas para decidir si vale la pena avanzar.",
+      "title": "[Discovery] Visión, problema y usuarios"
+    },
+    {
+      "dependencies": [
+        "discovery-vision"
+      ],
+      "evidence": [
+        "Alcance aprobado",
+        "Métricas y método de medición"
+      ],
+      "id": "discovery-scope",
+      "observableCriteria": [
+        "Hay alcance inicial, no objetivos y resultados observables.",
+        "Las métricas incluyen línea base o método para obtenerla.",
+        "Se registran restricciones de tiempo, presupuesto, equipo y distribución."
+      ],
+      "order": 2,
+      "owner": "Product owner",
+      "state": "Inbox",
+      "story": "Como responsable del producto quiero acotar el primer resultado y su medición para evitar un backlog sin criterio de cierre.",
+      "title": "[Discovery] Alcance, no objetivos y métricas de éxito"
+    },
+    {
+      "dependencies": [
+        "discovery-vision"
+      ],
+      "evidence": [
+        "Inventario de datos",
+        "Registro inicial de privacidad y seguridad"
+      ],
+      "id": "discovery-data-risk",
+      "observableCriteria": [
+        "Se inventarían categorías de datos, sensibilidad, propietarios y retención.",
+        "Se documentan amenazas, obligaciones y decisiones que requieren asesoría.",
+        "Se identifican necesidades de identidad, permisos, auditoría y recuperación."
+      ],
+      "order": 3,
+      "owner": "Product owner",
+      "state": "Inbox",
+      "story": "Como responsable del producto quiero conocer datos, riesgos y obligaciones para no diseñar una solución incompatible con su contexto legal o de confianza.",
+      "title": "[Discovery] Datos, privacidad, seguridad y cumplimiento"
+    },
+    {
+      "dependencies": [
+        "discovery-vision"
+      ],
+      "evidence": [
+        "Mapa de recorridos",
+        "Plan de investigación y accesibilidad"
+      ],
+      "id": "discovery-ux",
+      "observableCriteria": [
+        "Se identifican recorridos, estados críticos y plataformas.",
+        "Existe objetivo de accesibilidad y plan de investigación.",
+        "Se define qué referencias son ground truth y cuáles son solo inspiración."
+      ],
+      "order": 4,
+      "owner": "Product owner",
+      "state": "Inbox",
+      "story": "Como responsable del producto quiero definir recorridos, accesibilidad y fuentes de verdad para que la experiencia se valide con personas y evidencia.",
+      "title": "[Discovery] UX, accesibilidad, investigación y ground truth"
+    },
+    {
+      "dependencies": [
+        "discovery-vision",
+        "discovery-scope",
+        "discovery-data-risk",
+        "discovery-ux"
+      ],
+      "evidence": [
+        "Matriz de alternativas",
+        "ADR aprobado"
+      ],
+      "id": "architecture-options",
+      "observableCriteria": [
+        "Se comparan al menos dos opciones con costo, mantenimiento, licencias, capacidad y lock-in.",
+        "La recomendación responde a restricciones y riesgos descubiertos.",
+        "La decisión aprobada queda registrada en un ADR versionado."
+      ],
+      "order": 5,
+      "owner": "Technical owner",
+      "state": "Inbox",
+      "story": "Como mantenedor quiero comparar opciones técnicas después del discovery para elegir una solución sostenible y reversible.",
+      "title": "[Architecture] Opciones de stack y ADR inicial"
+    },
+    {
+      "dependencies": [
+        "discovery-vision",
+        "discovery-data-risk"
+      ],
+      "evidence": [
+        "Glosario",
+        "Mapa de contextos y contratos"
+      ],
+      "id": "architecture-domain-map",
+      "observableCriteria": [
+        "Existe glosario de términos relevantes.",
+        "Se identifican contextos, propietarios, invariantes y contratos necesarios.",
+        "El mapa no impone servicios, buses ni patrones de persistencia."
+      ],
+      "order": 6,
+      "owner": "Technical owner",
+      "state": "Inbox",
+      "story": "Como equipo quiero un lenguaje común, contextos y propietarios para evitar contratos ambiguos sin imponer una arquitectura distribuida.",
+      "title": "[Architecture] Mapa DDD y propietarios de datos"
+    },
+    {
+      "dependencies": [
+        "discovery-scope",
+        "discovery-data-risk",
+        "discovery-ux",
+        "architecture-options"
+      ],
+      "evidence": [
+        "Estrategia de pruebas",
+        "Perfiles activos y gates"
+      ],
+      "id": "quality-strategy",
+      "observableCriteria": [
+        "Se eligen perfiles de evidencia según las superficies aprobadas.",
+        "Cada perfil declara casos negativos, evidencia manual, rollback y N/A objetivo.",
+        "Se definen golden journeys y baseline de evaluación de agentes cuando apliquen."
+      ],
+      "order": 7,
+      "owner": "Quality owner",
+      "state": "Inbox",
+      "story": "Como equipo quiero una estrategia proporcional al riesgo para demostrar comportamiento sin confundir tests verdes con producto listo.",
+      "title": "[Quality] Estrategia de pruebas y perfiles de evidencia"
+    },
+    {
+      "dependencies": [
+        "discovery-scope",
+        "architecture-options"
+      ],
+      "evidence": [
+        "Presupuesto aprobado",
+        "Runbooks operativos"
+      ],
+      "id": "infrastructure-environments",
+      "observableCriteria": [
+        "Se describen entornos, distribución, disponibilidad y observabilidad.",
+        "Costos, free tiers, licencias y lock-in se verifican con fuentes actuales.",
+        "Hay runbooks de entorno, despliegue, incidente y rollback."
+      ],
+      "order": 8,
+      "owner": "Operations owner",
+      "state": "Inbox",
+      "story": "Como mantenedor quiero definir entornos, costos y operación para desplegar y recuperar el sistema dentro del presupuesto aprobado.",
+      "title": "[Infrastructure] Entornos, presupuesto, deploy y observabilidad"
+    },
+    {
+      "dependencies": [
+        "architecture-options",
+        "architecture-domain-map",
+        "quality-strategy",
+        "infrastructure-environments"
+      ],
+      "evidence": [
+        "Plan maestro versionado",
+        "Backlog lazy aprobado"
+      ],
+      "id": "master-plan",
+      "observableCriteria": [
+        "El plan contiene visión, decisiones, riesgos, no objetivos, DoR, DoD y rollback.",
+        "Las olas muestran dependencias y gates manuales.",
+        "Solo la ola activa y la siguiente se materializan como issues."
+      ],
+      "order": 9,
+      "owner": "Product owner",
+      "state": "Inbox",
+      "story": "Como responsable del producto quiero convertir las decisiones aprobadas en olas y dependencias sin crear todos los issues por adelantado.",
+      "title": "[Plan Maestro] Crear blueprint y primer backlog"
+    },
+    {
+      "dependencies": [
+        "master-plan"
+      ],
+      "evidence": [
+        "Change OpenSpec archivado",
+        "Pull request y CI",
+        "Evidencia manual del perfil activo"
+      ],
+      "id": "first-change",
+      "observableCriteria": [
+        "Existe issue enriquecido y gate DoR aprobado.",
+        "El change completa propuesta, diseño, specs, tareas, QA, revisión adversarial y rollback.",
+        "El pull request pasa checks reales y actualiza Project, issue y plan."
+      ],
+      "order": 10,
+      "owner": "Delivery owner",
+      "state": "Inbox",
+      "story": "Como equipo quiero entregar una rebanada vertical pequeña para validar arquitectura, flujo SDD y evidencia antes de ampliar el producto.",
+      "title": "[Change] Primera entrega vertical verificable"
+    }
+  ],
+  "mode": "dry-run",
+  "remoteMutation": false,
+  "schemaVersion": "1.0.0"
+}

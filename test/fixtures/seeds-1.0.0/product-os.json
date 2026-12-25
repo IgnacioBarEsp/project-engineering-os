@@ -1,0 +1,139 @@
+{
+  "branchStrategy": {
+    "changeBranches": null,
+    "closeThroughPullRequest": true,
+    "defaultBranch": null,
+    "directPushToProtectedBranch": false,
+    "status": "manual-pending"
+  },
+  "epicPolicy": {
+    "observableClosureCriteria": true,
+    "oneOutcomePerEpic": true,
+    "waveDependenciesRequired": true
+  },
+  "fields": [
+    {
+      "name": "Owner",
+      "type": "text"
+    },
+    {
+      "name": "Stage",
+      "options": [
+        "Environment",
+        "Discovery",
+        "Technical profile",
+        "Product start"
+      ],
+      "type": "single-select"
+    },
+    {
+      "name": "Readiness",
+      "options": [
+        "Not assessed",
+        "Ready",
+        "Blocked",
+        "Exception"
+      ],
+      "type": "single-select"
+    },
+    {
+      "name": "Evidence",
+      "type": "text"
+    },
+    {
+      "name": "Priority",
+      "options": [
+        "P0",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "type": "single-select"
+    },
+    {
+      "name": "Size",
+      "options": [
+        "XS",
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "type": "single-select"
+    }
+  ],
+  "issueActivation": {
+    "activeWave": true,
+    "laterWavesRemainInMasterPlan": true,
+    "nextWave": true
+  },
+  "labels": [
+    {
+      "color": "1D76DB",
+      "description": "Product discovery and evidence.",
+      "name": "type:discovery"
+    },
+    {
+      "color": "5319E7",
+      "description": "Architecture decision or contract.",
+      "name": "type:architecture"
+    },
+    {
+      "color": "0E8A16",
+      "description": "Quality strategy or evidence.",
+      "name": "type:quality"
+    },
+    {
+      "color": "006B75",
+      "description": "Environment, delivery, or observability.",
+      "name": "type:infrastructure"
+    },
+    {
+      "color": "FBCA04",
+      "description": "Versioned implementation change.",
+      "name": "type:change"
+    },
+    {
+      "color": "3E4B9E",
+      "description": "Outcome grouping with bounded waves.",
+      "name": "epic"
+    },
+    {
+      "color": "B60205",
+      "description": "Cannot advance until a declared dependency or gate is resolved.",
+      "name": "blocked"
+    }
+  ],
+  "manualGates": [
+    "Authenticate GitHub CLI or connector with approved scopes.",
+    "Create or select the GitHub Project.",
+    "Configure branch protection and required checks.",
+    "Approve costs, licenses, and irreversible remote changes."
+  ],
+  "milestonePolicy": {
+    "createAfterVisionApproval": true,
+    "nameFromOutcomeNotImplementation": true
+  },
+  "milestones": [],
+  "mode": "dry-run",
+  "project": {
+    "description": "Operational source for discovery, technical decisions, active delivery waves, gates, and evidence.",
+    "title": "Product OS",
+    "views": [
+      "Current wave",
+      "Readiness and blockers",
+      "Evidence review"
+    ],
+    "visibility": "private-until-owner-decides"
+  },
+  "remoteMutationDuringBootstrap": false,
+  "schemaVersion": "1.0.0",
+  "statuses": [
+    "Inbox",
+    "Ready",
+    "In progress",
+    "In review",
+    "Blocked",
+    "Done"
+  ]
+}

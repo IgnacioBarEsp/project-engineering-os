@@ -19,9 +19,9 @@ const PUBLISHED = {
     '4ba61920e71d959a904eb95e78f999e8207b71a23ee25dc52a88c45709c9e42c', // 0.2.0 a 1.0.0
   ],
   // Ya no se siembran: si siguen así, `upgrade` los borra.
-  '.project-os/github/discovery-issues.json': ['2fa46e7fd0e5d1cdf123193665066a058b606fb32d4a5c13f4c93ae793a5f094'], // 0.1.x a 1.0.0
-  '.project-os/github/product-os.json': ['f8e55e7a67584e483eadc05a513c0f39c7bc3d2cfd4e2ca7ccff56f14ec1ed47'], // 0.1.x a 1.0.0
-  '.project-os/tool-catalog.json': ['7b5ea4da1359b8adcd4c61541fed8ce7c6ac1248c12f60c55ba72c6d1674a3cf'], // 0.3.0 a 1.0.0
+  '.project-os/github/discovery-issues.json': ['b16c50baa2e8ba06e355550c8e30565113c6ec23db3cd964b01af851bbd5ad71'], // 0.1.x a 1.0.0
+  '.project-os/github/product-os.json': ['bf712f504613de9e9efe6a000e7f8c43f4caf38920c030da7f3efc554ee60cf1'], // 0.1.x a 1.0.0
+  '.project-os/tool-catalog.json': ['f8e5bd7f3cccb32f249372df646637b69bee60456d3bb42013c8e6e7407bfc84'], // 0.3.0 a 1.0.0
   'openspec/config.yaml': ['8d61b2b0455258aab84e83bca59a73aec7dd359c2ab7803ce264611ea8ff9a26'], // 0.1.x a 1.0.0
 };
 const RETIRED = /npm exec --yes=false -- openspec|TLDR\.md|brownfield-baseline\.md|readiness\.json|readiness metadata|Do not propose before `npm run sdd:ready:propose -- --issue <number>`/g;

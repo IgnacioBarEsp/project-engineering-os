@@ -1,0 +1,226 @@
+{
+  "catalogVersion": "1.0.0",
+  "entries": [
+    {
+      "auth": {
+        "note": "Token is directed at this server and never passed through to another service.",
+        "required": true,
+        "scopes": [
+          "Start read-only; read:project before any write scope",
+          "Grant write scopes one operation at a time"
+        ],
+        "secretEnvRefs": [
+          "GITHUB_TOKEN"
+        ],
+        "status": "known"
+      },
+      "condition": "The repository is hosted on GitHub and the team already operates issues or Projects there.",
+      "cost": {
+        "note": "The server adds no license cost. Usage is bounded by the account's existing GitHub plan.",
+        "posture": "provider-plan",
+        "status": "known"
+      },
+      "data": [
+        "Repository, issue and pull request content the token can read",
+        "Project items, fields and status",
+        "Identity of the authenticated account"
+      ],
+      "id": "github-mcp-server",
+      "kind": "mcp",
+      "license": {
+        "note": "The server is MIT. The GitHub service it reaches stays under its own plan and terms.",
+        "spdx": "MIT",
+        "status": "known"
+      },
+      "maintenance": {
+        "note": "Released under the github organisation; latest tag published 2026-08-25.",
+        "status": "active"
+      },
+      "mcp": {
+        "authenticatedSmoke": "not-verified",
+        "configuration": "not-verified",
+        "enabled": false,
+        "startup": "not-verified",
+        "toolListing": "not-verified"
+      },
+      "need": "Read repository, issue, pull request and Project state from the tracker the team already uses.",
+      "permissions": {
+        "execution": "none",
+        "filesystem": "none",
+        "network": "outbound",
+        "note": "Reaches the GitHub API only; it does not read or write the working tree."
+      },
+      "provenance": {
+        "owner": "github",
+        "reference": {
+          "type": "tag",
+          "value": "v1.11.0"
+        },
+        "sourceUrl": "https://github.com/github/github-mcp-server",
+        "verifiedOn": "2026-08-28"
+      },
+      "rollback": "Remove the server configuration, revoke the token and delete or reconcile any item the receipt attributes to it.",
+      "state": "conditional",
+      "stateReason": null
+    },
+    {
+      "auth": {
+        "note": "Activation without a key is possible; the key stays an environment reference and never enters this catalogue.",
+        "required": false,
+        "scopes": [
+          "An API key raises rate limits and is optional for basic lookups"
+        ],
+        "secretEnvRefs": [
+          "CONTEXT7_API_KEY"
+        ],
+        "status": "known"
+      },
+      "condition": "The project depends on libraries or APIs that move quickly and the team hits stale-documentation errors.",
+      "cost": {
+        "note": "The package costs nothing. The hosted lookup service is bounded by the provider plan chosen at activation.",
+        "posture": "provider-plan",
+        "status": "known"
+      },
+      "data": [
+        "Library or package name and version",
+        "The reformulated documentation query"
+      ],
+      "id": "context7",
+      "kind": "mcp",
+      "license": {
+        "note": "The published package is MIT. The hosted service behind it keeps its own terms and plan.",
+        "spdx": "MIT",
+        "status": "known"
+      },
+      "maintenance": {
+        "note": "Published on the npm registry by the upstash organisation.",
+        "status": "active"
+      },
+      "mcp": {
+        "authenticatedSmoke": "not-verified",
+        "configuration": "not-verified",
+        "enabled": false,
+        "startup": "not-verified",
+        "toolListing": "not-verified"
+      },
+      "need": "Read current official documentation for a library or API whose surface changes faster than training data.",
+      "permissions": {
+        "execution": "none",
+        "filesystem": "none",
+        "network": "outbound",
+        "note": "Sends a query and receives documentation text; it does not read the working tree."
+      },
+      "provenance": {
+        "owner": "upstash",
+        "reference": {
+          "type": "version",
+          "value": "4.0.4"
+        },
+        "sourceUrl": "https://github.com/upstash/context7",
+        "verifiedOn": "2026-08-28"
+      },
+      "rollback": "Remove the server or skill configuration and revoke the API key if one was issued.",
+      "state": "conditional",
+      "stateReason": null
+    },
+    {
+      "auth": {
+        "note": "The runner needs no account. Only the application under test may require credentials, which stay outside this catalogue.",
+        "required": false,
+        "scopes": [],
+        "secretEnvRefs": [],
+        "status": "known"
+      },
+      "condition": "The product exposes a web UI or a browser-driven flow that has to stay verifiable in CI.",
+      "cost": {
+        "note": "No license or service cost. Browser downloads and CI minutes are the real consumption.",
+        "posture": "none",
+        "status": "known"
+      },
+      "data": [
+        "URLs, DOM snapshots, screenshots and traces of the application under test",
+        "Any test credential the project chooses to supply at run time"
+      ],
+      "id": "playwright-test",
+      "kind": "cli",
+      "license": {
+        "note": "Apache-2.0 for the runner and the browser drivers it installs.",
+        "spdx": "Apache-2.0",
+        "status": "known"
+      },
+      "maintenance": {
+        "note": "Released frequently on the npm registry by the Playwright team.",
+        "status": "active"
+      },
+      "need": "Verify a browser flow with a versioned, repeatable test rather than an interactive exploration.",
+      "permissions": {
+        "execution": "scripts",
+        "filesystem": "write",
+        "network": "outbound",
+        "note": "Writes test artifacts and downloads browser binaries during installation."
+      },
+      "provenance": {
+        "owner": "microsoft",
+        "reference": {
+          "type": "version",
+          "value": "1.62.1"
+        },
+        "sourceUrl": "https://playwright.dev",
+        "verifiedOn": "2026-08-28"
+      },
+      "rollback": "Remove the package, the configuration and the downloaded browser artifacts, and revert the generated tests.",
+      "state": "conditional",
+      "stateReason": null
+    },
+    {
+      "auth": {
+        "note": "Local implementations need no account; some hosted services do. Unknown until a candidate is named.",
+        "required": false,
+        "scopes": [],
+        "secretEnvRefs": [],
+        "status": "unknown"
+      },
+      "condition": null,
+      "cost": {
+        "note": "A local index may cost nothing while a hosted service may be metered or plan-bound.",
+        "posture": "unknown",
+        "status": "unknown"
+      },
+      "data": [
+        "Depends on the provider: a local index, or source uploaded to a hosted service"
+      ],
+      "id": "structural-code-intelligence",
+      "kind": "cli",
+      "license": {
+        "note": "Depends entirely on the provider selected; local and hosted implementations differ.",
+        "spdx": null,
+        "status": "unknown"
+      },
+      "maintenance": {
+        "note": "Not applicable until a specific provider is evaluated.",
+        "status": "unknown"
+      },
+      "need": "Map architecture, call paths, dependencies and change impact in a repository too large to read directly.",
+      "permissions": {
+        "execution": "none",
+        "filesystem": "read",
+        "network": "none",
+        "note": "Recorded as the minimum a local implementation would need; a hosted candidate would raise this."
+      },
+      "provenance": null,
+      "rollback": "Delete the index and its configuration and return to local search.",
+      "state": "postponed",
+      "stateReason": "No provider is selected yet. License, cost and authentication depend on the implementation chosen, so the entry cannot resolve as universal or conditional until a candidate is evaluated."
+    }
+  ],
+  "freshnessWindowDays": 180,
+  "policy": {
+    "allowedToolsIsPortableBoundary": false,
+    "evaluationAcceptsLocalPathsOnly": true,
+    "evaluationIsReadOnly": true,
+    "installationRequiresSeparateApproval": true,
+    "registrationDoesNotActivate": true,
+    "secrets": "environment-references-only"
+  },
+  "schemaVersion": "1.0.0"
+}
