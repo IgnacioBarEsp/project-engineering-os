@@ -3,4 +3,4 @@
 - [x] 1.3 El cierre pide el propósito y enseña los avisos reales de OpenSpec
 - [x] 1.4 `opsx-adapt` y `opsx-check` quitan el movimiento a mano de las skills y los comandos
 - [x] 1.5 La compuerta falla si un cambio se archivó sin cerrar
-- [ ] 1.6 Guía, documentación, mutaciones y suite entera
+- [x] 1.6 Guía, documentación, mutaciones y suite entera

@@ -549,6 +549,9 @@ test('el cierre pide el propósito antes de archivar y enseña lo que OpenSpec a
   assert.deepEqual(failures(warned), []);
   assert.equal(find(warned, 'change.openspec').status, 'WARN');
   assert.match(find(warned, 'change.openspec').cause, /1 REMOVED requirement/);
+  // Un aviso de Node no es de OpenSpec.
+  const noisy = async (...args) => ({ ...await spawnReadOnly(...args), stderr: 'ExperimentalWarning' });
+  assert.equal(find(await finished().close({ runner: noisy }), 'change.openspec').status, 'PASS');
 });
 
 test('retirar un requisito que nombra el pedido no pide un escenario', async () => {

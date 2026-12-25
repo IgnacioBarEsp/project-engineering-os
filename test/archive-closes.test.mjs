@@ -232,6 +232,7 @@ test('ninguna skill ni comando de OpenSpec enseña a mover la carpeta a mano', T
 
 test('mover la carpeta a mano no pasa el commit ni la CI', TIMEOUT, () => {
   const web = project();
+  web.git('checkout', '-qb', 'trabajo');
   change(web, 'ver', { result: 1 });
   const target = 'openspec/changes/archive/2026-01-02-ver';
   mkdirSync(web.at('openspec/changes/archive'), { recursive: true });
@@ -248,19 +249,19 @@ test('mover la carpeta a mano no pasa el commit ni la CI', TIMEOUT, () => {
   fails();
   web.git('add', '-A');
   fails('--staged');
-  web.commit();
-  fails('--base', 'HEAD~1', '--run');
   assert.equal(existsSync(web.at('corridas.log')), false, 'lo sabe sin correr las pruebas');
+  web.commit();
+  fails('--base', 'main', '--run');
 
   // Un proyecto con la orden de antes, que no deja la marca, no tiene nada que corregir.
   const [order, script] = ['.project-constructor/openspec.mjs', web.read('.project-constructor/openspec.mjs')];
   web.write(order, script.replace('cierre: comprobado', ''));
   web.git('commit', '-qam', 'x');
-  assert.doesNotMatch(web.node(LAUNCHER, 'gate', '--base', 'HEAD~2').out, /sin pasar el cierre/);
+  assert.doesNotMatch(web.node(LAUNCHER, 'gate', '--base', 'main').out, /sin pasar el cierre/);
   web.git('reset', '-q', '--soft', 'HEAD~1');
   web.write(order, script);
 
-  // Lo archivado en un commit anterior ya no detiene los siguientes.
+  // Lo archivado en un commit anterior no detiene los siguientes, aunque la rama siga sin poder unirse.
   web.write('README.md', 'x\n');
   web.git('add', '-A');
   assert.equal(web.node(LAUNCHER, 'gate', '--staged').status, 0);
