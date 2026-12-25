@@ -1,69 +1,129 @@
-# Preparar un proyecto existente
+# Agregar PEOS a un proyecto existente
 
-El constructor puede adoptar archivos de semilla cuyo propietario sea el proyecto, como `README.md` o
-`package.json`, conservando todos sus bytes. Esta opción es explícita: una colisión no da permiso para
-reescribir archivos. La opción se incorpora al núcleo 0.4.0; no está en la versión 0.3.0.
+Para una web que ya tienes: Vite, Next, Astro o HTML suelto. Necesitas Git y Node 24 LTS. El comando existe
+desde la versión 1.1.0 de PEOS.
 
-## Revisar antes de aplicar
-
-Desde una carpeta Git, solicita el plan con el constructor instalado:
+Haz un commit con tu trabajo y ejecuta, en la raíz del proyecto:
 
 ```sh
-project-os bootstrap --target . --dry-run --json
+npx --yes create-project-engineering-os@1.1.0 bootstrap --adopt
 ```
 
-`plan.adoptionCandidates` contiene las rutas elegibles y sus hashes SHA-256. Revisa cuáles pertenecen a tu
-proyecto y copia solamente esas entradas a un archivo JSON local, por ejemplo `adoption.json`:
+El comando aplica los cambios, los muestra y te dice cómo seguir y cómo deshacerlos. Para ver antes el plan
+completo sin escribir nada, agrega `--dry-run`.
 
-```json
-[
-  {
-    "target": "README.md",
-    "hash": "REEMPLAZAR_POR_EL_SHA256_DE_64_CARACTERES_DEL_PLAN"
-  }
-]
-```
+## Qué hace con tus archivos
 
-El hash ilustrativo debe reemplazarse; no es consentimiento válido. Guarda el archivo fuera de las rutas
-que el constructor administra. Revisa el nuevo plan y aplica la misma lista:
+| Si ya tienes | PEOS |
+|---|---|
+| `package.json` | Agrega los scripts, `devDependencies` y `overrides` que falten. Conserva sangría, orden y fin de línea |
+| Un script o versión con el mismo nombre | Conserva lo tuyo y te avisa |
+| `README.md`, `package-lock.json` | No los toca. Si no existen, no los crea |
+| `.gitignore` | Agrega solo `node_modules/` y las carpetas temporales de PEOS |
+| `AGENTS.md`, `CLAUDE.md` u otro Markdown que PEOS también use | Conserva tu texto y agrega un bloque al final, entre `project-os:start` y `project-os:end` |
+| Otra configuración que PEOS también use, como `.mcp.json` | No la toca, no la gestiona y te avisa |
+| Prettier | Agrega a `.prettierignore` las rutas de PEOS |
+| Cualquier otro archivo | No lo toca |
+
+Escribe fuera del bloque marcado: lo de dentro se regenera. Las reglas propias también pueden ir en
+`.project-os/instructions.md`.
+
+**En GitHub empiezan a actuar tres cosas:**
+
+- El workflow `project-constructor` corre en los PR que toquen archivos de PEOS o `package.json`. Con pnpm,
+  yarn o bun no se agrega.
+- Los issues y PR nuevos usan las plantillas de PEOS, y GitHub deja de ofrecer issues en blanco.
+- Si publicas tu sitio desde la carpeta `docs/`, también se publica `docs/engineering/`.
+
+## Después
 
 ```sh
-project-os bootstrap --target . --adopt-project-seeds ../adoption.json --dry-run --json
-project-os bootstrap --target . --adopt-project-seeds ../adoption.json --json
-project-os sync --target . --check --json
+npm install
+npm run openspec:init
+npm run project-os:opsx:adapt
+npm run project-os:check
 ```
 
-La ruta del ejemplo supone que guardaste `adoption.json` en la carpeta superior. La API equivalente usa
-`runBootstrapOrSync({ command: 'bootstrap', targetRoot, adoptProjectSeeds: [{ target, hash }] })`.
-También se acepta la opción en `sync`; `sync --check` continúa siendo solo lectura.
+`npm install` actualiza tu lock; desde ahí `npm ci` funciona. Revisa con `git status` y `git diff`, y guarda
+todo con un commit. Si PEOS avisa que tu `.gitignore` excluye alguna de sus carpetas, quita esa regla: sin
+esos archivos, otra copia del proyecto falla.
 
-## Qué significa el resultado
+## Con pnpm, yarn o bun
 
-`adopt` registra el archivo existente sin escribirlo; `create` instala una semilla o un archivo nuevo.
-El estado de una adopción contiene `owner: "project"`, `seeded: false` y `adopted: true`. Después puedes
-editarlo y ejecutar sync normalmente. No necesitas volver a proporcionar una lista para mantenerlo.
-Una segunda ejecución sin cambios es idempotente.
-
-Adoptar un `package.json` conserva scripts, dependencias, nombre y licencia. No instala dependencias ni
-añade los scripts del constructor. No demuestra que OpenSpec o un índice estén activos. La activación
-del entorno requiere su propio plan; Companion la resuelve en el flujo de herramientas del programa #66.
-El [entorno local separado](ISOLATED_TOOLCHAIN.md) permite verificar herramientas fuera del manifiesto del
-producto cuando la release instalada incorpora ese soporte.
-
-No son adoptables mediante esta opción los archivos del constructor, overlays humanos ni archivos de
-OpenSpec. No se aceptan rutas desconocidas, ausentes, duplicadas o enlazadas. El archivo de consentimiento
-admite hasta 64 KiB y 256 entradas, cada una con una ruta relativa normalizada y un hash SHA-256.
-
-## Si algo cambió o se interrumpió
-
-Un hash distinto exige revisar de nuevo. Para reanudar una transacción incompleta, conserva la misma lista
-revisada y sus archivos; el constructor comprueba los originales antes de escribir y antes de guardar
-el estado. Si necesitas abandonar esa transacción, usa su identificador:
+Las herramientas de PEOS necesitan un lock de npm. Para no mezclarlo con el tuyo, el comando las deja en
+`.project-os/toolchain/` y a tu `package.json` solo le agrega scripts. El primer paso cambia; los demás son
+iguales con tu gestor:
 
 ```sh
-project-os rollback --target . --transaction ID_DE_LA_TRANSACCION --json
+npm ci --ignore-scripts --prefix .project-os/toolchain
+pnpm run openspec:init
+pnpm run project-os:opsx:adapt
+pnpm run project-os:check
 ```
 
-Rollback verifica sus propias escrituras y recupera el estado anterior. No borra ni restaura los archivos
-adoptados, incluso cuando los editaste después. Consulta [recuperación](RECOVERY.md) y el
-[modelo de ownership](architecture/OWNERSHIP.md) para las demás colisiones.
+No hace falta cambiar `pnpm-workspace.yaml`. Si Yarn usa Plug'n'Play (hay un `.pnp.cjs`), agrega esto a
+`.yarnrc.yml` y ejecuta `yarn install` antes del segundo comando:
+
+```yaml
+pnpIgnorePatterns: ["./.project-os/**"]
+```
+
+Todavía hay dos límites, porque PEOS espera `package-lock.json` en la raíz: `project-os upgrade` falla y el
+workflow `project-constructor` no se agrega. Con bun solo se probó la detección.
+
+Si agregaste PEOS antes sin esa carpeta, prepárala según [herramientas separadas](ISOLATED_TOOLCHAIN.md).
+
+## ESLint, Prettier y Biome
+
+- **ESLint**: los archivos de PEOS pasan la configuración recomendada. Si tus reglas usan tipos, agrega en tu
+  `eslint.config`: `globalIgnores(['.project-*'])`. Se importa de `eslint/config`.
+- **Prettier**: no hay que hacer nada.
+- **Biome**: PEOS no edita tu configuración. Copia en `files` la línea `includes` que imprime el comando.
+
+Si un formateador ya cambió archivos de PEOS, `sync` y `rollback` se detienen. Recupéralos desde tu último
+commit. Esto descarta lo que no hayas guardado en esas rutas:
+
+```sh
+git restore .agents .claude .codex .cursor .github .mcp.json .opencode .project-constructor .project-os docs/engineering openspec AGENTS.md CLAUDE.md opencode.json
+```
+
+Si aún no habías hecho el commit con PEOS, borra los archivos que marque `npm run project-os:sync` y
+ejecútalo otra vez: los vuelve a crear. Si uno tiene texto tuyo, como `AGENTS.md`, guarda antes una copia.
+
+## Deshacer
+
+Usa el comando `rollback` que imprimió la adopción. Tus archivos vuelven byte a byte y los de PEOS se
+retiran. Si cambiaste después alguno de ellos, se detiene sin tocar nada: guarda una copia, devuélvelo a como
+quedó al adoptar y repite. Si PEOS hizo otra operación después, el mensaje dice cuál revertir primero. Si el
+rollback se corta, repite el mismo comando. Hay más casos en [recuperación](RECOVERY.md).
+
+Si ya habías instalado, ejecuta `npm install` otra vez para limpiar el lock. `rollback` no retira lo que se
+generó después. Puedes borrar:
+
+- `.claude/commands/opsx/`, `.cursor/commands/opsx-*`, `.github/prompts/opsx-*` y `.opencode/commands/opsx-*`
+- `skills/openspec-*` dentro de `.claude`, `.codex`, `.cursor`, `.github` y `.opencode`
+- `.project-constructor/`, que guarda el registro, y `.project-os/toolchain/`
+- `openspec/`, solo si no escribiste specs
+
+## Si se detiene
+
+| Código | Qué hacer |
+|---|---|
+| `ADOPTION_REPO_DIRTY` | Haz commit de los archivos que nombra. Un `.env` va en `.gitignore`, no en un commit |
+| `ADOPTION_ALREADY_INSTALLED` | Ya tienes PEOS: usa `upgrade`, o `sync` si cambiaste `.project-os/` |
+| `ADOPTION_TOOLCHAIN_REQUIRED` | Prepara las [herramientas separadas](ISOLATED_TOOLCHAIN.md) y repite |
+| `ADOPTION_PACKAGE_INVALID` | Corrige el JSON de `package.json` y guárdalo en UTF-8 sin BOM |
+| `ADOPTION_LINK_UNSAFE`, `SYMLINK_ESCAPE`, `TARGET_COLLISION_NOT_FILE` | Reemplaza el enlace por un archivo normal, o quítalo con el `git rm` que indica |
+| `ADOPTION_NAME_CASE` | Tu archivo solo difiere en mayúsculas: usa el `git mv` que indica |
+| `ADOPTION_ENCODING_UNSUPPORTED` | Guarda el archivo en UTF-8 |
+| `TARGET_READ_ONLY` | Permite escribir en el archivo |
+| `TARGET_PARENT_NOT_DIRECTORY` | Cambia el nombre del archivo: PEOS necesita una carpeta con ese nombre |
+
+Ninguno de estos casos escribe algo. Si la adopción se interrumpe a medias, repite el mismo comando.
+
+## Aprobar archivo por archivo
+
+Las integraciones pueden pasar una lista de rutas y hashes SHA-256 con `--adopt-project-seeds <json>` o
+`adoptProjectSeeds` en la API. Esa vía solo registra los archivos: no agrega scripts ni dependencias. Después
+puedes ejecutar `bootstrap --adopt` para sumarlos. Quién manda en cada archivo está en el
+[modelo de ownership](architecture/OWNERSHIP.md).

@@ -1,0 +1,68 @@
+## MODIFIED Requirements
+
+### Requirement: Explicit bounded adoption consent
+The constructor SHALL report eligible project-owned seed candidates in read-only plans and SHALL adopt
+them only through `bootstrap --adopt` or an explicit bounded list of exact target and SHA-256 pairs. A list
+SHALL be rejected when it has malformed, duplicate, stale, missing, linked, unknown or non-project targets,
+without changing project content.
+
+#### Scenario: Existing software or Unity project without consent
+- **WHEN** a folder contains an unregistered project-owned seed, even with the blueprint's bytes
+- **THEN** dry-run reports its target and hash as a candidate, keeps a collision and writes nothing
+
+#### Scenario: Reviewed consent matches existing bytes
+- **WHEN** the user provides exact target/hash pairs for eligible regular single-link files
+- **THEN** the plan shows non-material adoption and registers project ownership with seeded false
+- **AND** it preserves every original byte, including package scripts and product-specific files
+
+#### Scenario: Unsafe or unrelated consent
+- **WHEN** consent is malformed, refers to a missing path, mismatched hash, link, constructor, overlay or external entry
+- **THEN** the operation fails before applying content and provides a recoverable diagnostic
+
+## ADDED Requirements
+
+### Requirement: One command adopts an existing project
+`bootstrap --adopt` SHALL plan, show and apply adoption in one transaction. It SHALL add to `package.json`
+only the missing seed scripts, development dependencies and forced versions, keeping every other byte, and
+SHALL show the diff of each existing file it changes, in full with `--dry-run`. It SHALL stop without writing
+when the repository has unsaved changes, `package.json` is invalid, or a target is linked (also as recorded by
+Git), read-only, below a file or named with other case. On an installed PEOS it SHALL only complete `package.json`. It SHALL NOT install dependencies.
+
+#### Scenario: Web with its own manifest and lock
+- **WHEN** a clean repository with `package.json` and `package-lock.json` runs `bootstrap --adopt`
+- **THEN** the manifest gains the missing entries with its indentation, order and line endings intact
+- **AND** the lock keeps its bytes and the output names the install command to run next
+
+#### Scenario: Script with the same name
+- **WHEN** the project already defines a seed script, dependency or forced version with another value
+- **THEN** the project's value stays and the output names it
+
+#### Scenario: Unsafe project
+- **WHEN** Git has unsaved changes, `package.json` does not parse, or a target is a link
+- **THEN** the command exits with code 2 and writes nothing
+
+#### Scenario: Immediate rollback
+- **WHEN** the adoption transaction is rolled back before other edits
+- **THEN** every file and folder, including empty ones, matches the original and `git status` is empty
+- **AND** that also holds after an interruption, a Git line-ending conversion or an original already restored
+  by Git, while a real edit stops the rollback
+
+### Requirement: A foreign lock is never seeded
+The constructor SHALL NOT create `package-lock.json`, nor record it as missing, during `bootstrap --adopt` or
+when an existing `package.json` is adopted through a list. With pnpm, yarn or bun, `bootstrap --adopt` SHALL
+place the tools and their npm lock in `.project-os/toolchain`, add only scripts to the root manifest and omit
+the seeded workflow.
+
+#### Scenario: Project without a lock
+- **WHEN** a project without `package-lock.json` is adopted and later synced
+- **THEN** no lock is created and `sync --check` reports `IN_SYNC`, also after the project creates its own
+
+### Requirement: Human text survives in shared Markdown
+When an adopted project already has a Markdown file at a constructor path, the constructor SHALL own only a
+delimited block inside it and SHALL keep every byte outside the block. Any other existing constructor path
+SHALL remain project-owned and unmanaged, and the output SHALL name it.
+
+#### Scenario: Project with its own AGENTS.md
+- **WHEN** adoption or a later sync writes the block
+- **THEN** the text outside the block keeps its bytes, and editing it is not drift
+- **AND** an edit inside the block is a conflict

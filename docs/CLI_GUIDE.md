@@ -28,17 +28,16 @@ contrato upstream. Consulta [política de instalación](INSTALL_HARDENING.md).
 
 ## Carpeta existente
 
-Trabaja desde una rama y un árbol limpio. Inspecciona antes de escribir:
+Haz un commit con tu trabajo. Mira el plan y después aplícalo:
 
 ```sh
-npx --yes create-project-engineering-os@1.0.0 onboarding-plan --target .
-npx --yes create-project-engineering-os@1.0.0 bootstrap --target . --dry-run
+npx --yes create-project-engineering-os@1.1.0 bootstrap --adopt --dry-run
+npx --yes create-project-engineering-os@1.1.0 bootstrap --adopt
 ```
 
-Revisa colisiones y ownership. Solo después de aceptar el plan ejecuta el bootstrap sin `--dry-run`.
-Si ya tienes manifiesto o dependencias de producto, consulta [adopción de archivos](EXISTING_PROJECTS.md)
-y [toolchain aislada](ISOLATED_TOOLCHAIN.md) antes de instalar paquetes.
-No sustituyas un lockfile del producto por el del constructor.
+Existe desde la versión 1.1.0. Conserva tu `package.json`, tu lock y tu `AGENTS.md`, y al final imprime los
+pasos que faltan y cómo deshacerlo. Con pnpm, yarn o bun instala sus herramientas en una carpeta aparte. La
+[guía](EXISTING_PROJECTS.md) explica qué hace con cada archivo y sus límites.
 
 ## Del entorno al primer cambio
 

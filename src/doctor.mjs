@@ -10,6 +10,7 @@ import {
   reportExitCode,
   result,
 } from "./report.mjs";
+import { toolchainRecovery } from "./adoption.mjs";
 import { CONSTRUCTOR_VERSION, PACKAGE_NAME, PACKAGE_ROOT } from "./constants.mjs";
 import {
   assertNoSymlinkEscape,
@@ -512,6 +513,7 @@ export async function collectDoctorReport({
     try { return inspectLocalPackage(location, name, version); }
     catch (error) { return { ok: false, reasons: [error.message] }; }
   };
+  const recovery = await toolchainRecovery(root, location);
   const lockMatchesPackage =
     packageJson &&
     packageLock &&
@@ -525,7 +527,7 @@ export async function collectDoctorReport({
       cause: lockMatchesPackage
         ? `package-lock.json lockfileVersion ${packageLock.lockfileVersion} corresponde al paquete.`
         : toolchainError ?? "Falta package.json/package-lock.json coherente en la ubicación seleccionada.",
-      remediation: "Revisa toolchainRoot; restaura el lockfile y ejecuta npm ci en esa ubicación fuera del doctor.",
+      remediation: recovery,
       evidence: { lockfileVersion: packageLock?.lockfileVersion ?? "ausente", location: location?.relative ?? "inválida" },
     }),
   );
@@ -577,7 +579,7 @@ export async function collectDoctorReport({
       cause: openSpecHealthy
         ? `Manifiesto, lockfile, instalación y entrada local resuelven OpenSpec ${OPEN_SPEC_VERSION} en ${location.relative}.`
         : `OpenSpec local exacto no está demostrado: ${openSpec.reasons.join('; ')}.`,
-      remediation: `Revisa toolchainRoot; restaura @fission-ai/openspec ${OPEN_SPEC_VERSION} y ejecuta npm ci en esa ubicación, nunca un fallback global o @latest.`,
+      remediation: `${recovery} Nunca uses una CLI global ni @latest.`,
       evidence: {
         manifest: openSpec.declared ?? "ausente",
         lockfile: openSpec.locked ?? "ausente",
@@ -615,7 +617,7 @@ export async function collectDoctorReport({
         ? `${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} coincide en state, manifest, lockfile, instalación y entrada local en ${location.relative}.`
         : `State, manifest, lockfile, instalación y entrada local deben fijar la misma release. ${core.reasons.join('; ')}`,
       remediation:
-        `Revisa toolchainRoot; fija ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION}, ejecuta npm ci en esa ubicación fuera del doctor y retira copias solo mediante un upgrade/PR reversible.`,
+        `${recovery} Debe quedar ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION}. Retira copias solo mediante un upgrade/PR reversible.`,
       evidence: {
         declared: core.declared ?? "ausente",
         installed: core.installed?.version ?? "ausente",
@@ -943,9 +945,13 @@ export async function collectDoctorReport({
     result({
       id: "ci.configuration",
       profile: "harness-tooling",
-      status: ciPath ? "PASS" : "FAIL",
+      status: ciPath ? "PASS" : location?.isolated ? "SKIP" : "FAIL",
       summary: ciPath ? "CI advisory declarada" : "Falta CI del constructor",
-      cause: ciPath ? "Existe un workflow versionado del núcleo." : "No se encontró el workflow esperado.",
+      cause: ciPath
+        ? "Existe un workflow versionado del núcleo."
+        : location?.isolated
+          ? "El workflow del núcleo todavía no admite herramientas en una carpeta separada."
+          : "No se encontró el workflow esperado.",
       remediation: "Restaura el workflow advisory; no lo conviertas en blocking sin baseline y política explícita.",
       evidence: { workflow: ciPath ?? "ausente" },
     }),

@@ -11,7 +11,7 @@ import {
   supportedNodeRemediation,
   unsupportedNodeCause,
 } from './runtime-support.mjs';
-import { readAdoptionConsent } from './adoption.mjs';
+import { adoptionText, readAdoptionConsent } from './adoption.mjs';
 import {
   onboardingPlanText,
   runOnboardingPlan,
@@ -35,7 +35,7 @@ import {
 const HELP = `project-os ${CONSTRUCTOR_VERSION}
 
 Uso:
-  project-os bootstrap [--target <ruta>] [--dry-run] [--json]
+  project-os bootstrap [--target <ruta>] [--adopt] [--dry-run] [--json]
   project-os sync [--target <ruta>] [--check|--dry-run] [--json]
   project-os upgrade [--target <ruta>] <--check|--apply> [--open-pr] [--json]
   project-os doctor [--target <ruta>] [--json]
@@ -57,6 +57,9 @@ Uso:
 Opciones de fixture:
   --blueprint <ruta>              Usa un blueprint local explícito.
   --inject-failure-after <n>      Interrumpe una mutación después de n archivos.
+
+Proyecto que ya existe:
+  --adopt                         bootstrap suma PEOS sin pisar tus archivos y muestra lo que cambia.
 
 Adopción explícita (bootstrap y sync):
   --adopt-project-seeds <json>    Lista revisada de {target, hash}; conserva los archivos existentes.
@@ -94,6 +97,7 @@ export function assertSupportedNode(version = process.versions.node) {
 
 function parseArguments(argv) {
   const options = {
+    adopt: false,
     adoptionPath: null,
     blueprintRoot: DEFAULT_BLUEPRINT_ROOT,
     apply: false,
@@ -154,6 +158,9 @@ function parseArguments(argv) {
     };
 
     switch (flag) {
+      case '--adopt':
+        options.adopt = true;
+        break;
       case '--adopt-project-seeds':
         options.adoptionPath = consume();
         break;
@@ -250,6 +257,9 @@ function parseArguments(argv) {
       'CLI_CHECK_SCOPE',
       '--check solo está disponible para sync y upgrade.',
     );
+  }
+  if (options.adopt && (command !== 'bootstrap' || options.adoptionPath !== null)) {
+    throw new ConstructorError('CLI_ADOPTION_SCOPE', '--adopt solo está disponible para bootstrap y no se combina con --adopt-project-seeds.');
   }
   if (options.adoptionPath !== null && !['bootstrap', 'sync'].includes(command)) {
     throw new ConstructorError('CLI_ADOPTION_SCOPE', '--adopt-project-seeds solo está disponible para bootstrap y sync.');
@@ -505,6 +515,8 @@ export async function runCli(argv = process.argv.slice(2)) {
       write(result.output);
     } else if (jsonRequested) {
       write(stableStringify(result));
+    } else if (parsed.options.adopt) {
+      write(adoptionText(result));
     } else if (parsed.command === 'rollback') {
       write(humanRollback(result));
     } else if (parsed.command === 'github-plan') {

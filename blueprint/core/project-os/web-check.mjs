@@ -2,6 +2,7 @@
 // Con la web en marcha: node .project-os/web-check.mjs http://localhost:3000
 // Si la dirección trae ruta, comprueba solo esa; si no, las de ROUTES.
 // Sale con 0 si no encuentra fallos, 1 si los encuentra y 2 si no pudo comprobar.
+/* global URL, clearTimeout, console, document, getComputedStyle, setTimeout */
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
