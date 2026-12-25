@@ -127,7 +127,7 @@
 - `upgrade --apply --open-pr` vuelve a abrir el PR desde 1.0.0: confundía una carpeta nueva, como `.githooks/`, con un
   cambio ajeno al plan. Ahora lo prepara en una copia temporal, a partir de lo que hay en GitHub: tu carpeta, tus ramas y
   tu trabajo a medias no cambian, termine bien o mal, y basta con repetir el comando. Si tu proyecto necesita pasos a
-  mano (pnpm, yarn, bun o herramientas aparte), da los comandos (#269). Consulta
+  mano (pnpm, yarn, bun o herramientas aparte), da una sola orden que los hace (#269). Consulta
   [qué hacer si falla](docs/RECOVERY.md#fallo-de---open-pr).
 - Los documentos describen el producto de hoy. Los prompts preparan un proyecto con contenido mediante `bootstrap --adopt`, en
   vez de terminar en `PLAN_CONFLICT`, y verificar la ruta registrada ya no la cambia. La copia sembrada del Prompt 00

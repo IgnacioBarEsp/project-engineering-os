@@ -2,3 +2,4 @@
 - [x] 1.2 Pruebas que fallan primero, con Git real, que comparan cada byte de la carpeta.
 - [x] 1.3 Preparar el PR en la copia, reconocer la rama propia, pasar la compuerta y dar los comandos a mano.
 - [x] 1.4 `docs/RECOVERY.md`, changelog y mutaciones.
+- [x] 1.5 Arreglar los hallazgos de la segunda revisión, cada uno con una prueba que falla antes.

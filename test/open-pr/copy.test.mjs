@@ -23,8 +23,9 @@ test('si matan el proceso al publicar, la carpeta sigue igual, repetir abre el P
   const was = await photo(world.root);
   const script = `
     import { run } from ${JSON.stringify(new URL('../../blueprint/core/project-constructor/run.mjs', import.meta.url).href)};
-    import { runUpgrade } from ${JSON.stringify(new URL('../../src/commands.mjs', import.meta.url).href)};
-    await runUpgrade({ apply: true, openPr: true, targetRoot: process.argv[1], commandRunner(executable, args, settings) {
+    import { runUpgradePullRequest } from ${JSON.stringify(new URL('../../src/git-upgrade-pr.mjs', import.meta.url).href)};
+    import { smallUpgrade } from ${JSON.stringify(new URL('./small-upgrade.mjs', import.meta.url).href)};
+    await runUpgradePullRequest({ applyUpgrade: smallUpgrade, targetRoot: process.argv[1], runner(executable, args, settings) {
       if (args.includes('push')) { process.stdout.write('publicando'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); }
       return executable === 'git' ? run(executable, args, settings) : { status: 0, stderr: '', stdout: 'main' };
     } });`;
@@ -36,7 +37,7 @@ test('si matan el proceso al publicar, la carpeta sigue igual, repetir abre el P
 
   assert.equal((await world.upgrade()).pullRequest.created, true);
   const guide = await read(fileURLToPath(new URL('../..', import.meta.url)), 'docs/RECOVERY.md');
-  assert.match(guide, /git worktree remove --force "<ruta>"/);
+  assert.match(guide, /git -c core\.longpaths=true worktree remove --force "<ruta>"/);
   const [copy] = git(world.root, 'worktree', 'list', '--porcelain').split('\n').filter((line) => line.includes('project-os-copia-'));
   git(world.root, 'worktree', 'remove', '--force', copy.slice('worktree '.length));
   await untouched(world, was);
@@ -72,22 +73,20 @@ function hold(cwd) {
   return child;
 }
 
-test('si otro programa retiene la copia, el PR se abre igual y dice cómo borrarla', { ...TIMEOUT, skip: process.platform !== 'win32' && 'solo Windows retiene una carpeta en uso' }, async () => {
+test('si otro programa retiene la copia o una carpeta suya, el PR se abre igual y el comando que da la borra', { ...TIMEOUT, skip: process.platform !== 'win32' && 'solo Windows retiene una carpeta en uso' }, async () => {
   const world = await project();
-  let holder;
-  const { notices, pullRequest } = await world.upgrade({
-    breaks(call, cwd) {
-      // `gh pr create` corre en la carpeta de la persona: la copia es la del paso anterior.
-      if (call.startsWith('git push')) holder = hold(cwd);
-    },
-  });
-  try {
-    assert.equal(pullRequest.created, true);
-    assert.match(notices.join('\n'), /Otro programa está usando la copia temporal: cuando termine, bórrala con `git worktree remove --force ".*project-os-copia-\w+"`\.$/);
-  } finally {
+  for (const [index, folder] of ['', 'app'].entries()) {
+    let holder;
+    const { notices, pullRequest } = await world.upgrade({
+      breaks(call, cwd) {
+        if (call.startsWith('git diff --cached')) holder = hold(path.join(cwd, folder));
+      },
+    });
     holder.kill();
     await new Promise((resolve) => { holder.once('close', resolve); });
+    assert.equal(pullRequest.created, index === 0);
+    const [, command] = notices.at(-1).match(/^Otro programa está usando la copia temporal: cuando termine, bórrala con `git (.*project-os-copia-\w+")`\.$/);
+    git(world.root, ...command.match(/"[^"]+"|\S+/g).map((word) => word.replaceAll('"', '')));
+    assert.deepEqual([await readdir(process.env.TEMP), git(world.root, 'worktree', 'list').split('\n').length], [[], 1]);
   }
-  git(world.root, 'worktree', 'remove', '--force', notices.at(-1).match(/"(.*)"/)[1]);
-  assert.deepEqual(await readdir(process.env.TEMP), []);
 });

@@ -8,7 +8,8 @@ import { humanPlan } from '../src/cli.mjs';
 import { runUpgrade } from '../src/commands.mjs';
 import { STATE_RELATIVE_PATH } from '../src/constants.mjs';
 import { runUpgradePullRequest } from '../src/git-upgrade-pr.mjs';
-import { BRANCH, TIMEOUT, URL_PR, caught, failed, git, opsxTargets, photo, project, untouched } from './open-pr/helpers.mjs';
+import { BRANCH, TIMEOUT, URL_PR, caught, failed, opsxTargets, photo, project, put, untouched } from './open-pr/helpers.mjs';
+import { CHANGES, OPSX_FILE } from './open-pr/small-upgrade.mjs';
 
 const planned = async (root) => [
   STATE_RELATIVE_PATH,
@@ -35,7 +36,7 @@ test('--open-pr falla antes de mutar cuando gh no está autenticado', async () =
 
 
 test('--open-pr abre el PR solo con los archivos del plan, también los de carpetas nuevas', TIMEOUT, async () => {
-  const world = await project();
+  const world = await project(null, { real: true });
   const plan = await planned(world.root);
   assert.ok(plan.some((file) => file.startsWith('.githooks/')) && plan.includes('OPENCODE.md'));
   await utimes(path.join(world.root, 'README.md'), 1, 1); // Con esto, mirar el estado reescribiría el índice.
@@ -62,7 +63,7 @@ test('--open-pr abre el PR solo con los archivos del plan, también los de carpe
 
 
 test('sin OpenSpec instalado abre el PR y dice qué hacer después de fusionarlo', TIMEOUT, async () => {
-  const world = await project();
+  const world = await project(null, { real: true });
   await rm(path.join(world.root, 'node_modules'), { recursive: true });
   const { notices } = await world.upgrade();
   assert.equal(world.published().includes('.claude/commands/opsx/apply.md'), false);
@@ -72,13 +73,8 @@ test('sin OpenSpec instalado abre el PR y dice qué hacer después de fusionarlo
 
 
 test('una carpeta con otras mayúsculas no impide abrir el PR', TIMEOUT, async () => {
-  const world = await project(async (root) => {
-    git(root, 'mv', 'docs', 'docs-2');
-    git(root, 'mv', 'docs-2', 'Docs');
-  });
-  const lower = (names) => names.map((name) => name.toLowerCase()).sort();
-  const plan = await planned(world.root);
-  assert.ok(plan.some((file) => file.startsWith('docs/')) || git(world.root, 'config', 'core.ignorecase') === 'true');
+  const world = await project((root) => put(root, 'Docs/guía.md', 'mío\n'));
   await world.upgrade();
-  assert.deepEqual(lower(world.published()), lower([...plan, ...await opsxTargets(world.root)]));
+  const lower = (names) => names.map((name) => name.toLowerCase()).sort();
+  assert.deepEqual(lower(world.published()), lower([STATE_RELATIVE_PATH, OPSX_FILE, ...Object.keys(CHANGES)]));
 });

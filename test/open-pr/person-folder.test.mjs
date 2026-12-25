@@ -3,8 +3,9 @@ import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { CONSTRUCTOR_VERSION } from '../../src/constants.mjs';
+import { CONSTRUCTOR_VERSION, STATE_RELATIVE_PATH } from '../../src/constants.mjs';
 import { BRANCH, TIMEOUT, caught, commit, failed, git, photo, project, put, read, untouched } from './helpers.mjs';
+import { CHANGES, OPSX_FILE } from './small-upgrade.mjs';
 
 test('con trabajo a medias en la carpeta, el PR sale igual y nada de eso cambia ni se publica', TIMEOUT, async () => {
   const world = await project();
@@ -69,12 +70,17 @@ test('las variables que deja un hook de Git no llevan el PR a otro repositorio',
   assert.deepEqual([world.remoteBranches(), other.remoteBranches()], [[BRANCH, 'main'], ['main']]);
 });
 
-test('con sparse-checkout el PR lleva también lo que esa carpeta no muestra', TIMEOUT, async () => {
-  const world = await project();
+test('con sparse-checkout, un submódulo o rutas largas, el PR lleva la actualización completa y nada más', TIMEOUT, async () => {
+  const world = await project(async (root) => {
+    // En la carpeta cabe en los 260 caracteres de Windows; en la copia, ya no.
+    await put(root, `largo/${'a'.repeat(100)}/`.padEnd(250 - root.length, 'b'), 'mío\n');
+    git(root, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', path.join(path.dirname(root), 'plantilla.git'), 'sub');
+    git(root, 'config', 'submodule.recurse', 'true');
+  });
   git(world.root, 'sparse-checkout', 'set', 'app');
-  assert.equal(existsSync(path.join(world.root, 'docs')), false);
+  assert.equal(existsSync(path.join(world.root, '.claude')), false);
   const was = await photo(world.root);
   await world.upgrade();
-  assert.ok(world.published().some((file) => file.startsWith('.githooks/')) && world.published().includes('CLAUDE.md'));
+  assert.deepEqual(world.published(), [STATE_RELATIVE_PATH, OPSX_FILE, ...Object.keys(CHANGES)].sort());
   await untouched(world, was);
 });

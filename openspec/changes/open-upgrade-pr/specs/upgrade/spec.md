@@ -6,7 +6,8 @@
 the base branch of the remote. It SHALL NOT change the working tree, index, HEAD, local branches, stash or ignored
 files of the person, whatever the outcome, and SHALL remove its worktree. It SHALL publish only the files of the plan
 to a versioned branch and create or reuse its pull request. It SHALL NOT force, approve, merge or push to the
-protected branch. When it cannot finish by itself it SHALL stop before publishing and give the exact commands.
+protected branch. When it cannot finish by itself it SHALL stop before publishing and give one exact command for the
+folder, which SHALL NOT start with unsaved work present nor continue after a step that fails.
 
 #### Scenario: GitHub is not authenticated
 
@@ -39,7 +40,7 @@ protected branch. When it cannot finish by itself it SHALL stop before publishin
 #### Scenario: The branch already exists on GitHub (P1)
 
 - **WHEN** the upgrade branch is already on the remote
-- **THEN** it continues from it if its content is what this command wrote; otherwise it stops, names the commits and leaves it untouched
+- **THEN** it continues from it if its content is what this command wrote; otherwise it stops, names the commits or files and leaves it untouched
 - **PRUEBA** `test/open-pr/remote-branch.test.mjs` :: la rama de esta orden se reconoce desde otra computadora, aunque main avance o le unan main, y deja de serlo si la editan
 - **PRUEBA** `test/open-pr/remote-branch.test.mjs` :: una rama con commits ajenos no se toca: los nombra y dice cómo seguir
 
@@ -52,7 +53,23 @@ protected branch. When it cannot finish by itself it SHALL stop before publishin
 
 #### Scenario: The upgrade needs steps in the folder (P1)
 
-- **WHEN** the project uses another package manager or separate tools, or Git ignores files of the plan
-- **THEN** it stops before publishing and prints the commands that finish the work by hand
+- **WHEN** the project uses another package manager or separate tools, Git ignores files of the plan, or a hook needs files that are not on GitHub
+- **THEN** it stops before publishing and prints the command that finishes the work by hand and returns to the person's branch
 - **PRUEBA** `test/open-pr/by-hand.test.mjs` :: si hay que instalar herramientas se detiene antes de actualizar y da el comando exacto
-- **PRUEBA** `test/open-pr/by-hand.test.mjs` :: si .gitignore excluye archivos de PEOS se detiene, y los comandos que imprime terminan el trabajo
+- **PRUEBA** `test/open-pr/by-hand.test.mjs` :: si .gitignore excluye archivos de PEOS se detiene, y la orden que imprime termina el trabajo
+- **PRUEBA** `test/open-pr/recipe.test.mjs` :: un hook que necesita la carpeta detiene el PR, y la orden a mano lo termina y deja a la persona en su rama
+
+#### Scenario: The command by hand is pasted without reading the rest (P1)
+
+- **WHEN** there are untracked or unsaved files, a local branch has the same name, or a step fails, in PowerShell 5.1 or bash
+- **THEN** only the upgrade can be published, no local branch changes, and nothing after the failed step runs
+- **PRUEBA** `test/open-pr/recipe.test.mjs` :: la orden a mano no empieza si hay algo sin guardar: lo nombra y no publica nada
+- **PRUEBA** `test/open-pr/recipe.test.mjs` :: la orden a mano se detiene en el paso que falla, y lo que dice devuelve la carpeta a su rama
+
+#### Scenario: The repository or the machine is unusual (P1)
+
+- **WHEN** there are submodules, sparse checkout or long paths, origin pushes to another repository, or another program holds the copy
+- **THEN** it opens the same pull request, or stops before publishing, and what it prints works
+- **PRUEBA** `test/open-pr/person-folder.test.mjs` :: con sparse-checkout, un submódulo o rutas largas, el PR lleva la actualización completa y nada más
+- **PRUEBA** `test/open-pr/remote-branch.test.mjs` :: si origin sube a otro repositorio se detiene antes de publicar; si es el mismo con otra dirección, sigue
+- **PRUEBA** `test/open-pr/copy.test.mjs` :: si otro programa retiene la copia o una carpeta suya, el PR se abre igual y el comando que da la borra

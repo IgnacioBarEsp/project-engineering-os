@@ -20,7 +20,7 @@ Refs [#269](https://github.com/IgnacioBarEsp/project-engineering-os/issues/269),
 - La copia se borra al terminar, falle o no, sin entrar en carpetas enlazadas.
 - Si la rama de la actualización ya está en GitHub, sigue desde ella cuando el contenido es el que escribió esta orden; si no, se detiene, nombra los commits y no la toca.
 - La compuerta del proyecto revisa el commit antes de publicarlo. Los hooks del proyecto también corren.
-- Con pnpm, yarn, bun, herramientas aparte o archivos de PEOS ignorados por Git, se detiene antes de publicar y da los comandos exactos para hacerlo a mano.
+- Con pnpm, yarn, bun, herramientas aparte o archivos de PEOS ignorados por Git, se detiene antes de publicar y da una sola orden para hacerlo a mano, que tampoco puede publicar nada ajeno.
 
 ## Criterios
 

@@ -17,14 +17,17 @@ const tip = (world) => git(world.remote, 'rev-parse', BRANCH);
 
 test('la rama de esta orden se reconoce desde otra computadora, aunque main avance o le unan main, y deja de serlo si la editan', TIMEOUT, async () => {
   const world = await project();
+  // Un hook puede escribir debajo del sello.
+  await put(world.root, '.git/hooks/commit-msg', '#!/bin/sh\nprintf "\\nRefs #12\\n" >> "$1"\n', { mode: 0o755 });
   await world.upgrade();
   const sent = tip(world);
+  assert.match(git(world.remote, 'log', '-1', '--format=%B', sent), /\n\nRefs #12$/);
   const other = open(clone(world), world.remote);
   await put(other.root, 'app/nuevo.txt', 'avance\n');
   commit(other.root, 'avance');
   git(other.root, 'push', '-q', 'origin', 'main');
 
-  // Solo existe en GitHub: ni rama local ni PR que la nombre.
+  // Solo existe en GitHub: ni rama local ni PR que la nombre. Tampoco está OpenSpec, y la rama lleva sus comandos.
   const was = await photo(other.root);
   assert.deepEqual([(await other.upgrade()).pullRequest, other.pushes(), tip(world)], [{ created: true, url: URL_PR }, 0, sent]);
   await untouched(other, was);
@@ -34,6 +37,15 @@ test('la rama de esta orden se reconoce desde otra computadora, aunque main avan
   git(other.root, 'merge', '-q', '--no-edit', 'main');
   git(other.root, 'push', '-q', 'origin', BRANCH);
   assert.deepEqual([(await other.upgrade()).pullRequest.created, other.pushes()], [false, 0]);
+
+  // Un merge también puede traer algo que no es de la actualización.
+  await put(other.root, 'app/otro.txt', 'avance\n');
+  await put(other.root, 'escondido.txt', 'mío\n');
+  git(other.root, 'add', '-A');
+  git(other.root, 'commit', '-q', '--amend', '--no-edit');
+  git(other.root, 'push', '-q', '--force', 'origin', BRANCH);
+  const hidden = await caught(other.upgrade());
+  assert.deepEqual([hidden.code, hidden.details], ['UPGRADE_PR_BRANCH_FOREIGN', ['app/otro.txt', 'escondido.txt']]);
 
   // `--amend` conserva el sello, pero el contenido ya no es el que dice.
   git(other.root, 'reset', '-q', '--hard', sent);
@@ -56,8 +68,8 @@ test('una rama con commits ajenos no se toca: los nombra y dice cómo seguir', T
   const [sent, was] = [tip(world), await photo(root)];
   const error = await caught(world.upgrade());
   assert.equal(error.code, 'UPGRADE_PR_BRANCH_FOREIGN');
-  assert.match(error.details.join(), /^[0-9a-f]+ trabajo ajeno$/);
-  assert.match(error.remediation, new RegExp(`abre su PR con \`gh pr create --base main --head ${BRANCH} --fill\`.*cámbiale el nombre`));
+  assert.match(error.details.join(), /^[0-9a-f]+ trabajo ajeno,app\/ajeno\.txt$/);
+  assert.match(error.remediation, new RegExp(`abre su PR con \`gh pr create --base main --head ${BRANCH} --title "[^"]+" --body "[^"]+"\`.*cámbiale el nombre`));
   world.pr = URL_PR;
   assert.ok((await caught(world.upgrade())).remediation.startsWith(`Sigue en su PR: ${URL_PR} Tu carpeta no cambió.`));
   assert.deepEqual([world.pushes(), tip(world)], [0, sent]);
@@ -68,4 +80,16 @@ test('una rama con commits ajenos no se toca: los nombra y dice cómo seguir', T
   world.pr = null;
   assert.equal((await world.upgrade()).pullRequest.created, true);
   assert.match(git(world.remote, 'log', '--format=%s', `main..${BRANCH}`), /^chore\(project-os\): upgrade to v[\d.]+$/);
+});
+
+test('si origin sube a otro repositorio se detiene antes de publicar; si es el mismo con otra dirección, sigue', TIMEOUT, async () => {
+  const world = await project();
+  git(world.root, 'remote', 'set-url', '--push', 'origin', `${world.root} fork.git`);
+  const was = await photo(world.root);
+  const error = await caught(world.upgrade());
+  assert.deepEqual([error.code, error.details.length, world.pushes()], ['UPGRADE_PR_PUSH_ELSEWHERE', 2, 0]);
+  assert.match(error.remediation, /`git config --unset-all remote\.origin\.pushurl` y repite el comando.* Tu carpeta no cambió\. No se publicó nada\.$/);
+  await untouched(world, was);
+  git(world.root, 'remote', 'set-url', '--push', 'origin', `file://${path.posix.join('/', world.remote.replaceAll('\\', '/'))}`);
+  assert.equal((await world.upgrade()).pullRequest.created, true);
 });

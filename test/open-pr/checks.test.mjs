@@ -3,13 +3,16 @@ import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { TIMEOUT, caught, git, photo, project, put, untouched } from './helpers.mjs';
+import { HAND, TIMEOUT, caught, git, photo, project, put, untouched } from './helpers.mjs';
 
 const hook = (root, name, text) => put(root, `.git/hooks/${name}`, `#!/bin/sh\n${text}\n`, { mode: 0o755 });
 
 test('la compuerta del proyecto revisa el commit de la copia, donde su hook no puede', TIMEOUT, async () => {
   const change = (scope) => `## Why\nx\n\n## Pedido\n- P1: «algo»\n\n## Alcance\n- \`app/**\`\n${scope}\n## What Changes\n- x\n`;
-  const world = await project((root) => put(root, 'openspec/changes/otro/proposal.md', change('- No tocar: `.claude/commands/**`\n')));
+  const world = await project(async (root) => {
+    await put(root, '.project-os/gate.json', '{}\n');
+    await put(root, 'openspec/changes/otro/proposal.md', change('- No tocar: `.claude/commands/**`\n'));
+  });
   const was = await photo(world.root);
   const error = await caught(world.upgrade());
   assert.equal(error.code, 'UPGRADE_PR_GATE_REJECTED');
@@ -37,7 +40,7 @@ test('los hooks del proyecto corren en la copia, y se dice cuando no están en G
     const error = await caught(world.upgrade());
     assert.equal(error.code, code);
     assert.match(error.details[0], new RegExp(`^${detail}`));
-    assert.match(error.remediation, /\nPara hacerlo a mano, .*\n {2}git fetch origin main\n/);
+    assert.match(error.remediation, HAND);
     assert.deepEqual([await was(), world.remoteBranches()], [before, ['main']]);
     await rm(path.join(world.root, '.git/hooks', name));
   }

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setImmediate as nextTurn } from 'node:timers/promises';
@@ -7,6 +7,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import { CONSTRUCTOR_VERSION, PACKAGE_NAME, STATE_RELATIVE_PATH } from './constants.mjs';
 import { asConstructorError, ConstructorError } from './errors.mjs';
 import { runGate } from './gate.mjs';
+import { loadOpsxContract } from './opsx-check.mjs';
 import { gitIgnoredTargets, preflightTarget } from './preflight.mjs';
 import { OPSX_PENDING } from './superseded-seeds.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
@@ -22,6 +23,10 @@ const SEAL = 'Project-OS-Tree';
 const BY_HAND = 'UPGRADE_PR_BY_HAND';
 const INTERRUPTED = 'UPGRADE_PR_INTERRUPTED';
 const RETRY = 'Corrige esa causa y repite el comando.';
+// La copia sale de GitHub: ahí un hook no tiene lo instalado ni lo que Git ignora (Husky 8 guarda así una parte suya).
+const HOOKS = `${RETRY} Si es un hook que necesita algo que no está en GitHub, hazlo a mano: en tu carpeta sí lo tiene.`;
+// La copia trae todos los archivos aunque la carpeta use `sparse-checkout`, no toca los submódulos y admite rutas largas en Windows.
+const PLAIN = ['core.sparseCheckout=false', 'submodule.recurse=false', 'core.longpaths=true'].flatMap((setting) => ['-c', setting]);
 const SIGNALS = ['SIGHUP', 'SIGINT', 'SIGTERM'];
 // Git las pone al correr un hook o un alias y mandan más que la carpeta: con ellas se escribiría en otro repositorio.
 const INHERITED = ['GIT_COMMON_DIR', 'GIT_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_OPTIONAL_LOCKS', 'GIT_PREFIX', 'GIT_WORK_TREE'];
@@ -31,17 +36,33 @@ const stop = (code, message, details = [], remediation = null) => new Constructo
 
 const upToDate = (base) => stop('UPGRADE_PR_NOTHING_TO_PUBLISH', `La versión ${CONSTRUCTOR_VERSION} ya está en ${base} de GitHub.`, [], 'No falta nada.');
 
-const recipe = (base, tools = null) => [
-  'Para hacerlo a mano, guarda antes tu trabajo con un commit y ejecuta en tu carpeta:',
-  `  git fetch origin ${base}`,
-  `  git switch --no-track -c ${BRANCH} FETCH_HEAD`,
-  ...(tools ? [`  ${tools}`] : []),
-  `  npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} upgrade --target . --apply`,
-  '  git add --all',
-  `  git commit -m "${TITLE}"`,
-  `  git push -u origin ${BRANCH}`,
-  `  gh pr create --base ${base} --head ${BRANCH} --fill`,
-].join('\n');
+const createPr = (base) => `gh pr create --base ${base} --head ${BRANCH} --title "${TITLE}" --body "Actualiza PEOS a ${CONSTRUCTOR_VERSION}."`;
+
+// Una sola orden que se detiene donde falla y no empieza si hay algo sin guardar: así `git add --all` solo encuentra la
+// actualización. PowerShell 5.1 no entiende `&&`; en la terminal equivocada es un error de sintaxis y no corre nada.
+function recipe(base, tools = null) {
+  const steps = [
+    `git fetch origin ${base}`,
+    'git switch --detach FETCH_HEAD', // Sin rama local: da igual si ya hay una con ese nombre.
+    ...(tools ? [tools] : []),
+    `npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} upgrade --target . --apply`,
+    'git add --all',
+    `git commit -m "${TITLE}"`,
+    `git push --no-follow-tags origin HEAD:refs/heads/${BRANCH}`,
+    createPr(base),
+    'git switch -',
+  ];
+  const powershell = process.platform === 'win32' && !process.env.MSYSTEM; // Git Bash pone MSYSTEM.
+  return [
+    `Para hacerlo a mano, ejecuta en tu carpeta esta orden de ${powershell ? 'PowerShell' : 'bash o zsh'}. Si un paso falla, no sigue:`,
+    powershell
+      ? `  if (git status --porcelain -unormal) { git status --short -unormal } else { ${steps.reduceRight((rest, step) => `${step}; if ($?) { ${rest} }`)} }`
+      : `  ! git status --porcelain -unormal | grep . && ${steps.join(' && ')}`,
+    'Si solo muestra una lista de archivos, no hizo nada: son cambios tuyos sin guardar. Guárdalos con un commit o sácalos de la carpeta, y repítela.',
+    'Si se detiene más adelante, aparta lo que dejó a medias con `git stash push --include-untracked` y vuelve a tu rama con `git switch -`. '
+      + 'Lo apartado no se pierde: queda en `git stash list`. Si no había nada que apartar, Git lo dice y no cambia nada.',
+  ].join('\n');
+}
 
 // `upgrade` habla de la copia, que no tiene nada instalado y se borra: aquí se dice qué hacer en la carpeta de la persona.
 const NEEDS_TOOLS = {
@@ -61,12 +82,18 @@ async function upgradeCopy({ applyUpgrade, base, state }) {
     if (error.code in NEEDS_TOOLS) {
       state.help = '';
       if (JSON.parse(readFileSync(installed, 'utf8')).packageVersion === CONSTRUCTOR_VERSION) throw upToDate(base);
-      state.help = recipe(base, inspectTools(resolveLocalToolchain(state.copy), CONSTRUCTOR_VERSION, state.copy).command);
+      const { command } = inspectTools(resolveLocalToolchain(state.copy), CONSTRUCTOR_VERSION, state.copy);
+      // pnpm 11 instala pero sale con error si un paquete trae scripts sin aprobar: la orden se detendría ahí.
+      state.help = recipe(base, command.replace(/^pnpm add/, 'pnpm add --ignore-scripts'));
       throw stop(BY_HAND, NEEDS_TOOLS[error.code] ?? error.message);
     }
     if (error.code === 'CLI_OUTDATED') {
       state.help = '';
       error.remediation = error.remediation.replace(/--target .+ --apply`/, '--target . --apply --open-pr`');
+    }
+    if (error.code === 'PLAN_CONFLICT') {
+      state.help = ''; // A mano chocaría igual: también parte de GitHub.
+      error.remediation += ` Repítelo cuando ese cambio esté en ${base} de GitHub.`;
     }
     throw error;
   }
@@ -74,8 +101,7 @@ async function upgradeCopy({ applyUpgrade, base, state }) {
 
 /** `state` cuenta lo que quien llama necesita al terminar: la copia por borrar, qué se publicó y cómo seguir a mano. */
 async function openPullRequest({ applyUpgrade, state, step, targetRoot }) {
-  // Con `sparse-checkout`, la copia tiene que traer igual todos los archivos.
-  const git = (args, [code, message]) => step('git', ['-c', 'core.sparseCheckout=false', ...args], code, message, { cwd: state.copy });
+  const git = (args, [code, message, remediation]) => step('git', [...PLAIN, ...args], code, message, { cwd: state.copy, remediation });
 
   await step('gh', ['auth', 'status'], 'UPGRADE_PR_GH_AUTH_REQUIRED', 'GitHub CLI no tiene una sesión autenticada utilizable.', {
     missing: 'Instálalo desde https://cli.github.com, ejecuta `gh auth login` y repite el comando.',
@@ -95,6 +121,13 @@ async function openPullRequest({ applyUpgrade, state, step, targetRoot }) {
   const FETCH = ['UPGRADE_PR_FETCH_FAILED', `No se pudo traer ${base} desde GitHub.`];
   state.copy = await realpath(await mkdtemp(path.join(tmpdir(), 'project-os-copia-')));
   await step('git', ['worktree', 'add', '--quiet', '--detach', '--no-checkout', state.copy], ...COPY);
+  const remotes = lines(await git(['remote', '-v'], FETCH)).map((line) => /^origin\t(.+) \(\w+\)/.exec(line)?.[1]).filter(Boolean);
+  // Traer por https y subir por ssh es normal: se compara `dueño/proyecto`.
+  const projects = new Set(remotes.map((url) => url.replace(/\/*$|\.git\/*$/, '').split(/[/:\\]/).slice(-2).join('/').toLowerCase()));
+  if (projects.size > 1) {
+    throw stop('UPGRADE_PR_PUSH_ELSEWHERE', 'Tu origin trae de un repositorio y sube a otro: el PR quedaría sin su rama.', [...projects], 'Mira los dos con `git remote -v`. '
+      + 'Si puedes subir ramas al primero, quita el otro con `git config --unset-all remote.origin.pushurl` y repite el comando. Si no, pide a quien lo mantiene que lo ejecute.');
+  }
   // Desde la copia y sin `refmap`, traer no cambia el FETCH_HEAD ni las ramas remotas que ve la persona.
   const refs = [base, BRANCH].map((name) => `refs/heads/${name}`);
   const heads = Object.fromEntries(lines(await git(['ls-remote', 'origin', ...refs], FETCH)).map((line) => line.split('\t').reverse()));
@@ -122,6 +155,7 @@ async function openPullRequest({ applyUpgrade, state, step, targetRoot }) {
   const QUERY = ['UPGRADE_PR_QUERY_FAILED', 'No se pudo comprobar si el PR ya existe.'];
   let existing = null;
   let commits = [];
+  let foreign = [];
   if (tip) {
     const answer = await step('gh', ['pr', 'list', '--head', BRANCH, '--state', 'open', '--json', 'number,url', '--limit', '1'], ...QUERY);
     try {
@@ -129,18 +163,25 @@ async function openPullRequest({ applyUpgrade, state, step, targetRoot }) {
     } catch (error) {
       throw stop(...QUERY, `GitHub CLI respondió algo que no se entiende: ${error.message}`);
     }
-    const format = `--format=%T%x09%(trailers:key=${SEAL},valueonly,separator=)%x09%h %s`;
-    commits = lines(await git(['log', '--no-merges', '--no-show-signature', format, `${start}..${tip}`], QUERY)).map((line) => line.split('\t'));
+    // El sello se busca en todo el mensaje: un hook puede escribir debajo.
+    commits = (await git(['log', '-z', '--no-merges', '--no-show-signature', '--format=%T%x09%h %s%x09%B', `${start}..${tip}`], QUERY)).split('\0').filter(Boolean).map((entry) => entry.split('\t'));
+    // Un merge puede traer archivos propios. Los de OpenSpec valen aunque aquí no esté instalado.
+    const { matchers } = await loadOpsxContract(state.copy).catch(() => ({ matchers: [] }));
+    const managed = new Set([...applied.plan.operations.map(({ target }) => target), STATE_RELATIVE_PATH].map((name) => name.toLowerCase()));
+    foreign = [
+      ...commits.filter(([tree, , ...message]) => !message.join().includes(`${SEAL}: ${tree}`)).map(([, name]) => name),
+      ...(await git(['diff', '-z', '--name-only', '--no-renames', `${start}...${tip}`], QUERY)).split('\0')
+        .filter((name) => name && !managed.has(name.toLowerCase()) && !matchers.some((matcher) => matcher.test(name))),
+    ];
   }
-  const foreign = commits.filter(([tree, seal]) => tree !== seal).map(([, , name]) => name);
   if (foreign.length > 0) {
-    throw stop('UPGRADE_PR_BRANCH_FOREIGN', `La rama ${BRANCH} ya está en GitHub y tiene commits que no hizo esta orden. No la toqué.`, foreign, existing
+    throw stop('UPGRADE_PR_BRANCH_FOREIGN', `La rama ${BRANCH} ya está en GitHub y tiene cambios que no hizo esta orden. No la toqué.`, foreign, existing
       ? `Sigue en su PR: ${existing.url}`
-      : `Míralos en GitHub. Si son de la actualización, abre su PR con \`gh pr create --base ${base} --head ${BRANCH} --fill\`. Si son de otro trabajo, cámbiale el nombre a la rama en GitHub y repite el comando.`);
+      : `Míralos en GitHub. Si son de la actualización, abre su PR con \`${createPr(base)}\`. Si son de otro trabajo, cámbiale el nombre a la rama en GitHub y repite el comando.`);
   }
 
   if (commits.length === 0) {
-    const COMMIT = ['UPGRADE_PR_COMMIT_FAILED', 'Git no aceptó el commit de la actualización.'];
+    const COMMIT = ['UPGRADE_PR_COMMIT_FAILED', 'Git no aceptó el commit de la actualización.', HOOKS];
     state.help = recipe(base);
     const seal = await git(['write-tree'], COMMIT);
     await git(['commit', '--quiet', '-m', TITLE, '-m', `${SEAL}: ${seal}`], COMMIT);
@@ -156,7 +197,7 @@ async function openPullRequest({ applyUpgrade, state, step, targetRoot }) {
       notices.push(`mira la CI del PR. Tus hooks de ${hooks} no están en ${base} de GitHub y no revisaron este commit.`);
     }
     state.outcome = 'Si la rama alcanzó a subir, al repetir se sigue desde ella.';
-    await git(['push', '--quiet', '--no-follow-tags', 'origin', `HEAD:refs/heads/${BRANCH}`], ['UPGRADE_PR_PUSH_FAILED', 'No se pudo subir la rama de la actualización.']);
+    await git(['push', '--quiet', '--no-follow-tags', 'origin', `HEAD:refs/heads/${BRANCH}`], ['UPGRADE_PR_PUSH_FAILED', 'No se pudo subir la rama de la actualización.', HOOKS]);
     state.help = '';
   }
   state.outcome = `La rama ${BRANCH} ya está en GitHub: al repetir se abre su PR.`;
@@ -203,9 +244,12 @@ export async function runUpgradePullRequest({ applyUpgrade, runner = run, target
     if (!state.copy) return '';
     try {
       // Node quita un enlace sin entrar en él; Git, en Windows, puede vaciar la carpeta a la que apunta.
-      await rm(state.copy, { force: true, maxRetries: 5, recursive: true, retryDelay: 100 });
+      // `.git` va al final: sin él, Git ya no reconoce la copia y el comando de abajo fallaría.
+      for (const name of [...(await readdir(state.copy)).filter((entry) => entry !== '.git'), '']) {
+        await rm(path.join(state.copy, name), { force: true, maxRetries: 5, recursive: true, retryDelay: 100 });
+      }
     } catch {
-      return `Otro programa está usando la copia temporal: cuando termine, bórrala con \`git worktree remove --force "${state.copy}"\`.`;
+      return `Otro programa está usando la copia temporal: cuando termine, bórrala con \`git -c core.longpaths=true worktree remove --force "${state.copy}"\`.`;
     }
     runner('git', ['worktree', 'remove', '--force', state.copy], { cwd: targetRoot });
     return '';

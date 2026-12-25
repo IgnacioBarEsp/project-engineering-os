@@ -14,7 +14,6 @@ test('si se detiene antes de publicar, no hay nada que deshacer y al repetir abr
     [at('git ls-remote', { status: 0, stderr: '', stdout: '' }), 'UPGRADE_PR_FETCH_FAILED'],
     [at('git fetch'), 'UPGRADE_PR_FETCH_FAILED'],
     [at('git reset'), 'UPGRADE_PR_COPY_FAILED'],
-    [{ injectFailureAfter: 3 }, 'INJECTED_FAILURE', true],
     [at('git push'), 'UPGRADE_PR_PUSH_FAILED', true],
   ]) {
     const error = await caught(world.upgrade(options));
