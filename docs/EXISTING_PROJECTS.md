@@ -44,11 +44,12 @@ npm install
 npm run openspec:init
 npm run project-os:opsx:adapt
 npm run project-os:check
+node .project-constructor/project-os.mjs hooks
 ```
 
-`npm install` actualiza tu lock; desde ahí `npm ci` funciona. Revisa con `git status` y `git diff`, y guarda
-todo con un commit. Para que cada commit pase por la compuerta y tu agente reciba el pedido al empezar, ejecuta una
-vez por clon `node .project-constructor/project-os.mjs hooks`. Si PEOS avisa que tu `.gitignore` excluye alguna de sus carpetas, quita esa regla: sin
+`npm install` actualiza tu lock; desde ahí `npm ci` funciona. `hooks` se ejecuta una vez por clon: hace que cada commit
+pase por la compuerta y que tu agente reciba el pedido al empezar. Revisa con `git status` y `git diff`, y guarda todo
+con un commit. Si PEOS avisa que tu `.gitignore` excluye alguna de sus carpetas, quita esa regla: sin
 esos archivos, otra copia del proyecto falla.
 
 ## Con pnpm, yarn o bun

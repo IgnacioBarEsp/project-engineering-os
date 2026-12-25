@@ -21,7 +21,8 @@ npm run project-os:check
 npm run project-os:doctor
 ```
 
-Para que cada commit se revise, activa además el pre-commit de tu copia: consulta [estado y hooks](#estado-y-hooks).
+Desde la 1.1.0, ejecuta además `node .project-constructor/project-os.mjs hooks` una vez por clon para que cada commit se
+revise: consulta [estado y hooks](#estado-y-hooks).
 
 El bootstrap prepara el método de ingeniería; la elección de producto y tecnología viene después.
 Los wrappers `openspec:*` usan telemetría apagada por defecto, salvo una elección explícita mediante
@@ -166,12 +167,20 @@ la CI solo avisa. Por eso no reemplaza la revisión.
 
 ## Estado y hooks
 
-`project-os status` dice en 2 KB como máximo qué cambio está en vuelo, qué se pidió, qué falta según la compuerta
-y qué se decidió o rechazó en `DECISIONES.md`. Si no cabe, acorta los textos antes de quitar alguno, dice cuánto falta y
-qué archivo leer completo. Las reglas de `DECISIONES.md` salen siempre, también sin cambio abierto, y son lo último que se
-recorta: solo si la lista pasa de 700 letras pierde antes las más viejas. Siempre sale con `0`. Termina con una línea `/goal` para que tu agente repita hasta que la
-compuerta pase; pégala tú si quieres ese bucle. Si trabajas directo en la rama principal, esa línea solo cuenta lo que ya
-tiene commit.
+`project-os status` dice en 2 KB como máximo qué cambio está en vuelo, qué se pidió, qué falta y qué se decidió o
+rechazó. Siempre sale con `0`.
+
+- **`## Pedido`, `## Alcance` y `DECISIONES.md` salen como están escritos**, con sus sublistas, títulos y código. Solo se
+  quitan los comentarios `<!-- -->` y los caracteres que no se ven.
+- **Si no cabe**, acorta los pedidos largos y después deja fuera bloques enteros, nunca media sublista. Dice cuánto falta y
+  qué archivo leer. Las reglas de `DECISIONES.md` son lo último que cede: solo si pasan de 700 letras pierden antes las
+  más viejas de cada lista.
+- **«Falta»** junta lo que pide la compuerta, lo que solo puede mirar una persona y las tareas sin marcar de `tasks.md`.
+
+Termina con una línea `/goal` que puedes pegar para que tu agente repita. Para cuando la compuerta sale con `0`, y te
+nombra lo que tienes que mirar, o con `3`, y te muestra qué tienes que decidir, con el antes y el después. Con `1` corrige y
+sigue; con `2` se detiene y dice por qué. Si trabajas directo en la rama principal, esa línea solo cuenta lo que ya tiene
+commit.
 
 En tu proyecto, corre cualquier comando de esta guía con `node .project-constructor/project-os.mjs <comando>`: encuentra
 PEOS también si sus herramientas están en otra carpeta.
@@ -189,18 +198,22 @@ El agente recibe solo ese texto, sin la línea `/goal`, si admite un hook de ini
 
 Leído en la documentación oficial el 24 de diciembre de 2026. Solo Claude Code y Codex avisan después de compactar;
 en los demás, y en Copilot en la nube, `AGENTS.md` pide ejecutar `status`. Si PEOS no está instalado, falla o tarda
-más de 8 segundos, el hook copia tus reglas y el principio de cada `proposal.md` desde `## Pedido`, y dice por qué no
-calculó lo que falta. Nunca detiene al agente. Para apagarlo en tu copia: `git config project-os.sesion false`.
+más de 8 segundos, el hook muestra lo mismo menos lo que falta, y dice por qué no pudo calcularlo. Nunca detiene al agente.
+Antigravity no dice desde qué carpeta corre sus hooks: el comando pasa por Git, que lo lleva a la raíz, y fuera de un
+proyecto con PEOS no escribe nada. Para apagarlo en tu copia: `git config project-os.sesion false`.
 
 `project-os hooks` hace dos cosas en tu copia, una sola vez por clon:
 
-- Activa `.githooks/pre-commit`, que corre `gate --staged`. Para ello cambia `core.hooksPath`. No lo cambia si
-  encuentra husky, lefthook, simple-git-hooks, pre-commit, otro `core.hooksPath` o algún hook en `.git/hooks`: dice qué
-  línea agregar y en qué archivo, y sale con `1`. Para quitarlo: `git config --unset core.hooksPath`.
+- Activa `.githooks/pre-commit`, que corre `gate --staged`. Para ello cambia `core.hooksPath`. Si ya usas otros hooks, como
+  husky o lefthook, no los toca: muestra la línea que tienes que agregar a tu pre-commit y sale con `1`. Para quitarlo:
+  `git config --unset core.hooksPath`; `rollback` lo hace solo.
 - Si alguno de los tres archivos de la tabla es tuyo y no tiene el hook de sesión, se lo suma y conserva lo demás. Si no
   puede leerlo, muestra qué agregar.
 
-Si en tu copia falta `node` o PEOS no está instalado, el commit pasa con un aviso y lo revisa la CI.
+Mientras falte, `status` y el aviso de sesión lo recuerdan en una línea. Si borras `.githooks/pre-commit`, dejan de hacerlo.
+
+El commit se detiene solo si la compuerta lo rechaza. Si no pudo revisarlo, pasa con un aviso que dice qué arreglar y lo
+revisa la CI: falta `node`, PEOS no está instalado o es una versión anterior, o no se sabe cuál es tu rama principal.
 
 La CI sembrada, `.github/workflows/project-os-gate.yml`, corre `gate --run` en todo PR y en cada push a la rama
 principal. Con `--cierre`, que exige terminar, solo en un PR listo para revisar. Un push forzado no tiene con qué

@@ -2,27 +2,31 @@
 
 ### Requirement: The agent can always read what was asked
 
-`project-os status` SHALL print in at most 2048 bytes the open change, its requests in the person's words, its scope, what the gate says is missing and the decisions in `DECISIONES.md`, and SHALL end with a `/goal` line whose only completion signal is the gate. It SHALL exit 0 and say what is missing or broken. It SHALL shorten requests before dropping any, and SHALL say when text is missing and which file to read.
+`project-os status` SHALL print in at most 2048 bytes the open change, its `## Pedido` and `## Alcance`, and `DECISIONES.md`, as they are written. It SHALL say what the gate finds missing, what only the person can check and which tasks are unmarked. It SHALL shorten requests before dropping any, SHALL drop whole blocks only, and SHALL say when text is missing and which file to read. It SHALL exit 0, and end with a `/goal` line that stops when the gate exits 0 or 3.
 
 #### Scenario: A change is open (P1)
 - **WHEN** a change has two requests and one has no scenario
-- **THEN** both requests, the scope and the missing scenario are printed, and the last line is the goal
+- **THEN** both requests, the scope with its limits and the missing scenario are printed, and the last line is the goal
 - **PRUEBA** `test/status.test.mjs` :: con un cambio abierto dice pedido, alcance, qué falta y termina en /goal
+- **PRUEBA** `test/status.test.mjs` :: el pedido y el alcance llegan con sus límites, sus notas y su código
 
 #### Scenario: Work is committed on the main branch (P1)
 - **WHEN** the only open change has a partial commit on the main branch
 - **THEN** its requests, scope and missing scenario are still printed, and the goal exits 0 once the finished work is committed
 - **PRUEBA** `test/status.test.mjs` :: en main sin remoto, un commit a medias no borra el pedido y /goal puede terminar
 
-#### Scenario: The requests do not fit (P1)
-- **WHEN** twelve long requests exceed the limit
-- **THEN** all twelve keep their beginning and end, and the file to read is named
-- **PRUEBA** `test/status.test.mjs` :: acorta antes de quitar, dice cuánto falta y manda a leer el archivo
+#### Scenario: Only the person can decide (P1)
+- **WHEN** a request changes halfway, or a scenario can only be checked by hand
+- **THEN** it says so instead of saying nothing is missing, and the goal stops and shows the before and after
+- **PRUEBA** `test/status.test.mjs` :: /goal termina con 3 si la persona cambió de idea, y muestra el antes y el después
+- **PRUEBA** `test/status.test.mjs` :: /goal termina con 0, y entonces nombra qué mirar y qué tareas quedan
 
 #### Scenario: A rule outlives its request (P1)
-- **WHEN** `DECISIONES.md` has rules, with no open change, with idle changes or with requests that do not fit
-- **THEN** every rule is printed, and requests are cut first
+- **WHEN** `DECISIONES.md` has nested rules, with or without an open change, and requests that do not fit
+- **THEN** the rules are printed as written, and requests are cut first
+- **PRUEBA** `test/status.test.mjs` :: las decisiones llegan tal como están escritas
 - **PRUEBA** `test/status.test.mjs` :: las reglas de la persona salen siempre y son lo último que se recorta
+- **PRUEBA** `test/status.test.mjs` :: lo que no cabe se quita por bloques enteros, con su título, y se dice
 
 #### Scenario: Something is broken (P3)
 - **WHEN** there is no repository, no open change or an unreadable proposal
@@ -31,7 +35,7 @@
 
 ### Requirement: The seeded session hook informs and never blocks
 
-The blueprint SHALL seed a session start hook for each agent whose documentation supports one, SHALL answer in that agent's format, and SHALL exit 0 within its time limit. When the package is absent, broken or slow it SHALL print the request as written and the reason.
+The blueprint SHALL seed a session start hook for each agent whose documentation supports one, SHALL answer in that agent's format, and SHALL exit 0 within its time limit. When the package is absent, broken or slow it SHALL print the same text without what is missing, and the reason. Outside a project with PEOS it SHALL print nothing.
 
 #### Scenario: The conversation was compacted (P1)
 - **WHEN** the seeded Claude Code command runs from a subfolder after compaction
@@ -45,7 +49,7 @@ The blueprint SHALL seed a session start hook for each agent whose documentation
 
 ### Requirement: Commit and CI run the gate without taking over the project
 
-`project-os hooks` SHALL activate the seeded pre-commit only when no other hook would stop running, and otherwise SHALL name the line to add and its file. It SHALL add the session hook to an existing settings file without losing its content. The seeded workflow SHALL run the gate on every pull request and on pushes to the main branch, with `--cierre` only on a pull request that is not a draft, and SHALL NOT interpolate GitHub data in a command. Without Node or the package, the pre-commit SHALL warn and let the commit through, and CI SHALL fail.
+`project-os hooks` SHALL activate the seeded pre-commit only when no other hook would stop running, and otherwise SHALL name the line to add and its file. It SHALL add the session hook to an existing settings file without losing its content. The seeded workflow SHALL run the gate on every pull request and on pushes to the main branch, with `--cierre` only on a pull request that is not a draft, and SHALL NOT interpolate GitHub data in a command. When the gate cannot evaluate a commit, the pre-commit SHALL warn, say what to fix and let it through. `upgrade` SHALL keep a file the project already has where a new seed goes.
 
 #### Scenario: Nobody asked for that code (P2)
 - **WHEN** the hook is active and 200 undeclared lines are committed
@@ -56,10 +60,12 @@ The blueprint SHALL seed a session start hook for each agent whose documentation
 - **WHEN** husky, lefthook, simple-git-hooks, another `core.hooksPath` or a hook in `.git/hooks` exists
 - **THEN** `core.hooksPath` does not change and the line to add is printed
 - **PRUEBA** `test/hooks.test.mjs` :: si ya hay husky, lefthook u otros hooks no los toca y dice qué línea agregar
+- **PRUEBA** `test/hooks.test.mjs` :: upgrade conserva los hooks propios del proyecto y dice cómo sumarles lo que falta
 
-#### Scenario: PEOS is not installed in this copy (P3)
-- **WHEN** a commit runs without Node or without the package
-- **THEN** it goes through with a one-line warning
+#### Scenario: The commit cannot be evaluated (P3)
+- **WHEN** a commit runs without Node or the package, with an older version or without a known main branch
+- **THEN** it goes through with a one-line warning, and CI does check it
+- **PRUEBA** `test/hooks.test.mjs` :: un commit que la compuerta no puede evaluar pasa y dice qué arreglar
 - **PRUEBA** `test/hooks.test.mjs` :: sin node o sin PEOS instalado el commit pasa con un aviso, y la CI no
 
 #### Scenario: A pull request only touches src (P2)

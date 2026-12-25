@@ -30,12 +30,15 @@
   `gate.json`, pero no edita tu `openspec/config.yaml`: copia allí, desde
   [la semilla](blueprint/core/openspec/config.yaml), las dos reglas de `proposal` que nombran `## Pedido` y
   `## Alcance` y las dos de `specs` que nombran `(P1)` y `**PRUEBA**`.
-- Nuevo comando `project-os status`: resume en 2 KB qué se pidió, qué falta y qué se decidió en el nuevo
-  `DECISIONES.md`, donde el agente anota también las reglas dichas de pasada. Claude Code, Codex, Cursor, Copilot CLI y Antigravity lo reciben al empezar una sesión; Claude Code y
-  Codex, también después de compactar (#233).
+- Nuevo comando `project-os status`: muestra en 2 KB qué se pidió y qué se decidió, como está escrito, y qué falta. Las
+  decisiones van en el nuevo `DECISIONES.md`, donde el agente anota también las reglas dichas de pasada. Claude Code,
+  Codex, Cursor, Copilot CLI y Antigravity lo reciben al empezar una sesión; Claude Code y Codex, también después de
+  compactar (#233).
 - La CI sembrada corre la compuerta en todo PR y en cada push a la rama principal, y `project-os hooks` la activa en
-  cada commit. Si encuentra husky, lefthook u otro gestor de hooks, no lo reemplaza: dice qué línea agregar. Consulta
+  cada commit. Si ya usas otros hooks, como husky o lefthook, no los reemplaza: dice qué línea agregar. Consulta
   [estado y hooks](docs/CLI_GUIDE.md#estado-y-hooks).
+- `upgrade` ya no se detiene si tu proyecto tiene un archivo propio donde PEOS estrena una semilla: conserva el tuyo y lo
+  dice (#233).
 - `bootstrap --adopt` agrega PEOS a una web existente en un paso: suma a `package.json` lo que falta, conserva
   tu lock y el texto de tu `AGENTS.md`, y muestra cómo deshacerlo. Un proyecto con su propio `package.json`
   ya no recibe un `package-lock.json` ajeno por ninguna vía. Con pnpm, yarn o bun instala las herramientas en
