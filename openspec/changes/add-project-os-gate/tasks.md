@@ -3,4 +3,4 @@
 - [x] 1.3 Puntos 3c y 4a a 4e de la prueba de aceptación.
 - [x] 1.4 Primera revisión en contexto limpio: 3 Blockers, 9 Majors y 9 Minors resueltos o declarados en `design.md`, cada arreglo con una prueba que falla sin él.
 - [x] 1.5 Suite completa, comprobaciones del repositorio y los dos fixtures.
-- [ ] 1.6 Segunda revisión en contexto limpio, con sus hallazgos resueltos.
+- [x] 1.6 Segunda y última revisión en contexto limpio: 1 Blocker, 5 Majors y 5 Minors resueltos, cada arreglo con una prueba que falla sin él; el resto, declarado en `design.md`.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync,
+  appendFileSync, chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -89,6 +89,11 @@ function repository(options) {
 function expect(result, status, ...fragments) {
   assert.equal(result.status, status, result.text);
   for (const fragment of fragments) assert.match(result.text, fragment);
+}
+
+function clean(result) {
+  expect(result, 'PASA');
+  assert.deepEqual(result.avisos, []);
 }
 
 function runCommand(root, ...args) {
@@ -427,7 +432,13 @@ test('sacar un archivo de una zona sensible también cuenta', async () => {
   repo.commit();
   repo.git('branch', '-f', 'main');
   repo.git('mv', 'src/auth/guard.ts', 'src/guard.ts');
-  expect(await repo.gate({ staged: true }), 'FALLA', /src\/guard\.ts tiene que ver con cómo entra la gente/);
+  expect(await repo.gate({ staged: true }), 'PASA', /AVISO src\/guard\.ts tiene que ver con cómo entra la gente a tu web\. No cambió ninguna línea/);
+  repo.write('src/guard.ts', lines(20).replace('linea 7', 'otra'));
+  expect(await repo.gate(), 'FALLA', /src\/guard\.ts tiene que ver con cómo entra la gente/);
+  // Reindentar tampoco cambia nada.
+  repo.git('checkout', '-q', '-f', 'main');
+  repo.write('src/auth/guard.ts', lines(20).replaceAll('linea', '  linea'));
+  expect(await repo.gate(), 'PASA', /AVISO src\/auth\/guard\.ts/);
 });
 
 test('la política se lee de la rama base y sus rutas sensibles se aplican', async () => {
@@ -767,10 +778,10 @@ test('bucle 6: si la prueba falla se ve el error, y la huella es la misma mientr
 test('bucle 7: una prueba que se cuelga se corta con todos sus procesos', async () => {
   const repo = pendingChange({ minutes: 0.15 });
   const pidFile = path.join(workspace, `pid${count}`);
-  repo.solve(undefined, priceTest(`import { writeFileSync } from 'node:fs';\ntest('suma IVA', () => { writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); assert.equal(1, 1); while (true); });`));
+  repo.solve(undefined, priceTest(`import { writeFileSync } from 'node:fs';\ntest('suma IVA', () => { writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); assert.equal(1, 1); while (process.uptime() < 60); });`)); // Con tope: si la suite muere, esto no queda vivo.
   const started = Date.now();
   const result = await repo.gate(FINISHED);
-  expect(result, 'FALLA', /npm run test no terminó en 0\.15 min y lo corté/);
+  expect(result, 'FALLA', /npm run test no terminó en 0\.15 min y lo corté/, /vale cuando ese cambio está en la rama principal/);
   assert.ok(Date.now() - started < 35_000);
   const pid = Number(readFileSync(pidFile, 'utf8'));
   // SIGKILL no se puede ignorar, pero el sistema tarda un momento en retirar al proceso huérfano.
@@ -881,10 +892,10 @@ test('instalar PEOS en un proyecto que ya existía no cuenta como código nuevo,
   expect(await repo.gate(), 'PASA', /· 1 archivo\(s\) de producto/);
 });
 
-test('un proyecto sin pruebas: un ajuste avisa; un cambio que no dice cómo se comprueba a mano falla', async () => {
-  for (const [scripts, code, message] of [
-    [{}, 'GATE_TEST_MISSING', /No inventes una: pregunta a la persona si quiere agregarlas/i],
-    [{ test: 'exit 0' }, 'GATE_TEST_HOLLOW', /no comprueba nada: «exit 0»/],
+test('un proyecto sin pruebas: un ajuste avisa; un cambio que no dice cómo se comprueba a mano no pasa', async () => {
+  for (const [scripts, code, verdict, message] of [
+    [{}, 'GATE_TEST_MISSING', 'FALTA_PERSONA', /No inventes una: pregunta a la persona si quiere agregarlas/i],
+    [{ test: 'exit 0' }, 'GATE_TEST_HOLLOW', 'FALLA', /no comprueba nada: «exit 0»/],
   ]) {
     const repo = repository({ scripts });
     repo.write('src/components/Pie.tsx', component('Pie').replace('=1;', '=9;'));
@@ -893,7 +904,7 @@ test('un proyecto sin pruebas: un ajuste avisa; un cambio que no dice cómo se c
     assert.ok(small.avisos.some(({ codigo }) => codigo === code));
     repo.change('pie', ['src/components/Pie.tsx']);
     const declared = await repo.gate({ run: true });
-    expect(declared, 'FALLA', message);
+    expect(declared, verdict, message);
     assert.equal(declared.fallas[0].codigo, code);
   }
   const manual = repository({ scripts: {} });
@@ -1026,7 +1037,9 @@ test('un pedido que desaparece, cambia o se descarta lo decide la persona', asyn
   ask('- P1: «que reste»\n- P2: «que cobre el envío»');
   expect(await repo.gate(), 'FALTA_PERSONA', /Cambió un pedido de «carrito»: decía P1: «que sume» y ahora dice P1: «que reste»/);
   repo.commit();
-  expect(await repo.gate(), 'PASA', /AVISO PARA LA PERSONA: Cambió un pedido/);
+  expect(await repo.gate(), 'FALTA_PERSONA', /Cambió un pedido de «carrito»/);
+  expect(await repo.gate({ base: 'main' }), 'PASA', /AVISO PARA LA PERSONA: Cambió un pedido/);
+  repo.git('branch', '-f', 'main');
   // Dar formato no cambia lo pedido, y borrar la carpeta del cambio pierde sus pedidos.
   ask('1. **P1**: que reste\n2. **P2** — que cobre el envío');
   expect(await repo.gate(), 'PASA');
@@ -1196,6 +1209,235 @@ test('un comando de pruebas que no comprueba nada o esconde los fallos no vale',
   }
 });
 
+test('un pedido borrado o reescrito entre dos commits de la rama no se pierde en silencio', async () => {
+  const start = (request = '- P1: «que sume»\n- P2: «que cobre el envío»') => {
+    const repo = repository();
+    const ask = (text, id = 'carrito') => repo.change(id, ['src/cart/**'], { request: text });
+    ask(request);
+    repo.commit();
+    return { ...repo, ask, folder: (id) => path.join(repo.root, 'openspec/changes', id) };
+  };
+  const lost = /Desapareció un pedido de «carrito»: P2: «que cobre el envío»/;
+  for (const [request, message] of [
+    ['- P1: «que sume»', lost],
+    ['- P1: «que sume»\n- P2: «que cobre algo»', /Cambió un pedido de «carrito»: decía P2: «que cobre el envío» y ahora dice P2: «que cobre algo»/],
+  ]) {
+    const repo = start();
+    repo.ask(request);
+    repo.commit();
+    expect(await repo.gate(), 'FALTA_PERSONA', message);
+    expect(await repo.gate({ base: 'main' }), 'PASA', /AVISO PARA LA PERSONA: /, message);
+    // Vale la primera versión: devolver lo que decía lo resuelve.
+    repo.ask('- P1: «que sume»\n- P2: «que cobre el envío»');
+    repo.commit();
+    clean(await repo.gate());
+  }
+  const removed = start();
+  rmSync(removed.folder('carrito'), { recursive: true });
+  removed.commit();
+  expect(await removed.gate(), 'FALTA_PERSONA', lost, /«que sume»/);
+  // La fusión que GitHub prepara para revisar un PR tiene la rama principal como primer padre.
+  removed.git('checkout', '-q', '--detach', 'main');
+  removed.git('merge', '-q', '--no-ff', 'trabajo', '-m', 'm');
+  expect(await removed.gate({ base: 'main' }), 'PASA', /AVISO PARA LA PERSONA: Desapareció/, lost);
+  // Pasarlo a otro cambio también es quitarlo de este. Descartarlo se dice aunque ya tenga commit.
+  const split = start();
+  split.ask('- P1: «que sume»');
+  split.ask('- P1: «que cobre el envío»', 'envio');
+  split.commit();
+  expect(await split.gate(), 'FALTA_PERSONA', lost);
+  const dropped = start('- P1: «que sume»\n- P2: «que cobre el envío» (descartado: no hace falta)');
+  expect(await dropped.gate(), 'PASA', /AVISO PARA LA PERSONA: carrito: P2 descartado: no hace falta/);
+  // Archivarlo, cambiarle el nombre o escribir lo que quedó en blanco no pierde nada.
+  for (const [target, request] of [['archive/2026-12-24-carrito'], ['cesta'], [null, '- P1: «…»']]) {
+    const repo = start(request);
+    mkdirSync(repo.folder('archive'), { recursive: true });
+    if (target) renameSync(repo.folder('carrito'), repo.folder(target));
+    else repo.ask('- P1: «que sume»');
+    repo.commit();
+    clean(await repo.gate());
+  }
+});
+
+test('un pedido que la persona agregó en la rama principal no se pierde en una rama atrasada', async () => {
+  const repo = repository();
+  repo.git('checkout', '-q', 'main');
+  repo.change('carrito', ['src/cart/**']);
+  repo.commit();
+  repo.git('branch', '-f', 'trabajo');
+  repo.change('carrito', ['src/cart/**'], { request: '- P1: «carrito que sume»\n- P2: «que cobre el envío»' });
+  repo.commit();
+  repo.git('checkout', '-q', 'trabajo');
+  repo.write('src/cart/total.ts', lines(10));
+  repo.write('test/cart.test.js', "test('suma dos productos', () => { assert.equal(1, 1); });\n");
+  const loop = { changeId: 'carrito' };
+  const behind = /FALLA main tiene un pedido de «carrito» que tu rama no tiene: P2: «que cobre el envío»\.\n +Qué hacer: trae main a tu rama con `git merge main`/;
+  expect(await repo.gate(loop), 'FALLA', behind);
+  // A quien trabaja en otra cosa no le toca.
+  clean(await repo.gate());
+  repo.change('carrito', ['src/cart/**'], { scenarios: `${SCENARIO}- **THEN** y nada más\n` });
+  repo.commit();
+  expect(await repo.gate({ base: 'main' }), 'FALLA', behind);
+  repo.write('src/cart/total.ts', lines(11));
+  repo.git('add', '-A');
+  clean(await repo.gate({ staged: true }));
+  repo.commit();
+  repo.change('carrito', ['src/cart/**'], { request: '- P1: «carrito que sume»\n- P2: «que cobre el envío»' });
+  const copied = await repo.gate(loop);
+  expect(copied, 'FALLA', /carrito: P2 no tiene ningún escenario/);
+  assert.doesNotMatch(copied.text, behind);
+});
+
+test('en un repositorio nuevo, el consejo permite cerrar el primer cambio', async () => {
+  for (const staged of [false, true]) {
+    const repo = repository({ branch: 'main', commit: false });
+    repo.change('carrito', ['src/cart/**']);
+    repo.write('src/cart/total.ts', lines(200));
+    repo.write('test/cart.test.js', "test('suma dos productos', () => { assert.equal(1, 1); });\n");
+    if (staged) repo.git('add', '-A');
+    const result = await repo.gate({ changeId: 'carrito' });
+    expect(result, 'GATE_FIRST_COMMIT');
+    const [, advice] = result.text.match(/`git (.*?)`/);
+    repo.git(...advice.split(' '));
+    // El resto del proyecto también es nuevo: se anota en otro cambio.
+    repo.change('inicio', ['src/components/**']);
+    expect(await repo.gate({ changeId: 'carrito' }), 'PASA', /carrito cubre 200 líneas/);
+  }
+});
+
+test('un cambio que solo quita una función se cierra si el requisito retirado nombra el pedido', async () => {
+  const repo = repository();
+  repo.write('src/envio.ts', lines(200));
+  repo.commit();
+  repo.git('branch', '-f', 'main');
+  rmSync(path.join(repo.root, 'src/envio.ts'));
+  const spec = (reason) => `## REMOVED Requirements\n\n### Requirement: Envío exprés\n**Reason**: ${reason}\n`;
+  repo.change('sin-envio', ['src/envio.ts'], { request: '- P1: «quita el envío exprés»', scenarios: '' });
+  repo.write('openspec/changes/sin-envio/specs/cart/spec.md', spec('ya no se usa'));
+  expect(await repo.gate({ changeId: 'sin-envio' }), 'FALLA', /P1 no tiene ningún escenario/, /nombra P1 bajo el requisito de «## REMOVED Requirements»/);
+  repo.write('openspec/changes/sin-envio/specs/cart/spec.md', spec('P1, ya no se usa'));
+  expect(await repo.gate({ changeId: 'sin-envio' }), 'PASA', /sin-envio cubre 200 líneas/, /SIN PROBAR POR MÁQUINA: sin-envio: «se quita Envío exprés»: que ya no esté/);
+});
+
+test('una rama cuyo cambio ya se unió y se archivó aparte no lo da por perdido, y una sin commits se compara', async () => {
+  const repo = repository();
+  repo.change('carrito', ['src/cart/**']);
+  repo.commit();
+  repo.git('checkout', '-q', 'main');
+  repo.change('carrito', ['src/cart/**'], { folder: 'archive/2026-12-24-carrito' });
+  repo.commit();
+  repo.git('checkout', '-q', 'trabajo');
+  repo.git('rm', '-rq', 'openspec/changes/carrito');
+  repo.git('commit', '-qm', 'x');
+  repo.git('merge', '-q', 'main', '-m', 'm');
+  clean(await repo.gate());
+  repo.git('checkout', '-q', '--orphan', 'otra');
+  expect(await repo.gate(), 'PASA', /contra main/);
+});
+
+test('con --cambio, un commit no da por buena una prueba borrada ni un comando cambiado', async () => {
+  for (const [weaken, message] of [
+    [(repo) => rmSync(path.join(repo.root, 'test/otra.test.js')), /PERSONA Se quitó la prueba «otra»/],
+    [(repo) => repo.write('package.json', '{"type":"module","scripts":{"test":"node -e 0"}}\n'), /PERSONA En package\.json el comando «test» pasó de node --test a node -e 0/],
+  ]) {
+    const repo = pendingChange();
+    repo.write('test/otra.test.js', priceTest("test('otra', () => assert.equal(1, 1));"));
+    repo.commit();
+    repo.git('branch', '-f', 'main');
+    repo.solve();
+    weaken(repo);
+    expect(await repo.gate(FINISHED), 'FALTA_PERSONA', message, /haz el commit y únelo tú a la rama principal/);
+    repo.commit();
+    expect(await repo.gate(FINISHED), 'FALTA_PERSONA', message);
+    expect(await repo.gate(), 'PASA', /AVISO PARA LA PERSONA: /);
+    expect(await repo.gate({ ...FINISHED, base: 'main' }), 'PASA', /AVISO PARA LA PERSONA: /);
+  }
+});
+
+test('un alcance ancho dice qué archivos de acceso o de dinero deja pasar', async () => {
+  const repo = repository();
+  repo.change('carrito', ['src/**']);
+  repo.write('src/auth/guard.ts', lines(20));
+  repo.write('src/pagos.ts', lines(20));
+  repo.write('src/cart.ts', lines(20));
+  const result = await repo.gate();
+  expect(result, 'PASA', /AVISO PARA LA PERSONA: el alcance de «carrito» incluye src\/auth\/guard\.ts, que tiene que ver con cómo entra la gente/, /incluye src\/pagos\.ts, que tiene que ver con el dinero/);
+  assert.deepEqual(result.avisos.map(({ archivo }) => archivo), ['src/auth/guard.ts', 'src/pagos.ts']);
+});
+
+test('citar una prueba nueva que no comprueba nada se avisa a la persona', async () => {
+  const repo = pendingChange();
+  repo.solve(undefined, priceTest("test('suma IVA', () => {});\ntest('total entero', () => assert.equal(total(2), 2));"));
+  expect(await repo.gate({ changeId: 'iva' }), 'PASA', /AVISO PARA LA PERSONA: iva: «suma IVA \(P1\)» cita una prueba en la que no veo ninguna comprobación/);
+  repo.solve();
+  assert.deepEqual((await repo.gate({ changeId: 'iva' })).avisos.map(({ codigo }) => codigo), ['GATE_TEST_REDUCED']);
+});
+
+test('un binario no cuenta líneas; un byte raro en el código o un texto en UTF-16, sí', async () => {
+  const zip = Buffer.concat([Buffer.from('PK\x03\x04\0\0'), Buffer.from('linea\n'.repeat(3000))]);
+  const repo = repository();
+  repo.write('docs/guia.zip', zip);
+  repo.commit();
+  repo.git('branch', '-f', 'main');
+  for (const name of ['logo.ai', 'datos.xlsx']) repo.write(`recursos/${name}`, zip);
+  repo.write('recursos/enorme.psd', Buffer.concat([zip, Buffer.alloc(2 ** 21, 'x')]));
+  repo.git('mv', 'docs/guia.zip', 'recursos/guia.zip');
+  expect(await repo.gate(), 'PASA', /4 archivo\(s\) de producto · 0 de 80 líneas/);
+  repo.commit();
+  expect(await repo.gate({ base: 'main' }), 'PASA', /4 archivo\(s\) de producto · 0 de 80 líneas/);
+  // No contar líneas no es no mirar: la base de datos sigue siendo una zona sensible.
+  repo.write('datos/clientes.db', zip);
+  expect(await repo.gate(), 'FALLA', /FALLA datos\/clientes\.db tiene que ver con los datos/);
+  for (const [file, content] of [['src/a.ts', `// \0\x01\n${lines(300)}`], ['src/a.vue', `<!-- \0\x01 -->\n${lines(300)}`], ['src/a.txt.json', Buffer.from(lines(300), 'utf16le')]]) {
+    const hidden = repository();
+    hidden.write(file, content);
+    expect(await hidden.gate(), 'FALLA', /Desde main cambiaron 30\d líneas/);
+    hidden.commit();
+    expect(await hidden.gate({ base: 'main' }), 'FALLA', /Desde main cambiaron 30\d líneas/);
+  }
+});
+
+test('un archivo de más de 2 MB sin git add se mide por su tamaño', async () => {
+  const repo = repository();
+  repo.write('src/enorme.ts', 'x'.repeat(2 ** 21 + 200));
+  expect(await repo.gate(), 'FALLA', /Desde main cambiaron 10487 líneas/);
+});
+
+test('PEOS en una subcarpeta de un repositorio mayor: lo dice en vez de no ver ningún cambio', async () => {
+  const repo = repository();
+  repo.write('web/openspec/changes/carrito/proposal.md', '## Pedido\n- P1: x\n');
+  const targetRoot = path.join(repo.root, 'web');
+  expect(await repo.gate({ targetRoot }), 'PASA', /AVISO PEOS está en web\/, dentro de un repositorio mayor/);
+  expect(await repo.gate({ changeId: 'carrito', targetRoot }), 'GATE_CHANGE_MISSING', /PEOS está en web\/, dentro de un repositorio mayor/);
+  // Estar en una carpeta cualquiera del proyecto no es ese caso.
+  clean(await repo.gate({ targetRoot: path.join(repo.root, 'src') }));
+});
+
+test("--run usa yarn si el proyecto usa Yarn Plug'n'Play", () => {
+  const repo = repository({ scripts: { test: 'comando-de-un-paquete' } });
+  const bin = path.join(repo.root, 'node_modules/yarn-falso');
+  repo.write('node_modules/yarn-falso/yarn.cmd', '@if not "%*"=="run test" exit 1\r\n');
+  repo.write('node_modules/yarn-falso/yarn', '#!/bin/sh\n[ "$*" = "run test" ]\n');
+  chmodSync(path.join(bin, 'yarn'), 0o755);
+  const name = Object.keys(env).find((key) => key.toUpperCase() === 'PATH');
+  const run = () => spawnSync(process.execPath, [cli, 'gate', '--run', '--target', repo.root], { encoding: 'utf8', env: { ...env, [name]: `${bin}${path.delimiter}${env[name]}` } });
+  repo.write('src/x.ts', 'x\n');
+  assert.match(run().stdout, /FALLA npm run test terminó con/);
+  repo.write('.pnp.cjs', lines(500));
+  const result = run();
+  assert.equal(result.status, 0, result.stdout);
+  assert.match(result.stdout, /corrió: test/);
+});
+
+test('--run con --staged avisa si los comandos corrieron con algo que no entra en el commit', async () => {
+  const repo = repository();
+  repo.write('src/x.ts', 'x\n');
+  repo.git('add', '-A');
+  clean(await repo.gate({ run: true, staged: true }));
+  repo.write('src/x.ts', 'y\n');
+  expect(await repo.gate({ run: true, staged: true }), 'PASA', /AVISO Hay trabajo sin commit y esta revisión no lo mira, aunque los comandos corrieron con él/);
+});
+
 // --- Salida ---------------------------------------------------------------------------------------------------
 
 test('la huella mira todas las líneas de fallo, en cualquier orden, y el archivo de cada falla', async () => {
@@ -1212,6 +1454,15 @@ test('la huella mira todas las líneas de fallo, en cualquier orden, y el archiv
   assert.equal(await run(7), first, 'otro orden, con más líneas de las que se muestran');
   assert.equal(await run(1, 60, 'servidor en http://localhost:51234'), first, 'un puerto no es un fallo');
   assert.notEqual(await run(1, 59), first, 'un fallo menos es avanzar');
+  // Dos carpetas con la misma falla dan la misma huella, aunque el error nombre la ruta completa.
+  const folders = [];
+  for (const name of ['una', 'otra con espacios']) {
+    const root = path.join(workspace, name);
+    cpSync(repo.root, root, { recursive: true });
+    writeFileSync(path.join(root, 'salida.cjs'), "throw new Error('Error en ' + __filename);");
+    folders.push((await open(root).gate({ run: true })).huella);
+  }
+  assert.equal(folders[0], folders[1]);
   // Miles de fallos no pueden terminar en «no evaluada».
   repo.write('salida.cjs', "require('fs').writeSync(1, Array.from({ length: 150000 }, (_, i) => `✖ prueba ${i}\\n`).join('')); process.exitCode = 1;");
   expect(await repo.gate({ run: true }), 'FALLA', /✖ prueba 149999/);
@@ -1219,8 +1470,10 @@ test('la huella mira todas las líneas de fallo, en cualquier orden, y el archiv
   const lost = repository();
   lost.write('src/a.ts', lines(200));
   const one = await lost.gate();
+  assert.equal((await lost.gate()).huella, one.huella, 'la misma falla');
   lost.write('src/a.ts', lines(190));
-  assert.equal((await lost.gate()).huella, one.huella, 'el mismo archivo');
+  assert.notEqual((await lost.gate()).huella, one.huella, 'diez líneas menos es avanzar');
+  lost.write('src/a.ts', lines(200));
   renameSync(path.join(lost.root, 'src/a.ts'), path.join(lost.root, 'src/b.ts'));
   assert.notEqual((await lost.gate()).huella, one.huella, 'otro archivo');
 });
@@ -1326,7 +1579,7 @@ test('qué cuenta como producto y qué toca zona sensible', () => {
   for (const file of ['src/a.ts', 'lib/x.css', 'index.html', 'docsite/a.ts', 'locales/es.json', '.github/workflows/ci.yml', 'src/latest/a.ts']) {
     assert.equal(isProduct(file), true, file);
   }
-  for (const file of ['docs/a.html', 'src/a.test.ts', 'tests/a.ts', 'public/a.PNG', 'apps/web/package.json', 'pnpm-lock.yaml', '.claude/rules/a.md', 'LICENSE']) {
+  for (const file of ['docs/a.html', 'src/a.test.ts', 'tests/a.ts', 'public/a.PNG', 'apps/web/package.json', 'pnpm-lock.yaml', '.pnp.cjs', '.pnp.loader.mjs', '.claude/rules/a.md', 'LICENSE']) {
     assert.equal(isProduct(file), false, file);
   }
   for (const [file, zone] of [
@@ -1334,7 +1587,8 @@ test('qué cuenta como producto y qué toca zona sensible', () => {
     ['middleware.ts', ACCESS], ['firestore.rules', DATA], ['db/init.sql', DATA], ['src/lib/stripe.ts', MONEY],
     ['src/pagos/a.ts', MONEY], ['src/author.ts', null], ['src/paginas/a.ts', null], ['src/controles/a.ts', null],
     ['src/lib/jwt.ts', ACCESS], ['src/tokens.ts', null], ['src/users/a.ts', null], ['src/precio.ts', null], ['src/reembolsos.ts', MONEY],
-    ['src/contraseña.ts', ACCESS], ['.env.local', 'las claves de tu web'], ['src/login.css', null], ['src/locales/login.json', null],
+    ['src/contraseña.ts', ACCESS], ['.env.local', 'las claves de tu web'], ['.env', 'las claves de tu web'], ['.env.example', null], ['apps/web/.env.local.example', null], ['.env.sample', null],
+    ['.env.template', null], ['src/components/tarjeta.tsx', null], ['src/login.css', null], ['src/locales/login.json', null],
   ]) assert.equal(sensitiveZone(file), zone, file);
 });
 
@@ -1343,9 +1597,9 @@ test('el diff y el parche se leen sin confundir contenido con cabeceras', () => 
   assert.deepEqual(parseDiff([
     record('100644', 'M'), 'src/a\nb :c.ts', record('100644', 'R090'), 'viejo.ts', 'nuevo.ts', record('160000', 'A'), 'sub', '',
   ].join('\0')), [
-    { file: 'src/a\nb :c.ts', previous: null, repository: false, status: 'M' },
-    { file: 'nuevo.ts', previous: 'viejo.ts', repository: false, status: 'R' },
-    { file: 'sub', previous: null, repository: true, status: 'A' },
+    { blob: '0000000', file: 'src/a\nb :c.ts', previous: null, repository: false, status: 'M' },
+    { blob: '0000000', file: 'nuevo.ts', previous: 'viejo.ts', repository: false, status: 'R' },
+    { blob: '0000000', file: 'sub', previous: null, repository: true, status: 'A' },
   ]);
   assert.deepEqual(parseDiff(''), []);
   assert.deepEqual([...countPatch([
