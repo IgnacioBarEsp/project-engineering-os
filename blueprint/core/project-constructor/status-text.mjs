@@ -3,7 +3,7 @@
 // por bloques enteros, con su título, y se dice cuánto falta y qué archivo leer.
 
 import { Buffer } from 'node:buffer';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 export const CLI = 'node .project-constructor/project-os.mjs';
@@ -83,8 +83,11 @@ function parse(markdown) {
   }).reverse();
 }
 
-const SECTION = /^#+\s+\**(pedido|alcance)s?(?!\p{L})/iu;
-const sectionOf = (title) => title.lines[0].match(SECTION)?.[1].toLowerCase();
+const SECTION = /^#+\s+\**(?:(pedido|alcance)s?|qu[eé] no|no objetivos)(?!\p{L})/iu;
+const sectionOf = ({ lines }) => {
+  const found = lines[0].normalize('NFC').match(SECTION);
+  return found ? (found[1] ?? 'no').toLowerCase() : undefined;
+};
 function section(blocks, name) {
   return blocks.flatMap((block) => {
     const at = block.titles.findLastIndex(sectionOf);
@@ -106,13 +109,39 @@ function readChange(root, id) {
       alcance: section(blocks, 'alcance').map((block, index) => (
         { ...block, rank: block.titles.length === 0 && /^\s*(?:[-*+]\s+)?`?[^\s`]+`?$/.test(block.lines.join('\n')) ? index + 1e6 : index }
       )),
+      no: section(blocks, 'no'),
     };
   } catch (error) {
-    return { alcance: [], pedido: [say(`No puedo leer ${file} (${why(error)}): créalo o arréglalo.`)] };
+    return { alcance: [], no: [], pedido: [say(`No puedo leer ${file} (${why(error)}): créalo o arréglalo.`)] };
   }
 }
 
-// Lo nuevo se agrega al final de cada lista: si no cabe todo, falta lo más viejo de cada una.
+// El último cambio archivado: el de fecha más nueva. Entre los de un mismo día manda el commit, porque una copia recién
+// bajada no conserva la hora de los archivos; el que aún no tiene commit es más nuevo, y ahí sí decide la hora.
+function readLast(root, commits) {
+  const folder = `${CHANGES}/archive`;
+  const at = (name) => path.join(root, folder, name, 'proposal.md');
+  const day = (name) => name.slice(0, 10);
+  const commit = (name) => commits.indexOf(`/${name}/`);
+  try {
+    const [last] = readdirSync(path.join(root, folder))
+      .filter((name) => /^\d{4}-\d\d-\d\d-/.test(name) && SAFE_ID.test(name.slice(11)) && existsSync(at(name)))
+      .sort((left, right) => day(right).localeCompare(day(left)) || commit(left) - commit(right) || statSync(at(right)).mtimeMs - statSync(at(left)).mtimeMs);
+    const blocks = parse(readFileSync(at(last), 'utf8'));
+    const request = section(blocks, 'pedido');
+    const title = { lines: ['Qué no se hizo:'] };
+    const left = section(blocks, 'no').map((block) => ({ ...block, titles: [title, ...block.titles] }));
+    return {
+      file: `${folder}/${last}/proposal.md`,
+      texto: [...(request.length > 0 ? request : [say('No dice qué se pidió.')]), ...left].map((block, rank) => ({ ...block, rank })),
+    };
+  } catch {
+    return { texto: [] }; // Nada archivado, o no se puede leer: no impide seguir.
+  }
+}
+
+// Lo nuevo se agrega al final de cada lista: si no cabe todo, falta lo más viejo de cada una. Los pendientes van aparte:
+// los anota el agente, y ceden antes que una regla.
 function readDecisions(root) {
   let blocks;
   try {
@@ -120,9 +149,9 @@ function readDecisions(root) {
   } catch (error) {
     return { avisos: [error.code === 'ENOENT'
       ? `${DECISIONS} no existe: ahí va una línea por cada decisión o regla de la persona.`
-      : `No puedo leer ${DECISIONS} (${why(error)}): arréglalo.`], reglas: [] };
+      : `No puedo leer ${DECISIONS} (${why(error)}): arréglalo.`], pendientes: [], reglas: [] };
   }
-  const isSeed = ({ lines }) => /^#+ (?:decisiones|vigentes|rechazadas)$/i.test(lines[0]);
+  const isSeed = ({ lines }) => /^#+ (?:decisiones|vigentes|rechazadas|pendientes)$/i.test(lines[0]);
   const reglas = blocks.filter((block) => !isSeed(block)).map((block) => ({ ...block, titles: block.titles.filter(({ lines }) => !/^# decisiones$/i.test(lines[0])) }));
   const newer = new Map();
   for (const block of [...reglas].reverse()) {
@@ -130,7 +159,9 @@ function readDecisions(root) {
     block.rank = newer.get(list) ?? 0;
     newer.set(list, block.rank + 1);
   }
-  return { avisos: [], reglas };
+  const isPending = ({ lines }) => /^#+ pendientes$/i.test(lines[0]);
+  const { pendientes = [], rest = [] } = Object.groupBy(reglas, ({ titles }) => (titles.some(isPending) ? 'pendientes' : 'rest'));
+  return { avisos: [], pendientes: pendientes.map((block) => ({ ...block, titles: block.titles.filter((title) => !isPending(title)) })), reglas: rest };
 }
 
 export function openChanges(root) {
@@ -186,30 +217,33 @@ function part(title, blocks, room, hint, { all = false, width = Infinity } = {})
   return [title, ...render(kept), ...(same ? [] : [`- ${hidden > 0 ? `y ${hidden} más` : 'Hay texto cortado'}: ${hint}`])];
 }
 
-// Llena los 2 KB. Cede primero el alcance y lo que falta; después se acortan los pedidos largos, y luego se deja fuera
-// alguno. Las reglas de la persona son lo último, porque nada más las recuerda; solo una lista de más de 700 letras
-// pierde antes las más viejas. En cada paso busca el valor más grande que cabe.
-export function statusText(root, { avisos = [], cambios = [], estado, falta = [], meta = null, todo = CLI }) {
+// Llena los 2 KB. Cede primero lo ya terminado; luego el alcance, «Qué no», lo que falta y los pendientes; después se
+// acortan los pedidos largos, y luego se deja fuera alguno. Las reglas de la persona son lo último, porque nada más las
+// recuerda; solo una lista de más de 700 letras pierde antes las más viejas. En cada paso busca el valor más grande que cabe.
+export function statusText(root, { archivados = '', avisos = [], cambios = [], estado, falta = [], meta = null, todo = CLI }) {
   const changes = cambios.map((id) => ({ titles: cambios.length > 1 ? [{ lines: [`${clean(id)}:`] }] : [], ...readChange(root, id) }));
   const all = (name) => changes.flatMap((change) => change[name].map((block, index) => (
     { ...block, rank: block.rank ?? index, titles: [...change.titles, ...block.titles] }
   )));
-  const [pedido, alcance] = [all('pedido'), all('alcance')];
+  const [pedido, alcance, no] = [all('pedido'), all('alcance'), all('no')];
   const missing = falta.map((text, rank) => ({ ...say(text), rank }));
-  const decisions = readDecisions(root);
+  const [decisions, last] = [readDecisions(root), readLast(root, archivados)];
   const proposal = cambios.length === 1 && SAFE_ID.test(cambios[0]) ? `${CHANGES}/${cambios[0]}/proposal.md` : `el proposal.md de cada cambio en ${CHANGES}/`;
   const read = (file) => `lee ${file} completo antes de seguir.`;
-  const print = ({ requests, room, rules, width }) => `${[
+  const print = ({ done, requests, room, rules, width }) => `${[
     cut(clean(estado), Math.max(room, 300)),
     ...part('Se pidió, con sus palabras:', pedido, requests, read(proposal), { all: true, width }),
     ...part('Alcance:', alcance, room, read(proposal), { width: room }),
+    ...part('Qué no se hará:', no, room, read(proposal), { width: room }),
     ...part('Falta:', missing, room, `lo ves todo con ${todo}`, { width: room }),
+    ...part(`Pendientes menores (${DECISIONS}):`, decisions.pendientes, room, read(DECISIONS), { width: room }),
+    ...part(`Lo último terminado (${last.file}):`, last.texto, done, 'lee ese archivo.', { width: done }),
     ...part(`Lo que decidió la persona (${DECISIONS}). No propongas otra vez lo rechazado:`, decisions.reglas, rules, read(DECISIONS)),
     ...[...avisos, ...decisions.avisos].map((text) => `AVISO ${clean(text)}`),
-    ...(meta ? ['Para repetir hasta terminar, la persona puede pegar:', meta] : []),
+    ...(meta ? ['Para que tu agente siga solo hasta terminar, pega:', meta] : []),
   ].join('\n')}\n`;
 
-  const size = { requests: Infinity, room: Infinity, rules: Infinity, width: Infinity };
+  const size = { done: Infinity, requests: Infinity, room: Infinity, rules: Infinity, width: Infinity };
   const fits = (change) => Buffer.byteLength(print({ ...size, ...change })) <= MAX_BYTES;
   const largest = (key, least) => {
     let [low, high] = [least, MAX_BYTES];
@@ -220,11 +254,11 @@ export function statusText(root, { avisos = [], cambios = [], estado, falta = []
     }
     return low;
   };
-  for (const [key, least] of [['room', 60], ['width', 40], ['rules', 700], ['requests', 60], ['room', 9], ['requests', 9], ['rules', 9]]) {
+  for (const [key, least] of [['done', 9], ['room', 60], ['width', 40], ['rules', 700], ['requests', 60], ['room', 9], ['requests', 9], ['rules', 9]]) {
     if (fits()) break;
     size[key] = largest(key, least);
   }
   // Quitar un bloque entero puede dejar sitio de sobra para lo que se acortó antes.
-  for (const key of [size.requests < Infinity ? 'requests' : 'width', 'room']) if (size[key] < Infinity) size[key] = largest(key, size[key]);
+  for (const key of [size.requests < Infinity ? 'requests' : 'width', 'room', 'done']) if (size[key] < Infinity) size[key] = largest(key, size[key]);
   return print(size);
 }

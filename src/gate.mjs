@@ -777,7 +777,7 @@ async function review({ base: requested = null, changeId = null, closure = false
   const covering = changes.filter((change) => touched(change) && isComplete(change));
   const uncovered = ({ file }) => !covering.some((change) => covers(change, file));
   const hint = (names) => known.filter((change) => !covering.includes(change) && names.some((file) => covers(change, file))).map((change) => (
-    ` «${change.id}» cubre esta ruta, pero ${touched(change) ? 'le falta un pedido o un escenario nuevo con título' : 'este trabajo no lo actualiza: marca en su tasks.md lo que avanzaste o anota ahí el pedido'}.`
+    ` «${change.id}» cubre esta ruta, pero ${touched(change) ? 'le falta un pedido o un escenario nuevo con título' : 'este trabajo no lo actualiza: marca en su tasks.md lo que avanzaste (créalo si falta) o anota el pedido en su proposal.md'}.`
   )).join('');
   // Lo que está en una línea dudosa ya se anotó: se cita la línea en vez de pedir otra vez lo mismo.
   const doubts = (file) => changes.flatMap(({ doubtful, id }) => doubtful.filter(({ paths }) => covers({ scope: paths }, file)).map((item) => `«${id}» ya nombra lo que cambió, pero no se entiende. ${clearUp(item)}`));
@@ -837,7 +837,7 @@ async function review({ base: requested = null, changeId = null, closure = false
   const execution = run && !skip ? await runScripts(repository, policy.minutos, changes, files) : { findings: [], ran: [] };
   findings.push(
     ...when(control.length > 0, warn('GATE_CONTROL', `CONTROL MODIFICADO: ${list(control)}. Revísalo antes de fusionar.`, control[0])),
-    ...when(base.onItself, warn('GATE_COMMITTED_UNSEEN', `Estás en ${base.name} y no hay remoto: lo que ya tiene commit no lo reviso.`)),
+    ...when(base.onItself && (files.length === 0 || closure || changeId !== null), warn('GATE_COMMITTED_UNSEEN', `Estás en ${base.name}, sin remoto: solo miro lo que no tiene commit. Para revisar el último commit: gate --base HEAD~1.`)),
     ...when(dirty.some((entry) => mode === 'base' || entry[1] !== ' '), warn('GATE_UNCOMMITTED', `Hay trabajo sin commit y esta revisión no lo mira${run ? ', aunque los comandos corrieron con él' : ''}.`)),
     ...when(skip, warn('GATE_RUN_SKIPPED', 'No cambió código: no corrí ningún comando.')),
     ...execution.findings,

@@ -4,7 +4,9 @@
 request -> four facts -> change -> tests -> clean review -> closing check -> archive -> pull request
 ```
 
-A fix of up to 80 lines that does not touch data, access or money needs no change: do it directly.
+A fix of up to 80 lines without risk needs no change: do it directly, with its test. One more field in a form is not
+risk. Risk is what reverting the code does not repair: deleting or reshaping stored data, sending people's data elsewhere,
+accounts and permissions, payments, and any file the gate treats as sensitive.
 
 ## Before writing the specs
 
@@ -28,8 +30,8 @@ remain valid; a cost, license or intervention marked `pending` there stops the p
 | --- | --- |
 | `proposal.md` | Always. |
 | `specs/<capability>/spec.md` | Always. SHALL, WHEN and THEN; one scenario or more per request, each citing its test. |
-| `tasks.md` | Always. Small steps, marked only when done. |
-| `design.md` | Only if the change touches data, access or money, judging by the path names, or a decision needs explaining: what can go wrong and how to undo it. |
+| `tasks.md` | Only if the work has several steps. Mark each one when it is done. |
+| `design.md` | Only with risk: what can go wrong and how to undo it. |
 
 ## Closing
 
@@ -52,8 +54,8 @@ It is read-only apart from what your own scripts write. It requires:
   `No tocar` line and add the path to `## Alcance`;
 - a change that OpenSpec accepts in strict mode and can archive, with no pending tasks. In a modified requirement,
   copy the published scenarios with the same title, without adding `(P1)`: OpenSpec tells them apart by it;
-- `design.md` when a path in the diff belongs to data, access or money. Add your own paths to `sensible` in
-  `.project-os/gate.json`. The owner may list in `noSensible` a path whose name misleads; do not add it on your own;
+- `design.md` when the diff has a sensitive file. It only knows the name; the rest of the risk is on you. Add your
+  own paths to `sensible` in `.project-os/gate.json`. Only the owner adds a misleading name to `noSensible`;
 - no literal credential in the texts of the change;
 - no open Blocker or Major recorded by the change, if debt control is configured. Record a real finding with
   `project-os debt capture`; there is nothing to declare when there is none.
@@ -64,8 +66,5 @@ changed or a path that stopped being sensitive, once committed; before the commi
 disappears always blocks: restore its line and, if it is no longer wanted, mark it `(descartado: reason)`. A `WARN`
 does not block, but read it.
 `--run-local` also runs `sync --check`, `opsx-check` and `doctor`.
-
-A change opened with the former files closes the same way: add `## Pedido` and `## Alcance` to `proposal.md`,
-and to each new scenario its request, as `(P1)`, and one `PRUEBA` line. The former files are ignored.
 
 Then archive with the local OpenSpec: `node .project-constructor/openspec.mjs archive <id>`.

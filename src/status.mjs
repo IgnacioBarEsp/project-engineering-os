@@ -85,6 +85,7 @@ async function describe(targetRoot, session) {
   }
 
   return {
+    archivados: git(['log', '-20', '--no-show-signature', '--diff-filter=A', '--format=', '--name-only', '--', `${CHANGES}/archive`], { allowed: [0, 128] }).toString('utf8'),
     avisos: [
       ...review.avisos.filter(({ codigo }) => codigo === 'GATE_NESTED').map(({ texto }) => texto),
       ...(needsActivation(repository) ? [`El commit no se revisa en esta copia. Falta ejecutar una vez, con el visto de la persona: ${CLI} hooks`] : []),
@@ -93,10 +94,8 @@ async function describe(targetRoot, session) {
     estado: state,
     falta: missing,
     // La línea para repetir la pega la persona: no va en el texto que recibe el agente. Con 3 decide la persona, y
-    // repetir no lo cambia: también termina.
-    meta: session || start === null ? null : `/goal «${command}» sale con 0 o con 3, y su salida se ve aquí.${committed} Con 1, corrige y repite. Con 2, para y di por qué. `
-      + 'Con 3, para y muéstrame lo que tengo que decidir, con el antes y el después. Con 0, tu último mensaje nombra lo que tengo que mirar y las tareas sin marcar. '
-      + 'No cambies pruebas existentes ni .project-os. Para también a las 5 rondas o si la misma huella sale dos veces, y dime qué falta.',
+    // repetir no lo cambia: también termina. Es corta porque qué arreglar y qué decidir ya lo dice la compuerta.
+    meta: session || start === null ? null : `/goal «${command}» sale con 0 o con 3, y su salida se ve aquí.${committed} Con 1, corrige y repite; con 2, para. Máximo 5 rondas. No cambies pruebas existentes ni .project-os. Al final, dime qué me toca mirar o decidir.`,
     root,
     todo: active.length > 0 ? gateOn(active) : `${CLI} gate`,
   };

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Un ajuste de hasta 80 líneas sin riesgo se hace sin papeleo, también un campo más en un formulario. Es riesgo lo que no
+  se arregla devolviendo el código, y la guía sembrada lo dice una sola vez. El cierre ya no exige `tasks.md`, y
+  `design.md` solo se pide con riesgo. Las zonas sensibles frenan igual que antes (#272).
+- `status` y el inicio de sesión dicen también qué no se hará y qué fue lo último terminado, en los mismos 2 KB. Un
+  pendiente menor es una línea en `## Pendientes` de `DECISIONES.md`. La línea `/goal` baja a la mitad, y el aviso de
+  trabajar en `main` sin remoto sale solo cuando importa y dice qué orden usar (#272).
 - `bootstrap`, `sync` y `upgrade` ya no imprimen el contenido de cada archivo: dicen cuáles crean, cambian, borran,
   chocan y conservan, cómo deshacerlo y qué falta, en unos 3 KB en vez de más de 200. `--diff` muestra también el
   contenido, y `--json` no cambia (#257).

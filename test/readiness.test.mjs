@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 
 import { PACKAGE_ROOT } from '../src/constants.mjs';
 import { capture } from '../src/debt/capture.mjs';
+import { runGate } from '../src/gate.mjs';
 import { collectReadinessReport, runReadinessCheck, spawnReadOnly } from '../src/readiness.mjs';
 
 const workspace = mkdtempSync(path.join(tmpdir(), 'project-os-readiness-'));
@@ -244,6 +245,50 @@ test('un cambio normal se cierra con proposal, specs y tasks', async () => {
   assert.deepEqual(readdirSync(path.join(web.root, CHANGE)).sort(), ['proposal.md', 'specs', 'tasks.md']);
   assert.deepEqual(report.counts, { FAIL: 0, PASS: report.results.length, WARN: 0 });
   assert.match(find(report, 'gate.closure').cause, /test/);
+});
+
+// El caso medido en #272: una web pequeña que ya guarda su formulario en el navegador.
+const FORM_TEST = "import assert from 'node:assert';\nimport test from 'node:test';\n\ntest('el teléfono es opcional', () => { assert.ok(true); });\n";
+const FORM_CHANGE = {
+  'proposal.md': '## Pedido\n\n- P1: «que también pida teléfono, pero opcional»\n\n## Alcance\n\n- `index.html`, `src/contacto.js`, `test/contacto.test.js`\n\n## Qué no\n\n- Comprobar si el teléfono es de verdad.\n',
+  'specs/contacto/spec.md': '## ADDED Requirements\n\n### Requirement: Teléfono opcional\nEl formulario SHALL pedir un teléfono opcional.\n\n#### Scenario: Sin teléfono (P1)\n- **WHEN** la persona lo deja vacío\n- **THEN** el mensaje se guarda igual\n- **PRUEBA** `test/contacto.test.js` :: el teléfono es opcional\n',
+};
+
+test('el teléfono opcional pasa sin cambio, y con cambio se cierra con dos archivos cortos', async () => {
+  const web = project({ 'index.html': '<form id="contacto"></form>\n', 'src/contacto.js': "const CAMPOS = ['nombre', 'correo'];\n" });
+  web.write('index.html', '<form id="contacto"><input name="telefono" type="tel"></form>\n');
+  web.write('src/contacto.js', "const CAMPOS = ['nombre', 'correo', 'telefono'];\nlocalStorage.setItem('mensajes', '[]');\n");
+  web.write('test/contacto.test.js', FORM_TEST);
+  const direct = await runGate({ targetRoot: web.root });
+  assert.deepEqual([direct.veredicto, direct.fallas, direct.avisos], ['PASA', [], []]);
+
+  for (const [file, text] of Object.entries(FORM_CHANGE)) web.write(`${CHANGE}/${file}`, text);
+  assert.ok(Object.values(FORM_CHANGE).join('').split('\n').length <= 40);
+  expectPass(await web.propose({ change: 'carrito' }));
+  const report = await web.close();
+  expectPass(report);
+  assert.equal(report.counts.WARN, 0);
+  assert.equal(find(report, 'change.tasks').status, 'PASS');
+  // No sabe qué hace el código: no puede decir que el cambio no necesita design.md.
+  assert.match(find(report, 'change.design').cause, /^No exijo design\.md: .*nombre/);
+  web.write(`${CHANGE}/design.md`, 'El teléfono viaja a otro servicio y no se puede recuperar.\n');
+  assert.equal(find(await web.close(), 'change.design').cause, 'design.md está.');
+  web.write(`${CHANGE}/tasks.md`, 'Sin casillas.\n');
+  expectPass(await web.close());
+});
+
+test('un cambio con riesgo por su nombre sigue pidiendo cambio y design.md', async () => {
+  for (const file of ['prisma/schema.prisma', 'src/auth/session.js', 'src/pagos/cobro.js', 'src/clientes/ficha.js']) {
+    const web = project({ '.project-os/gate.json': '{"sensible":["src/clientes"]}', [file]: 'una\n' });
+    web.write(file, 'otra\n');
+    const direct = await runGate({ targetRoot: web.root });
+    assert.deepEqual([direct.veredicto, direct.fallas.map(({ codigo }) => codigo)], ['FALLA', ['GATE_SENSITIVE']], file);
+    for (const [name, text] of Object.entries(FORM_CHANGE)) web.write(`${CHANGE}/${name}`, text.replace('`index.html`', `\`${file}\``));
+    web.write('test/contacto.test.js', FORM_TEST);
+    expectFail(await web.close(), 'change.design');
+    web.write(`${CHANGE}/design.md`, 'Se vuelve a la versión anterior y los datos quedan.\n');
+    expectPass(await web.close());
+  }
 });
 
 test('el cambio inventado de pagos no se puede cerrar', async () => {
@@ -495,12 +540,7 @@ test('tareas pendientes, escenarios incompletos y specs inválidas fallan sin es
     web.write(`${CHANGE}/tasks.md`, `${mark} [x] 1.1 Total\n`);
     assert.equal(find(await web.close(), 'change.tasks').status, 'PASS', mark);
   }
-  web.write(`${CHANGE}/tasks.md`, 'Sin casillas.\n');
-  expectFail(await web.close(), 'change.tasks');
   web.remove(`${CHANGE}/tasks.md`);
-  expectFail(await web.close(), 'change.tasks');
-
-  web.write(`${CHANGE}/tasks.md`, '- [x] 1.1 Total\n');
   expectFail(await web.close(), 'gate.GATE_RUN_FAILED');
   web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('- **THEN** it shows the total\n', ''));
   const incomplete = await web.close();
@@ -727,7 +767,7 @@ test('otro cambio solo propuesto en la misma rama no impide cerrar', async () =>
   web.write('openspec/changes/otro/proposal.md', PROPOSAL.replace('un carrito que sume', 'un descuento'));
   expectPass(await web.close());
   const other = await web.close({ change: 'otro' });
-  expectFail(other, 'change.tasks', 'change.openspec', 'gate.GATE_CLOSURE');
+  expectFail(other, 'change.openspec', 'gate.GATE_CLOSURE');
   assert.match(find(other, 'gate.GATE_CLOSURE').cause, /P1 no tiene ningún escenario/);
 });
 

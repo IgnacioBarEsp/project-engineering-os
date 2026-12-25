@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
@@ -77,7 +77,7 @@ test('con un cambio abierto dice pedido, alcance, qué falta y termina en /goal'
   assert.match(text, /Falta:\n- carrito: P2 no tiene ningún escenario/);
   assert.match(text, /cita una prueba que no existe/);
   assert.match(lastLine(text), /^\/goal «node \.project-constructor\/project-os\.mjs gate --cambio carrito --run» sale con 0 o con 3, /);
-  assert.match(lastLine(text), /5 rondas.*misma huella sale dos veces/);
+  assert.match(lastLine(text), /Máximo 5 rondas\./);
   assert.doesNotMatch(text, /Haz commit antes/, 'en su rama la compuerta también ve lo que no tiene commit');
 });
 
@@ -147,14 +147,14 @@ test('/goal termina con 0, y entonces nombra qué mirar y qué tareas quedan', (
   const text = repo.status();
   assert.match(text, /Falta:\n- Falta que lo mire la persona: .*«se ve bien \(P1\)».*abrir el carrito en un teléfono\.?\n- 2 tarea\(s\) sin marcar en openspec\/changes\/carrito\/tasks\.md\. La siguiente: 1\.2 textos del botón\n/);
   assert.doesNotMatch(text, /Nada a la vista/);
-  assert.match(lastLine(text), /sale con 0 o con 3, .*Con 0, tu último mensaje nombra lo que tengo que mirar y las tareas sin marcar\./);
+  assert.match(lastLine(text), /sale con 0 o con 3, .*Al final, dime qué me toca mirar o decidir\.$/);
   assert.equal(repo.gate(lastLine(text)).status, 0);
 });
 
 test('/goal sigue con 1, que es lo que arregla el agente', () => {
   const repo = finished({ request: '- P1: «que sume»\n- P2: «que reste»' });
   const goal = lastLine(repo.status());
-  assert.match(goal, /Con 1, corrige y repite\./);
+  assert.match(goal, /Con 1, corrige y repite;/);
   const { out, status } = repo.gate(goal);
   assert.equal(status, 1);
   assert.match(out, /P2 no tiene ningún escenario/);
@@ -163,7 +163,7 @@ test('/goal sigue con 1, que es lo que arregla el agente', () => {
 test('/goal se detiene con 2 y dice por qué', () => {
   const repo = finished();
   const goal = lastLine(repo.status());
-  assert.match(goal, /Con 2, para y di por qué\./);
+  assert.match(goal, /con 2, para\./);
   repo.git('mv', 'openspec/changes/carrito', 'openspec/changes/cesta');
   const { out, status } = repo.gate(goal);
   assert.equal(status, 2);
@@ -173,7 +173,7 @@ test('/goal se detiene con 2 y dice por qué', () => {
 test('/goal termina con 3 si la persona cambió de idea, y muestra el antes y el después', () => {
   const repo = finished();
   const goal = lastLine(repo.status());
-  assert.match(goal, /Con 3, para y muéstrame lo que tengo que decidir, con el antes y el después\./);
+  assert.match(goal, /sale con 0 o con 3, .*dime qué me toca mirar o decidir\./);
   repo.change('carrito', { request: '- P1: «que reste»' });
   repo.commit(); // Su commit no lo decide: lo hizo el agente.
   const { out, status } = repo.gate(goal);
@@ -250,7 +250,6 @@ test('sin repositorio, sin cambio o con archivos rotos lo dice y sale con 0', ()
 
   const empty = repository();
   empty.write('DECISIONES.md', '# Decisiones\n');
-  empty.write('openspec/changes/archive/2026-01-01-viejo/proposal.md', '## Pedido\n- P1: «viejo»\n');
   const none = empty.status();
   assert.equal(none, 'No hay ningún cambio abierto.\n');
 
@@ -516,4 +515,90 @@ test('acorta antes de quitar, dice cuánto falta y manda a leer el archivo', () 
     repo.write('DECISIONES.md', `## Vigentes\n- ${'🛒'.repeat(letters)}\n\n## Rechazadas\n- ${'🛒'.repeat(letters)}\n`);
     repo.status();
   }
+});
+
+const archived = (repo, name, text, time) => {
+  repo.write(`openspec/changes/archive/${name}/proposal.md`, text);
+  if (time) utimesSync(path.join(repo.root, `openspec/changes/archive/${name}/proposal.md`), time, time);
+};
+
+test('contesta qué se terminó y qué no se hará, con un cambio abierto o sin ninguno', () => {
+  const repo = repository();
+  repo.write('DECISIONES.md', '# Decisiones\n');
+  const form = '## Why\nx\n\n## Pedido\n- P1: «que pida teléfono»\n\n## Alcance\n- `src/form.js`\n\n## Qué no\n- No se comprueba si es de verdad:\n  - ni con un SMS\n\n## Otra cosa\n- nada\n';
+  archived(repo, '2026-12-24-zeta', '## Pedido\n- P1: «de ayer»\n', 3000);
+  // El mismo día manda lo que se escribió más tarde, no el nombre.
+  archived(repo, '2026-12-25-telefono', form, 2000);
+  archived(repo, '2026-12-25-vista', '## Pedido\n- P1: «de antes»\n', 1000);
+  repo.write('openspec/changes/archive/2026-12-26-vacio/notas.md', 'x\n');
+  repo.write('openspec/changes/archive/otra/proposal.md', '## Pedido\n- P1: «sin fecha»\n');
+  const last = 'Lo último terminado (openspec/changes/archive/2026-12-25-telefono/proposal.md):\n- P1: «que pida teléfono»\nQué no se hizo:\n- No se comprueba si es de verdad:\n  - ni con un SMS\n';
+  assert.equal(repo.status(), `No hay ningún cambio abierto.\n${last}`);
+
+  repo.git('checkout', '-qb', 'carrito');
+  for (const title of ['## Qué no', '### QUÉ NO se hará', '## Que no', '## No objetivos', '## **Qué no**', '## Que\u0301 no']) {
+    repo.write('openspec/changes/carrito/proposal.md', `## Pedido\n- P1: «que sume»\n\n## Alcance\n- \`src/cart/**\`\n\n${title}\n- Descuentos.\n`);
+    assert.match(repo.status('--sesion'), /con sus palabras:\n- P1: «que sume»\nAlcance:\n- `src\/cart\/\*\*`\nQué no se hará:\n- Descuentos\.\nFalta:\n/, title);
+  }
+  const both = repo.status();
+  assert.ok(both.includes(last), both);
+  assert.match(lastLine(both), /^\/goal /);
+  // Sin PEOS instalado sale lo mismo: lo arma el mismo archivo.
+  const alone = statusText(repo.root, { cambios: ['carrito'], estado: 'x' });
+  assert.ok(alone.includes('Qué no se hará:\n- Descuentos.\n') && alone.includes(last), alone);
+
+  // Con commit manda el commit: al bajar el repositorio, los archivos pierden su hora. Lo que aún no lo tiene va después.
+  const copy = repository();
+  for (const [name, time] of [['b-primero', 3000], ['a-segundo', 2000], ['c-sin-commit', 1000]]) {
+    archived(copy, `2026-12-25-${name}`, `## Pedido\n- P1: «${name}»\n`, time);
+    if (name !== 'c-sin-commit') copy.commit();
+    assert.match(copy.status(), new RegExp(`Lo último terminado \\(\\S+-${name}/proposal`));
+  }
+
+  // Un cambio anterior a PEOS no trae «## Pedido»: se nombra y no se le pide nada a la persona.
+  archived(repo, '2026-12-27-antiguo', '## Why\nx\n');
+  assert.match(repo.status(), /\nLo último terminado \(openspec\/changes\/archive\/2026-12-27-antiguo\/proposal\.md\):\n- No dice qué se pidió\.\n/);
+});
+
+test('si no cabe cede primero lo terminado, luego los límites y los pendientes, y antes que un pedido o una regla', () => {
+  const repo = repository();
+  repo.git('checkout', '-qb', 'carrito');
+  const many = (size, text) => Array.from({ length: size }, (_, index) => `- ${text} ${index + 1}.\n`).join('');
+  const change = (limits) => repo.write('openspec/changes/carrito/proposal.md', `## Pedido\n- P1: «que sume»\n- P2: «que reste»\n\n## Alcance\n- \`src/cart/**\`\n\n## Qué no\n${limits}`);
+  const whole = (text, ...lines) => lines.forEach((line) => assert.ok(text.includes(`${line}\n`), `${line}\n${text}`));
+  const rules = ['- Siempre de usted.', '- Sin telemetría.'];
+  const decisions = (pending) => repo.write('DECISIONES.md', `## Vigentes\n${rules.join('\n')}\n\n## Pendientes\n${pending}`);
+
+  archived(repo, '2026-12-25-telefono', `## Pedido\n${many(60, 'P1: «algo ya hecho»')}\n## Qué no\n${many(60, 'Algo que no se hizo')}`);
+  change(many(9, 'Un límite de este cambio'));
+  decisions(many(9, 'Un detalle por hacer'));
+  const first = repo.status('--sesion');
+  whole(first, '- P1: «que sume»', '- P2: «que reste»', '- Un límite de este cambio 9.', '- Un detalle por hacer 1.', '- Un detalle por hacer 9.', ...rules);
+  assert.match(first, /- P1: «algo ya hecho» 1\.\n[\s\S]*- y \d+ más: lee ese archivo\.\n/);
+
+  change(many(60, 'Un límite de este cambio'));
+  decisions(many(60, 'Un detalle por hacer'));
+  const second = repo.status('--sesion');
+  whole(second, '- P1: «que sume»', '- P2: «que reste»', '- `src/cart/**`', ...rules);
+  assert.match(second, /telefono\/proposal\.md\):\n(?:- P1: «algo ya hecho» \d\.\n){0,2}- y 1\d\d más: lee ese archivo\.\n/, 'solo usa el sitio que sobra');
+  assert.match(second, /Qué no se hará:\n- Un límite de este cambio 1\.\n[\s\S]*- y \d+ más: lee openspec\/changes\/carrito\/proposal\.md completo antes de seguir\.\n/);
+  assert.match(second, /- Un detalle por hacer 60\.\n- y \d+ más: lee DECISIONES\.md completo antes de seguir\.\n/, 'quedan los más nuevos');
+});
+
+test('un pendiente menor se anota con una línea en DECISIONES.md', () => {
+  const repo = repository();
+  const seed = readFileSync(new URL('../blueprint/core/DECISIONES.md', import.meta.url), 'utf8');
+  repo.write('DECISIONES.md', seed);
+  assert.equal(repo.status(), 'No hay ningún cambio abierto.\n');
+  repo.write('DECISIONES.md', seed.replace('## Pendientes\n', '## Pendientes\n\n- El botón tarda en el teléfono.\n').replace('## Vigentes\n', '## Vigentes\n\n- De usted.\n'));
+  assert.equal(repo.status(), 'No hay ningún cambio abierto.\nPendientes menores (DECISIONES.md):\n- El botón tarda en el teléfono.\nLo que decidió la persona (DECISIONES.md). No propongas otra vez lo rechazado:\n## Vigentes\n- De usted.\n');
+});
+
+test('la línea /goal no estorba: 250 letras como mucho, sin contar la orden', () => {
+  const repo = repository();
+  repo.change('carrito');
+  const goal = lastLine(repo.status()).replace(/«[^»]*»/, '');
+  assert.match(goal, /Haz commit antes/, 'la más larga: en la rama principal');
+  assert.match(goal, /No cambies pruebas existentes ni \.project-os\./);
+  assert.ok(goal.length <= 250, `${goal.length}`);
 });
