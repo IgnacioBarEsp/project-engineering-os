@@ -1,0 +1,5 @@
+- [x] 1.1 Pruebas que fallan primero: formas de escribirlo, crear, editar, borrar y mover, y límite quitado.
+- [x] 1.2 Leer las rutas prohibidas en `parseProposal` y avisar en la compuerta y en el cierre.
+- [x] 1.3 Una frase en `AGENTS.md` y otra en `config.yaml`; guía y changelog.
+- [ ] 1.4 Mutaciones, suite completa y controles.
+- [ ] 1.5 Revisión adversarial en contexto limpio.

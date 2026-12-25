@@ -30,6 +30,8 @@
   `gate.json`. Si editaste tu `openspec/config.yaml`, no lo cambia: copia allí, desde
   [la semilla](blueprint/core/openspec/config.yaml), las dos reglas de `proposal` que nombran `## Pedido` y
   `## Alcance` y las dos de `specs` que nombran `(P1)` y `**PRUEBA**`.
+- La compuerta respeta lo que el alcance prohíbe: con ``- No tocar: `src/legado/**` ``, un cambio ahí, o quitar esa línea,
+  sale con `3` y lo decide la persona (#256). Consulta [cómo escribirlo](docs/CLI_GUIDE.md#compuerta-de-cambios).
 - Nuevo comando `project-os status`: muestra en 2 KB qué se pidió y qué se decidió, como está escrito, y qué falta. Las
   decisiones van en el nuevo `DECISIONES.md`, donde el agente anota también las reglas dichas de pasada. Claude Code,
   Codex, Cursor, Copilot CLI y Antigravity lo reciben al empezar una sesión; Claude Code y Codex, también después de

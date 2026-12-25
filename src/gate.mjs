@@ -136,28 +136,73 @@ function parseRequests(lines) {
   return { requests, unread };
 }
 
-// Una ruta va entre comillas invertidas o se reconoce por su barra o su extensión.
-function parseScope(lines) {
-  const [scope, unread] = [[], []];
+// Una ruta va entre comillas invertidas o se reconoce por su barra o su extensión. Estas palabras cambian qué se dice de
+// las que siguen: 'scope' las permite, 'forbidden' las prohíbe y con null no se sabe, y no cuentan.
+const SCOPE_TOKEN = /`([^`]+)`|(?<![\p{L}\d/._-])[(*—–]*(no|ni|sin|nunca|tampoco|prohibid[oa]|not|never|don['’]t|(?:nada |quedan? )?fuera|out|salvo|excepto|except|menos(?=\s+`)|pero sí|solo|sólo|only)(?![\p{L}\d/_-]|\.\p{L})|;|[^\s`,;:«»"']+/giu;
+// Negar no es prohibir («hoy no funciona con `src/b`», «no solo `src/b`»): hace falta la ruta justo detrás, o una orden.
+const ORDER = /^(?!\S+\s+(?:solo|sólo|only|just)\b|[^`/]{0,80}\bm[aá]s que\b)(?:(?:no|not|sin|nunca|never|tampoco|prohibid.)[\s:*(]*(?:$|`|[^\s:*(]*\/)|\S+(?:\s+\p{L}+){0,3}?\s+(?:(?:toc|toqu|touch)\p{L}*|(?:cambi|modific|edit|borr)ar|change|modify|edit|delete)(?!\p{L}))/iu;
+const ORDER_BEHIND = /^(?:(?:quedan? )?fuera|prohibid.|\S+\s+(?:se\s+)?(?:toc|toqu|touch)\p{L}*)\s*(?:$|[.,;—–)*])/iu; // «`src/b`: no tocar»
+const EXCEPT = /^(?:salvo|excepto|except|menos|pero sí)(?!\p{L}|\s+(?:que|si|cuando|if|when)\b)/iu;
+const ELSEWHERE = /^(?:nada |(?:quedan? )?(?:fuera|out)\s+(?:del?|of)\s+(?!alcance|scope)[^:`/]{0,80}[`/])/i; // «fuera de `src/a`» no prohíbe `src/a`.
+
+// `text` empieza en la palabra.
+function turn(state, text) {
+  if (/^(?:solo|sólo|only)/i.test(text)) return state === 'scope' ? state : null;
+  if (EXCEPT.test(text)) return state === 'scope' && !/^pero/i.test(text) ? 'forbidden' : state && 'scope';
+  const out = /^(?:nada |quedan? )?(?:fuera|out)/i.test(text);
+  if (out ? state !== 'forbidden' && !ELSEWHERE.test(text) : ORDER.test(text)) return 'forbidden';
+  return out || state === 'scope' ? null : state;
+}
+
+function readScopeLine(line, inherited) {
   const clean = (word) => word.replace(/(?<!\.)\.+$/, '').replace(/^\*\*(?=\w)|(?<=[^/*])\*\*$/g, '').replace(/\*{3,}/g, '**')
     .replace(/^\(([^()]*)\)?$|^([^()]*)\)$/, '$1$2');
-  let outside = false;
-  for (const line of lines) {
-    // «Fuera: `src/auth`» o «no toca `src/auth`» no amplían el alcance; un título «Fuera:» excluye lo que sigue.
-    const [included] = line.split(/(?<![\p{L}\d`/._-])(?:fuera|no|sin|salvo|excepto|not|except|out)(?![\p{L}\d`/._-])/iu);
-    const words = [...included.matchAll(/`([^`]+)`|[^\s`,;:«»"']+/g)].map(([text, quoted]) => ({ quoted, word: quoted ?? clean(text) }))
-      .filter(({ quoted, word }) => quoted !== undefined || /\/|\.[a-z]\w*$/i.test(word));
-    outside ||= included !== line && !/[`/]/.test(line) && /^\s*#|[:*]\s*$|fuera/i.test(line);
-    if (words.length === 0 || outside) unread.push(line.trim());
-    else for (const { word } of words) scope.push(word);
+  const paths = [];
+  let [afterPath, state] = [false, inherited];
+  for (const { 0: token, 1: quoted, 2: word, index } of line.matchAll(SCOPE_TOKEN)) {
+    const [path, text] = [quoted ?? clean(token), line.slice(index + token.length - (word ?? '').length)];
+    const isPath = !word && (quoted !== undefined || /\/|\.[a-z]\w*$/i.test(path));
+    if (isPath) paths.push({ path, state });
+    if (word) {
+      state = turn(state, text);
+      if (afterPath && state === 'forbidden' && ORDER_BEHIND.test(text)) {
+        // «`src/a` y `src/b`: no tocar» habla de las dos; entre paréntesis, de la última.
+        const first = token[0] === '(' ? -1 : paths.findLastIndex((item) => item.state === state) + 1;
+        paths.slice(first).forEach((item) => { item.state = state; });
+      }
+    } else if (state !== inherited && (token.endsWith('.') || (token === ';' && /^\s+(?!\S*\/)\p{L}/u.test(text)))) state = null; // Otra frase.
+    if (/[\p{L}\d.]/u.test(token)) afterPath = isPath && !token.endsWith('.');
   }
-  return { scope, unread };
+  return { paths, state };
+}
+
+function parseScope(lines) {
+  const [forbidden, scope, unread] = [[], [], []];
+  // De un título («No tocar:») cuelga lo que sigue con más sangría que él, o con la de su primera línea.
+  const open = [{ level: -Infinity, state: 'scope' }];
+  for (const line of lines) {
+    const heading = line.match(/^\s*(#+)/)?.[1].length;
+    const depth = heading ? heading - 10 : line.search(/\S/) + (/^\s*(?:[-*+]|\d+[.)])\s/.test(line) ? 0.5 : 0);
+    while (depth < (open.at(-1).level ??= depth)) open.pop();
+    const inherited = open.at(-1).state;
+    const { paths, state } = readScopeLine(line, inherited);
+    const title = paths.length === 0 ? heading || /[:*]\s*$|^\W*fuera/i.test(line) : /:\**\s*$/.test(line);
+    // Tras un título que excluye, nada más amplía el alcance.
+    if (paths.length === 0 && state !== 'scope' && (title || /fuera/i.test(line))) open[0].state = null;
+    if (state && state !== inherited && (title || paths.every((item) => item.state === state))) open.push({ level: title && !heading ? null : depth + 0.1, state });
+    for (const { path, state: verdict } of paths) {
+      if (verdict === 'scope') scope.push(path);
+      if (verdict === 'forbidden') forbidden.push({ line: line.trim(), path });
+    }
+    if (paths.every((item) => item.state === null) && !(title && state === 'forbidden')) unread.push(line.trim());
+  }
+  return { forbidden, scope, unread };
 }
 
 export function parseProposal(text) {
   const markdown = visibleMarkdown(text);
-  const { scope, unread: unreadScope } = parseScope(section(markdown, 'alcance'));
-  return { ...parseRequests(section(markdown, 'pedido')), scope, unreadScope };
+  const { forbidden, scope, unread: unreadScope } = parseScope(section(markdown, 'alcance'));
+  return { ...parseRequests(section(markdown, 'pedido')), forbidden, scope, unreadScope };
 }
 
 function parseProof(text) {
@@ -269,8 +314,27 @@ function reviewCoverage(uncovered, { declared, hint, moved, policy, since, size,
 const reviewScope = ({ id, proposal, scope, unreadScope }) => [
   ...when(scope.length === 0, `${id}: no veo ninguna ruta en «## Alcance», así que no cubre nada.`),
   ...scope.filter(namesNoFolder).map((item) => `${id}: el alcance «${item}» no nombra una carpeta y no cuenta.`),
-  ...unreadScope.map((line) => `${id}: esta línea de «## Alcance» no cuenta, porque no le veo una ruta o dice que queda fuera: ${line}`),
+  ...unreadScope.map((line) => `${id}: esta línea de «## Alcance» no cuenta, porque no le veo una ruta o no sé si la permite: ${line}`),
 ].map((text) => warn('GATE_SCOPE_IGNORED', text, proposal));
+
+// Las rutas de un alcance que caen dentro de otra ruta. En un empate no la abren, salvo que se pida.
+const inside = ({ scope }, path, same = false) => scope.filter((item) => !namesNoFolder(item) && matchesScope(path, normalizeScope(item))
+  && (same || !matchesScope(item, normalizeScope(path))));
+
+// Lo que el alcance dice que no se toca. Gana la ruta más específica. Si otro cambio la pide, se dice y no frena.
+function reviewForbidden(change, covering, names) {
+  const without = (found, open) => found.filter((name) => !open.some((item) => matchesScope(item, name)));
+  return change.forbidden.flatMap(({ line, path }) => {
+    const found = names.filter((name) => matchesScope(path, name));
+    if (found.length === 0) return [];
+    const touched = without(found, inside(change, path));
+    const undeclared = new Set(without(touched, covering.filter((other) => other !== change).flatMap((other) => inside(other, path, true))));
+    const report = (files) => when(files.length > 0, ask(
+      'GATE_FORBIDDEN', `«${change.id}» dice que esto no se toca, y cambió: ${list(files)}. La línea: ${line}`, `¿lo pediste tú? ${CONFIRM}`, files[0],
+    ));
+    return [...report([...undeclared]), ...report(touched.filter((name) => !undeclared.has(name))).map(forThePerson)];
+  });
+}
 
 // El trozo del archivo que corresponde a esa prueba: desde su título hasta la siguiente.
 const testSource = (text, title) => {
@@ -326,6 +390,18 @@ function reviewRequests(change, before, after, file) {
       return when(dropped && !old?.dropped, ask('GATE_REQUEST_DROPPED', `${change}: ${id} descartado: ${dropped}.`, `¿estás de acuerdo? ${CONFIRM}`, file));
     }),
   ];
+}
+
+// Tampoco se quita ni se afloja un límite suyo. Decirlo con otras palabras o ampliarlo no lo cambia.
+function reviewLimits(id, past, change, file) {
+  const before = new Map(past.flatMap((proposal) => proposal.forbidden.map((item) => [item.path, { ...item, open: inside(proposal, item.path) }])).reverse());
+  return [...before.values()].flatMap(({ line, open, path }) => {
+    const kept = change?.forbidden.some((item) => matchesScope(item.path, normalizeScope(path)));
+    const added = kept ? inside(change, path).filter((item) => !open.includes(item)) : [];
+    return when(!kept || added.length > 0, ask(
+      'GATE_FORBIDDEN_LOST', `«${id}» ${kept ? `ahora permite ${list(added)}` : `ya no prohíbe ${path}`}. Antes decía: ${line}`, `¿lo cambiaste tú? ${CONFIRM}`, file,
+    ));
+  });
 }
 
 function parseManifest(text) {
@@ -525,14 +601,14 @@ function reviewRemovals(repository, mode, { commit, files, head = commit, known 
     ...sources.filter((file) => PROPOSAL.test(file)).flatMap((file) => {
       const [, id] = file.match(PROPOSAL);
       // De cada pedido vale la primera versión escrita. Descartarlo dentro de la rama también se dice.
-      const asked = [at(file), ...versions.filter((version) => version.file === file).map(({ blob }) => blob)]
-        .flatMap((name, index) => parseProposal(old.get(name) ?? '').requests.map((request) => ({ ...request, dropped: index === 0 && request.dropped })))
+      const past = [at(file), ...versions.filter((version) => version.file === file).map(({ blob }) => blob)].map((name) => parseProposal(old.get(name) ?? ''));
+      const asked = past.flatMap(({ requests }, index) => requests.map((request) => ({ ...request, dropped: index === 0 && request.dropped })))
         .filter((request, index, all) => request.words !== '' && all.findIndex((other) => other.words !== '' && other.id === request.id) === index);
       const has = ({ requests }) => asked.every(({ words }) => requests.some((request) => request.words === words));
       const change = known.find((item) => item.id === id) ?? (asked.length > 0 && known.find(has)); // El mismo cambio con otro nombre.
       // El que otra rama ya archivó tampoco perdió nada.
       if (!change && repository.git(['ls-files', '-z', '--', `${ARCHIVE}????-??-??-${id}/proposal.md`]).length > 0) return [];
-      return reviewRequests(id, asked, change ? change.requests : [], file);
+      return [...reviewRequests(id, asked, change ? change.requests : [], file), ...reviewLimits(id, past, change, file)];
     }),
   ];
 }
@@ -588,6 +664,9 @@ async function review({ base: requested = null, changeId = null, closure = false
     ` «${change.id}» cubre esta ruta, pero ${touched(change) ? 'le falta un pedido o un escenario nuevo con título' : 'este trabajo no lo actualiza: marca en su tasks.md lo que avanzaste o anota ahí el pedido'}.`
   )).join('');
   const product = files.filter(({ file }) => isProduct(file));
+  // Primero lo que no tiene commit. Lo que se devolvió como estaba no se tocó, y las notas del cambio siempre se escriben.
+  const [now, whole, seen] = [pending, branch, files].map((entries) => new Set(entries.flatMap(({ file, previous }) => [file, previous ?? file])));
+  const names = [...new Set([...now, ...seen])].filter((name) => whole.has(name) && !name.startsWith(CHANGES));
   const { size, sizes } = measure(repository, mode, from, files);
   const total = mode === 'staged' && ahead ? measure(repository, mode, base.commit, branch).size(branch.filter((entry) => isProduct(entry.file) && uncovered(entry))) : 0;
   // Un commit vacío o solo de documentación no tiene nada que cerrar. Para saber si un cambio terminó está --cambio.
@@ -607,6 +686,8 @@ async function review({ base: requested = null, changeId = null, closure = false
     ...files.filter((entry) => !uncovered(entry) && zoneOf(entry, policy)).map((entry) => (
       warn('GATE_SENSITIVE_COVERED', `PARA LA PERSONA: el alcance de ${list(covering.filter((change) => covers(change, entry.file)).map(({ id }) => `«${id}»`))} incluye ${entry.file}, que tiene que ver con ${zoneOf(entry, policy)}. ¿Lo pediste?`, entry.file)
     )),
+    ...changes.flatMap((change) => reviewForbidden(change, covering, names))
+      .map((item) => (mode === 'worktree' && (changeId !== null || now.has(item.archivo)) ? item : forThePerson(item))),
     ...when(repository.nested, warn('GATE_NESTED', `PEOS está en ${repository.nested}, dentro de un repositorio mayor. Solo leo ${CHANGES} en la raíz del repositorio: los cambios de esa subcarpeta no cubren nada.`)),
     ...when(total > policy.lineas, warn('GATE_BRANCH_TOTAL', `En esta rama llevas ${total} de ${policy.lineas} líneas sin anotar; la CI lo pedirá al unir.`)),
     ...changes.flatMap(reviewScope),
@@ -625,7 +706,7 @@ async function review({ base: requested = null, changeId = null, closure = false
   const undecided = mode === 'worktree' ? reviewRemovals(repository, mode, { commit: base.head, files: pending, known }).filter(({ arregla }) => arregla) : [];
   const decided = reviewRemovals(repository, mode, { commit: from, files, head: base.head, known })
     .filter(({ texto }) => !undecided.some((item) => item.texto === texto))
-    .map((item) => (mode === 'worktree' && (changeId !== null || /^GATE_REQUEST_(?:LOST|CHANGED)$/.test(item.codigo)) ? item : forThePerson(item)));
+    .map((item) => (mode === 'worktree' && (changeId !== null || /^GATE_(?:REQUEST_(?:LOST|CHANGED)|FORBIDDEN_LOST)$/.test(item.codigo)) ? item : forThePerson(item)));
   findings.push(...[...undecided, ...decided].filter(({ archivo }) => !disabled.has(archivo)));
 
   const control = files.filter(({ file, previous }) => CONTROL.some((pattern) => pattern.test(file) || pattern.test(previous))).map(({ file }) => file);

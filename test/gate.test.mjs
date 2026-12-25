@@ -1081,9 +1081,9 @@ test('el alcance acepta las formas naturales, no amplía lo excluido y dice qué
     ['## Alcance\n- `src/no-tocar/**`, `src/sin/a.ts`', ['src/no-tocar/**', 'src/sin/a.ts']],
     ['## Alcance\n- src/auth/log-out', ['src/auth/log-out']],
     ['## Alcance\n- `src/cart/**` sin tocar `src/auth/**`', ['src/cart/**']],
-    ['## Alcance\n- `src/cart`\n- Fuera: `src/auth`', ['src/cart'], ['- Fuera: `src/auth`']],
-    ['## Alcance\n- `src/cart`\n- Fuera:\n  - `src/auth`', ['src/cart'], ['- Fuera:', '- `src/auth`']],
-    ['## Alcance\n- `src/cart`\n### Fuera de alcance\n- src/auth', ['src/cart'], ['### Fuera de alcance', '- src/auth']],
+    ['## Alcance\n- `src/cart`\n- Fuera: `src/auth`', ['src/cart']],
+    ['## Alcance\n- `src/cart`\n- Fuera:\n  - `src/auth`', ['src/cart']],
+    ['## Alcance\n- `src/cart`\n### Fuera de alcance\n- src/auth', ['src/cart']],
     ['## Alcance\n- No cambia nada más\n- `src/cart`', ['src/cart'], ['- No cambia nada más']],
     ['## Alcance\n- el carrito', [], ['- el carrito']],
   ]) assert.deepEqual(read(text), [scope, unread], text);
@@ -1095,6 +1095,171 @@ test('el alcance acepta las formas naturales, no amplía lo excluido y dice qué
   expect(await repo.gate(), 'PASA', /no veo ninguna ruta en «## Alcance»/, /esta línea de «## Alcance» no cuenta[^\n]+: - el carrito/);
   repo.write(proposal, text.replace(/## Alcance\n.*\n/, ''));
   expect(await repo.gate(), 'PASA', /no veo ninguna ruta en «## Alcance»/);
+});
+
+test('una ruta prohibida se reconoce en las formas naturales, y lo dudoso se avisa en vez de adivinarse', () => {
+  const A = '`src/a/**`';
+  const B = '`src/b/**`';
+  const read = (text) => {
+    const { forbidden, scope, unreadScope } = parseProposal(`## Alcance\n${text}\n`);
+    return [scope.join(' '), forbidden.map(({ path: file }) => file).join(' '), unreadScope];
+  };
+  const [a, b] = ['src/a/**', 'src/b/**'];
+  for (const [text, scope, forbidden, unread = []] of [
+    // Prohíbe.
+    [`- No tocar: ${B}`, '', b], [`- **No tocar:** ${B}`, '', b], [`- No se toca ${B}`, '', b], ['- No tocar src/b/**.', '', b],
+    [`- No se debe tocar nada de ${B}, ni ${A}`, '', `${b} ${a}`], [`- No modificar los precios (${B})`, '', b], [`- Prohibido: ${B}`, '', b],
+    [`- Nunca tocar ${B}`, '', b], [`- Do not touch ${B}`, '', b], [`- Don't touch ${B}`, '', b], [`- Out of scope: ${B}`, '', b],
+    [`- Fuera: ${B}; ${A}`, '', `${b} ${a}`], [`- Fuera de este cambio: ${B}`, '', b], [`- Quedan fuera ${B} y ${A}`, '', `${b} ${a}`],
+    [`- ${A}, sin tocar ${B}`, a, b], [`- ${A} sin ${B}`, a, b], [`- ${A}, salvo ${B}`, a, b], [`- ${A} menos ${B}`, a, b], [`- ${A} (excepto ${B})`, a, b],
+    // La orden va detrás de la ruta.
+    [`- ${B}: no tocar`, '', b], [`- ${B} — no se toca, lo lleva mi hermano`, '', b], [`- ${B} queda fuera.`, '', b], [`- ${A} y ${B}: no tocar`, '', `${a} ${b}`],
+    [`- ${A} y ${B} (no tocar)`, a, b],
+    // Un título prohíbe lo que cuelga de él, y solo eso.
+    [`No tocar:\n- ${B}\n- ${A}`, '', `${b} ${a}`], [`- No tocar\n  - ${B}\n- ${A}`, a, b, ['- No tocar']], [`### Qué no\n- ${B}`, '', b],
+    [`- Fuera:\n  - ${B}\n- ${A}`, '', b, [`- ${A}`]], [`### No tocar\n- ${B}\n### Pantallas\n- ${A}`, '', b, ['### Pantallas', `- ${A}`]],
+    [`- ${A}, salvo:\n  - ${B}\n- \`test\``, `${a} test`, b], [`- No tocar:\n- ${B}`, '', b],
+    // Lo permitido dentro de lo prohibido.
+    [`- No tocar ${B} salvo ${A}`, a, b], [`### Fuera\n- ${B}, excepto ${A}\n- \`c/d\``, a, `${b} c/d`], [`- No tocar ${B}, pero sí ${A}`, a, b],
+    // No prohíbe: la duda se avisa, o se ignora si la línea ya da una ruta, como antes.
+    [`- No solo ${B}`, '', '', [`- No solo ${B}`]], [`- No tocar nada fuera de ${A}`, '', '', [`- No tocar nada fuera de ${A}`]],
+    [`- Fuera de ${A}, nada`, '', '', [`- Fuera de ${A}, nada`]], [`- Nada fuera de estas rutas:\n  - ${A}`, '', '', ['- Nada fuera de estas rutas:', `- ${A}`]],
+    [`- No tocar más que ${A}`, '', '', [`- No tocar más que ${A}`]], [`- ${A}, que hoy no funciona con ${B}`, a, ''],
+    [`- ${A}: el total no cambia; se mueve a ${B}`, a, ''], [`- No tocar ${B}. El trabajo va en ${A}`, '', b], [`- No tocar ${B}, solo ${A}`, '', b],
+    [`- ${A}, no existe ${B} ni \`src/c\``, a, ''], [`- ${A}. No\n  se toca nada más.`, a, '', ['se toca nada más.']], [`- Tocar ${A}. No tocar nada más.`, a, ''],
+    [`- ${A}, no tocar nada más`, a, ''], [`- Solo ${A}; el resto no se toca.`, a, ''], [`- ${A}, salvo que haga falta ${B}`, a, ''],
+    [`### Sin cambios de datos\n- ${A}`, '', '', ['### Sin cambios de datos', `- ${A}`]], ['- `node_modules/x`, `src/no-tocar/fuera.ts`', 'node_modules/x src/no-tocar/fuera.ts', ''],
+    // Sin ruta sigue como estaba.
+    [`- ${A}\n- No tocar los precios`, a, '', ['- No tocar los precios']], ['- No tocar node_modules', '', '', ['- No tocar node_modules']],
+  ]) assert.deepEqual(read(text), [scope, forbidden, unread], text);
+});
+
+test('tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar, borrar y mover', async () => {
+  const line = '- No tocar: `src/legado/**`';
+  const loop = { changeId: 'web' };
+  const start = () => {
+    const repo = repository();
+    repo.write('src/legado/viejo.ts', lines(10));
+    repo.write('src/legado/otro.ts', lines(10, 'otra'));
+    repo.commit();
+    repo.git('branch', '-f', 'main');
+    const limit = (text) => repo.change('web', ['src/**', 'test/**'].concat(text), { request: '- P1: «que sume»' });
+    const write = (text) => { limit([]); repo.write(PROPOSAL_FILE, repo.read(PROPOSAL_FILE).replace('- `test/**`\n', `- \`test/**\`\n${text}\n`)); };
+    write(line);
+    repo.write('src/total.ts', lines(5));
+    repo.write('test/cart.test.js', "test('suma dos productos', () => { assert.equal(1, 1); });\n");
+    return { ...repo, limit: write };
+  };
+  const PROPOSAL_FILE = 'openspec/changes/web/proposal.md';
+  // El trabajo normal no gana ni un aviso.
+  const normal = start();
+  clean(await normal.gate(loop));
+  normal.commit();
+  clean(await normal.gate(loop));
+  for (const [act, names] of [
+    [(repo) => repo.write('src/legado/pagina.js', 'x\n'), 'src/legado/pagina\\.js'],
+    [(repo) => repo.write('src/legado/viejo.ts', lines(11)), 'src/legado/viejo\\.ts'],
+    [(repo) => rmSync(path.join(repo.root, 'src/legado/viejo.ts')), 'src/legado/viejo\\.ts'],
+    [(repo) => repo.git('mv', 'src/legado/viejo.ts', 'src/nuevo.ts'), 'src/legado/viejo\\.ts'],
+    [(repo) => repo.git('mv', 'src/components/Pie.tsx', 'src/legado/Pie.tsx'), 'src/legado/Pie\\.tsx'],
+  ]) {
+    const repo = start();
+    act(repo);
+    const text = `«web» dice que esto no se toca, y cambió: ${names}\\. La línea: - No tocar: \`src/legado/\\*\\*\``;
+    const [asks, warns] = [new RegExp(`PERSONA ${text}`), new RegExp(`AVISO PARA LA PERSONA: ${text}`)];
+    expect(await repo.gate(), 'FALTA_PERSONA', asks);
+    expect(await repo.gate(loop), 'FALTA_PERSONA', asks);
+    repo.git('add', '-A');
+    expect(await repo.gate({ staged: true }), 'PASA', warns);
+    repo.commit();
+    // Como lo demás que decide la persona: su commit lo da por bueno; el de un bucle, no.
+    expect(await repo.gate(), 'PASA', warns);
+    expect(await repo.gate(loop), 'FALTA_PERSONA', asks);
+    expect(await repo.gate({ base: 'main' }), 'PASA', warns);
+  }
+  // Devolverlo lo resuelve, y el commit que lo devuelve no se avisa.
+  const undone = start();
+  undone.write('src/legado/viejo.ts', lines(11));
+  undone.commit();
+  undone.write('src/legado/viejo.ts', lines(10));
+  clean(await undone.gate(loop));
+  undone.git('add', '-A');
+  assert.doesNotMatch((await undone.gate({ staged: true })).text, /no se toca/);
+  // Lo que ya tiene commit no esconde lo que se toca ahora, y muchos archivos caben en una línea.
+  const many = start();
+  for (let index = 0; index < 9; index += 1) many.write(`src/legado/a${index}.js`, 'x\n');
+  many.commit();
+  many.write('src/legado/z.js', 'x\n');
+  const { fallas } = await many.gate();
+  assert.deepEqual(fallas.map(({ archivo, codigo }) => [archivo, codigo]), [['src/legado/z.js', 'GATE_FORBIDDEN']]);
+  assert.match(fallas[0].texto, /cambió: src\/legado\/z\.js, .* y 4 más\. La línea/);
+
+  // Gana la ruta más específica, y en un empate la prohibición.
+  const inner = start();
+  inner.limit(`${line} salvo \`src/legado/nuevo/**\``);
+  inner.write('src/legado/nuevo/x.js', 'x\n');
+  clean(await inner.gate(loop));
+  inner.limit(`- \`src/legado\`\n${line}`);
+  expect(await inner.gate(loop), 'FALTA_PERSONA', /src\/legado\/nuevo\/x\.js/);
+  inner.limit('- No tocar: `src/**/*.js`, `**/*.md`');
+  expect(await inner.gate(loop), 'FALTA_PERSONA', /src\/legado\/nuevo\/x\.js/);
+  assert.doesNotMatch((await inner.gate(loop)).text, /proposal\.md/, 'el propio cambio siempre se puede escribir');
+  // Otro cambio que lo pide no frena, pero se dice. Uno que nadie toca aquí no prohíbe nada.
+  const other = start();
+  other.change('legado', ['src/legado/**'], { request: '- P1: «arregla lo viejo»' });
+  other.write('src/legado/viejo.ts', lines(11));
+  expect(await other.gate(), 'PASA', /AVISO PARA LA PERSONA: «web» dice que esto no se toca, y cambió: src\/legado\/viejo\.ts/);
+  const idle = start();
+  idle.commit();
+  idle.git('branch', '-f', 'main');
+  idle.write('src/legado/viejo.ts', lines(11));
+  clean(await idle.gate());
+});
+
+test('quitar o aflojar un límite del alcance se nota como un pedido borrado', async () => {
+  const start = () => {
+    const repo = repository();
+    const limit = (text, id = 'web') => {
+      repo.change(id, ['src/**']);
+      repo.write(`openspec/changes/${id}/proposal.md`, repo.read(`openspec/changes/${id}/proposal.md`).replace('- `src/**`\n', `- \`src/**\`\n${text}\n`));
+    };
+    limit('- No tocar: `src/legado/**`');
+    repo.commit();
+    return { ...repo, limit };
+  };
+  const lost = /«web» ya no prohíbe src\/legado\/\*\*\. Antes decía: - No tocar: `src\/legado\/\*\*`/;
+  for (const [text, message] of [
+    ['', lost], ['- No tocar: `src/legado/viejo/**`', lost],
+    ['- No tocar: `src/legado/**`\n- `src/legado/a.js`', /«web» ahora permite src\/legado\/a\.js\. Antes decía: - No tocar: `src\/legado\/\*\*`/],
+  ]) {
+    const repo = start();
+    repo.limit(text);
+    expect(await repo.gate(), 'FALTA_PERSONA', message);
+    repo.commit();
+    expect(await repo.gate(), 'FALTA_PERSONA', message);
+    expect(await repo.gate({ base: 'main' }), 'PASA', /AVISO PARA LA PERSONA: /, message);
+    repo.limit('- No tocar: `src/legado/**`');
+    repo.commit();
+    clean(await repo.gate());
+  }
+  // Decirlo de otra forma, ampliarlo, archivarlo o cambiarle el nombre no lo afloja.
+  for (const text of ['### Fuera\n- src/legado', '- No tocar: `src/legado`, `src/pagos`', '- Fuera: `src/leg*/**`']) {
+    const repo = start();
+    repo.limit(text);
+    clean(await repo.gate());
+  }
+  for (const target of ['archive/2026-12-24-web', 'portada']) {
+    const repo = start();
+    mkdirSync(path.join(repo.root, 'openspec/changes/archive'), { recursive: true });
+    renameSync(path.join(repo.root, 'openspec/changes/web'), path.join(repo.root, 'openspec/changes', target));
+    repo.write('src/legado/a.js', 'x\n');
+    const result = await repo.gate();
+    expect(result, 'FALTA_PERSONA', /esto no se toca, y cambió: src\/legado\/a\.js/);
+    assert.equal(result.fallas.length, 1, result.text);
+  }
+  const removed = start();
+  rmSync(path.join(removed.root, 'openspec/changes/web'), { recursive: true });
+  expect(await removed.gate(), 'FALTA_PERSONA', lost);
 });
 
 // --- Pruebas citadas ----------------------------------------------------------------------------------------
@@ -1512,7 +1677,7 @@ test('un archivo enorme o hostil no cuelga la lectura', () => {
     const { system, user } = process.cpuUsage(before);
     return (system + user) / 1000;
   }));
-  for (const unit of ['\n', ' ', '<!--', '```\n', '`', '(', '.', '*', 'P1: a; ', '«', 'no ', "test('", 'test(', "'", '/', '@a ', 'descartado:(', '=/[', '${`']) {
+  for (const unit of ['\n', ' ', '<!--', '```\n', '`', '(', '.', '*', 'P1: a; ', '«', 'no ', "test('", 'test(', "'", '/', '@a ', 'descartado:(', '=/[', '${`', 'no tocar `a`, ', '`a` fuera, ', 'fuera de ']) {
     for (const [name, read] of Object.entries(readers)) {
       const [small, large] = [100_000, 400_000].map((size) => cost(read, unit.repeat(size / unit.length)));
       assert.ok(large < 300 || large < small * 9, `${name} con ${JSON.stringify(unit)}: ${small} ms y ${large} ms`);
@@ -1611,17 +1776,19 @@ test('el diff y el parche se leen sin confundir contenido con cabeceras', () => 
 });
 
 test('la propuesta y la spec se leen con la forma que pide la semilla', () => {
-  assert.deepEqual(parseProposal([
+  const { forbidden, ...proposal } = parseProposal([
     '# Carrito', '## Pedido', '- P1: «sumar»', '  - detalle', '* **P2** (descartado: no hace falta): «otro»', '## Alcance',
     '- `src/a/**`, `src/b.ts` y `src/c` — el Carrito', '- Fuera: `src/auth/**`', '```', '- `src/ejemplo`', '```', '# Fin', '- `src/no`',
-  ].join('\n')), {
+  ].join('\n'));
+  assert.deepEqual(forbidden, [{ line: '- Fuera: `src/auth/**`', path: 'src/auth/**' }]);
+  assert.deepEqual(proposal, {
     requests: [
       { dropped: null, id: 'P1', text: 'P1: «sumar» detalle', words: 'sumar detalle' },
       { dropped: 'no hace falta', id: 'P2', text: 'P2 (descartado: no hace falta): «otro»', words: 'otro' },
     ],
     scope: ['src/a/**', 'src/b.ts', 'src/c'],
     unread: [],
-    unreadScope: ['- Fuera: `src/auth/**`'],
+    unreadScope: [],
   });
   const scenarios = parseScenarios([
     '## ADDED Requirements', '### Requirement: x', '#### Scenario: uno (P1, P2)', '- **PRUEBA** `./test/a.test.ts` :: "suma"',
@@ -1648,6 +1815,11 @@ test('la política sembrada es válida y una mal escrita se rechaza', () => {
 
 test('la semilla de OpenSpec pide las secciones que la compuerta lee', () => {
   const config = readFileSync(path.join(packageRoot, 'blueprint/core/openspec/config.yaml'), 'utf8');
+  const guide = readFileSync(path.join(packageRoot, 'blueprint/core/AGENTS.md'), 'utf8');
+  for (const text of [config, guide]) {
+    const [example] = text.match(/No tocar: `[^`]+`/);
+    assert.equal(parseProposal(`## Alcance\n- ${example}\n`).forbidden.length, 1);
+  }
   for (const fragment of ['`## Pedido`', '`## Alcance`', '- **PRUEBA** `test/cart.test.js` :: ', '- **PRUEBA** manual: ', '(descartado: reason)', '(P1)']) {
     assert.ok(config.includes(fragment), fragment);
   }

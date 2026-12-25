@@ -19,7 +19,7 @@ const RUNTIME_BIN = fileURLToPath(new URL('../bin/project-os.mjs', import.meta.u
 const CHANGE_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const GATE_POLICY = '.project-os/gate.json';
 // Puede ser legítimo y lo decide la persona: sin commit detiene el cierre; con commit, avisa.
-const ASKS_PERSON = new Set(['GATE_REQUEST_CHANGED', 'GATE_REQUEST_DROPPED', 'GATE_SCRIPT_CHANGED', 'GATE_TEST_REDUCED']);
+const ASKS_PERSON = new Set(['GATE_FORBIDDEN', 'GATE_FORBIDDEN_LOST', 'GATE_REQUEST_CHANGED', 'GATE_REQUEST_DROPPED', 'GATE_SCRIPT_CHANGED', 'GATE_TEST_REDUCED']);
 const LOCAL_CONTROLS = { sync: ['--check'], 'opsx-check': [], doctor: [] };
 
 // Los issues anteriores a la 1.1 llevan un bloque JSON de 16 campos; de ahí salen los datos que no estén en un título.

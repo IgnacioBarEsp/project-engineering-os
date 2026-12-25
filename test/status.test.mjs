@@ -183,6 +183,16 @@ test('/goal termina con 3 si la persona cambió de idea, y muestra el antes y el
   assert.match(repo.status('--sesion'), new RegExp(`Falta:\\n- Decide la persona: .*${change.source}`));
 });
 
+test('una ruta prohibida que cambió se la muestra a la persona, y /goal se detiene con 3', () => {
+  const repo = finished({ scope: '- `src/**`\n- No tocar: `src/legado/**`' });
+  assert.match(repo.status(), /Falta:\n- Nada a la vista/);
+  repo.write('src/legado/pagina.js', 'export const a = 1;\n');
+  repo.commit();
+  const text = repo.status();
+  assert.match(text, /Falta:\n- Decide la persona: «carrito» dice que esto no se toca, y cambió: src\/legado\/pagina\.js\. La línea: - No tocar: `src\/legado\/\*\*` → ¿lo pediste tú\?/);
+  assert.equal(repo.gate(lastLine(text)).status, 3);
+});
+
 test('dice lo que la compuerta deja pasar pero la persona tiene que mirar', () => {
   const repo = finished({ scope: '- `src/cart/**`\n- `src/pagos/**`' });
   repo.write('src/pagos/cobro.js', 'export const a = 1;\n');

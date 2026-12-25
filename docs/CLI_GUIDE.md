@@ -143,9 +143,10 @@ pruebas y las imágenes no cuentan. No escribe nada. La ejecutan el pre-commit, 
 Sale con `0` si pasa, `1` si lo puede arreglar el agente, `2` si no pudo comparar y `3` si hace falta que
 una persona mire:
 
-- Se quitó una prueba, se descartó un pedido o cambió un comando de comprobación. Dura hasta el commit; con
-  `--cambio`, hasta que lo unas a la rama principal, porque ahí el commit lo hace el agente.
-- Se borró o se reescribió un pedido ya anotado, aunque tenga commit. El mensaje muestra qué decía y qué dice.
+- Cambió algo que el alcance dice que no se toca, se quitó una prueba, se descartó un pedido o cambió un comando de
+  comprobación. Dura hasta el commit; con `--cambio`, hasta que lo unas a la rama principal, porque ahí el commit lo hace el agente.
+- Se borró o se reescribió un pedido ya anotado, o se quitó o aflojó un «No tocar», aunque tenga commit. El mensaje
+  muestra qué decía y qué dice.
 - Con `--run`, un cambio en un proyecto sin script `test` no dice qué se mira a mano.
 
 Con `--staged` y `--base` los dos primeros son solo un aviso. Para un agente que trabaja en bucle, solo `0` con
@@ -156,6 +157,11 @@ Una `huella` igual dos veces en `--json` significa que no avanzó; no depende de
 título, y si tu trabajo actualizó algo en su carpeta. Un cambio viejo que nadie tocó no cubre código nuevo. Al
 copiar un requisito ya publicado, solo piden prueba los escenarios nuevos o distintos. Si un cambio solo quita
 algo, nombra el pedido (`P1`) bajo el requisito de `## REMOVED Requirements`.
+
+**Rutas prohibidas.** Escribe en `## Alcance` una línea como ``- No tocar: `src/legado/**` ``. También vale «Fuera:», «salvo»
+o «no tocar» detrás de la ruta. Cuenta crear, editar, borrar y mover, y el mensaje cita la línea. Gana la ruta más
+específica: ``No tocar `src/legado/**` salvo `src/legado/nuevo/**` ``. Sin una ruta («no tocar los precios»), o si la frase es
+dudosa, solo avisa de que esa línea no cuenta. No lee `## Qué no` ni `DECISIONES.md`.
 
 **Qué es sensible.** Se decide por palabras del nombre del archivo, no por lo que hace: `auth`, `login`,
 `password`, `db`, `sql`, `pagos`, `factura`, `.env` y similares. Los estilos, las traducciones y `.env.example`
