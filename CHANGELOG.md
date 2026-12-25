@@ -89,6 +89,8 @@
   renueva, vale para lo capturado desde esta versión (#219).
 - `project-os debt` acepta `--target` igual que `--root`. Una opción desconocida, un valor vacío (salvo en
   `--labels`) o una carpeta que no existe termina con código 2; antes parecía sano (#219).
+- `upgrade --check` ya no da `DRIFT` por haber ejecutado `npm install`, y `upgrade` cambia en tu `package.json` y tu lock
+  solo la versión de PEOS: antes reordenaba los dos archivos enteros (#236).
 - `opsx-adapt` ya no queda bloqueado si se corta antes de guardar su journal, y retira los temporales del corte.
   Si no puede revertir, no cambia nada y dice qué carpeta mover antes de repetir la orden. `opsx-check` y
   `doctor` ya no recomiendan `project-constructor`, que no existe (#251).

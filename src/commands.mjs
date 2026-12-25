@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   CONFIG_RELATIVE_PATH,
@@ -16,7 +17,7 @@ import { ConstructorError } from './errors.mjs';
 import { buildGithubPlan } from './github-plan.mjs';
 import { materializeHarnessBlueprint } from './harness.mjs';
 import { sha256 } from './hash.mjs';
-import { readJsonFile, stableStringify } from './json.mjs';
+import { formatLike, readJsonFile } from './json.mjs';
 import { runOpsxAdapt } from './opsx-adapt.mjs';
 import { runOpsxCheck } from './opsx-check.mjs';
 import {
@@ -264,11 +265,16 @@ async function materializeUpgradeIdentity({
     ...(lock.packages[''].devDependencies ?? {}),
     [PACKAGE_NAME]: CONSTRUCTOR_VERSION,
   };
-  lock.packages[`node_modules/${PACKAGE_NAME}`] = exactPackageEntry();
+  // Lo que ya dice esta versión se deja como lo escribió npm: reescribirlo sería deriva después de cada `npm install`.
+  const installed = `node_modules/${PACKAGE_NAME}`;
+  if (lock.packages[installed]?.version !== CONSTRUCTOR_VERSION) lock.packages[installed] = exactPackageEntry();
+  const render = (target, value) => (isDeepStrictEqual(value, current[target].value)
+    ? current[target].raw
+    : Buffer.from(formatLike(current[target].raw, value), 'utf8'));
 
   const desiredByTarget = {
-    'package.json': Buffer.from(stableStringify(manifest), 'utf8'),
-    'package-lock.json': Buffer.from(stableStringify(lock), 'utf8'),
+    'package.json': render('package.json', manifest),
+    'package-lock.json': render('package-lock.json', lock),
   };
   const { intact, notices } = await reviewSupersededSeeds(blueprint.entries, targetRoot);
   for (const { content, raw, target } of intact.filter((seed) => previousState.files?.[seed.target])) {
@@ -403,6 +409,12 @@ async function preparePlan({
     const item = plan.items.find((candidate) => candidate.target === target);
     if (item) {
       item.entry.owner = 'project';
+      // Un lock que creó `npm install` y que no hay que cambiar sigue sin registro, como en sync.
+      if (item.operation === 'noop' && !stateResult.state.files?.[target]) {
+        item.stateRecord = null;
+        delete plan.proposedState.files[target];
+        continue;
+      }
       if (item.stateRecord) {
         item.stateRecord = {
           ...upgradeProjectRecords[target],
