@@ -12,7 +12,7 @@ Refs [#272](https://github.com/IgnacioBarEsp/project-engineering-os/issues/272),
 - `blueprint/core/AGENTS.md`, `blueprint/core/docs/engineering/SDD_WORKFLOW.md`, `blueprint/core/DECISIONES.md`
 - `blueprint/core/project-constructor/status-text.mjs`, `blueprint/core/openspec/config.yaml`, `blueprint/core/openspec/ownership.json`
 - `src/status.mjs`, `src/gate.mjs`, `src/readiness.mjs`, `src/cli.mjs`
-- `test/status.test.mjs`, `test/gate.test.mjs`, `test/readiness.test.mjs`, `test/hooks.test.mjs`, `test/instructions.test.mjs`
+- `test/status.test.mjs`, `test/gate/branches.test.mjs`, `test/gate/closure.test.mjs`, `test/readiness/close.test.mjs`, `test/readiness/compared-with.test.mjs`, `test/readiness/openspec.test.mjs`, `test/instructions.test.mjs`
 - `docs/CLI_GUIDE.md`, `CHANGELOG.md`
 
 Se suman al alcance del issue el texto de `status`, que vive en el blueprint, la ayuda de la CLI y la configuración sembrada de OpenSpec: pedían `design.md` con la regla vieja.

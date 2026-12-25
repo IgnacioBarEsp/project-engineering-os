@@ -7,12 +7,12 @@ A change without risk SHALL close with `proposal.md` and its specs. `tasks.md` S
 #### Scenario: An optional field in a form (P2)
 - **WHEN** a form that already saves in the browser gets an optional phone, in files without a sensitive name
 - **THEN** the gate passes with no change; and with one, `proposal.md` and a spec are enough to close it
-- **PRUEBA** `test/readiness.test.mjs` :: el teléfono opcional pasa sin cambio, y con cambio se cierra con dos archivos cortos
+- **PRUEBA** `test/readiness/close.test.mjs` :: el teléfono opcional pasa sin cambio, y con cambio se cierra con dos archivos cortos
 
 #### Scenario: What was stopped still stops (P1)
 - **WHEN** one line changes in stored data, access or money by name, or in a path of `sensible`
 - **THEN** the gate still asks for a change, and the closing check for `design.md`
-- **PRUEBA** `test/readiness.test.mjs` :: un cambio con riesgo por su nombre sigue pidiendo cambio y design.md
+- **PRUEBA** `test/readiness/close.test.mjs` :: un cambio con riesgo por su nombre sigue pidiendo cambio y design.md
 
 #### Scenario: The guides and the closing check agree (P2)
 - **WHEN** a person or an agent reads the seeded guides
@@ -26,4 +26,4 @@ On the main branch without a remote, the gate SHALL say that it does not review 
 #### Scenario: Working on main without a remote (P2)
 - **WHEN** there is uncommitted work, and later everything is committed
 - **THEN** the first run has no notice and the second one names `--base HEAD~1`, which reviews that commit
-- **PRUEBA** `test/gate.test.mjs` :: en main sin remoto avisa solo si no hay nada que revisar, y dice cómo mirarlo
+- **PRUEBA** `test/gate/branches.test.mjs` :: en main sin remoto avisa solo si no hay nada que revisar, y dice cómo mirarlo
