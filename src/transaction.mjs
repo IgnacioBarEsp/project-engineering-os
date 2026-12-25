@@ -559,7 +559,6 @@ function lastTransactionIn({ content }) {
 async function needsRollback(targetRoot, operation) {
   if (operation.status === 'rolled-back') return false;
   const current = await readFileSnapshot(resolveInside(targetRoot, operation.target));
-  if (current.hash === operation.afterHash) return true;
   return !hasHash(current, operation.beforeHash)
     && (operation.status === 'applied' || hasHash(current, operation.afterHash));
 }
