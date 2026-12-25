@@ -2,5 +2,6 @@
   "schemaVersion": "1.0.0",
   "lineas": 80,
   "minutos": 10,
-  "sensible": []
+  "sensible": [],
+  "noSensible": []
 }

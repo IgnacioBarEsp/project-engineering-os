@@ -37,6 +37,13 @@
   lo decide la persona. Una línea que niega de otra forma, como ``- `src/legado/**`: no modificar``, no permite ni prohíbe:
   `readiness-check --phase propose --change <id>` pide reescribirla y la compuerta la cita. También avisa si la ruta
   prohibida no existe o si Git la ignora (#256). Consulta [las rutas prohibidas](docs/CLI_GUIDE.md#compuerta-de-cambios).
+- La compuerta no da por bueno lo que no comprobó (#264). `--run` corre también las pruebas de la subcarpeta que cambió, y
+  la que cita un cambio tiene que correr en su paquete: si ahí solo hay `test:unit` o un `test` vacío, falla y dice qué
+  línea falta; si no hay ningún comando de pruebas, vale el `test` de la raíz. La CI sembrada instala cada subcarpeta
+  con su propio lock. Lo que un cambio abierto dice que no se toca rige para todo trabajo desde que está escrito,
+  también en el commit, la CI y el cierre: se devuelve o, si la persona acepta, esa ruta se suma al alcance.
+  `gate.json` acepta `noSensible` para un archivo cuyo nombre engaña; quitar una zona sensible lo ve la persona.
+  `.prettierignore` ya no cuenta como código.
 - Nuevo comando `project-os status`: muestra en 2 KB qué se pidió y qué se decidió, como está escrito, y qué falta. Las
   decisiones van en el nuevo `DECISIONES.md`, donde el agente anota también las reglas dichas de pasada. Claude Code,
   Codex, Cursor, Copilot CLI y Antigravity lo reciben al empezar una sesión; Claude Code y Codex, también después de
@@ -64,6 +71,17 @@
   ya no recibe un `package-lock.json` ajeno por ninguna vía. Con pnpm, yarn o bun instala las herramientas en
   `.project-os/toolchain/`; ahí `upgrade` todavía falla y no se agrega el workflow `project-constructor`,
   porque esperan `package-lock.json` en la raíz (#234). Consulta la [guía](docs/EXISTING_PROJECTS.md).
+- Antes de los pasos que faltan, `bootstrap --adopt` nombra cada archivo tuyo que van a reescribir o borrar, como tus
+  comandos de OpenSpec o tus hooks, y da las órdenes de Git que los devuelven. También avisa si `CLAUDE.md` repite
+  `AGENTS.md` (#265).
+- `openspec:init` termina aunque el proyecto traiga comandos de otra versión de OpenSpec. Antes podía dejar sin crear los
+  que PEOS completa, y `project-os:opsx:adapt` pedía repetirlo sin fin (#265).
+- Las specs que ya estaban sin `## Purpose` al adoptar PEOS son un solo aviso de `opsx-check`, no un fallo cada una. Las
+  demás siguen fallando. En un clon superficial fallan todas, y dice cómo traer la historia. El workflow
+  `project-constructor` valida solo los cambios de OpenSpec, para no fallar por esas specs (#265).
+- En `DECISIONES.md`, «Vigentes» es la última sección: lo que se agrega al final del archivo ya no llega al agente como
+  rechazado. Si el tuyo tiene el orden anterior, cámbialo a mano: es tuyo y PEOS no lo reescribe (#265).
+- La guía sembrada archiva con `--yes`, que no se corta sin terminal, y dice cuándo escribir el `## Purpose` (#265).
 - `rollback` ya no se detiene porque Git convirtió los fines de línea o ya devolvió el original, termina aunque
   se haya cortado y conserva las carpetas vacías que ya tenías. Sin `--transaction`, dice el id de la última. `doctor` deja de recomendar `npm ci` en proyectos con otro gestor (#234).
 - `gate`, `doctor` y `sync --check` dan el mismo resultado dentro del entorno cerrado de Codex en Windows que
