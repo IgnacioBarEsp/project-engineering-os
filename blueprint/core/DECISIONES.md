@@ -1,7 +1,10 @@
 # Decisiones
 
+<!--
 Lo que la persona decidió, lo que rechazó y las reglas que siguen valiendo, aunque las dijera de pasada. Una línea por
-regla, con sus palabras; las nuevas, al final. El agente las recibe en cada sesión: si no caben, faltan las más viejas.
+regla, con sus palabras; las nuevas, al final de su lista. El agente recibe en cada sesión todo lo que no esté en un
+comentario como este. Si no cabe, faltan las más viejas de cada lista.
+-->
 
 ## Vigentes
 

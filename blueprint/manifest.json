@@ -19,6 +19,15 @@
       "required": true
     },
     {
+      "id": "project-os-status-text",
+      "source": "core/project-constructor/status-text.mjs",
+      "target": ".project-constructor/status-text.mjs",
+      "owner": "constructor",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
       "id": "project-os-runner",
       "source": "core/project-constructor/project-os.mjs",
       "target": ".project-constructor/project-os.mjs",

@@ -64,15 +64,11 @@ test('con un cambio abierto dice pedido, alcance, qué falta y termina en /goal'
   assert.match(text, /^Cambio en vuelo: carrito/);
   assert.match(text, /- P1: «que sume»\n- P2: «que recuerde el carrito al volver»\n/);
   assert.match(text, /src\/cart\/\*\*/);
-  assert.match(text, /P2 no tiene ningún escenario/);
+  assert.match(text, /Falta:\n- carrito: P2 no tiene ningún escenario/);
   assert.match(text, /cita una prueba que no existe/);
   assert.match(lastLine(text), /^\/goal «node \.project-constructor\/project-os\.mjs gate --cambio carrito --run» sale con 0/);
   assert.match(lastLine(text), /sale 3.*5 rondas.*misma huella sale dos veces/);
-
-  const data = JSON.parse(repo.status('--json'));
-  assert.deepEqual(data.cambios, ['carrito']);
-  assert.deepEqual(data.pedido, ['P1: «que sume»', 'P2: «que recuerde el carrito al volver»']);
-  assert.equal(data.meta, lastLine(text));
+  assert.doesNotMatch(text, /Haz commit antes/, 'en su rama la compuerta también ve lo que no tiene commit');
 });
 
 function workOnMain({ remote }) {
@@ -90,14 +86,14 @@ function workOnMain({ remote }) {
   commit();
   const text = repo.status();
   assert.match(text, /^Cambio abierto: carrito/);
-  assert.match(text, /- P2: «que NO pida login»\nAlcance:\n- src\/cart\/\*\*\nFalta, según la compuerta:\n- carrito: P2 no tiene ningún escenario/);
-  assert.match(lastLine(text), /Haz commit antes/);
+  assert.match(text, /- P2: «que NO pida login»\nAlcance:\n- `src\/cart\/\*\*`\nFalta:\n- carrito: P2 no tiene ningún escenario/);
+  assert.match(lastLine(text), /tareas sin marcar\. Haz commit antes: solo mira lo que ya lo tiene\./);
   assert.equal(repo.gate(lastLine(text)), 1, 'a medias no termina');
 
   repo.change('carrito', { request: '- P1: «que sume»', scenarios: SCENARIO });
   commit();
   const done = repo.status();
-  assert.match(done, /Nada a la vista\. Confírmalo con: node .* gate --base \w+ --cambio carrito --run\./);
+  assert.match(done, /Nada a la vista\. Confírmalo con: node .* gate --base \w+ --cambio carrito --run\. Haz commit antes/);
   assert.equal(repo.gate(lastLine(done)), 0, 'terminado y con commit sale con 0');
 }
 
@@ -105,12 +101,42 @@ test('en main sin remoto, un commit a medias no borra el pedido y /goal puede te
 
 test('en main con origin/main al día, tampoco', () => workOnMain({ remote: true }));
 
-test('un pedido partido en varias líneas llega entero y lo que no se ve no llega', () => {
+test('un cambio que llegó en el primer commit también se compara desde antes de su código', () => {
+  const repo = folder();
+  repo.git('init', '-q', '-b', 'main');
+  repo.write('package.json', '{"scripts":{"test":"node -e 0"}}\n');
+  repo.change('carrito');
+  repo.git('add', '-A');
+  repo.git('commit', '-qm', 'todo junto');
+  repo.write('src/cart/a.js', 'export const a = 1;\n');
+  repo.write('test/cart.test.js', "test('suma dos productos', () => {});\n");
+  repo.git('add', '-A');
+  repo.git('commit', '-qm', 'código');
+  assert.match(lastLine(repo.status()), /gate --base \w+ --cambio carrito --run»/);
+  assert.equal(repo.gate(lastLine(repo.status())), 0);
+});
+
+test('dice qué tiene que mirar la persona y qué tareas quedan, aunque la compuerta pase', () => {
+  const repo = repository();
+  repo.git('checkout', '-qb', 'carrito');
+  repo.change('carrito', { scenarios: '#### Scenario: se ve bien (P1)\n- **WHEN** abre en el móvil\n- **THEN** se lee\n- **PRUEBA** manual: abrir el carrito en un teléfono\n' });
+  repo.write('src/cart/a.js', 'export const a = 1;\n');
+  repo.write('openspec/changes/carrito/tasks.md', '- [x] sumar\n- [ ] 1.2 textos del botón\n  - [ ] 1.3 revisar en móvil\n');
+  repo.write('package.json', '{"scripts":{"test":"node -e 0"}}\n');
+  const text = repo.status();
+  assert.match(text, /Falta:\n- Falta que lo mire la persona: .*«se ve bien \(P1\)».*abrir el carrito en un teléfono\.?\n- 2 tarea\(s\) sin marcar en openspec\/changes\/carrito\/tasks\.md\. La siguiente: 1\.2 textos del botón\n/);
+  assert.doesNotMatch(text, /Nada a la vista/);
+  // La meta termina, porque la compuerta pasa, pero no diciendo que está hecho.
+  assert.equal(repo.gate(lastLine(text)), 0);
+  assert.match(lastLine(text), /tu último mensaje nombra lo que yo tengo que mirar y las tareas sin marcar/);
+});
+
+test('el pedido llega con los renglones de la persona y lo que no se ve no llega', () => {
   const repo = repository();
   repo.change('carrito', {
-    request: '- P1: «que sume\r\n  y que avise\r\n  si falta stock»\r\n- P2: «que \u001b[31mre\u202Ecu\u200Berde\u{E0041}»\n- P3: «familia 👩🏽‍💻 y a\u200Db»',
+    request: '- P1: «que sume\r\n  y que avise\r\n  si falta stock»\r\n- P2: «que \u001b[31mre\u202Ecu\u200Berde\u{E0041}\u{E0100}\uFE0F\u3164»\n- P3: «familia 👩🏽‍💻 ❤️ y a\u200Db»',
   });
-  assert.match(repo.status(), /- P1: «que sume y que avise si falta stock»\n- P2: «que \[31mrecuerde»\n- P3: «familia 👩🏽‍💻 y ab»\n/);
+  assert.match(repo.status(), /- P1: «que sume\n {2}y que avise\n {2}si falta stock»\n- P2: «que {2}\[31mrecuerde»\n- P3: «familia 👩🏽‍💻 ❤️ y ab»\n/u);
 });
 
 test('un nombre de carpeta raro no entra en ninguna orden', () => {
@@ -130,13 +156,11 @@ test('sin repositorio, sin cambio o con archivos rotos lo dice y sale con 0', ()
   const empty = repository();
   empty.write('DECISIONES.md', '# Decisiones\n');
   const none = empty.status();
-  assert.match(none, /^No hay ningún cambio abierto\. .*80 líneas.*new change/);
-  assert.ok(none.trimEnd().split('\n').length <= 2, none);
-  assert.doesNotMatch(none, /\/goal/);
+  assert.equal(none, 'No hay ningún cambio abierto.\n');
 
   const broken = repository();
   mkdirSync(path.join(broken.root, 'openspec/changes/carrito/proposal.md'), { recursive: true });
-  assert.match(broken.status(), /carrito.*\n[\s\S]*no puedo leer.*proposal\.md/i);
+  assert.match(broken.status(), /carrito.*\n[\s\S]*No puedo leer openspec\/changes\/carrito\/proposal\.md \(EISDIR\)/);
 
   const silent = repository();
   silent.write('openspec/changes/carrito/proposal.md', '## Why\nx\n');
@@ -145,7 +169,7 @@ test('sin repositorio, sin cambio o con archivos rotos lo dice y sale con 0', ()
 
   const plain = repository();
   plain.change('carrito', { request: 'Que recuerde el carrito.\n- P1: «que sume»' });
-  assert.match(plain.status(), /con sus palabras:\n- P1: «que sume»\n- Que recuerde el carrito\.\n/, 'un pedido sin número también se muestra');
+  assert.match(plain.status(), /con sus palabras:\nQue recuerde el carrito\.\n- P1: «que sume»\n/, 'un pedido sin número también se muestra');
 });
 
 test('sin cambio abierto avisa si ya hay código que nadie declaró', () => {
@@ -163,7 +187,7 @@ test('con varios cambios abiertos muestra los que toca la rama', () => {
   repo.git('checkout', '-qb', 'trabajo');
   const untouched = repo.status();
   assert.match(untouched, /^Cambios abiertos: carrito, pagos .*puede ser el trabajo en curso/);
-  assert.match(untouched, /carrito · P1: «que sume»\n- carrito · P2: «que reste»\n- pagos · P1: «que cobre»/);
+  assert.match(untouched, /con sus palabras:\ncarrito:\n- P1: «que sume»\n- P2: «que reste»\npagos:\n- P1: «que cobre»\nAlcance:\ncarrito:\n/);
   assert.doesNotMatch(untouched, /\/goal|No hay ningún cambio que cerrar/);
 
   repo.write('openspec/changes/pagos/tasks.md', '- [ ] cobrar\n');
@@ -177,9 +201,9 @@ test('con varios cambios abiertos muestra los que toca la rama', () => {
   repo.write('src/cart/a.js', 'export const a = 1;\n');
   const both = repo.status();
   assert.match(both, /^Cambios en vuelo: carrito, pagos/);
-  assert.match(both, /carrito · P1: «que sume»[\s\S]*pagos · P1: «que cobre»/);
+  assert.match(both, /carrito:\n- P1: «que sume»[\s\S]*pagos:\n- P1: «que cobre»/);
   assert.match(both, /carrito: P2 no tiene ningún escenario/);
-  assert.match(lastLine(both), /^\/goal «node \S+ gate --cambio carrito --cierre --run» sale con 0 /);
+  assert.match(lastLine(both), /^\/goal «node \S+ gate --cambio carrito --cierre --run» sale con 0,/);
 });
 
 test('con varios cambios sin código todavía dice qué les falta a todos', () => {
@@ -200,19 +224,89 @@ test('si no se pudo comparar lo dice, sin mandar una opción que status no tiene
   repo.git('branch', 'otra');
   repo.change('carrito');
   const text = repo.status('--sesion');
-  assert.match(text, /^Cambio en vuelo: carrito[\s\S]*«que sume»\nAlcance:\n- src\/cart/);
+  assert.match(text, /^Cambio en vuelo: carrito[\s\S]*«que sume»\nAlcance:\n- `src\/cart/);
   assert.match(text, /No pude comparar tu trabajo: No sé cuál es la rama principal/);
   assert.doesNotMatch(text, /--base <rama>/);
 });
 
-test('las decisiones llegan de la más nueva a la más vieja y los ejemplos comentados no', () => {
+// Lo que la persona escribió llega igual: ni se ordena ni se clasifica, porque ahí se pierden o se invierten reglas.
+const DECISIONS = `- Antes de todo: nada de telemetría.
+
+## Vigentes
+
+- Se puede tocar:
+  - \`src/cart\`
+- No tocar nunca:
+  - \`src/pagos\`
+
+    porque lo lleva otra persona
+  * \`migrations\`
+
+### Textos
+
+1. Siempre de usted.
+2) Sin abreviar.
+
+Nunca en rojo:
+
+- precios
+- \`\`\`css
+  # no es un título
+  color: red;
+  \`\`\`
+
+Usamos Postgres.
+
+## Rechazadas
+
+* Redis, <!-- caro --> por ahora.
+`;
+const withoutGaps = (text) => text.replaceAll('<!-- caro -->', '').replace(/\n+/g, '\n');
+
+test('las decisiones llegan tal como están escritas', () => {
   const repo = repository();
-  repo.change('carrito');
-  repo.write('DECISIONES.md', '# Decisiones\r\n\r\nIntroducción.\r\n\r\n## Vigentes\r\n\r\n<!--\r\n- ejemplo\r\n-->\r\n- Postgres.\r\n- Pagos con Stripe,\r\n  porque ya hay cuenta.\r\n\r\n## Rechazadas\r\n\r\n1. Firebase: los datos se quedan en Postgres.\r\n');
+  for (const text of [DECISIONS, `\uFEFF# Decisiones\n\n<!--\n- ejemplo\n-->\n${DECISIONS}`.replaceAll('\n', '\r\n')]) {
+    repo.write('DECISIONES.md', text);
+    const shown = repo.status();
+    assert.ok(shown.includes(`No propongas otra vez lo rechazado:\n${withoutGaps(DECISIONS)}`), shown);
+    assert.doesNotMatch(shown, /ejemplo|# Decisiones/);
+  }
+  // Un título suelto puede ser la regla, y un comentario sin cerrar no se traga lo que sigue.
+  repo.write('DECISIONES.md', '# Decisiones\n\n## Vigentes\n\n### Pagos no se toca\n\n## Rechazadas\n\n<!-- - ejemplo\n- Redis\n');
+  assert.match(repo.status(), /rechazado:\n## Vigentes\n### Pagos no se toca\n## Rechazadas\n<!-- - ejemplo\n- Redis\n$/);
+});
+
+test('el pedido y el alcance llegan con sus límites, sus notas y su código', () => {
+  const repo = repository();
+  const request = 'Para la feria:\n\n- P1: «que exporte así»\n\n```csv\n# nombre,precio\n<!-- fijo -->\n```\n\n### Después\n- P2: «que sume»';
+  const scope = '- `src/cart/**` salvo `src/cart/precios.csv`\n- Fuera: `src/pagos/**`, lo lleva mi hermano\n\n### Tampoco\n\nEl menú.';
+  repo.change('carrito', { request, scope });
+  assert.ok(repo.status().includes(`con sus palabras:\n${withoutGaps(request)}\nAlcance:\n${withoutGaps(scope)}\nFalta:\n`), repo.status());
+
+  // Si no caben todas las rutas, ceden antes que los límites.
+  const routes = Array.from({ length: 90 }, (_, index) => `- \`src/pantalla-${index}/**\``).join('\n');
+  repo.change('carrito', { scope: `${routes}\n${scope}` });
+  const long = repo.status();
+  assert.match(long, /- `src\/pantalla-0\/\*\*`\n[\s\S]*salvo `src\/cart\/precios\.csv`\n- Fuera: `src\/pagos\/\*\*`, lo lleva mi hermano\n### Tampoco\nEl menú\.\n- y \d+ más/);
+});
+
+test('lo que no cabe se quita por bloques enteros, con su título, y se dice', () => {
+  const repo = repository();
+  const blocks = Array.from({ length: 80 }, (_, order) => order + 10).map((index) => (
+    index % 2 ? `- Se puede tocar ${index}:\n  - src/libre-${index}\n  - src/otros-${index}` : `- No tocar nunca ${index}:\n  - src/pagos-${index}\n  - src/datos-${index}`
+  ));
+  repo.write('DECISIONES.md', `## Vigentes\n${blocks.join('\n')}\n\nNunca en rojo:\n${'- una pantalla con un nombre largo\n'.repeat(3)}`);
   const text = repo.status();
-  assert.match(text, /Decisiones y reglas vigentes, la más nueva primero:\n- Pagos con Stripe, porque ya hay cuenta\.\n- Postgres\.\n/);
-  assert.match(text, /no lo propongas otra vez:\n- Firebase: los datos se quedan en Postgres\.\n/);
-  assert.doesNotMatch(text, /ejemplo|no entiendo/);
+  const kept = blocks.filter((block) => text.includes(`${block}\n`));
+  assert.ok(kept.length > 5);
+  const [, body, hidden] = text.match(/## Vigentes\n([\s\S]*)Nunca en rojo:\n(?:- una pantalla.*\n){3}- y (\d+) más: lee DECISIONES\.md completo antes de seguir\.\n/);
+  assert.equal(body, `${kept.join('\n')}\n`, 'ninguna sublista a medias');
+  assert.deepEqual(kept, blocks.slice(-kept.length), 'quedan las más nuevas');
+  assert.equal(kept.length + Number(hidden), 80);
+
+  // Un bloque que no cabe entero deja su primera línea y dice cuánto falta.
+  repo.write('DECISIONES.md', `## Vigentes\n- No tocar nunca:\n${'  - src/una/ruta/bastante/larga\n'.repeat(90)}- Redis\n`);
+  assert.match(repo.status(), /- No tocar nunca:\n {2}\(… y 90 líneas más\)\n- Redis\n- Hay texto cortado: lee DECISIONES\.md completo/);
 });
 
 test('las reglas de la persona salen siempre y son lo último que se recorta', () => {
@@ -227,10 +321,9 @@ test('las reglas de la persona salen siempre y son lo último que se recorta', (
   repo.change('carrito', { request });
   repo.git('add', '-A');
   repo.git('commit', '-qm', 'en main');
-  for (const args of [[], ['--sesion'], ['--json']]) {
+  for (const args of [[], ['--sesion']]) {
     const text = repo.status(...args);
-    if (args[0] === '--json') assert.equal(JSON.parse(text).vigentes.length, 6);
-    else whole(text);
+    whole(text);
     assert.match(text, /y \d+ más: lee openspec\/changes\/carrito\/proposal\.md/);
   }
   repo.change('pagos');
@@ -244,24 +337,18 @@ test('las reglas de la persona salen siempre y son lo último que se recorta', (
   whole(plain.status()); // Ni siquiera hay repositorio.
 });
 
-test('avisa si DECISIONES.md tiene algo que no entiende', () => {
-  const repo = repository();
-  repo.write('DECISIONES.md', '# Decisiones\n\n## Vigentes\n\nUsamos Postgres.\n- Stripe\n\n## Otras\n- Redis\n');
-  assert.match(repo.status(), /- Stripe\nAVISO En DECISIONES\.md hay 2 línea\(s\) que no entiendo/);
-  repo.write('DECISIONES.md', '# Decisiones\n\nUsamos Postgres.\nNo usamos Firebase.\n');
-  assert.match(repo.status(), /hay 2 línea\(s\) que no entiendo/);
-});
-
 test('--sesion deja fuera lo que solo puede hacer la persona', () => {
   const repo = repository();
   repo.change('carrito');
-  mkdirSync(path.join(repo.root, '.project-constructor'));
+  repo.write('.githooks/pre-commit', '');
   assert.match(repo.status(), /El commit no se revisa[\s\S]*\n\/goal /);
   const text = repo.status('--sesion');
   assert.match(text, /«que sume»/);
-  assert.doesNotMatch(text, /\/goal|El commit no se revisa|la persona puede/);
-  const other = spawnSync(process.execPath, [cli, 'gate', '--sesion', '--target', repo.root], { encoding: 'utf8', env });
-  assert.match(other.stderr, /CLI_SESSION_SCOPE/);
+  assert.doesNotMatch(text, /\/goal|la persona puede/);
+  assert.match(text, /\nAVISO El commit no se revisa en esta copia\..* hooks\n/, 'el agente lo dice mientras falte');
+  for (const [error, ...args] of [['CLI_SESSION_SCOPE', 'gate', '--sesion'], ['CLI_JSON_SCOPE', 'status', '--json'], ['CLI_JSON_SCOPE', 'hooks', '--json']]) {
+    assert.match(spawnSync(process.execPath, [cli, ...args, '--target', repo.root], { encoding: 'utf8', env }).stderr, new RegExp(error));
+  }
 });
 
 test('acorta antes de quitar, dice cuánto falta y manda a leer el archivo', () => {
@@ -272,18 +359,18 @@ test('acorta antes de quitar, dice cuánto falta y manda a leer el archivo', () 
   repo.change('carrito', { request: many(14, (index) => `${words} ${index}`), scope });
   const text = repo.status();
   for (let index = 1; index <= 14; index += 1) assert.ok(text.includes(`«${words} ${index}»`), `P${index} llega entero`);
-  assert.match(text, /Alcance:\n- src\/pantalla-0\/\*\*\n[\s\S]*- y \d+ más: lee openspec\/changes\/carrito\/proposal\.md completo antes de seguir\./);
+  assert.match(text, /Alcance:\n- `src\/pantalla-0\/\*\*`\n[\s\S]*- y \d+ más: lee openspec\/changes\/carrito\/proposal\.md completo antes de seguir\./);
   assert.match(lastLine(text), /^\/goal /);
 
   // Una lista larguísima de reglas no echa a los pedidos: pierde las más viejas.
   const decisions = Array.from({ length: 60 }, (_, index) => `- Decisión ${index + 1}, una línea larga que se repite para ocupar espacio.\n`).join('');
   repo.write('DECISIONES.md', `## Vigentes\n${decisions}`);
-  const newest = String.raw`primero:\n- Decisión 60,[\s\S]*y \d+ más: lee DECISIONES\.md completo antes de seguir\.`;
+  const newest = String.raw`- Decisión 60,.*\n[\s\S]*y \d+ más: lee DECISIONES\.md completo antes de seguir\.`;
   assert.match(repo.status('--sesion'), new RegExp(`- P10: [\\s\\S]*${newest}`));
   // Dos listas larguísimas se reparten el mismo espacio.
   repo.write('DECISIONES.md', `## Vigentes\n${decisions}\n## Rechazadas\n${decisions}`);
-  assert.match(repo.status('--sesion'), new RegExp(`- P8: [\\s\\S]*${newest}[\\s\\S]*${newest.replace('primero:', '')}`));
-  repo.write('DECISIONES.md', '## Vigentes\n');
+  assert.match(repo.status('--sesion'), /- P8: [\s\S]*## Vigentes\n[\s\S]*- Decisión 60,[\s\S]*## Rechazadas\n[\s\S]*- Decisión 60,.*\n- y \d+ más: lee DECISIONES\.md completo/);
+  repo.write('DECISIONES.md', '# Decisiones\n');
 
   // Cada pedido largo se corta por el medio: el final suele traer el límite.
   repo.change('carrito', { request: many(12, (index) => `sección ${index} ${'con un texto largo '.repeat(12)}y NO toques el ${index}`) });
@@ -297,7 +384,6 @@ test('acorta antes de quitar, dice cuánto falta y manda a leer el archivo', () 
   const shown = huge.match(/^- P\d+: /gm).length;
   assert.ok(huge.includes(`y ${70 - shown} más: lee openspec/changes/carrito/proposal.md completo antes de seguir.`), huge);
   assert.match(lastLine(huge), /^\/goal /);
-  assert.equal(JSON.parse(repo.status('--json')).command, 'status');
 
   // El peor caso: todo es largo y cada letra ocupa cuatro bytes. `status` comprueba el tope.
   const wide = '🛒'.repeat(400);
@@ -305,5 +391,4 @@ test('acorta antes de quitar, dice cuánto falta y manda a leer el archivo', () 
   rmSync(path.join(repo.root, 'openspec/changes/carrito'), { recursive: true });
   repo.write('DECISIONES.md', `## Vigentes\n- ${wide}\n\n## Rechazadas\n- ${wide}\n`);
   repo.status();
-  repo.status('--json');
 });
