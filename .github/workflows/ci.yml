@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# A newer commit of a pull request cancels its previous run. Each run of main has its own group: in a shared one,
+# GitHub also drops a waiting run when another arrives, even with cancel-in-progress off.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   matrix:
     name: CI / ${{ matrix.os }} / Node ${{ matrix.node }}
