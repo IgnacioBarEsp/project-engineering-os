@@ -205,14 +205,16 @@ tipos o `build`, ni lo que esté en `node_modules` o `fixtures`.
 
 - Sale como `test (site)`. El límite de `minutos` es por comando.
 - **La prueba que cita un cambio** tiene que correr en su paquete: el `package.json` más cercano hacia arriba que tenga
-  nombre o comandos. Corre aunque el cambio no toque esa carpeta. Si ahí no hay un `test` de verdad, falla y da la línea
-  que falta, aunque la raíz tenga el suyo: no sabe si ese la incluye.
+  nombre o comandos. Corre aunque el cambio no toque esa carpeta. Si ahí solo hay `test:unit` o un `test` que no comprueba
+  nada, falla y da la línea que falta, aunque la raíz tenga el suyo.
+- Si ese paquete no tiene ningún comando de pruebas, como en un monorepo con vitest o jest en la raíz, vale el `test` de la
+  raíz. No sabe si ese incluye la prueba citada.
 - **La CI sembrada** instala la raíz y cada subcarpeta con su propio lock en Git, salvo en `node_modules` y `fixtures`. Si tu
   proyecto es anterior, agrégalo al paso «Instalar»: `npm ci --prefix site`.
 - Si el `test` de la raíz ya nombra esa carpeta, como `npm test --prefix site`, no se repite. Con `--workspaces`,
-  `pnpm -r`, turbo, `yarn workspace` o `cd site`, sí se repiten: no sabe qué carpetas recorren.
-- Si esas pruebas necesitan algo que solo prepara un comando propio de la raíz, como `node correr.mjs` con una base de
-  datos, no lo sabe y fallan al correr solas: haz que la carpeta prepare lo suyo.
+  `pnpm -r`, turbo, `yarn workspace` o `cd site`, corren dos veces: no sabe qué carpetas recorren.
+- Si un comando propio de la raíz prepara lo que esas pruebas necesitan, como `DATABASE_URL` o docker, el paquete que
+  cambió corre también suelto y puede fallar por eso: haz que la carpeta prepare lo suyo.
 
 `.project-os/gate.json` guarda el límite (`lineas`), los minutos por comando (`minutos`), tus rutas sensibles
 (`sensible`), las que solo lo parecen por su nombre (`noSensible`) y, si no se llama `main` o `master`, tu rama
@@ -222,9 +224,10 @@ mayor, no ve sus cambios y lo avisa.
 
 **Lo que no puede ver:** un alcance escrito después de programar, una prueba que pasa sin comprobar nada útil (avisa
 si no ve ninguna comprobación), si tu comando `test` incluye de verdad la prueba citada, si la raíz corre todas las de una
-carpeta que nombra, un `package.json` dentro de `docs/`, un pedido que nadie anotó, un archivo sensible con nombre
-inocente o código que hace otra cosa. Si un pedido se marca como descartado o una prueba como manual, en el commit y en
-la CI solo avisa. Por eso no reemplaza la revisión.
+carpeta, una web dentro de `docs/`, que cuenta como documentación, un pedido que nadie anotó, un archivo sensible con
+nombre inocente o código que hace otra cosa. Si alguien falsea a propósito `.project-constructor/state.json`, puede
+esconder un archivo prohibido o sensible: solo sale «CONTROL MODIFICADO». Si un pedido se marca como descartado o una
+prueba como manual, en el commit y en la CI solo avisa. Por eso no reemplaza la revisión.
 
 ## Estado y hooks
 

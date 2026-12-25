@@ -60,7 +60,7 @@ The gate SHALL forbid the paths of a line in `## Alcance` that starts with an or
 
 ### Requirement: Existing tests are run or named, never denied
 
-With `--run`, the gate SHALL also run the `test` script of every versioned or new `package.json` below the root whose folder has a changed file other than a document or holds a cited test, unless the root `test` already runs that folder by name. It SHALL NOT run scripts of any other folder. A cited test SHALL belong to the deepest package that contains it. When that package has no `test`, only `test:<name>`, or one that checks nothing or hides failures, the gate SHALL fail, whatever the root runs, and SHALL give the line that is missing. For a touched package without a cited test it SHALL warn. It SHALL say that the project has no automated tests only when no `package.json` has them. The seeded CI SHALL install every folder that has its own versioned lock.
+With `--run`, the gate SHALL also run the `test` script of every versioned or new `package.json` below the root whose folder has a changed file other than a document or holds a cited test, unless the root `test` already runs that folder by name. It SHALL NOT run scripts of any other folder. A cited test SHALL belong to the deepest package that contains it. When that package has only `test:<name>`, or a `test` that checks nothing or hides failures, the gate SHALL fail, whatever the root runs, and SHALL give the line that is missing. When it has no test command at all, the root `test` SHALL stand for it, and the gate SHALL fail only if the root has no real one. For a touched package without a cited test it SHALL warn. It SHALL say that the project has no automated tests only when no `package.json` has them. The seeded CI SHALL install every folder that has its own versioned lock.
 
 #### Scenario: The web lives in a subfolder (P1)
 - **WHEN** the root has no `test`, `site/package.json` has one and a file of `site` changed
@@ -71,8 +71,8 @@ With `--run`, the gate SHALL also run the `test` script of every versioned or ne
 
 #### Scenario: No command runs the tests (P2)
 - **WHEN** the cited test is in `site`, whose `package.json` has `test:unit` and no `test`, and the root has a green `test`
-- **THEN** the gate fails, names that file and gives the exact line to add
-- **PRUEBA** `test/gate.test.mjs` :: la prueba citada corre en su paquete, o no pasa: tenga o no «test» la raíz, y aunque el cambio no lo toque
+- **THEN** the gate fails, names that file and gives the exact line to add; if `site` has no test command at all, the root `test` decides
+- **PRUEBA** `test/gate.test.mjs` :: la prueba citada corre en su paquete, o no pasa; si ahí no hay ningún comando de pruebas, vale el de la raíz
 - **PRUEBA** `test/gate.test.mjs` :: si hay pruebas y ningún comando las corre, dice la línea que falta en vez de negarlas
 
 ### Requirement: Dropping a sensitive area is seen by the person

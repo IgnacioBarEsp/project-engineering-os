@@ -591,8 +591,8 @@ const runsFolder = (script, folder, manifest) => checksForReal(script) && !/[;|&
 });
 
 // La raíz y cada subcarpeta con su propio `package.json`, de fuera hacia dentro. `runs`: un comando, suyo o de la raíz, corre sus
-// pruebas de verdad; si no, `gap` dice qué hay en su lugar. Sin `speaks`, ahí nadie habló de pruebas. Uno sin nombre ni
-// comandos solo dice cómo leer esa carpeta.
+// pruebas de verdad; si no, `gap` dice qué hay en su lugar. Sin `speaks`, ahí nadie habló de pruebas: vale el de la raíz si es de
+// verdad, sin saber si las incluye. Uno sin nombre ni comandos solo dice cómo leer esa carpeta.
 function findProjects(repository, files) {
   const changed = files.flatMap(({ file, previous }) => [file, previous ?? file]);
   const code = changed.filter((file) => !NOT_CODE.some((pattern) => pattern.test(file)));
@@ -603,9 +603,9 @@ function findProjects(repository, files) {
   return [...texts].flatMap(([file, text]) => {
     const [folder, manifest] = [file.slice(0, -'/package.json'.length), parseManifest(text)];
     if (folder && !manifest.name && !manifest.scripts) return [];
-    const test = command(manifest, 'test');
-    const others = Object.keys(manifest.scripts ?? {}).filter((name) => /^test:(?!.*watch)/.test(name));
-    const byRoot = folder !== '' && runsFolder(main, folder, manifest);
+    const [test, named] = [command(manifest, 'test'), Object.keys(manifest.scripts ?? {}).filter((name) => name.startsWith('test:'))];
+    const others = named.filter((name) => !name.includes('watch'));
+    const byRoot = folder !== '' && (runsFolder(main, folder, manifest) || (test === undefined && named.length === 0 && checksForReal(main)));
     const runs = byRoot || checksForReal(test);
     const gap = test !== undefined
       ? { action: 'pon el que corre las pruebas de verdad. Si no hay pruebas, quítalo y dilo.', code: 'GATE_TEST_HOLLOW', firm: folder === '' || hidesFailure(test), text: `el comando «test» de ${file} ${checksNothing(test) ? 'no comprueba nada' : 'esconde los fallos'}: «${test}»` }

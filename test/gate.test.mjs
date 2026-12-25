@@ -906,7 +906,7 @@ test('si hay pruebas y ningún comando las corre, dice la línea que falta en ve
   expect(await other.gate({ run: true }), 'PASA', /AVISO Lo que cambió no tiene pruebas automáticas\. No inventes una/);
 });
 
-test('la prueba citada corre en su paquete, o no pasa: tenga o no «test» la raíz, y aunque el cambio no lo toque', async () => {
+test('la prueba citada corre en su paquete, o no pasa; si ahí no hay ningún comando de pruebas, vale el de la raíz', async () => {
   const CITED = 'site/test/cart.test.js';
   const cart = (value) => `const test = require('node:test');\ntest('suma dos productos', () => { require('node:assert').equal(1 + 1, ${value}); });\n`;
   const start = (own, { file = CITED, root = { test: GREEN }, value = 3, touch = 'site/a.js' } = {}) => {
@@ -926,7 +926,8 @@ test('la prueba citada corre en su paquete, o no pasa: tenga o no «test» la ra
     [{ site: { 'test:unit': 'node --test' } }, {}, ['test'], /No corrí site\/test\/cart\.test\.js: site\/package\.json tiene «test:unit», pero no «test»\.\n +Qué hacer: agrega en "scripts" de site\/package\.json: "test": "npm run test:unit"\./],
     [{ site: { test: 'echo ok' } }, {}, ['test'], /No corrí site\/test\/cart\.test\.js: el comando «test» de site\/package\.json no comprueba nada: «echo ok»/],
     [{ 'packages/a': { test: GREEN }, 'packages/b': { 'test:unit': 'node --test' } }, { file: 'packages/b/cart.test.js', root: {}, touch: 'packages/a/x.js' }, ['test (packages/a)'], /No corrí packages\/b\/cart\.test\.js: packages\/b\/package\.json tiene «test:unit»/],
-    [{ site: {} }, {}, ['test'], /No corrí site\/test\/cart\.test\.js: site\/package\.json no tiene «test»\.\n +Qué hacer: agrega en "scripts" de site\/package\.json: "test": "…"/],
+    [{ site: { 'test:watch': 'node --test --watch' } }, {}, ['test'], /No corrí site\/test\/cart\.test\.js: site\/package\.json no tiene «test»/],
+    [{ site: {} }, { root: {} }, [], /No corrí site\/test\/cart\.test\.js: site\/package\.json no tiene «test»\.\n +Qué hacer: agrega en "scripts" de site\/package\.json: "test": "…"/],
     // Aunque la citada corra: el comando de la raíz no vale, o el del paquete tocado esconde sus fallos.
     [{ site: { test: 'node --test' } }, { root: { test: 'echo ok' }, value: 2 }, ['test (site)'], /No corrí las pruebas de la raíz: el comando «test» de package\.json no comprueba nada: «echo ok»/],
     [{ site: { test: 'node --test || true' } }, { file: 'test/cart.test.js', value: 2 }, ['test'], /No corrí las pruebas de site: el comando «test» de site\/package\.json esconde los fallos/],
@@ -948,6 +949,16 @@ test('la prueba citada corre en su paquete, o no pasa: tenga o no «test» la ra
   expect(marked, 'PASA', /corrió: test ·/);
   assert.doesNotMatch(marked.text, /No corrí/);
   expect(await start({ site: null }, { root: {} }).gate(all), 'FALLA', /No corrí site\/test\/cart\.test\.js: package\.json no tiene «test»/);
+  // Sin ningún comando de pruebas en el paquete, como en un monorepo con vitest en la raíz, vale el de la raíz si es de verdad.
+  for (const own of [{}, { build: GREEN }, { test: 'echo "Error: no test specified" && exit 1' }]) {
+    const rooted = (value) => start({ site: own }, { root: { test: `node --test ${CITED}` }, value }).gate(all);
+    const [green, red] = [await rooted(2), await rooted(3)];
+    expect(green, 'PASA', /corrió: test ·/);
+    assert.doesNotMatch(green.text, /No corrí/);
+    expect(red, 'FALLA', /FALLA npm run test terminó con 1/, /suma dos productos/);
+    assert.equal(red.fallas.length, 1, red.text);
+  }
+  expect(await start({ site: {} }, { root: { test: 'echo ok' } }).gate(all), 'FALLA', /No corrí site\/test\/cart\.test\.js: site\/package\.json no tiene «test»/);
   // Si la raíz nombra la carpeta, ya las corre.
   expect(await start({ site: { 'test:unit': 'node --test' } }, { root: { test: 'npm run test:unit --prefix site' }, value: 2 }).gate(all), 'PASA', /corrió: test ·/);
   // El paquete de una prueba es el más cercano, aunque haya otro por encima.
