@@ -169,8 +169,10 @@ describe('El paquete', { concurrency: true }, () => {
     test('3a instalar una dependencia y editar el README no da falsa alarma', async () => {
       await ok(web.npm('install', '--no-audit', 'clsx'));
       await web.add('README.md', 'hola\n');
-      await ok(web.peos('sync', '--check'));
-      await ok(web.peos('upgrade', '--check'));
+      for (const command of ['sync', 'upgrade']) {
+        const { all, code } = await web.peos(command, '--check');
+        assert.equal(code, 0, all);
+      }
       await ok(web.commit());
     });
 
