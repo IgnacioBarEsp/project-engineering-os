@@ -154,7 +154,8 @@ Una `huella` igual dos veces en `--json` significa que no avanzó; no depende de
 
 **Qué cubre un cambio.** Las rutas de su `## Alcance`, si tiene al menos un pedido y un escenario nuevo con
 título, y si tu trabajo actualizó algo en su carpeta. Un cambio viejo que nadie tocó no cubre código nuevo. Al
-copiar un requisito ya publicado, solo piden prueba los escenarios nuevos o distintos. Si un cambio solo quita
+copiar un requisito ya publicado, solo piden prueba los escenarios nuevos o distintos; no cambies el título de los
+demás ni les pongas `(P1)`, porque OpenSpec los reconoce por él y no archivaría. Si un cambio solo quita
 algo, nombra el pedido (`P1`) bajo el requisito de `## REMOVED Requirements`.
 
 **Qué es sensible.** Se decide por palabras del nombre del archivo, no por lo que hace: `auth`, `login`,

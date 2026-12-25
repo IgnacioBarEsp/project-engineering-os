@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { resolvePinnedOpenSpec } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { EXIT_CODES } from './constants.mjs';
@@ -286,6 +286,10 @@ function reviewScenarios(documents) {
     : pass('change.scenarios', 'Cada escenario dice qué pasa y qué se espera.');
 }
 
+// `validate` no compara con lo publicado; el archivo sí. Lo calcula el mismo OpenSpec, sin escribir.
+const REHEARSAL = `const { applySpecs } = await import(process.argv[1]);
+await applySpecs(process.cwd(), process.argv[2], { dryRun: true, silent: true }).catch(({ message }) => { console.error(message); process.exitCode = 1; });`;
+
 async function reviewOpenSpec(change, { root, runner }) {
   let binary;
   try {
@@ -294,9 +298,18 @@ async function reviewOpenSpec(change, { root, runner }) {
     return fail('change.openspec', error.message, 'Ejecuta npm ci --ignore-scripts y repite.');
   }
   const result = await runner(process.execPath, [binary, 'validate', change, '--strict', '--no-interactive'], { cwd: root });
-  return result.status === 0
-    ? pass('change.openspec', 'OpenSpec estricto acepta el cambio.')
-    : fail('change.openspec', 'OpenSpec estricto rechaza el cambio.', 'Corrige lo que indica y repite.', { salida: lastLines(result) });
+  if (result.status !== 0) return fail('change.openspec', 'OpenSpec estricto rechaza el cambio.', 'Corrige lo que indica y repite.', { salida: lastLines(result) });
+  const specs = pathToFileURL(path.resolve(path.dirname(binary), '../dist/core/specs-apply.js')).href;
+  const archive = await runner(process.execPath, ['--input-type=module', '-e', REHEARSAL, specs, change], { cwd: root });
+  if (archive.status === 0) return pass('change.openspec', 'OpenSpec estricto acepta el cambio y podrá archivarlo.');
+  const salida = lastLines(archive);
+  // Lo mismo pasa si alguien ya llevó las specs del cambio a openspec/specs.
+  if (/(?:ADDED|REMOVED|RENAMED) failed/.test(salida.join('\n'))) {
+    return warn('change.synced', `OpenSpec no podrá archivar el cambio tal como está: ${salida.join(' ')}`, 'Si ya sincronizaste sus specs, archiva con --skip-specs. Si no, corrige lo que indica.');
+  }
+  return fail('change.openspec', 'OpenSpec no podrá archivar el cambio.', /not present in the modified block/.test(salida.join('\n'))
+    ? 'Copia esos escenarios con el mismo título que en openspec/specs, sin (P1), y pon el pedido en un escenario nuevo. Si alguno ya no vale, quita el requisito en «## REMOVED Requirements» y agrega otro con otro nombre.'
+    : 'Corrige lo que indica y repite.', { salida });
 }
 
 function reviewDesign(design, scope, { files, sensible }) {
@@ -369,7 +382,7 @@ async function archiveReport({ change, root, runLocal, runner }) {
   }
 
   // Las pruebas pueden tardar: solo corren si lo demás ya está bien.
-  const run = results.every(({ status }) => status === 'PASS');
+  const run = results.every(({ status }) => status !== 'FAIL');
   const gate = await runGate({ base: work?.start ?? null, changeId: change, run, targetRoot: root });
   const findings = [...gate.fallas, ...gate.avisos].map((finding) => reviewFinding(finding, { pending: work?.pending ?? [], root }));
   results.push(...findings);
@@ -381,7 +394,7 @@ async function archiveReport({ change, root, runLocal, runner }) {
     results.push(warn(
       'change.former-format',
       'readiness.json, TLDR.md y brownfield-baseline.md son del formato anterior y ya no cuentan.',
-      'Si falta algo, añade a proposal.md «## Pedido» y «## Alcance», y a cada escenario su pedido en el título, como (P1), y una línea PRUEBA.',
+      'Si falta algo, añade a proposal.md «## Pedido» y «## Alcance», y a cada escenario nuevo su pedido en el título, como (P1), y una línea PRUEBA.',
     ));
   }
   return results;

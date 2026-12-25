@@ -13,12 +13,13 @@ Refs [#260](https://github.com/IgnacioBarEsp/project-engineering-os/issues/260),
 ## Alcance
 
 - `src/readiness.mjs`, `test/readiness.test.mjs`
-- `blueprint/core/docs/engineering/SDD_WORKFLOW.md`, `docs/CLI_GUIDE.md`, `CHANGELOG.md`
+- `blueprint/core/docs/engineering/SDD_WORKFLOW.md`, `blueprint/core/openspec/config.yaml`, `docs/CLI_GUIDE.md`, `CHANGELOG.md`
 
 ## What Changes
 
 - Al cerrar, después de `validate --strict`, el OpenSpec fijado calcula el archivo sin escribirlo. Si lo rechaza, el cierre falla antes de correr las pruebas.
 - Cuando la causa es un título cambiado, dice qué hacer.
+- La regla que lee el agente (`openspec/config.yaml` sembrado) pide el pedido solo en los escenarios nuevos.
 - Si la causa puede ser que alguien ya sincronizó las specs, avisa y no falla.
 
 ## Qué no

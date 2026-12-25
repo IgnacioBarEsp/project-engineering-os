@@ -1,5 +1,5 @@
-- [ ] 1.1 Pruebas que fallan primero, con el OpenSpec real.
-- [ ] 1.2 Ensayo del archivo en `src/readiness.mjs`.
-- [ ] 1.3 Una frase en la guía sembrada y en la de la CLI; changelog.
+- [x] 1.1 Pruebas que fallan primero, con el OpenSpec real.
+- [x] 1.2 Ensayo del archivo en `src/readiness.mjs`.
+- [x] 1.3 Una frase en la guía sembrada y en la de la CLI; changelog.
 - [ ] 1.4 Mutaciones, suite completa, comprobaciones del repositorio y fixture.
 - [ ] 1.5 Revisión en contexto limpio.
