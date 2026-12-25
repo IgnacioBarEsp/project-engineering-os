@@ -2,8 +2,8 @@
 
 ### Requirement: Un comando documentado se copia y funciona
 Los bloques de comandos de los documentos SHALL usar una forma que exista en la terminal de quien los copia.
-`check:docs` SHALL fallar en cualquier línea que pida `project-os` con `npx`, `bunx`, `dlx` o `exec`, con o sin versión:
-ese nombre no pertenece a este proyecto en npm. También SHALL fallar si se manda ejecutar `project-os …` a secas, que solo
+`check:docs` SHALL fallar en cualquier línea que pida `project-os` con `npx`, `bunx`, `dlx`, `exec`, `install` o `add`, con
+o sin versión: ese nombre no pertenece a este proyecto en npm. También SHALL fallar si se manda ejecutar `project-os …` a secas, que solo
 existe dentro de `npm run`, en dos sitios: un bloque con valla, y código en línea tras «ejecuta», «repite», «usa», «run»
 o «with». Con otro verbo se toma por un nombre. No mira bloques sangrados sin valla ni HTML, ni `project-os` sin argumentos.
 
