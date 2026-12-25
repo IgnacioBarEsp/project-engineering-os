@@ -409,7 +409,7 @@ function humanPlan(result) {
     lines.push(`Transacción: ${result.transaction.transactionId}`);
   }
   const kept = (result.plan?.operations ?? []).filter(({ operation }) => operation === 'adopt').map(({ target }) => target);
-  if (kept.length > 0) lines.push(`Se conserva lo tuyo, sin cambios: ${kept.join(', ')}. Lo que PEOS necesite ahí lo suma \`${CLI} hooks\`.`);
+  if (kept.length > 0) lines.push(`Se conserva lo tuyo, sin cambios: ${kept.join(', ')}. Si alguno es de hooks, \`${CLI} hooks\` le suma lo de PEOS.`);
   if (result.command === 'bootstrap' && result.mutationPerformed) lines.push(nextSteps('npm ci', 'npm run'));
   return `${lines.join('\n')}\n`;
 }

@@ -6,6 +6,8 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { statusText } from '../blueprint/core/project-constructor/status-text.mjs';
+
 const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'project-os.mjs');
 const workspace = mkdtempSync(path.join(tmpdir(), 'project-os-status-'));
 after(() => rmSync(workspace, { force: true, maxRetries: 3, recursive: true }));
@@ -215,7 +217,7 @@ test('avisa si PEOS está en una subcarpeta que la compuerta no lee', () => {
 test('el pedido llega con los renglones de la persona y lo que no se ve no llega', () => {
   const repo = repository();
   repo.change('carrito', {
-    request: '- P1: «que sume\r\n  y que avise\r\n  si falta stock»\r\n- P2: «que \u001b[31mre\u202Ecu\u200Berde\u{E0041}\u{E0100}\uFE0F\u3164»\n- P3: «familia 👩🏽‍💻 ❤️ y a\u200Db»',
+    request: '- P1: «que sume\r\n  y que avise\r\n  si falta stock»\r\n- P2: «que \u001b[31mre\u202Ecu\u200Berde\u{E0041}\u{E0100}\uFE0F\u3164\uFFF9»\n- P3: «familia 👩🏽‍💻 ❤️ y a\u200Db»',
   });
   assert.match(repo.status(), /- P1: «que sume\n {2}y que avise\n {2}si falta stock»\n- P2: «que {2}\[31mrecuerde»\n- P3: «familia 👩🏽‍💻 ❤️ y ab»\n/u);
 });
@@ -232,10 +234,13 @@ test('un nombre de carpeta raro no entra en ninguna orden', () => {
 });
 
 test('sin repositorio, sin cambio o con archivos rotos lo dice y sale con 0', () => {
-  assert.match(folder().status(), /No puedo leer un repositorio de Git/);
+  const outside = folder();
+  outside.change('carrito');
+  assert.match(outside.status(), /No puedo leer un repositorio de Git[\s\S]*«que sume»/);
 
   const empty = repository();
   empty.write('DECISIONES.md', '# Decisiones\n');
+  empty.write('openspec/changes/archive/2026-01-01-viejo/proposal.md', '## Pedido\n- P1: «viejo»\n');
   const none = empty.status();
   assert.equal(none, 'No hay ningún cambio abierto.\n');
 
@@ -355,6 +360,8 @@ test('las decisiones llegan tal como están escritas', () => {
   // Un título suelto puede ser la regla, y un comentario sin cerrar no se traga lo que sigue.
   repo.write('DECISIONES.md', '# Decisiones\n\n## Vigentes\n\n### Pagos no se toca\n\n## Rechazadas\n\n<!-- - ejemplo\n- Redis\n');
   assert.match(repo.status(), /rechazado:\n## Vigentes\n### Pagos no se toca\n## Rechazadas\n<!-- - ejemplo\n- Redis\n$/);
+  repo.write('DECISIONES.md', '## Vigentes\n```\n- Redis\n<!-- sin cerrar el código -->');
+  assert.match(repo.status(), /```\n- Redis\n/);
 });
 
 test('el pedido y el alcance llegan con sus límites, sus notas y su código', () => {
@@ -388,6 +395,31 @@ test('lo que no cabe se quita por bloques enteros, con su título, y se dice', (
   // Un bloque que no cabe entero deja su primera línea y dice cuánto falta.
   repo.write('DECISIONES.md', `## Vigentes\n- No tocar nunca:\n${'  - src/una/ruta/bastante/larga\n'.repeat(90)}- Redis\n`);
   assert.match(repo.status(), /- No tocar nunca:\n {2}\(… y 90 líneas más\)\n- Redis\n- Hay texto cortado: lee DECISIONES\.md completo/);
+
+  // Da igual cómo separe la persona sus reglas: cada una es un bloque, y conserva la línea que las presenta.
+  for (const [before, between] of [['- ', '\n'], ['1. ', '\n'], ['', '\n\n']]) {
+    const rules = Array.from({ length: 90 }, (_, index) => `${before}Regla ${index + 1} con un texto que ocupa lo suyo.`);
+    repo.write('DECISIONES.md', `## Vigentes\n${before ? 'No tocar nunca, aunque lo pida otra persona del equipo:\n\n' : ''}${rules.join(between)}\n`);
+    const shown = repo.status();
+    assert.match(shown, before ? /\n## Vigentes\nNo tocar nunca, aunque .* del equipo:\n(?:- |1\. )Regla [4-8]\d / : /\n## Vigentes\nRegla [4-8]\d /);
+    assert.match(shown, /Regla 90 con un texto que ocupa lo suyo\.\n- y \d+ más: lee DECISIONES/);
+  }
+
+  // Resumir un bloque corto no ahorra casi nada: o cabe entero o no sale.
+  for (let length = 1500; length < 2000; length += 10) {
+    repo.write('DECISIONES.md', `## Vigentes\n- ${'y'.repeat(2000)}\n- No tocar nunca lo que lleva mi hermano:\n  - src/una/ruta/bastante/larga/de/pagos\n  - src/otra/ruta/bastante/larga/de/datos\n- ${'x'.repeat(length)}\n`);
+    const shown = statusText(repo.root, { estado: 'x' });
+    assert.ok(Buffer.byteLength(shown) <= 2048);
+    assert.doesNotMatch(shown, /líneas más/);
+  }
+
+  // De cada pedido se ve al menos el principio antes que ninguno entero.
+  const detail = '  - con un detalle que también importa bastante\n'.repeat(9);
+  repo.change('carrito', { request: Array.from({ length: 11 }, (_, index) => `- P${index + 1}: «pedido ${index + 1}»\n${index === 4 ? '  - corto\n  - y claro\n' : detail}`).join('') });
+  const requests = repo.status('--sesion');
+  for (let index = 1; index <= 11; index += 1) assert.ok(requests.includes(`- P${index}: «pedido ${index}»\n`), requests);
+  assert.match(requests, /- P5: «pedido 5»\n {2}- corto\n {2}- y claro\n/);
+  assert.match(requests, /- P11: «pedido 11»\n {2}\(… y 9 líneas más\)\n- Hay texto cortado: lee openspec/);
 });
 
 test('las reglas de la persona salen siempre y son lo último que se recorta', () => {
@@ -470,6 +502,8 @@ test('acorta antes de quitar, dice cuánto falta y manda a leer el archivo', () 
   const wide = '🛒'.repeat(400);
   repo.change('x'.repeat(64), { request: `- P1: «${wide}»`, scope: `- \`src/${wide}/**\`` });
   rmSync(path.join(repo.root, 'openspec/changes/carrito'), { recursive: true });
-  repo.write('DECISIONES.md', `## Vigentes\n- ${wide}\n\n## Rechazadas\n- ${wide}\n`);
-  repo.status();
+  for (const letters of [300, 400]) {
+    repo.write('DECISIONES.md', `## Vigentes\n- ${'🛒'.repeat(letters)}\n\n## Rechazadas\n- ${'🛒'.repeat(letters)}\n`);
+    repo.status();
+  }
 });

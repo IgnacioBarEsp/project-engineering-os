@@ -36,8 +36,7 @@ const FENCED_OR_COMMENT = new RegExp(`${FENCE.source}[\\s\\S]*?(?:^[ \\t]*\\1[\`
 // Un bloque es lo que no se puede separar sin cambiarle el sentido: una viñeta con su sublista, un párrafo o un trozo de
 // código. `titles` es bajo qué está: sus títulos y, si la lista viene presentada («No tocar nunca:»), esa línea.
 function parse(markdown) {
-  const text = markdown.replaceAll('\r\n', '\n')
-    .replace(FENCED_OR_COMMENT, (all, fence) => (fence || !all.endsWith('-->') ? all : ''));
+  const text = markdown.replace(FENCED_OR_COMMENT, (all, fence) => (fence || !all.endsWith('-->') ? all : ''));
   const found = [];
   let [block, fence, gap, titles] = [null, null, false, []];
   const open = (level, lines) => {

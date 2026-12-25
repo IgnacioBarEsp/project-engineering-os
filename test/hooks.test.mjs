@@ -488,6 +488,11 @@ test('deshacer la instalación devuelve los hooks de Git', () => {
   assert.equal(git(root, ['config', '--local', '--get', 'core.hooksPath']).out, '');
 
   // Con otra carpeta, o con hooks propios ahí, no se toca.
+  const { out: again } = peos(root, 'bootstrap');
+  assert.equal(peos(root, 'hooks').code, 0);
+  writeFileSync(path.join(root, '.githooks/commit-msg'), '#!/bin/sh\n');
+  assert.equal(peos(root, 'rollback', '--transaction', again.match(/Transacción: (\S+)/)[1]).code, 0);
+  assert.equal(git(root, ['config', '--local', '--get', 'core.hooksPath']).out.trim(), '.githooks');
   const repo = project();
   repo.git('config', 'core.hooksPath', 'mis-hooks');
   assert.doesNotMatch(peos(repo.root, 'rollback', '--transaction', repo.json('.project-constructor/state.json').lastTransaction).out, /Git vuelve/);
