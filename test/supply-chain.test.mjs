@@ -25,7 +25,7 @@ import {
 import { productionPackages, renderNotices } from '../apps/companion/scripts/notices.mjs';
 import { compareReleaseDirectories } from '../scripts/compare-release.mjs';
 import { assertStableReleaseVersion, nonCanonicalEolEntries, sha256 } from '../scripts/release-lib.mjs';
-import { checkReleaseWorkflow, checkPinnedClient } from '../scripts/release-workflow-policy.mjs';
+import { checkAcceptanceJob, checkReleaseWorkflow, checkPinnedClient } from '../scripts/release-workflow-policy.mjs';
 import { verifyRelease } from '../scripts/verify-release.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -477,6 +477,22 @@ test('release comparison accepts only identical canonical assets', async () => {
     compareReleaseDirectories(expected.root, malformed.root),
     /nombre de tarball inválido/,
   );
+});
+
+test('CI / required exige la prueba de aceptación en Windows y Linux', async () => {
+  const workflow = (await readFile(path.join(packageRoot, '.github/workflows/ci.yml'), 'utf8')).replaceAll('\r\n', '\n');
+  assert.deepEqual(checkAcceptanceJob(workflow), []);
+  for (const [text, replacement] of [
+    ['        run: npm run acceptance\n', '        run: npm run acceptance || true\n'],
+    ['        run: npm run acceptance\n', ''],
+    ['        os: [ubuntu-latest, windows-latest]\n', '        os: [ubuntu-latest]\n'],
+    ['  acceptance:\n', '  acceptance:\n    if: false\n'],
+    ['needs: [matrix, acceptance, ', 'needs: [matrix, '],
+    ['test "$ACCEPTANCE_RESULT" = "success"', 'test "$ACCEPTANCE_RESULT" != "failure"'],
+  ]) {
+    assert.ok(workflow.includes(text), text);
+    assert.equal(checkAcceptanceJob(workflow.replace(text, replacement)).length, 1, `${text} → ${replacement}`);
+  }
 });
 
 test('release workflow policy preserves delayed approval recovery', async () => {

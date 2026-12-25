@@ -8,7 +8,8 @@ cambios al runtime mediante pull request.
 1. Busca un issue equivalente.
 2. Para cambios no triviales, acuerda en el issue pedido, alcance, criterios y qué no.
 3. Crea una rama desde `main`.
-4. Ejecuta `npm ci` y `npm run check`.
+4. Ejecuta `npm ci` y `npm run check`. Si cambia lo que recibe un proyecto, también `npm run acceptance`: usa el
+   registro de npm y tarda cerca de un minuto.
 5. Si cambia comportamiento, actualiza specs OpenSpec y añade casos negativos.
 6. Abre un PR con evidencia, licencias afectadas y los hallazgos que quedaron como deuda.
 
