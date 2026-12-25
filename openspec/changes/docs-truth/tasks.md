@@ -1,5 +1,5 @@
 - [x] 1.1 Reproducir cada fallo antes de cambiar el texto.
 - [x] 1.2 Pruebas que fallan primero: comando a secas y contrato de las dos copias.
 - [x] 1.3 Corregir documentos y copias sembradas; changelog.
-- [ ] 1.4 Ejecutar cada comando escrito en una carpeta temporal, con una 1.1.0 simulada.
+- [x] 1.4 Ejecutar cada comando escrito en una carpeta temporal, con una 1.1.0 simulada.
 - [ ] 1.5 Mutaciones, suite completa y comprobaciones del repositorio.
