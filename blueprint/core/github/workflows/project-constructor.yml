@@ -45,6 +45,8 @@ jobs:
       OPENSPEC_TELEMETRY: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Which specs are older than PEOS is in the history.
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: ${{ matrix.node }}
@@ -54,7 +56,8 @@ jobs:
       - run: npm run project-os:opsx:check
       - run: npm run project-os:doctor:json
       - run: npm run debt:check
-      - run: npm run openspec:validate
+      # Only the changes: opsx:check already covers the Purpose of the published specs, and the older ones may lack it.
+      - run: node .project-constructor/openspec.mjs validate --changes --strict --no-interactive
 
   signal-contract:
     name: Advisory signal contract
