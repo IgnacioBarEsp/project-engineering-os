@@ -22,6 +22,14 @@
 - Los proyectos nuevos reciben `cross-spawn` 7.1.2 mediante `overrides`: OpenSpec 1.6.0 fija 7.0.6, que tiene
   un aviso crítico y dos altos (#228). `upgrade` no lo agrega a proyectos existentes: añade
   `"overrides": { "cross-spawn": "7.1.2" }` a su `package.json` y ejecuta `npm install`.
+- Nuevo comando `project-os gate`: falla si el código que ningún cambio cubre pasa de 80 líneas cambiadas o
+  está en un archivo con nombre sensible, como `auth`, `db` o `pagos`, y con `--cierre` si un pedido no llega a
+  una prueba (#241). Todavía no se ejecuta solo; consulta
+  [qué revisa y qué no puede ver](docs/CLI_GUIDE.md#compuerta-de-cambios). Los proyectos nuevos reciben
+  `.project-os/gate.json` y las reglas que piden `## Pedido` y `## Alcance`. En uno existente `upgrade` agrega
+  `gate.json`, pero no edita tu `openspec/config.yaml`: copia allí, desde
+  [la semilla](blueprint/core/openspec/config.yaml), las dos reglas de `proposal` que nombran `## Pedido` y
+  `## Alcance` y las dos de `specs` que nombran `(P1)` y `**PRUEBA**`.
 - `bootstrap --adopt` agrega PEOS a una web existente en un paso: suma a `package.json` lo que falta, conserva
   tu lock y el texto de tu `AGENTS.md`, y muestra cómo deshacerlo. Un proyecto con su propio `package.json`
   ya no recibe un `package-lock.json` ajeno por ninguna vía. Con pnpm, yarn o bun instala las herramientas en
