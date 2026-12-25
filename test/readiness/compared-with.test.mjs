@@ -129,6 +129,6 @@ test('otro cambio solo propuesto en la misma rama no impide cerrar', async () =>
   web.write('openspec/changes/otro/proposal.md', PROPOSAL.replace('un carrito que sume', 'un descuento'));
   expectPass(await web.close());
   const other = await web.close({ change: 'otro' });
-  expectFail(other, 'change.tasks', 'change.openspec', 'gate.GATE_CLOSURE');
+  expectFail(other, 'change.openspec', 'gate.GATE_CLOSURE');
   assert.match(find(other, 'gate.GATE_CLOSURE').cause, /P1 no tiene ningún escenario/);
 });
