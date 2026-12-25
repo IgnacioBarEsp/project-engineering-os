@@ -11,14 +11,10 @@ Refs [#247](https://github.com/IgnacioBarEsp/project-engineering-os/issues/247),
 ## What Changes
 
 - Una carpeta de transacción sin journal ni respaldos se ignora, y no se borra.
-- Con respaldos sin journal, o con un journal ilegible, la orden se detiene y dice qué carpeta revisar y qué hacer.
-- `doctor` aplica la misma regla y da el mismo consejo.
+- Con respaldos sin journal, o con un journal ilegible, la orden se detiene y dice cómo seguir.
+- `doctor` y `rollback` aplican la misma regla y dan el mismo consejo.
 
 ## Capabilities
-
-### New Capabilities
-
-Ninguna.
 
 ### Modified Capabilities
 

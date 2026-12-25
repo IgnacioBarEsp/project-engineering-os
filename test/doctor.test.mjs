@@ -474,6 +474,8 @@ test("doctor detecta journals incompletos leyendo el journal, no state.activeTra
   const root = await createHealthyFixture(t);
   await json(root, ".project-constructor/transactions/tx-incomplete/journal.json", {
     id: "tx-incomplete",
+    journalFormatVersion: 1,
+    operations: [],
     status: "applying",
   });
   const report = await collectDoctorReport({

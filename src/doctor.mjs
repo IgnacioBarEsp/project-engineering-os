@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { access, readFile, readdir, stat } from "node:fs/promises";
+import { access, readFile, stat } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
 import path from "node:path";
 import {
@@ -25,7 +25,7 @@ import {
   unsupportedNodeCause,
 } from "./runtime-support.mjs";
 import { matchesInstalledHash } from "./state.mjs";
-import { brokenJournalAdvice, neverStarted } from "./transaction.mjs";
+import { readTransaction, startedTransactions } from "./transaction.mjs";
 import { checkState as checkDebtState } from "./debt/gates.mjs";
 import { isConfigured as debtConfigured } from "./debt/store.mjs";
 import {
@@ -413,51 +413,32 @@ function receiptResult({
 
 async function inspectTransactionJournals(target) {
   const relativeRoot = ".project-constructor/transactions";
-  const absoluteRoot = path.join(target, relativeRoot);
-  let entries;
+  const corrupt = [];
+  const incomplete = [];
+  let ids;
   try {
-    entries = await readdir(absoluteRoot, { withFileTypes: true });
-  } catch (error) {
-    if (error?.code === "ENOENT") {
-      return { corrupt: [], incomplete: [], journalCount: 0 };
-    }
+    ids = await startedTransactions(target);
+  } catch {
     return {
       corrupt: [`${relativeRoot}: unreadable`],
-      incomplete: [],
+      incomplete,
       journalCount: 0,
     };
   }
 
-  const corrupt = [];
-  const incomplete = [];
-  let journalCount = 0;
-  for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
-    if (!entry.isDirectory()) continue;
-    const relative = `${relativeRoot}/${entry.name}/journal.json`;
-    const journal = await readJson(path.join(target, relative));
-    if (!journal && await neverStarted(target, entry.name).catch(() => false)) continue;
-    journalCount += 1;
-    if (
-      !journal
-      || journal.id !== entry.name
-      || typeof journal.status !== "string"
-    ) {
-      corrupt.push(relative);
-      continue;
-    }
-    if (["applying", "failed", "rolling-back"].includes(journal.status)) {
-      incomplete.push(journal.id);
-      continue;
-    }
-    if (!["completed", "rolled-back"].includes(journal.status)) {
-      corrupt.push(relative);
+  let remediation;
+  for (const id of ids) {
+    const journal = await readTransaction(target, id).catch((error) => {
+      remediation ??= error.remediation;
+      return null;
+    });
+    if (["applying", "failed", "rolling-back"].includes(journal?.status)) {
+      incomplete.push(id);
+    } else if (!["completed", "rolled-back"].includes(journal?.status)) {
+      corrupt.push(`${relativeRoot}/${id}/journal.json`);
     }
   }
-  return {
-    corrupt: corrupt.sort(),
-    incomplete: incomplete.sort(),
-    journalCount,
-  };
+  return { corrupt, incomplete, journalCount: ids.length, remediation };
 }
 
 export async function collectDoctorReport({
@@ -1007,9 +988,8 @@ export async function collectDoctorReport({
           : transactions.incomplete.length === 1
             ? "Existe una ejecución parcial que requiere una decisión explícita."
             : "No se encontraron transacciones incompletas.",
-      remediation: transactions.corrupt.length > 0
-        ? brokenJournalAdvice("<id>")
-        : "Ejecuta rollback o reanuda el comando mutante de forma explícita; el doctor no repara.",
+      remediation: transactions.remediation
+        ?? "Ejecuta rollback o reanuda el comando mutante de forma explícita; el doctor no repara.",
       evidence: {
         corruptJournals: transactions.corrupt,
         incompleteTransactionIds: transactions.incomplete,

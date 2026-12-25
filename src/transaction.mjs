@@ -106,9 +106,12 @@ async function writeJournal(targetRoot, journal) {
   await atomicWrite(path, Buffer.from(stableStringify(journal), 'utf8'));
 }
 
+// Los comandos y doctor leen las transacciones con estas mismas funciones: así no se contradicen.
 export async function readTransaction(targetRoot, transactionId) {
   assertTransactionId(transactionId);
   const path = resolveInside(targetRoot, journalRelativePath(transactionId));
+  const folder = `${TRANSACTIONS_RELATIVE_PATH}/${transactionId}`;
+  const remediation = `Deshaz con Git lo que la orden dejó a medias, incluidos los archivos nuevos. Después mueve ${folder} fuera de ${TRANSACTIONS_RELATIVE_PATH} y repite la orden.`;
   let raw;
   try {
     raw = JSON.parse(await readFile(path, 'utf8'));
@@ -120,57 +123,57 @@ export async function readTransaction(targetRoot, transactionId) {
         : `No existe el journal ${transactionId}.`,
       {
         details: error.message,
+        remediation: await neverStarted(targetRoot, transactionId) ? 'No hay nada que revertir con ese id.' : remediation,
         cause: error,
       },
     );
   }
 
   if (
-    raw.journalFormatVersion !== JOURNAL_FORMAT_VERSION
+    raw?.journalFormatVersion !== JOURNAL_FORMAT_VERSION
     || raw.id !== transactionId
     || !Array.isArray(raw.operations)
   ) {
     throw new ConstructorError(
       'TRANSACTION_JOURNAL_SCHEMA',
       `El journal ${transactionId} no cumple el schema soportado.`,
+      { remediation },
     );
   }
   return raw;
 }
 
-// El journal se guarda antes que cualquier respaldo o archivo del proyecto: sin journal ni respaldos, la orden se
-// cortó sin cambiar nada.
-export async function neverStarted(targetRoot, transactionId) {
-  const names = await readdir(resolveInside(targetRoot, `${TRANSACTIONS_RELATIVE_PATH}/${transactionId}`));
+async function readFolder(path, options) {
+  try {
+    return await readdir(path, options);
+  } catch (error) {
+    if (error?.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+// La transacción guarda su journal antes que cualquier respaldo o archivo: sin ninguno de los dos no escribió nada.
+// `profile` pudo dejar declarado el perfil antes de empezarla; repetir la orden lo termina.
+async function neverStarted(targetRoot, transactionId) {
+  const names = await readFolder(resolveInside(targetRoot, `${TRANSACTIONS_RELATIVE_PATH}/${transactionId}`));
   return !names.includes('journal.json') && !names.includes('backups');
 }
 
-export function brokenJournalAdvice(transactionId) {
-  const folder = `${TRANSACTIONS_RELATIVE_PATH}/${transactionId}`;
-  return `Compara el proyecto con Git y recupera lo que falte; si hay copias, están en ${folder}/backups. Después mueve ${folder} fuera de ${TRANSACTIONS_RELATIVE_PATH}.`;
+export async function startedTransactions(targetRoot) {
+  const entries = await readFolder(resolveInside(targetRoot, TRANSACTIONS_RELATIVE_PATH), { withFileTypes: true });
+  const started = [];
+  for (const { name } of entries
+    .filter((entry) => entry.isDirectory() && SAFE_TRANSACTION_ID.test(entry.name))
+    .sort((left, right) => left.name.localeCompare(right.name))) {
+    if (!await neverStarted(targetRoot, name)) started.push(name);
+  }
+  return started;
 }
 
 export async function findIncompleteTransaction(targetRoot) {
-  const root = resolveInside(targetRoot, TRANSACTIONS_RELATIVE_PATH);
-  let directories;
-  try {
-    directories = await readdir(root, { withFileTypes: true });
-  } catch (error) {
-    if (error?.code === 'ENOENT') {
-      return null;
-    }
-    throw error;
-  }
-
   const incomplete = [];
-  for (const directory of directories
-    .filter((entry) => entry.isDirectory() && SAFE_TRANSACTION_ID.test(entry.name))
-    .sort((left, right) => left.name.localeCompare(right.name))) {
-    if (await neverStarted(targetRoot, directory.name)) continue;
-    const journal = await readTransaction(targetRoot, directory.name).catch((error) => {
-      error.remediation = brokenJournalAdvice(directory.name);
-      throw error;
-    });
+  for (const id of await startedTransactions(targetRoot)) {
+    const journal = await readTransaction(targetRoot, id);
     if (journal.status === 'applying' || journal.status === 'failed') {
       incomplete.push(journal);
     }
