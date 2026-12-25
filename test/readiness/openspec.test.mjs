@@ -23,12 +23,7 @@ test('tareas pendientes, escenarios incompletos y specs inválidas fallan sin es
     web.write(`${CHANGE}/tasks.md`, `${mark} [x] 1.1 Total\n`);
     assert.equal(find(await web.close(), 'change.tasks').status, 'PASS', mark);
   }
-  web.write(`${CHANGE}/tasks.md`, 'Sin casillas.\n');
-  expectFail(await web.close(), 'change.tasks');
   web.remove(`${CHANGE}/tasks.md`);
-  expectFail(await web.close(), 'change.tasks');
-
-  web.write(`${CHANGE}/tasks.md`, '- [x] 1.1 Total\n');
   expectFail(await web.close(), 'gate.GATE_RUN_FAILED');
   web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('- **THEN** it shows the total\n', ''));
   const incomplete = await web.close();

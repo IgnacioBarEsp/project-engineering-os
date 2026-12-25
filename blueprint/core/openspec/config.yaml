@@ -14,7 +14,7 @@ rules:
   proposal:
     - "Link the issue when the request comes from one."
     - "Say why and what changes. Add `## Criterios` with what can be checked at the end, unless the scenarios already say it, and `## Qué no` with what is excluded."
-    - "Write the specs only after `npm run sdd:ready:propose -- --change <kebab-case>` passes, or `--issue <number>` when the request lives in GitHub."
+    - "After writing the specs, run `npm run sdd:ready:propose -- --change <kebab-case>`, or `--issue <number>` when the request lives in GitHub, and do not program until it passes."
     - "Add a `## Pedido` section with one item per thing the person asked for, in their own words: `- P1: «...»`, `- P2: «...»`. Never leave one out; when it will not be done, keep it as `- P2 (descartado: reason): «...»`."
     - "Add a `## Alcance` section that lists the paths this change touches, one per line and in backticks: - `src/cart/**`. `project-os gate` treats code outside them as undeclared. A path nobody may change goes there as - No tocar: `src/legado/**`. Reasons go in another section."
   specs:
@@ -25,10 +25,10 @@ rules:
     - "Do not select a product technology through a requirement unless an approved technical decision already exists."
     - "Start the spec of a new capability with `## Purpose` and one or two sentences: what it guarantees, for whom and up to where."
   design:
-    - "Create design.md only when the change touches data, access or money, or when a decision needs explaining. Otherwise skip it without asking, even if tasks shows as blocked by design."
+    - "Create design.md only with risk, as AGENTS.md defines it. Otherwise skip it without asking, even if tasks shows as blocked by design."
     - "Say what can go wrong, how to undo it and which alternatives were discarded."
   tasks:
-    - "Keep tasks small, ordered and independently reviewable."
+    - "Optional: skip tasks.md when the work is a single step. Keep tasks small, ordered and independently reviewable."
     - "Mark a task complete only after its named evidence exists."
     - "Archive with `node .project-constructor/openspec.mjs archive <kebab-case>`: it runs the closing check. Resolve every FAIL."
     - "Do not interpret missing, skipped or cancelled checks as success."

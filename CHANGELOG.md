@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Un ajuste de hasta 80 líneas sin riesgo se hace sin papeleo, también un campo más que se guarda donde ya se guardaban
+  los otros. Es riesgo lo que no se arregla devolviendo el código, y la guía sembrada lo dice una sola vez. El cierre ya
+  no exige `tasks.md`; si existe, frena con cualquier tarea sin marcar o que no sepa leer, y `design.md` solo se pide
+  con riesgo. Las zonas sensibles frenan igual que antes (#272).
+- `status` y el inicio de sesión dicen también qué no se hará y qué fue lo último terminado, en los mismos 2 KB, sin
+  atascarse con un archivo enorme. Un pendiente menor es una línea en `## Pendientes` de `DECISIONES.md`. La línea
+  `/goal` baja a la mitad, y el aviso de trabajar en `main` sin remoto sale solo cuando importa y dice qué orden usar
+  (#272).
 - `bootstrap`, `sync` y `upgrade` ya no imprimen el contenido de cada archivo: dicen cuáles crean, cambian, borran,
   chocan y conservan, cómo deshacerlo y qué falta, en unos 3 KB en vez de más de 200. `--diff` muestra también el
   contenido, y `--json` no cambia (#257).
@@ -122,6 +130,13 @@
 - `opsx-adapt` ya no queda bloqueado si se corta antes de guardar su journal, y retira los temporales del corte.
   Si no puede revertir, no cambia nada y dice qué carpeta mover antes de repetir la orden. `opsx-check` y
   `doctor` ya no recomiendan `project-constructor`, que no existe (#251).
+- Los documentos describen el producto de hoy. Los prompts preparan un proyecto con contenido mediante `bootstrap --adopt`, en
+  vez de terminar en `PLAN_CONFLICT`, y verificar la ruta registrada ya no la cambia. La copia sembrada del Prompt 00
+  instala antes de usar los comandos, también con pnpm, yarn o bun. Dentro de un proyecto, los comandos usan
+  `node .project-constructor/project-os.mjs`: `project-os` a secas da «command not found», y con `npx` npm puede buscar
+  ese nombre en su registro, donde no es de este proyecto. `check:docs` falla si un documento lo pide así, con o sin
+  versión, o si manda ejecutar `project-os` a secas. En un proyecto ya creado, `upgrade` trae las copias nuevas de los
+  prompts; si editaste alguna, se detiene sin escribir nada y dice cuál (#270).
 - Las pruebas de la compuerta y del cierre se reparten por temas en `test/gate/` y `test/readiness/`, para que corran a la
   vez y la suite tarde menos. Son las mismas (#278).
 

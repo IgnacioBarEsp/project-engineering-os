@@ -97,7 +97,7 @@ function change(web, id = 'ver', { purpose = PURPOSE, result = 2, task = 'x' } =
   web.write(`${folder}/proposal.md`, `## Pedido\n\n- P1: «quiero ver las clases»\n\n## Alcance\n\n- \`src/${id}/**\`\n- \`test/${id}.test.js\`\n\n## Criterios\n\n- Se ven.\n\n## Qué no\n\n- Pagos.\n`);
   // Con los fines de línea y la marca invisible que deja un editor en Windows.
   web.write(`${folder}/specs/${id}/spec.md`, `${purpose && `\uFEFF## Purpose\n\n${purpose}\n\n`}## ADDED Requirements\n\n### Requirement: Ver\nLa web SHALL mostrar las clases.\n\n#### Scenario: Hay clases (P1)\n- **WHEN** entra\n- **THEN** las ve\n- **PRUEBA** \`test/${id}.test.js\` :: muestra las clases\n`.replaceAll('\n', '\r\n'));
-  web.write(`${folder}/tasks.md`, `- [x] 1.1 Mostrar\n- [${task}] 1.2 Probar\n`);
+  if (task) web.write(`${folder}/tasks.md`, `- [x] 1.1 Mostrar\n- [${task}] 1.2 Probar\n`);
   web.write(`src/${id}/index.js`, `export const ver = () => ${result};\n`);
   web.write(`test/${id}.test.js`, `import assert from 'node:assert/strict';\nimport { appendFileSync } from 'node:fs';\nimport test from 'node:test';\nimport { ver } from '../src/${id}/index.js';\n\ntest('muestra las clases', () => {\n  appendFileSync('corridas.log', 'x');\n  assert.equal(ver(), 2);\n});\n`);
   web.commit();
@@ -153,11 +153,13 @@ test('siguiendo la guía, archivar cierra el cambio, publica su propósito y dej
   assert.equal(ci.status, 0, ci.out);
 
   // Un cambio posterior sobre la misma capability no toca su propósito.
-  change(web, 'otra');
+  change(web, 'otra', { task: null });
+  assert.equal(existsSync(web.at('openspec/changes/otra/tasks.md')), false);
   web.write('openspec/changes/otra/specs/ver/spec.md', web.read('openspec/changes/otra/specs/otra/spec.md').replace('Requirement: Ver', 'Requirement: Otra').replace('Solo lee', 'Otro texto'));
   web.commit();
   const nested = web.inside('src/otra', `../../${ORDER}`, 'archive', 'otra');
   assert.equal(nested.status, 0, nested.out);
+  assert.match(nested.out, /«otra» quedó cerrado y archivado/);
   assert.ok(web.read('openspec/specs/ver/spec.md').includes(PURPOSE));
   web.commit();
 

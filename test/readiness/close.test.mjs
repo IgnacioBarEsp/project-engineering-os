@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import { PACKAGE_ROOT } from '../../src/constants.mjs';
 import { capture } from '../../src/debt/capture.mjs';
+import { readTasks, runGate } from '../../src/gate.mjs';
 import { spawnReadOnly } from '../../src/readiness.mjs';
 import { CHANGE, expectFail, expectPass, failures, find, finished, project, PROPOSAL, SPEC, TEST_FILE } from './helpers.mjs';
 
@@ -15,6 +16,85 @@ test('un cambio normal se cierra con proposal, specs y tasks', async () => {
   assert.deepEqual(readdirSync(path.join(web.root, CHANGE)).sort(), ['proposal.md', 'specs', 'tasks.md']);
   assert.deepEqual(report.counts, { FAIL: 0, PASS: report.results.length, WARN: 0 });
   assert.match(find(report, 'gate.closure').cause, /test/);
+});
+
+// El caso medido en #272: una web pequeña que ya guarda su formulario en el navegador.
+const FORM_TEST = "import assert from 'node:assert';\nimport test from 'node:test';\n\ntest('el teléfono es opcional', () => { assert.ok(true); });\n";
+const FORM_CHANGE = {
+  'proposal.md': '## Pedido\n\n- P1: «que también pida teléfono, pero opcional»\n\n## Alcance\n\n- `index.html`, `src/contacto.js`, `test/contacto.test.js`\n\n## Qué no\n\n- Comprobar si el teléfono es de verdad.\n',
+  'specs/contacto/spec.md': '## Purpose\nRecibe el mensaje de quien visita la web, con un teléfono opcional para responderle.\n\n## ADDED Requirements\n\n### Requirement: Teléfono opcional\nEl formulario SHALL pedir un teléfono opcional.\n\n#### Scenario: Sin teléfono (P1)\n- **WHEN** la persona lo deja vacío\n- **THEN** el mensaje se guarda igual\n- **PRUEBA** `test/contacto.test.js` :: el teléfono es opcional\n',
+};
+
+test('el teléfono opcional pasa sin cambio, y con cambio se cierra con dos archivos cortos', async () => {
+  const web = project({ 'index.html': '<form id="contacto"></form>\n', 'src/contacto.js': "const CAMPOS = ['nombre', 'correo'];\n" });
+  web.write('index.html', '<form id="contacto"><input name="telefono" type="tel"></form>\n');
+  web.write('src/contacto.js', "const CAMPOS = ['nombre', 'correo', 'telefono'];\nlocalStorage.setItem('mensajes', '[]');\n");
+  web.write('test/contacto.test.js', FORM_TEST);
+  const direct = await runGate({ targetRoot: web.root });
+  assert.deepEqual([direct.veredicto, direct.fallas, direct.avisos], ['PASA', [], []]);
+
+  for (const [file, text] of Object.entries(FORM_CHANGE)) web.write(`${CHANGE}/${file}`, text);
+  assert.ok(Object.values(FORM_CHANGE).join('').split('\n').length <= 40);
+  expectPass(await web.propose({ change: 'carrito' }));
+  const report = await web.close();
+  expectPass(report);
+  assert.equal(report.counts.WARN, 0);
+  assert.equal(find(report, 'change.tasks').status, 'PASS');
+  // No sabe qué hace el código: no puede decir que el cambio no necesita design.md.
+  assert.match(find(report, 'change.design').cause, /^No exijo design\.md: .*nombre/);
+  web.write(`${CHANGE}/design.md`, 'El teléfono viaja a otro servicio y no se puede recuperar.\n');
+  assert.equal(find(await web.close(), 'change.design').cause, 'design.md está.');
+  web.write(`${CHANGE}/tasks.md`, '\n');
+  expectPass(await web.close());
+});
+
+test('una tarea sin marcar frena el cierre la escriban como la escriban, y también lo que no sabe leer', async () => {
+  const web = finished();
+  const close = async (text) => {
+    web.write(`${CHANGE}/tasks.md`, text);
+    return find(await web.close(), 'change.tasks');
+  };
+  for (const [text, cause] of [['- [x] 1 Base\n1. [ ] Total\n', /sin terminar en tasks\.md: 1\./], ['- [~] Total\n', /ninguna casilla/]]) {
+    const { cause: said, remediation, status } = await close(text);
+    assert.equal(status, 'FAIL', text);
+    assert.match(said, cause);
+    assert.match(remediation, /quítala|«- \[ \] …»/);
+  }
+
+  for (const pending of ['- [ ] a', '* [ ] a', '+ [ ] a', '1. [ ] a', '2) [ ] a', '- [] a', '[ ] a', '[] a', '-  [ ] a', '-[ ] a', '- [\u00A0] a', '-\u00A0[ ] a', '\t- [  ] a', '- [ ]']) {
+    for (const [before, end] of [['', '\n'], ['- [x] b\n', '\n'], ['- [x] b\r\n', '\r\n']]) {
+      const { pendientes, ilegible } = readTasks(`${before}${pending}${end}`);
+      assert.deepEqual([pendientes, ilegible], [[pending.endsWith('a') ? 'a' : ''], false], JSON.stringify(before + pending));
+    }
+  }
+  for (const unknown of ['- [~] a', '- [-] a', '- ☐ a', '- a', 'Sin casillas.', '## 1. Total', '<!--\n- [x] a\n-->', '<!-- - [ ] a -->', '- [ ](https://example.test)']) {
+    assert.deepEqual(readTasks(`${unknown}\n`), { ilegible: true, pendientes: [] }, unknown);
+  }
+  for (const fine of ['', ' \n\n', null, '- [x] a\n', '1. [X] a\n', '[x] a\r\n', '## 1. Total\n\n- [x] a\nMira [ ] y [esto](x).\n']) {
+    assert.deepEqual(readTasks(fine), { ilegible: false, pendientes: [] }, fine);
+  }
+});
+
+test('contar tareas no se atasca con un archivo enorme', () => {
+  for (const [name, piece] of [['saltos', '\n'], ['retornos', '\r'], ['renglones', '\u2028'], ['espacios', ' '], ['cifras', '1'], ['viñetas', '- '], ['corchetes', '[ '], ['comentarios', '<!--']]) {
+    const start = performance.now();
+    readTasks(`${piece.repeat(200_000 / piece.length)}x`);
+    assert.ok(performance.now() - start < 1000, `${name}: ${Math.round(performance.now() - start)} ms`);
+  }
+});
+
+test('un cambio con riesgo por su nombre sigue pidiendo cambio y design.md', async () => {
+  for (const file of ['prisma/schema.prisma', 'src/auth/session.js', 'src/pagos/cobro.js', 'src/clientes/ficha.js']) {
+    const web = project({ '.project-os/gate.json': '{"sensible":["src/clientes"]}', [file]: 'una\n' });
+    web.write(file, 'otra\n');
+    const direct = await runGate({ targetRoot: web.root });
+    assert.deepEqual([direct.veredicto, direct.fallas.map(({ codigo }) => codigo)], ['FALLA', ['GATE_SENSITIVE']], file);
+    for (const [name, text] of Object.entries(FORM_CHANGE)) web.write(`${CHANGE}/${name}`, text.replace('`index.html`', `\`${file}\``));
+    web.write('test/contacto.test.js', FORM_TEST);
+    expectFail(await web.close(), 'change.design');
+    web.write(`${CHANGE}/design.md`, 'Se vuelve a la versión anterior y los datos quedan.\n');
+    expectPass(await web.close());
+  }
 });
 
 test('el cambio inventado de pagos no se puede cerrar', async () => {

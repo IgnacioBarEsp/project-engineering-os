@@ -44,8 +44,9 @@ pasos que faltan y cómo deshacerlo. Con pnpm, yarn o bun instala sus herramient
 
 ## Del entorno al primer cambio
 
-1. Usa el [prompt router](prompts/PROMPT_ROUTER_INICIO.md): clasifica la carpeta y registra la ruta aprobada.
-2. Sigue [Prompt 00](prompts/PROMPT_00_BOOTSTRAP_ENTORNO.md) para preparar y comprobar el entorno.
+1. Si ya ejecutaste los comandos de arriba, ve al paso 3. Si prefieres que lo haga tu agente, no los ejecutes y usa el
+   [prompt router](prompts/PROMPT_ROUTER_INICIO.md): clasifica la carpeta y registra la ruta aprobada.
+2. Sigue con [Prompt 00](prompts/PROMPT_00_BOOTSTRAP_ENTORNO.md), que prepara y comprueba el entorno.
 3. Comprueba segunda ejecución sin diferencias, workflows oficiales de OpenSpec y controles del núcleo.
 4. Resuelve las [decisiones manuales](GUIA_MANUAL_USUARIO.md) y aprueba el cierre del entorno.
 5. Continúa con [Prompt 01](prompts/PROMPT_01_DISCOVERY_PROYECTO.md): problema, usuarios y restricciones.
@@ -57,21 +58,24 @@ No asume que se pueda reemplazar el tracker ni las herramientas ya elegidas.
 
 ## Operación habitual
 
-Estos comandos están disponibles como `project-os` cuando el paquete está en el PATH del entorno elegido:
+Ejecútalos en la raíz de un proyecto que ya tiene PEOS. Ese archivo existe desde la 1.1.0, igual que `profile`,
+`freshness`, `status` y `gate`. Para los demás, en un proyecto de la 1.0.0, pon en su lugar
+`npx --yes create-project-engineering-os@<VERSION>`, con esa versión; ahí `readiness-check --phase propose` lleva
+`--issue <número>` en vez de `--change`:
 
 ```sh
-project-os sync --target . --check
-project-os doctor --target . --json
-project-os profile enable ui --target .
-project-os freshness --target . --json
-project-os onboarding-plan --target . --json
-project-os readiness-check --phase propose --change mi-change --target .
-project-os readiness-check --phase archive --change mi-change --target .
-project-os status --target .
-project-os gate --target .
-project-os debt check --root .
-project-os upgrade --target . --check
-project-os rollback --target . --transaction <id>
+node .project-constructor/project-os.mjs sync --target . --check
+node .project-constructor/project-os.mjs doctor --target . --json
+node .project-constructor/project-os.mjs profile enable ui --target .
+node .project-constructor/project-os.mjs freshness --target . --json
+node .project-constructor/project-os.mjs onboarding-plan --target . --json
+node .project-constructor/project-os.mjs readiness-check --phase propose --change mi-change --target .
+node .project-constructor/project-os.mjs readiness-check --phase archive --change mi-change --target .
+node .project-constructor/project-os.mjs status --target .
+node .project-constructor/project-os.mjs gate --target .
+node .project-constructor/project-os.mjs debt check --root .
+node .project-constructor/project-os.mjs upgrade --target . --check
+node .project-constructor/project-os.mjs rollback --target . --transaction <id>
 ```
 
 Sustituye issue, change e identificador de transacción por los de tu proyecto. Los checks no reparan,
@@ -80,9 +84,10 @@ instalan ni autentican. Rollback sí modifica archivos propios tras comparar has
 
 `readiness-check` tiene dos momentos. Antes de proponer exige pedido, alcance, criterios y qué no, en
 `proposal.md` o en un issue (`--issue 123`). Al cerrar corre la [compuerta](#compuerta-de-cambios) con
-`--cambio <id> --run` y además revisa OpenSpec, las tareas, la deuda grave, que no haya claves escritas y, si
-según el nombre de la ruta el cambio toca datos, acceso o dinero, que `design.md` esté escrito. Otro cambio
-abierto en la misma rama no estorba mientras no traiga código.
+`--cambio <id> --run` y además revisa OpenSpec, la deuda grave, que no haya claves escritas, que en `tasks.md`, si tiene
+texto, haya casillas y estén todas marcadas y, si el cambio toca un archivo sensible por su nombre, que `design.md` esté
+escrito. Un cambio sin riesgo se cierra con `proposal.md` y su spec. Otro cambio abierto en la misma rama no estorba
+mientras no traiga código.
 
 En un proyecto sembrado no hace falta correrlo aparte: `node .project-constructor/openspec.mjs archive <id>` hace el
 cierre y, solo si pasa, archiva el cambio, publica sus specs y escribe el propósito de cada capability nueva. Si algo
@@ -145,6 +150,12 @@ cambio de configuración invalida el recibo aunque su fecha siga vigente.
 `project-os gate` compara tu trabajo con la rama principal. Falla si el código que ningún cambio de
 `openspec/changes` cubre pasa de 80 líneas cambiadas, o si está en un archivo sensible. La documentación, las
 pruebas y las imágenes no cuentan. No escribe nada. La ejecutan el pre-commit, si lo activas, y la CI.
+
+Un ajuste que cabe ahí no necesita papeleo, tampoco un campo más que se guarda donde ya se guardaban los otros. La compuerta solo conoce los
+nombres de los archivos: si algo no se arregla devolviendo el código (borrar datos guardados, mandar fuera datos de
+personas, cuentas, pagos), tu agente abre un cambio aunque ella lo deje pasar. Se lo pide `AGENTS.md`.
+
+En la rama principal, sin remoto, solo mira lo que no tiene commit. Para revisar el último: `gate --base HEAD~1`.
 
 | Opción | Qué hace |
 | --- | --- |
@@ -245,20 +256,25 @@ prueba como manual, en el commit y en la CI solo avisa. Por eso no reemplaza la 
 
 ## Estado y hooks
 
-`project-os status` dice en 2 KB como máximo qué cambio está en vuelo, qué se pidió, qué falta y qué se decidió o
-rechazó. Siempre sale con `0`.
+`project-os status` dice en 2 KB como máximo qué cambio está en vuelo, qué se pidió, qué no se hará, qué falta, qué se
+terminó y qué se decidió o rechazó. Siempre sale con `0`.
 
-- **`## Pedido`, `## Alcance` y `DECISIONES.md` salen como están escritos**, con sus sublistas, títulos y código. Solo se
-  quitan los comentarios `<!-- -->` y los caracteres que no se ven.
-- **Si no cabe**, acorta los pedidos largos y después deja fuera bloques enteros, nunca media sublista. Dice cuánto falta y
-  qué archivo leer. Las reglas de `DECISIONES.md` son lo último que cede: solo si pasan de 700 letras pierden antes las
-  más viejas de cada lista.
+- **`## Pedido`, `## Alcance`, `## Qué no` y `DECISIONES.md` salen como están escritos**, con sus sublistas, títulos y
+  código. Solo se quitan los comentarios `<!-- -->` y los caracteres que no se ven. Si un renglón copiado se parece a
+  uno de `status`, como «Falta:», esa parte sale con sangría.
+- **Lo último terminado** es el cambio archivado con la fecha más nueva: qué se pidió y qué no se hizo. Entre dos del mismo
+  día, el del commit más nuevo. Un ajuste directo no sale ahí: está en `git log`.
+- **Un pendiente menor** es una línea en `## Pendientes` de `DECISIONES.md`. Si tu archivo no tiene ese título, agrégalo antes de `## Vigentes`.
+  Para lo grave, y con el control de deuda activado, está `debt capture`.
+- **Si no cabe**, cede primero lo terminado; después el alcance, «Qué no», lo que falta y los pendientes. Lo terminado
+  sale entero antes de tocar un pedido o una regla. Luego se acortan los pedidos largos. Deja fuera bloques enteros,
+  nunca media sublista, y dice cuánto falta y qué archivo leer. Las reglas de `DECISIONES.md` son lo último: solo si
+  pasan de 700 letras pierden antes las más viejas de cada lista.
 - **«Falta»** junta lo que pide la compuerta, lo que solo puede mirar una persona y las tareas sin marcar de `tasks.md`.
 
-Termina con una línea `/goal` que puedes pegar para que tu agente repita. Para cuando la compuerta sale con `0`, y te
-nombra lo que tienes que mirar, o con `3`, y te muestra qué tienes que decidir, con el antes y el después. Con `1` corrige y
-sigue; con `2` se detiene y dice por qué. Si trabajas directo en la rama principal, esa línea solo cuenta lo que ya tiene
-commit.
+Termina con una línea `/goal` que puedes pegar para que tu agente repita. Para cuando la compuerta sale con `0`, o con `3`
+si tienes que decidir algo, y te lo dice. Con `1` corrige y sigue, hasta 5 rondas; con `2` se detiene. Si trabajas directo
+en la rama principal, esa línea solo cuenta lo que ya tiene commit.
 
 En tu proyecto, corre cualquier comando de esta guía con `node .project-constructor/project-os.mjs <comando>`: encuentra
 PEOS también si sus herramientas están en otra carpeta.
