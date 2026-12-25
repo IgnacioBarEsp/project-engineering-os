@@ -1,0 +1,4 @@
+- [x] 1.1 Medir las corridas reemplazadas y leer la documentación de GitHub sobre `concurrency`.
+- [x] 1.2 Prueba que falla primero.
+- [x] 1.3 Regla en `ci.yml` y control en `check:workflows`.
+- [x] 1.4 Mutaciones y comprobaciones del repositorio.
