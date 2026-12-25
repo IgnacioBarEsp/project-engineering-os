@@ -48,7 +48,7 @@ test('--open-pr abre el PR solo con los archivos del plan, también los de carpe
   assert.deepEqual(world.calls.filter(({ call, cwd }) => cwd === world.root && call.startsWith('git')).map(({ call }) => call.split(' ').slice(1, 3).join(' ')), ['worktree add', 'worktree remove']);
 
   const text = humanPlan(output);
-  assert.match(text, /\nTu carpeta no cambió: [^\n]+`git pull`\.\nFalta: revisar y fusionar https:\/\/example\.test\/pull\/7\n$/);
+  assert.match(text, /\nTu carpeta no cambió: [^\n]+`git pull` y ejecuta `npm ci`\.\nFalta: revisar y fusionar https:\/\/example\.test\/pull\/7\n$/);
   assert.doesNotMatch(text, /rollback|Transacción/);
 
   // Repetirlo encuentra el mismo PR y no publica otra vez.
