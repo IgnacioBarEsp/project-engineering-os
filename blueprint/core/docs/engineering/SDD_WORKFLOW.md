@@ -67,4 +67,12 @@ disappears always blocks: restore its line and, if it is no longer wanted, mark 
 does not block, but read it.
 `--run-local` also runs `sync --check`, `opsx-check` and `doctor`.
 
-Then archive with the local OpenSpec: `node .project-constructor/openspec.mjs archive <id>`.
+If the change touches a published spec that has no `## Purpose`, write it before archiving: OpenSpec refuses to archive
+over it. Then archive with the local OpenSpec. Without `--yes` it asks a question and stops when there is no terminal:
+
+```bash
+node .project-constructor/openspec.mjs archive <id> --yes
+```
+
+If the change created a capability, its spec keeps a placeholder: write one or two sentences under `## Purpose` in
+`openspec/specs/<capability>/spec.md`. `npm run project-os:check` fails until you do.

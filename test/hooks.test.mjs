@@ -167,7 +167,7 @@ test('una sesión nueva recibe las reglas de la persona sin cambio abierto y sin
     const seeded = repo.read('DECISIONES.md');
     assert.doesNotMatch(session(repo), /Stripe|Firebase/, 'los ejemplos comentados no son reglas');
     repo.write('DECISIONES.md', seeded.replace('## Vigentes\n', '## Vigentes\n\n- Los textos, siempre de usted.\n').replace('## Rechazadas\n', '## Rechazadas\n\n- Redis.\n'));
-    assert.match(session(repo), /## Vigentes\n- Los textos, siempre de usted\.\n## Rechazadas\n- Redis\.\n/);
+    assert.match(session(repo), /## Rechazadas\n- Redis\.\n## Vigentes\n- Los textos, siempre de usted\.\n/);
     // Las dos vías muestran lo mismo: sublistas, subtítulos y límites incluidos.
     const nested = '- Antes: sin telemetría.\n## Vigentes\n- No tocar nunca:\n  - `src/pagos`\n### Textos\n1. De usted.\n';
     repo.write('DECISIONES.md', `# Decisiones\n\n${nested}`);
