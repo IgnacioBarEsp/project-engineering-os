@@ -129,6 +129,11 @@
   tu trabajo a medias no cambian, termine bien o mal, y basta con repetir el comando. Si tu proyecto necesita pasos a
   mano (pnpm, yarn, bun o herramientas aparte), da una sola orden que los hace (#269). Consulta
   [qué hacer si falla](docs/RECOVERY.md#fallo-de---open-pr).
+- Cuatro cortes que dejaban el proyecto a medias (#253): repetir `bootstrap --adopt` ya no pide un commit por un temporal
+  de PEOS; con un `rollback` cortado, `sync`, `upgrade` y `bootstrap` se detienen y dan el comando que lo termina, en vez
+  de volver a aplicar lo que se revertía; si otra operación ya escribió encima de ese corte, `doctor` no pide deshacerlo y
+  `rollback` no toca la operación nueva; y si `.claude/skills` es un enlace donde Windows no deja crear nada, la orden se
+  detiene antes de escribir y da el comando que lo resuelve.
 - Los documentos describen el producto de hoy. Los prompts preparan un proyecto con contenido mediante `bootstrap --adopt`, en
   vez de terminar en `PLAN_CONFLICT`, y verificar la ruta registrada ya no la cambia. La copia sembrada del Prompt 00
   instala antes de usar los comandos, también con pnpm, yarn o bun. Dentro de un proyecto, los comandos usan
