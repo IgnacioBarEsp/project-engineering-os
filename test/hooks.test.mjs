@@ -17,7 +17,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/
 const COMMIT = 'node .project-constructor/project-os.mjs gate --staged';
 const INSTALLED = 'node_modules/create-project-engineering-os';
 const seed = path.join(workspace, 'semilla');
-const SHELL = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'sh';
+const SHELL = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/sh';
 let count = 0;
 
 const git = (cwd, args) => {
