@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import {
   cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
@@ -8,7 +9,6 @@ import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { runBootstrapOrSync } from '../src/commands.mjs';
 import { stableStringify } from '../src/json.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,18 +20,24 @@ const INSTALLED = 'node_modules/create-project-engineering-os';
 const seed = path.join(workspace, 'semilla');
 const SHELL = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/sh';
 let count = 0;
+let created;
 
 const git = (cwd, args) => {
   const result = spawnSync('git', ['-c', 'user.email=t@example.test', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8', env });
   return { code: result.status, out: `${result.stdout}${result.stderr}` };
 };
 
+const peos = (root, ...args) => {
+  const result = spawnSync(process.execPath, [path.join(packageRoot, 'bin/project-os.mjs'), ...args, '--target', root], { encoding: 'utf8', env });
+  return { code: result.status, out: `${result.stdout}${result.stderr}` };
+};
+
 // Un proyecto recién creado, con su primer commit y sin instalar nada.
-before(async () => {
+before(() => {
   mkdirSync(seed);
   git(seed, ['init', '-q', '-b', 'main']);
   git(seed, ['config', 'core.autocrlf', 'false']);
-  await runBootstrapOrSync({ command: 'bootstrap', targetRoot: seed });
+  created = peos(seed, 'bootstrap');
   git(seed, ['add', '-A']);
   git(seed, ['commit', '-qm', 'peos']);
 });
@@ -50,10 +56,7 @@ function project({ installed = true } = {}) {
   write('openspec/changes/carrito/proposal.md', '## Why\nx\n\n## Pedido\n- P1: «que recuerde el carrito»\n\n## Alcance\n- `src/cart/**`\n\n## What Changes\n- x\n');
   return {
     git: (...args) => git(root, args),
-    hooks: (...args) => {
-      const result = spawnSync(process.execPath, [path.join(packageRoot, 'bin/project-os.mjs'), 'hooks', '--target', root, ...args], { encoding: 'utf8', env });
-      return { code: result.status, out: `${result.stdout}${result.stderr}` };
-    },
+    hooks: () => peos(root, 'hooks'),
     hooksPath: () => git(root, ['config', '--local', '--get', 'core.hooksPath']).out.trim(),
     json: (file) => JSON.parse(readFileSync(path.join(root, file), 'utf8')),
     read: (file) => readFileSync(path.join(root, file), 'utf8'),
@@ -62,13 +65,17 @@ function project({ installed = true } = {}) {
   };
 }
 
-// Corre el comando sembrado como lo haría el agente: el texto tal cual, en la consola del sistema.
-// Con el tope de tiempo, un hook colgado falla en vez de detener la suite.
-function session(repo, { cwd = repo.root, input = { cwd, hook_event_name: 'SessionStart', source: 'compact' }, file = '.claude/settings.json' } = {}) {
+function sessionEntry(repo, file = '.claude/settings.json') {
   const settings = repo.json(file);
   const [entry] = file === '.agents/hooks.json' ? settings['project-os'].SessionStart : settings.hooks.SessionStart[0].hooks;
   assert.ok(entry.timeout <= 15);
-  const result = spawnSync(entry.command, { cwd, encoding: 'utf8', env, input: JSON.stringify(input), shell: true, timeout: 60_000 });
+  return entry;
+}
+
+// Corre el comando sembrado como lo haría el agente: el texto tal cual, en la consola del sistema.
+// Con el tope de tiempo, un hook colgado falla en vez de detener la suite.
+function session(repo, { cwd = repo.root, input = { cwd, hook_event_name: 'SessionStart', source: 'compact' }, file = '.claude/settings.json' } = {}) {
+  const result = spawnSync(sessionEntry(repo, file).command, { cwd, encoding: 'utf8', env, input: JSON.stringify(input), shell: true, timeout: 60_000 });
   assert.equal(result.status, 0, result.stderr || String(result.error));
   assert.ok(Buffer.byteLength(result.stdout) <= 2400, `${Buffer.byteLength(result.stdout)} bytes`);
   return result.stdout;
@@ -80,9 +87,9 @@ test('el hook de Claude Code entrega el pedido desde una subcarpeta', () => {
   const repo = project();
   repo.write('src/cart/a.js', code(1));
   const text = session(repo, { cwd: path.join(repo.root, 'src', 'cart') });
-  assert.match(text, /^Cambio en vuelo: carrito[\s\S]*«que recuerde el carrito»[\s\S]*src\/cart\/\*\*[\s\S]*Falta, según la compuerta/);
-  // Lo que solo puede hacer la persona no se le dice al agente.
-  assert.doesNotMatch(text, /\/goal|El commit no se revisa/);
+  assert.match(text, /^Cambio en vuelo: carrito[\s\S]*«que recuerde el carrito»[\s\S]*src\/cart\/\*\*[\s\S]*Falta:\n/);
+  // Lo que solo puede pegar la persona no se le dice al agente.
+  assert.doesNotMatch(text, /\/goal/);
   // Sin `matcher` corre en todos los inicios, también tras compactar.
   assert.equal('matcher' in repo.json('.claude/settings.json').hooks.SessionStart[0], false);
 });
@@ -94,6 +101,29 @@ test('el hook lee el worktree en el que está el agente', () => {
   mkdirSync(path.join(other, 'node_modules'));
   symlinkSync(packageRoot, path.join(other, INSTALLED), 'junction');
   assert.match(session(repo, { cwd: other }), /^No hay ningún cambio abierto/);
+});
+
+test('fuera de un proyecto con PEOS el hook no dice nada y sale con 0', () => {
+  const repo = project();
+  const plain = path.join(workspace, 'sin-peos');
+  mkdirSync(plain);
+  for (const file of ['.claude/settings.json', '.agents/hooks.json']) {
+    assert.equal(session(repo, { cwd: workspace, file }), '', 'sin repositorio');
+    git(plain, ['init', '-q']);
+    assert.equal(session(repo, { cwd: plain, file }), '', 'un repositorio sin PEOS');
+  }
+});
+
+test('contesta aunque el agente no cierre la entrada', { timeout: 60_000 }, async () => {
+  const repo = project();
+  const child = spawn(process.execPath, ['.project-constructor/project-os.mjs', 'session-start'], { cwd: repo.root, env, stdio: ['pipe', 'pipe', 'ignore'] });
+  const guard = setTimeout(() => child.kill(), 20_000);
+  let text = '';
+  child.stdout.on('data', (chunk) => { text += chunk; });
+  const [status] = await once(child, 'close');
+  clearTimeout(guard);
+  assert.equal(status, 0, 'se quedó esperando');
+  assert.match(text, /que recuerde el carrito/);
 });
 
 test('cada agente recibe el texto en su formato', () => {
@@ -110,7 +140,7 @@ test('cada agente recibe el texto en su formato', () => {
 
 test('con PEOS ausente, roto o colgado el hook sale con 0 y copia el pedido', () => {
   const repo = project({ installed: false });
-  const expected = (reason) => new RegExp(`^No pude calcular qué falta: ${reason}[\\s\\S]*## Pedido\\n- P1: «que recuerde el carrito»[\\s\\S]*src/cart`);
+  const expected = (reason) => new RegExp(`^No pude calcular qué falta: ${reason}[\\s\\S]*con sus palabras:\\n- P1: «que recuerde el carrito»[\\s\\S]*src/cart`);
   assert.match(session(repo), expected('PEOS no está instalado.*npm install'));
 
   const binary = `${INSTALLED}/bin/project-os.mjs`;
@@ -120,15 +150,14 @@ test('con PEOS ausente, roto o colgado el hook sale con 0 y copia el pedido', ()
   assert.match(session(repo), expected('project-os status tardó más de 8 s'));
 
   rmSync(path.join(repo.root, 'node_modules'), { recursive: true });
-  repo.write('openspec/changes/otro/proposal.md', `## Pedido\n- P1: «\u001b[31mra\u202Ero ${'漢'.repeat(5000)}»\n`);
+  repo.write('openspec/changes/otro/proposal.md', `## Pedido\n- P1: «\u001b[31mra\u202Ero ${'漢'.repeat(5000)} y NO más»\n\n\`\`\`\n# ejemplo\n\`\`\`\n`);
   mkdirSync(path.join(repo.root, 'openspec/changes/roto/proposal.md'), { recursive: true });
   const text = session(repo);
   assert.ok(Buffer.byteLength(text) <= 2048);
   assert.match(text, /- P1: «que recuerde el carrito»[\s\S]*src\/cart/);
-  assert.match(text, /- P1: « \[31mraro 漢+…\nTexto cortado: lee openspec\/changes\/otro\/proposal\.md completo antes de seguir\./);
+  assert.match(text, /otro:\n- P1: « \[31mraro 漢+…漢+ y NO más»\n```\n# ejemplo\n```\n/);
+  assert.match(text, /Hay texto cortado: lee el proposal\.md de cada cambio en openspec\/changes\/ completo antes de seguir\./);
   assert.match(text, /No puedo leer openspec\/changes\/roto\/proposal\.md/);
-  for (let index = 0; index < 5; index += 1) repo.write(`openspec/changes/z${index}/proposal.md`, '## Pedido\n- P1: «x»\n');
-  assert.match(session(repo), /hay 2 más en openspec\/changes\//);
 });
 
 test('una sesión nueva recibe las reglas de la persona sin cambio abierto y sin PEOS instalado', () => {
@@ -138,14 +167,17 @@ test('una sesión nueva recibe las reglas de la persona sin cambio abierto y sin
     const seeded = repo.read('DECISIONES.md');
     assert.doesNotMatch(session(repo), /Stripe|Firebase/, 'los ejemplos comentados no son reglas');
     repo.write('DECISIONES.md', seeded.replace('## Vigentes\n', '## Vigentes\n\n- Los textos, siempre de usted.\n').replace('## Rechazadas\n', '## Rechazadas\n\n- Redis.\n'));
-    assert.match(session(repo), /- Los textos, siempre de usted\.\n[\s\S]*- Redis\.\n/);
+    assert.match(session(repo), /## Vigentes\n- Los textos, siempre de usted\.\n## Rechazadas\n- Redis\.\n/);
+    // Las dos vías muestran lo mismo: sublistas, subtítulos y límites incluidos.
+    const nested = '- Antes: sin telemetría.\n## Vigentes\n- No tocar nunca:\n  - `src/pagos`\n### Textos\n1. De usted.\n';
+    repo.write('DECISIONES.md', `# Decisiones\n\n${nested}`);
+    assert.ok(session(repo).includes(`lo rechazado:\n${nested}`), session(repo));
   }
   const repo = project({ installed: false });
   repo.write('openspec/changes/carrito/proposal.md', `## Pedido\n- P1: «${'largo '.repeat(900)}»\n`);
-  repo.write('DECISIONES.md', `## Vigentes\n${Array.from({ length: 60 }, (_, index) => `- Regla ${index + 1} de la persona.\n`).join('')}\n## Rechazadas\n- Redis.\n`);
+  repo.write('DECISIONES.md', `## Vigentes\n${Array.from({ length: 90 }, (_, index) => `- Regla ${index + 1} de la persona.\n`).join('')}\n## Rechazadas\n- Redis.\n`);
   const text = session(repo);
-  assert.match(text, /- Regla 60 de la persona\.\n[\s\S]*- Redis\./, 'si no caben, quedan las nuevas');
-  assert.match(text, /lee DECISIONES\.md completo antes de seguir/);
+  assert.match(text, /- Regla 90 de la persona\.\n## Rechazadas\n- Redis\.\n- y \d+ más: lee DECISIONES\.md completo antes de seguir\./, 'si no caben, quedan las nuevas');
   assert.match(text, /P1: «largo/);
 });
 
@@ -195,6 +227,43 @@ test('con el pre-commit activo, 200 líneas que nadie pidió no entran', () => {
   const partial = repo.git('commit', '-qm', 'ajuste', 'src/ajuste.js');
   assert.equal(partial.code, 0, partial.out);
 
+  // Lo que la persona agregue debajo no tapa el rechazo.
+  repo.write('.githooks/pre-commit', `${repo.read('.githooks/pre-commit')}echo mis controles\n`);
+  repo.git('add', 'src/inventado.js');
+  const tail = repo.git('commit', '-qm', 'x');
+  assert.notEqual(tail.code, 0, tail.out);
+  assert.doesNotMatch(tail.out, /mis controles/);
+});
+
+test('un commit que la compuerta no puede evaluar pasa y dice qué arreglar', () => {
+  const repo = project();
+  repo.hooks();
+  // Sin remoto y con dos ramas, la compuerta no sabe cuál es la principal.
+  repo.git('branch', '-m', 'main', 'desarrollo');
+  repo.git('branch', 'otra');
+  repo.write('src/cart/a.js', code(1));
+  repo.git('add', 'src');
+  const unsure = repo.git('commit', '-qm', 'uno');
+  assert.equal(unsure.code, 0, unsure.out);
+  assert.match(unsure.out, /^AVISO Este commit no se revisó; lo hará la CI\. .*rama principal.*\.project-os\/gate\.json: "rama": "desarrollo"\.\n$/);
+  assert.doesNotMatch(unsure.out, /--base/, 'esa opción no sirve al hacer commit');
+
+  // Una versión anterior de PEOS no conoce `--staged`: contesta esto y sale con 2.
+  rmSync(path.join(repo.root, 'node_modules'), { recursive: true });
+  repo.write(`${INSTALLED}/bin/project-os.mjs`, 'process.stderr.write("[FAIL] CLI_OPTION_UNKNOWN: Opción desconocida: --staged.\\n"); process.exitCode = 2;\n');
+  repo.write('src/cart/a.js', code(2));
+  const old = repo.git('commit', '-qam', 'dos');
+  assert.equal(old.code, 0, old.out);
+  assert.match(old.out, /^AVISO Este commit no se revisó; lo hará la CI\. La versión de PEOS instalada no sabe revisarlo; ejecuta `npm install`\.\n$/);
+
+  // Lo que sí evalúa sigue deteniendo: 1 lo arregla el agente y 3 pide a la persona.
+  for (const status of [1, 3]) {
+    repo.write(`${INSTALLED}/bin/project-os.mjs`, `console.log('FALLA algo'); process.exitCode = ${status};\n`);
+    repo.write('src/cart/a.js', code(3));
+    const stopped = repo.git('commit', '-qam', 'tres');
+    assert.notEqual(stopped.code, 0);
+    assert.match(stopped.out, /FALLA algo/);
+  }
 });
 
 test('sin node o sin PEOS instalado el commit pasa con un aviso, y la CI no', () => {
@@ -212,6 +281,11 @@ test('sin node o sin PEOS instalado el commit pasa con un aviso, y la CI no', ()
   const bare = spawnSync(SHELL, ['.githooks/pre-commit'], { cwd: repo.root, encoding: 'utf8', env: { PATH: '/nada' } });
   assert.equal(bare.status, 0, bare.stderr);
   assert.match(bare.stderr, /^AVISO No encuentro node: este commit no se revisó; lo hará la CI\.\n$/);
+
+  // Una rama de antes de PEOS no tiene qué correr.
+  rmSync(path.join(repo.root, '.project-constructor'), { recursive: true });
+  const before = spawnSync(SHELL, ['.githooks/pre-commit'], { cwd: repo.root, encoding: 'utf8', env });
+  assert.deepEqual([before.status, before.stderr], [0, '']);
 });
 
 test('el pre-commit funciona en un clon de Windows con autocrlf', { skip: process.platform !== 'win32' }, () => {
@@ -232,44 +306,50 @@ test('el pre-commit funciona en un clon de Windows con autocrlf', { skip: proces
 });
 
 test('si ya hay husky, lefthook u otros hooks no los toca y dice qué línea agregar', () => {
+  const line = `:\n  test ! -f .project-constructor/project-os.mjs || ${COMMIT} || exit 1\n`;
+  const manifest = (extra) => JSON.stringify({ ...JSON.parse(readFileSync(path.join(seed, 'package.json'), 'utf8')), ...extra });
   const cases = {
-    '.config/lefthook.yml': ['.config/lefthook.yml, en los comandos de pre-commit', `project-os: { run: ${COMMIT} }`],
-    '.husky/pre-commit': ['.husky/pre-commit', `  ${COMMIT}\n`],
-    '.huskyrc.json': ['.huskyrc.json, en pre-commit', COMMIT],
-    '.simple-git-hooks.json': ['.simple-git-hooks.json, en pre-commit', COMMIT],
-    '.pre-commit-config.yaml': ['.pre-commit-config.yaml, en repos', `entry: ${COMMIT}`],
-    'lefthook.yml': ['lefthook.yml, en los comandos de pre-commit', `project-os: { run: ${COMMIT} }`],
+    '.config/lefthook.yml': '# mío\n',
     // Git LFS instala un pre-push: core.hooksPath dejaría de correrlo.
-    '.git/hooks/pre-push': ['.git/hooks/pre-commit', `[ ! -f .project-constructor/project-os.mjs ] || ${COMMIT}`],
+    '.git/hooks/pre-push': '# mío\n',
+    '.husky/pre-commit': '# mío\n',
+    '.huskyrc.json': '{}\n',
+    '.pre-commit-config.yaml': 'repos: []\n',
+    '.simple-git-hooks.json': '{}\n',
+    'lefthook.yml': '# mío\n',
+    'package.json': manifest({ 'simple-git-hooks': { 'pre-commit': 'npm test' } }),
   };
-  for (const [file, [where, line]] of Object.entries(cases)) {
+  for (const [file, text] of [...Object.entries(cases), ['package.json', manifest({ husky: { hooks: { 'pre-commit': 'npm test' } } })]]) {
     const repo = project();
-    repo.write(file, '# mío\n');
+    repo.write(file, text);
     const { code: exit, out } = repo.hooks();
     assert.equal(exit, 1, `${file}: falta un paso de la persona`);
-    assert.ok(out.includes(`Agrega esta línea a ${where}:`) && out.includes(line), `${file}: ${out}`);
+    assert.ok(out.includes(`ya usas otros hooks y no los toqué. Agrega esta línea a ${file.startsWith('.git/') ? '.git/hooks/pre-commit' : 'tu pre-commit'}${line}`), `${file}: ${out}`);
     assert.equal(repo.hooksPath(), '');
-    assert.equal(repo.read(file), '# mío\n');
+    assert.equal(repo.read(file), text);
   }
 
-  for (const [key, declared] of Object.entries({
-    'husky.hooks': { husky: { hooks: { 'pre-commit': 'npm test' } } },
-    'simple-git-hooks': { 'simple-git-hooks': { 'pre-commit': 'npm test' } },
-  })) {
+  // Donde la persona la agregue, se reconoce; comentada no cuenta.
+  for (const [file, text] of [
+    ['.husky/pre-commit', (command) => `${command}\n`],
+    ['lefthook.yml', (command) => `pre-commit:\n  commands:\n    peos:\n      run: ${command}\n`],
+    ['package.json', (command) => manifest({ 'simple-git-hooks': { 'pre-commit': command } })],
+  ]) {
     const repo = project();
-    repo.write('package.json', JSON.stringify({ ...repo.json('package.json'), ...declared }));
-    // Lo que estas herramientas generan aquí se pierde en la siguiente instalación.
-    repo.write('.git/hooks/pre-commit', '#!/bin/sh\n# generado\n');
+    repo.write(file, text(`test ! -f x || ${COMMIT} || exit 1`));
     const { code: exit, out } = repo.hooks();
-    assert.equal(exit, 1);
-    assert.ok(out.includes(`Agrega esta línea a package.json, en ${key} → pre-commit`), out);
-    assert.doesNotMatch(out, /\.git\/hooks/);
-    assert.equal(repo.hooksPath(), '');
+    assert.equal(exit, 0, out);
+    assert.match(out, /tus hooks ya llaman a la compuerta/);
+    if (file === 'package.json') continue;
+    repo.write(file, text(COMMIT).replace(/^(.*node )/m, '# $1'));
+    assert.equal(repo.hooks().code, 1, `${file} comentado`);
   }
 
   const nested = project();
   nested.git('config', 'core.hooksPath', 'apps/web/.husky/_');
-  assert.match(nested.hooks().out, /Agrega esta línea a apps\/web\/\.husky\/pre-commit:\n {2}node /);
+  assert.match(nested.hooks().out, /Agrega esta línea a tu pre-commit:/);
+  nested.write('apps/web/.husky/pre-commit', `${COMMIT}\n`);
+  assert.equal(nested.hooks().code, 0);
 
   const theirs = project();
   theirs.write('.githooks/pre-commit', '#!/bin/sh\nnpm run lint\n');
@@ -278,12 +358,12 @@ test('si ya hay husky, lefthook u otros hooks no los toca y dice qué línea agr
 
   const own = project();
   own.git('config', 'core.hooksPath', 'mis-hooks');
-  assert.match(own.hooks().out, /Agrega esta línea a mis-hooks\/pre-commit:\n {2}node /);
+  assert.ok(own.hooks().out.includes(`Agrega esta línea a mis-hooks/pre-commit${line}`));
   assert.equal(own.hooksPath(), 'mis-hooks');
   own.write('mis-hooks/pre-commit', `#!/bin/sh\n${COMMIT}\n`);
   const added = own.hooks();
   assert.equal(added.code, 0, added.out);
-  assert.match(added.out, /mis-hooks\/pre-commit ya llama a la compuerta/);
+  assert.match(added.out, /tus hooks ya llaman a la compuerta/);
 });
 
 test('hooks suma el inicio de sesión a un archivo propio sin perder nada', () => {
@@ -307,6 +387,16 @@ test('hooks suma el inicio de sesión a un archivo propio sin perder nada', () =
   const text = repo.read('.claude/settings.json');
   repo.hooks();
   assert.equal(repo.read('.claude/settings.json'), text, 'repetirlo no lo agrega dos veces');
+
+  // Si la persona borró un archivo que ya era suyo, pedir `hooks` lo vuelve a crear, también sin su carpeta.
+  const state = repo.json('.project-constructor/state.json');
+  state.files['.codex/hooks.json'] = { ...state.files['.codex/hooks.json'], owner: 'project' };
+  repo.write('.project-constructor/state.json', JSON.stringify(state));
+  rmSync(path.join(repo.root, '.codex'), { recursive: true });
+  rmSync(path.join(repo.root, '.githooks'), { recursive: true });
+  assert.match(repo.hooks().out, /la compuerta ya estaba activa[\s\S]*agregué el hook a \.codex\/hooks\.json/);
+  assert.match(repo.read('.codex/hooks.json'), /project-os\.mjs session-start/);
+  assert.match(repo.read('.githooks/pre-commit'), /gate --staged \|\| exit 1/);
 });
 
 test('los hooks se siembran y se escriben en el orden de claves con que PEOS reconoce lo suyo', () => {
@@ -342,10 +432,66 @@ test('sin PEOS en el proyecto, hooks no toca nada', () => {
 
 test('status recuerda que el commit no se revisa hasta que se activa', () => {
   const repo = project();
-  const status = () => spawnSync(process.execPath, [path.join(packageRoot, 'bin/project-os.mjs'), 'status', '--target', repo.root], { encoding: 'utf8', env }).stdout;
-  assert.match(status(), /AVISO El commit no se revisa.*node \.project-constructor\/project-os\.mjs hooks/);
+  const notice = /\nAVISO El commit no se revisa.*node \.project-constructor\/project-os\.mjs hooks\n/;
+  assert.match(peos(repo.root, 'status').out, notice);
+  assert.match(session(repo), notice);
   repo.hooks();
-  assert.doesNotMatch(status(), /El commit no se revisa/);
+  assert.doesNotMatch(session(repo), notice);
+  // Comentar la línea lo apaga.
+  repo.write('.githooks/pre-commit', `#!/bin/sh\n # ${COMMIT} || exit 1\n`);
+  assert.match(session(repo), notice);
+  assert.match(repo.hooks().out, /agrega esta línea a \.githooks\/pre-commit y repite/);
+  // Quien borró el archivo ya decidió.
+  rmSync(path.join(repo.root, '.githooks/pre-commit'));
+  assert.doesNotMatch(session(repo), notice);
+});
+
+test('crear un proyecto dice que falta activar los hooks, y su README también', () => {
+  assert.equal(created.code, 0, created.out);
+  assert.match(created.out, /\nFalta: 1\) npm ci .* 5\) node \.project-constructor\/project-os\.mjs hooks, una vez por clon.* 6\) guarda todo con un commit\.\n$/);
+  assert.match(readFileSync(path.join(seed, 'README.md'), 'utf8'), /\nnode \.project-constructor\/project-os\.mjs hooks\n```\n\nThe last command is needed once per clone/);
+  assert.doesNotMatch(peos(seed, 'sync').out, /Falta:/, 'solo al crearlo');
+});
+
+test('upgrade conserva los hooks propios del proyecto y dice cómo sumarles lo que falta', () => {
+  const repo = project();
+  const mine = '{ "hooks": { "Stop": [] } }\n';
+  const files = ['.agents/hooks.json', '.codex/hooks.json'];
+  // Como lo dejó una versión anterior: PEOS aún no traía estos archivos y el proyecto ya tenía los suyos.
+  const state = repo.json('.project-constructor/state.json');
+  for (const file of files) {
+    delete state.files[file];
+    repo.write(file, mine);
+  }
+  repo.write('.project-constructor/state.json', stableStringify(state));
+  assert.match(peos(repo.root, 'upgrade', '--check').out, /adopt=2, .*conflict=0/);
+  const applied = peos(repo.root, 'upgrade', '--apply');
+  assert.equal(applied.code, 0, applied.out);
+  assert.match(applied.out, /Se conserva lo tuyo, sin cambios: \.agents\/hooks\.json, \.codex\/hooks\.json\. .*project-os\.mjs hooks/);
+  for (const file of files) assert.equal(repo.read(file), mine);
+  assert.equal(peos(repo.root, 'sync', '--check').code, 0);
+  assert.equal(repo.hooks().code, 0);
+  assert.deepEqual(repo.json('.codex/hooks.json').hooks.Stop, []);
+  for (const file of files) assert.match(repo.read(file), /session-start/);
+  assert.equal(peos(repo.root, 'sync', '--check').code, 0, 'son del proyecto: editarlos no es deriva');
+});
+
+test('deshacer la instalación devuelve los hooks de Git', () => {
+  const root = path.join(workspace, 'deshecho');
+  mkdirSync(root);
+  git(root, ['init', '-q', '-b', 'main']);
+  const { out } = peos(root, 'bootstrap');
+  assert.equal(peos(root, 'hooks').code, 0);
+  const undo = peos(root, 'rollback', '--transaction', out.match(/Transacción: (\S+)/)[1]);
+  assert.equal(undo.code, 0, undo.out);
+  assert.match(undo.out, /Git vuelve a usar \.git\/hooks/);
+  assert.equal(git(root, ['config', '--local', '--get', 'core.hooksPath']).out, '');
+
+  // Con otra carpeta, o con hooks propios ahí, no se toca.
+  const repo = project();
+  repo.git('config', 'core.hooksPath', 'mis-hooks');
+  assert.doesNotMatch(peos(repo.root, 'rollback', '--transaction', repo.json('.project-constructor/state.json').lastTransaction).out, /Git vuelve/);
+  assert.equal(repo.hooksPath(), 'mis-hooks');
 });
 
 const WORKFLOW = '.github/workflows/project-os-gate.yml';

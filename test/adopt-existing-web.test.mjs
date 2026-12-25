@@ -565,7 +565,7 @@ test('la CLI muestra plan, avisos y siguiente paso, y limita --adopt a bootstrap
   for (const notice of [/workflow project-constructor/, /plantillas de PEOS/, /docs\/engineering\/\./, /Tu \.gitignore excluye archivos de PEOS en \.claude\/:/]) {
     assert.match(shown.stdout, notice);
   }
-  assert.match(shown.stdout, /Revisa con `git status` y `git diff`\.\nFalta: 1\) npm install 2\) npm run openspec:init 3\) npm run project-os:opsx:adapt 4\) npm run project-os:check 5\) guarda todo con un commit\.\nGuía: https:\S+EXISTING_PROJECTS\.md\nPara deshacer: npx --yes create-project-engineering-os@\S+ rollback --target \. --transaction tx-/);
+  assert.match(shown.stdout, /Revisa con `git status` y `git diff`\.\nFalta: 1\) npm install 2\) npm run openspec:init 3\) npm run project-os:opsx:adapt 4\) npm run project-os:check 5\) node \.project-constructor\/project-os\.mjs hooks, una vez por clon: revisa cada commit 6\) guarda todo con un commit\.\nGuía: https:\S+EXISTING_PROJECTS\.md\nPara deshacer: npx --yes create-project-engineering-os@\S+ rollback --target \. --transaction tx-/);
   assert.equal(JSON.parse(await read(root, 'package.json')).scripts[script], 'mio');
   for (const args of [['sync', '--adopt'], ['bootstrap', '--adopt', '--adopt-project-seeds', 'x.json']]) {
     assert.match(cli(...args, '--target', root).stderr, /CLI_ADOPTION_SCOPE/);

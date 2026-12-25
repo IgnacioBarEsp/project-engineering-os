@@ -11,7 +11,8 @@ import {
   supportedNodeRemediation,
   unsupportedNodeCause,
 } from './runtime-support.mjs';
-import { adoptionText, readAdoptionConsent } from './adoption.mjs';
+import { CLI } from '../blueprint/core/project-constructor/status-text.mjs';
+import { adoptionText, nextSteps, readAdoptionConsent } from './adoption.mjs';
 import {
   onboardingPlanText,
   runOnboardingPlan,
@@ -27,7 +28,7 @@ import {
 import { runReadinessCheck } from './readiness.mjs';
 import { freshnessText, runFreshness } from './freshness.mjs';
 import { gateError, gateText, runGate } from './gate.mjs';
-import { runHooks } from './hooks.mjs';
+import { releaseHooks, runHooks } from './hooks.mjs';
 import { runStatus } from './status.mjs';
 import {
   runToolCatalog,
@@ -48,8 +49,8 @@ Uso:
   project-os readiness-check --phase propose --issue <n> [--target <ruta>] [--json]
   project-os readiness-check --phase archive --change <slug> [--run-local] [--target <ruta>] [--json]
   project-os gate [--staged|--base <ref>] [--cierre] [--cambio <id>] [--run] [--target <ruta>] [--json]
-  project-os status [--sesion] [--target <ruta>] [--json]
-  project-os hooks [--target <ruta>] [--json]
+  project-os status [--sesion] [--target <ruta>]
+  project-os hooks [--target <ruta>]
   project-os rollback --target <ruta> --transaction <id> [--json]
   project-os github-plan [--target <ruta>] [--json]
   project-os tracker <plan|apply|verify|rollback> [opciones]
@@ -83,9 +84,8 @@ revisa una persona.
 
 status: qué cambio está en vuelo, qué se pidió, qué falta y qué se decidió, en 2 KB. Siempre sale con 0.
   --sesion       El texto que recibe el agente al abrir sesión: sin lo que solo puede hacer la persona.
-hooks: activa el pre-commit de este clon (core.hooksPath) y completa el hook de inicio de sesión. Si encuentra husky,
-lefthook, simple-git-hooks, pre-commit o algo en .git/hooks, no cambia core.hooksPath: dice qué línea agregar y sale
-con 1.
+hooks: activa el pre-commit de este clon (core.hooksPath) y completa el hook de inicio de sesión. Se ejecuta una
+vez por clon. Si ya usas otros hooks no los toca: dice qué línea agregar y sale con 1.
 
 doctor, freshness, gate, status, github-plan, onboarding-plan, tool-catalog, opsx-check y readiness-check son read-only. opsx-adapt muta
 solo archivos generados por OpenSpec bajo su contrato separado. sync --check no escribe ni repara.
@@ -326,6 +326,9 @@ function parseArguments(argv) {
       '--base, --cambio, --cierre, --run y --staged solo están disponibles para gate.',
     );
   }
+  if (options.json && ['hooks', 'status'].includes(command)) {
+    throw new ConstructorError('CLI_JSON_SCOPE', `${command} solo escribe texto: no tiene --json.`);
+  }
   if (options.session && command !== 'status') {
     throw new ConstructorError('CLI_SESSION_SCOPE', '--sesion solo está disponible para status.');
   }
@@ -402,6 +405,9 @@ function humanPlan(result) {
   if (result.transaction?.transactionId) {
     lines.push(`Transacción: ${result.transaction.transactionId}`);
   }
+  const kept = (result.plan?.operations ?? []).filter(({ operation }) => operation === 'adopt').map(({ target }) => target);
+  if (kept.length > 0) lines.push(`Se conserva lo tuyo, sin cambios: ${kept.join(', ')}. Lo que PEOS necesite ahí lo suma \`${CLI} hooks\`.`);
+  if (result.command === 'bootstrap' && result.mutationPerformed) lines.push(nextSteps('npm ci', 'npm run'));
   return `${lines.join('\n')}\n`;
 }
 
@@ -410,6 +416,7 @@ function humanRollback(result) {
     `[${result.status}] rollback`,
     `Transacción: ${result.transactionId}`,
     `Restauraciones: ${result.restored}`,
+    ...(result.hooksReleased ? ['Git vuelve a usar .git/hooks: core.hooksPath apuntaba a una carpeta que ya no existe.'] : []),
     ...result.pendingProfiles.map((id) => (
       `Falta decidir el perfil ${id}: el rollback no cambia los perfiles declarados. Ejecuta project-os profile enable ${id} para aplicarlo o project-os profile disable ${id} para quitarlo.`
     )),
@@ -498,6 +505,7 @@ export async function runCli(argv = process.argv.slice(2)) {
         break;
       case 'rollback':
         result = await runRollback(parsed.options);
+        result.hooksReleased = releaseHooks(parsed.options.targetRoot);
         break;
       case 'github-plan':
         result = await runGithubPlan(parsed.options);

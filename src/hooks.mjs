@@ -1,6 +1,7 @@
-import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { CLI } from '../blueprint/core/project-constructor/status-text.mjs';
 import { DEFAULT_BLUEPRINT_ROOT, STATE_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { openRepository } from './gate-git.mjs';
@@ -11,19 +12,12 @@ import { matchesInstalledHash } from './state.mjs';
 
 const FOLDER = '.githooks';
 const RUNNER = '.project-constructor/project-os.mjs';
-// Sirve igual con las herramientas en la raíz o en su propia carpeta (`toolchainRoot`); `npx` solo en la raíz.
-export const CLI = `node ${RUNNER}`;
 const COMMIT = `${CLI} gate --staged`;
 const SESSION = `${RUNNER} session-start`;
 const SYNC = `ejecuta \`${CLI} sync --target .\``;
-const MANAGERS = [
-  [/^\.husky$/, () => ({ file: '.husky/pre-commit', line: COMMIT })],
-  [/^(?:\.config\/)?\.?lefthook\.(?:ya?ml|toml|json)$/, (file) => ({ file, line: `project-os: { run: ${COMMIT} }`, place: ', en los comandos de pre-commit' })],
-  [/^\.?simple-git-hooks\.(?:[cm]?js|json)$|^\.huskyrc(?:\.|$)/, (file) => ({ file, line: COMMIT, place: ', en pre-commit' })],
-  [/^\.pre-commit-config\.yaml$/, (file) => ({
-    file, line: `- { repo: local, hooks: [{ id: project-os, name: project-os, entry: ${COMMIT}, language: system, pass_filenames: false }] }`, place: ', en repos',
-  })],
-];
+// Configuración de otros gestores de hooks. Lo que generan no se edita y con core.hooksPath dejan de funcionar.
+const MANAGER = /^\.?(?:husky(?:rc.*)?|lefthook\..+|simple-git-hooks\..+|pre-commit-config\.yaml)$/;
+const MANAGER_IN_MANIFEST = /"(?:husky|simple-git-hooks)"\s*:\s*\{/;
 
 function read(root, file) {
   try {
@@ -33,62 +27,57 @@ function read(root, file) {
   }
 }
 
-// Quién escribe los hooks de este proyecto y en qué archivo se le agrega una línea. Lo que genera no se edita.
-function findManager(root, folder) {
-  const husky = folder.match(/^(.*\.husky)(?:\/_)?$/);
-  if (husky) return { file: `${husky[1]}/pre-commit`, line: COMMIT };
-  const config = path.join(root, '.config');
-  const names = [...readdirSync(root), ...(existsSync(config) ? readdirSync(config).map((name) => `.config/${name}`) : [])];
-  for (const name of names) {
-    const found = MANAGERS.find(([mark]) => mark.test(name));
-    if (found) return found[1](name);
-  }
-  let manifest = {};
-  try {
-    manifest = JSON.parse(read(root, 'package.json')) ?? {};
-  } catch {
-    // Sin package.json legible no hay nada declarado ahí.
-  }
-  const key = manifest['simple-git-hooks'] ? 'simple-git-hooks' : manifest.husky?.hooks && 'husky.hooks';
-  return key ? { file: 'package.json', line: COMMIT, place: `, en ${key} → pre-commit, unida con && a lo que ya corra` } : null;
-}
+const filesIn = (folder) => (existsSync(folder) ? readdirSync(folder) : []);
+const callsGate = (text) => (text ?? '').split('\n').some((line) => line.includes(COMMIT) && !/^\s*(?:#|\/\/)/.test(line));
 
 // Dónde corre Git el pre-commit de este clon y si ahí ya se llama a la compuerta.
-export function commitGuard({ git, root }) {
+function commitGuard({ git, root }) {
   const [folder, common] = git(['rev-parse', '--git-path', 'hooks', '--git-common-dir']).toString('utf8').trim().split('\n');
   const absolute = path.resolve(root, folder);
   const standard = absolute === path.resolve(root, common, 'hooks');
-  const manager = findManager(root, folder);
-  const target = manager ?? {
-    file: `${folder}/pre-commit`,
-    // Esa carpeta sirve también a ramas, o a otros proyectos, que no tienen PEOS.
-    line: standard || path.relative(root, absolute).startsWith('..') ? `[ ! -f ${RUNNER} ] || ${COMMIT}` : COMMIT,
-  };
+  const configs = [...filesIn(root), ...filesIn(path.join(root, '.config')).map((name) => `.config/${name}`)].filter((name) => MANAGER.test(path.basename(name)));
+  const managed = configs.length > 0 || /\.husky\b/.test(folder) || MANAGER_IN_MANIFEST.test(read(root, 'package.json'));
   return {
-    active: [target.file, `${folder}/pre-commit`].some((file) => read(root, file)?.includes(COMMIT)),
+    // husky genera `_` dentro de la carpeta que se edita.
+    active: [`${folder}/pre-commit`, `${path.dirname(folder)}/pre-commit`, '.husky/pre-commit', 'package.json', ...configs].some((file) => callsGate(read(root, file))),
     // core.hooksPath deja de correr todo lo que haya en .git/hooks, no solo su pre-commit.
-    free: standard && !manager && !(existsSync(absolute) && readdirSync(absolute).some((name) => /^[a-z-]+$/.test(name))),
+    free: standard && !managed && !filesIn(absolute).some((name) => /^[a-z-]+$/.test(name)),
     own: absolute === path.join(root, FOLDER),
-    target,
+    where: managed ? 'tu pre-commit' : `${folder}/pre-commit`,
   };
 }
 
+// Quien borró el pre-commit sembrado ya decidió: no se le recuerda más.
+export const needsActivation = (repository) => existsSync(path.join(repository.root, FOLDER, 'pre-commit')) && !commitGuard(repository).active;
+
 function activateCommit(repository) {
   const { git, root } = repository;
-  const { active, free, own, target } = commitGuard(repository);
+  const { active, free, own, where } = commitGuard(repository);
   const script = path.join(root, FOLDER, 'pre-commit');
-  if (active && !own) return { done: true, text: `Commit: ${target.file} ya llama a la compuerta.` };
+  if (active && !own) return { done: true, text: 'Commit: tus hooks ya llaman a la compuerta.' };
   if (!own && !free) {
-    return { done: false, text: `Commit: este proyecto ya usa otros hooks y no los toqué. Agrega esta línea a ${target.file}${target.place ?? ''}:\n  ${target.line}` };
+    // Ahí puede haber ramas o proyectos sin PEOS: en ellos la línea no hace nada.
+    return { done: false, text: `Commit: ya usas otros hooks y no los toqué. Agrega esta línea a ${where}:\n  test ! -f ${RUNNER} || ${COMMIT} || exit 1` };
   }
-  const content = read(root, `${FOLDER}/pre-commit`);
-  if (content === null) return { done: false, text: `Commit: falta ${FOLDER}/pre-commit; ${SYNC}.` };
-  if (!content.includes(COMMIT)) return { done: false, text: `Commit: agrega esta línea a ${FOLDER}/pre-commit y repite:\n  ${COMMIT}` };
+  if (!existsSync(script)) {
+    mkdirSync(path.dirname(script), { recursive: true });
+    writeFileSync(script, seedOf('githooks/pre-commit'));
+  }
+  if (!callsGate(read(root, script))) return { done: false, text: `Commit: agrega esta línea a ${FOLDER}/pre-commit y repite:\n  ${COMMIT} || exit 1` };
   // En macOS y Linux, Git ignora sin fallar un hook que no es ejecutable.
   chmodSync(script, 0o755);
   if (own) return { done: true, text: 'Commit: la compuerta ya estaba activa.' };
   git(['config', 'core.hooksPath', FOLDER]);
-  return { changed: true, done: true, text: 'Commit: desde ahora cada commit pasa por la compuerta. Para quitarla: git config --unset core.hooksPath' };
+  return { done: true, text: 'Commit: desde ahora cada commit pasa por la compuerta. Para quitarla: git config --unset core.hooksPath' };
+}
+
+// Al deshacer la instalación, Git seguiría buscando los hooks en una carpeta que ya no existe.
+export function releaseHooks(targetRoot) {
+  const { git, root } = openRepository(targetRoot);
+  const current = git(['config', '--local', '--get', 'core.hooksPath'], { allowed: [0, 1] }).toString('utf8').trim();
+  if (current !== FOLDER || filesIn(path.join(root, FOLDER)).length > 0) return false;
+  git(['config', '--local', '--unset', 'core.hooksPath']);
+  return true;
 }
 
 const isObject = (value) => Object.prototype.toString.call(value) === '[object Object]';
@@ -101,24 +90,27 @@ function merge(current, ours) {
   return Object.fromEntries([...Object.entries(current), ...Object.entries(ours).map(([key, value]) => [key, merge(current[key], value)])]);
 }
 
+const seedOf = (source) => readFileSync(path.join(DEFAULT_BLUEPRINT_ROOT, 'core', source), 'utf8');
+
 function completeSession(root, managed, file, source) {
   const current = read(root, file);
-  const seed = readFileSync(path.join(DEFAULT_BLUEPRINT_ROOT, 'core', 'harness', source), 'utf8');
+  const seed = seedOf(`harness/${source}`);
   if (current?.includes(SESSION)) return { done: true, text: `Sesión: ${file} ya entrega el pedido al agente.` };
   // Un archivo que PEOS gestiona y nadie editó se completa con sync; escribirlo aquí lo volvería un conflicto.
   const { hash, owner } = managed[file] ?? {};
   const intact = current === null ? owner !== 'project' : owner === 'constructor' && matchesInstalledHash(Buffer.from(current), hash);
   if (intact) return { done: false, text: `Sesión: falta el hook en ${file}; ${SYNC}.` };
   try {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), `${JSON.stringify(merge(current === null ? undefined : JSON.parse(current), JSON.parse(seed)), null, 2)}\n`);
-    return { changed: true, done: true, text: `Sesión: agregué el hook a ${file} y conservé lo demás.` };
+    return { done: true, text: `Sesión: agregué el hook a ${file} y conservé lo demás.` };
   } catch {
     // No es JSON o usa otra forma: se dice qué agregar.
     return { done: false, text: `Sesión: agrega esto a ${file}:\n${seed.trimEnd().replace(/^/gm, '  ')}` };
   }
 }
 
-export function runHooks({ json = false, targetRoot }) {
+export function runHooks({ targetRoot }) {
   const repository = openRepository(targetRoot);
   const { root } = repository;
   if (read(root, RUNNER) === null) {
@@ -133,11 +125,5 @@ export function runHooks({ json = false, targetRoot }) {
     completeSession(root, managed, '.codex/hooks.json', 'claude/settings.json'),
     completeSession(root, managed, '.agents/hooks.json', 'antigravity/hooks.json'),
   ];
-  const result = {
-    command: 'hooks',
-    exitCode: steps.every(({ done }) => done) ? 0 : 1,
-    mutationPerformed: steps.some(({ changed }) => changed === true),
-    pasos: steps.map(({ done, text }) => ({ listo: done, texto: text })),
-  };
-  return json ? result : { ...result, output: `${steps.map(({ text }) => text).join('\n')}\n` };
+  return { exitCode: steps.every(({ done }) => done) ? 0 : 1, output: `${steps.map(({ text }) => text).join('\n')}\n` };
 }

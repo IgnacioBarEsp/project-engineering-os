@@ -346,13 +346,16 @@ async function planProjectEntry({
         stateRecord: recordFor(entry, current.hash, { seeded: true }),
       });
     }
-    if (entry.owner === 'project' && adoptionConsent?.has(entry.target)) {
+    // `upgrade` trae semillas nuevas. Si el proyecto ya tiene ese archivo se queda con el suyo, como al adoptar.
+    if (entry.owner === 'project' && (previousState || adoptionConsent?.has(entry.target))) {
       return makeItem({
         after: current.content,
         before: current.content,
         entry,
         operation: 'adopt',
-        reason: 'se conserva el archivo existente con consentimiento explícito de ruta y hash',
+        reason: adoptionConsent?.has(entry.target)
+          ? 'se conserva el archivo existente con consentimiento explícito de ruta y hash'
+          : 'el proyecto ya tenía este archivo y se conserva',
         stateRecord: recordFor(entry, current.hash, { seeded: false, adopted: true }),
       });
     }
