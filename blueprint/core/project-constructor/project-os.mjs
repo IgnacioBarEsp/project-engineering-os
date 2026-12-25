@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 import { run } from './run.mjs';
 import { openChanges, statusText } from './status-text.mjs';
-import { resolveLocalToolchain } from './toolchain.mjs';
+import { inspectTools, resolveLocalToolchain } from './toolchain.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STATUS_LIMIT_MS = 8000;
@@ -23,14 +23,18 @@ const ANSWERS = [
   ['timestamp', (text) => ({ additionalContext: text })], // Copilot
 ];
 
-const installCommand = ({ isolated, relative }) => (isolated ? `npm ci --ignore-scripts --prefix "${relative}"` : 'npm install');
+// Un PEOS anterior al que sembró el proyecto contesta «Comando desconocido»: falta decir cómo ponerlo al día.
+function updateAdvice() {
+  const { command, installed, outdated, version } = inspectTools(resolveLocalToolchain(ROOT));
+  return outdated ? `PEOS ${installed} está instalado y este proyecto usa ${version}; ejecuta \`${command}\`.` : null;
+}
 
 function projectOs(args, options) {
   const toolchain = resolveLocalToolchain(ROOT);
   const { directory, isolated, relative } = toolchain;
   const binary = path.join(directory, 'node_modules', 'create-project-engineering-os', 'bin', 'project-os.mjs');
   if (!existsSync(binary)) {
-    throw new Error(`PEOS no está instalado en ${isolated ? relative : 'esta carpeta'}; ejecuta \`${installCommand(toolchain)}\`.`);
+    throw new Error(`PEOS no está instalado en ${isolated ? relative : 'esta carpeta'}; ejecuta \`${inspectTools(toolchain).command}\`.`);
   }
   const result = run(process.execPath, [binary, ...args], { cwd: ROOT, ...options });
   if (result.error) throw result.error;
@@ -44,7 +48,7 @@ function sessionText() {
   try {
     const { status, stderr, stdout } = projectOs(['status', '--sesion'], { timeout: STATUS_LIMIT_MS });
     if (status === 0 && stdout) return stdout;
-    return written(stderr.trim().split('\n')[0] || `project-os status terminó con ${status}.`);
+    return written(updateAdvice() ?? (stderr.trim().split('\n')[0] || `project-os status terminó con ${status}.`));
   } catch (error) {
     return written(error.code === 'ETIMEDOUT' ? `project-os status tardó más de ${STATUS_LIMIT_MS / 1000} s.` : error.message);
   }
@@ -73,7 +77,7 @@ function reviewCommit(args) {
     const [, reason, advice] = stdout.match(/^FALLA (.*)\n +Qué hacer: (.*)$/m) ?? [];
     throw new Error(reason
       ? `${reason} ${advice.replace(/ Por esta vez, usa --base .*/, '')}`
-      : `La versión de PEOS instalada no sabe revisarlo; ejecuta \`${installCommand(resolveLocalToolchain(ROOT))}\`.`);
+      : updateAdvice() ?? stderr.trim().split('\n')[0]);
   }
   process.stdout.write(stdout);
   process.stderr.write(stderr);
@@ -87,6 +91,8 @@ if (args[0] === 'session-start') {
 } else {
   try {
     process.exitCode = (commit ? reviewCommit(args) : projectOs(args, { stdio: 'inherit' }).status) ?? 1;
+    const advice = process.exitCode === 2 && updateAdvice();
+    if (advice) process.stderr.write(`${advice}\n`);
   } catch (error) {
     // Un worktree nuevo no tiene node_modules: ahí el commit no se detiene. En la CI sí falla.
     process.stderr.write(commit ? `AVISO Este commit no se revisó; lo hará la CI. ${error.message}\n` : `FALLA ${error.message}\n`);
