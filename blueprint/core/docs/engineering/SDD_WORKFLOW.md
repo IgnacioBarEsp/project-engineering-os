@@ -64,7 +64,8 @@ and, if it is no longer wanted, mark it `(descartado: reason)`. A `WARN` does no
 A change opened with the former files closes the same way: add `## Pedido` and `## Alcance` to `proposal.md`,
 and to each new scenario its request, as `(P1)`, and one `PRUEBA` line. The former files are ignored.
 
-Then archive with the local OpenSpec. Without `--yes` it asks a question and stops when there is no terminal:
+If the change touches a published spec that has no `## Purpose`, write it before archiving: OpenSpec refuses to archive
+over it. Then archive with the local OpenSpec. Without `--yes` it asks a question and stops when there is no terminal:
 
 ```bash
 node .project-constructor/openspec.mjs archive <id> --yes

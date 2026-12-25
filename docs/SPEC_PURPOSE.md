@@ -22,8 +22,8 @@ sección exista. Si nadie lo mira, ese texto sobrevive a la revisión y queda en
 | `FAIL` `specs-root-unreadable` | `openspec/specs` existe y no se puede recorrer. |
 | `SKIP` | El repositorio todavía no publica capabilities. |
 
-Qué había antes lo dice Git: las specs del commit anterior al que agregó `.project-constructor/state.json`. Un clon
-superficial no trae esa historia y ahí fallan todas: en GitHub Actions usa `fetch-depth: 0`.
+Qué había antes lo dice Git: cómo estaba cada spec en el commit anterior al que agregó
+`.project-constructor/state.json`. Si tenía su Purpose y lo pierde después, falla. Un clon superficial no trae esa historia y ahí fallan todas: en GitHub Actions usa `fetch-depth: 0`.
 
 Para las demás es `FAIL` y no aviso: el diagnóstico read-only no infiere PASS de nada, y una spec publicada que conserva el
 texto sembrado es deuda real. El `SKIP` tampoco es un PASS; declara que no hay nada que afirmar.

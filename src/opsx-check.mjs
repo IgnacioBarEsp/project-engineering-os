@@ -18,6 +18,7 @@ import {
 } from './paths.mjs';
 import { preflightTarget } from './preflight.mjs';
 import {
+  classifySpecPurpose,
   inspectSpecPurposes,
   specPurposePath,
   specPurposeRecovery,
@@ -451,14 +452,17 @@ async function checkOpsxTransactions(targetRoot) {
     );
 }
 
-// Las specs que el proyecto ya tenía al adoptar PEOS: las del commit anterior al que guardó su registro o, si todavía no
-// se guardó, las del último. Un clon superficial no trae ese commit: ahí ninguna cuenta como vieja.
-function specsBeforeAdoption(targetRoot) {
-  const git = (...args) => run('git', ['-C', targetRoot, ...args]).stdout.trim();
-  const adopted = git('log', '-1', '--no-show-signature', '--diff-filter=A', '--format=%H', '--', STATE_RELATIVE_PATH);
+// Si una spec ya estaba sin Purpose al adoptar PEOS: en el commit anterior al que guardó su registro o, si todavía no se
+// guardó, en el último. Un clon superficial no trae ese commit: ahí ninguna cuenta como vieja.
+function purposeBeforeAdoption(targetRoot) {
+  const git = (...args) => run('git', ['-C', targetRoot, ...args]);
+  const adopted = git('log', '-1', '--no-show-signature', '--diff-filter=A', '--format=%H', '--', STATE_RELATIVE_PATH).stdout.trim();
   return {
-    names: git('ls-tree', '--name-only', '-z', `${adopted ? `${adopted}^` : 'HEAD'}:${SPECS_ROOT}`).split('\0'),
-    shallow: git('rev-parse', '--is-shallow-repository') === 'true',
+    lacked: (capability) => {
+      const { status, stdout } = git('show', `${adopted ? `${adopted}^` : 'HEAD'}:${specPurposePath(capability)}`);
+      return status === 0 && classifySpecPurpose(stdout) !== null;
+    },
+    shallow: git('rev-parse', '--is-shallow-repository').stdout.trim() === 'true',
   };
 }
 
@@ -508,8 +512,8 @@ async function checkSpecPurposes(targetRoot) {
     )];
   }
 
-  const before = failures.length > 0 ? specsBeforeAdoption(targetRoot) : { names: [] };
-  const old = failures.filter(({ capability, kind }) => kind.startsWith('purpose-') && before.names.includes(capability)).map(({ capability }) => capability);
+  const before = failures.length > 0 ? purposeBeforeAdoption(targetRoot) : {};
+  const old = failures.filter(({ capability, kind }) => kind.startsWith('purpose-') && before.lacked(capability)).map(({ capability }) => capability);
   const warning = old.length === 0 ? [] : [check(
     'opsx.spec-purpose',
     'WARN',

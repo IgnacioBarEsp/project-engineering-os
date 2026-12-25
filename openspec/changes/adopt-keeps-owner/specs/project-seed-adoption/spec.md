@@ -1,16 +1,27 @@
 ## ADDED Requirements
 ### Requirement: The steps after adoption announce what they change
-Before listing the remaining steps, `bootstrap --adopt` SHALL name every existing file that those steps rewrite or delete, and SHALL print the Git command that brings them back. It SHALL say which ones Git does not keep. When there are none it SHALL add nothing.
+Before listing the remaining steps, `bootstrap --adopt` SHALL name every existing file that those steps rewrite or delete, also through a link, and only those. It SHALL print one Git command for the OpenSpec files and another for the hooks, saying when to use them and what they discard, and SHALL leave the lockfile out of both. It SHALL say which files Git cannot bring back. When there are none it SHALL add nothing.
 
 #### Scenario: The project already has OpenSpec commands (P1)
 - **WHEN** a project with its own OpenSpec commands, current or old, is adopted and every printed step runs
-- **THEN** each file that changed or disappeared was named before, and the printed command restores its bytes
+- **THEN** each file that changed or disappeared was named before, and the printed commands restore its bytes without touching any other file
 - **PRUEBA** `test/adopt-keeps-owner.test.mjs` :: los pasos que imprime la adopción no cambian nada tuyo que no haya nombrado, y su orden lo devuelve
 
 #### Scenario: Git does not keep the file (P1)
-- **WHEN** one of those files is ignored by Git
-- **THEN** the output asks to copy it first and the command leaves it out
+- **WHEN** one of those files is ignored by Git or reached through a link
+- **THEN** the output asks to copy it first and the commands leave it out
 - **PRUEBA** `test/adopt-keeps-owner.test.mjs` :: si Git no guarda uno de esos archivos, pide copiarlo antes
+- **PRUEBA** `test/adopt-keeps-owner.test.mjs` :: una carpeta enlazada se nombra y no estropea la orden que devuelve tus archivos
+
+#### Scenario: The commands come from another OpenSpec version (P1)
+- **WHEN** the project has other workflows, or lacks some that the constructor completes
+- **THEN** the printed steps end, create the missing ones and keep the extra ones
+- **PRUEBA** `test/adopt-keeps-owner.test.mjs` :: con comandos de otra OpenSpec los pasos terminan y conservan los que sobran
+
+#### Scenario: Undoing after the steps (P1)
+- **WHEN** `openspec:init` removed the block of an old OpenSpec from a shared file and the person follows the guide to undo
+- **THEN** the rollback ends and the file has its original bytes
+- **PRUEBA** `test/adopt-keeps-owner.test.mjs` :: deshacer después de los pasos funciona como dice la guía
 
 #### Scenario: Nothing of yours is at stake (P2)
 - **WHEN** no remaining step changes an existing file

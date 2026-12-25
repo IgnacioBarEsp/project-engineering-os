@@ -56,7 +56,8 @@ jobs:
       - run: npm run project-os:opsx:check
       - run: npm run project-os:doctor:json
       - run: npm run debt:check
-      - run: npm run openspec:validate
+      # Only the changes: opsx:check already covers the Purpose of the published specs, and the older ones may lack it.
+      - run: node .project-constructor/openspec.mjs validate --changes --strict --no-interactive
 
   signal-contract:
     name: Advisory signal contract

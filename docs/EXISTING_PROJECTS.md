@@ -53,8 +53,8 @@ node .project-constructor/project-os.mjs hooks
 
 **Si ya usabas OpenSpec**, `openspec:init` y `project-os:opsx:adapt` reescriben tus comandos y skills de OpenSpec, y borran
 los de una versión vieja. Son archivos generados: si los editaste, pierdes esos cambios. El comando los nombra antes y
-da la orden de Git que los devuelve; quítale las rutas que no quieras devolver. Si prefieres los tuyos, salta esos dos
-pasos o usa esa orden: `project-os:check` fallará en los comandos de OpenSpec, porque les falta lo que agrega PEOS.
+da la orden de Git que los devuelve, aparte de la de tus hooks. Úsala solo si quieres los tuyos de vuelta: descarta lo que
+hayas cambiado después en esos archivos, y `project-os:check` fallará en ellos, porque les falta lo que agrega PEOS.
 
 Las specs que ya tenías sin `## Purpose` salen en un solo aviso de `project-os:check` y no lo hacen fallar. Las que
 publiques después [sí lo necesitan](SPEC_PURPOSE.md).
@@ -113,6 +113,14 @@ Usa el comando `rollback` que imprimió la adopción. Tus archivos vuelven byte 
 retiran. Si cambiaste después alguno de ellos, se detiene sin tocar nada: guarda una copia, devuélvelo a como
 quedó al adoptar y repite. Si PEOS hizo otra operación después, el mensaje dice cuál revertir primero. Si el
 rollback se corta, repite el mismo comando. Hay más casos en [recuperación](RECOVERY.md).
+
+Si usabas una OpenSpec vieja, `openspec:init` quitó su bloque de `AGENTS.md` y `CLAUDE.md`, y `rollback` se detiene por eso.
+Devuélvelos primero, con el commit que dio la adopción en `git show` y solo los archivos que nombró. Se pierde lo que
+hayas escrito en ellos desde entonces:
+
+```sh
+git restore --source=<commit> -- AGENTS.md CLAUDE.md
+```
 
 Si ya habías instalado, ejecuta `npm install` otra vez para limpiar el lock. `rollback` no retira lo que se
 generó después. Si ya usabas OpenSpec, usa primero la orden de Git que imprimió la adopción: devuelve tus
