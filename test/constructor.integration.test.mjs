@@ -938,34 +938,6 @@ test("un clon y un worktree con autocrlf no son deriva y conservan la detección
   await assertOnlyConflict(worktree, ".cursor/rules/project-os-universal.mdc", "CR suelto");
 });
 
-test("github-plan produce un plan remoto neutral y permanece estrictamente read-only", { timeout: 120_000 }, async () => {
-  const target = await cloneBaseline("github-plan");
-  const beforePlan = await exactSnapshot(target);
-  const response = await runInstalled(target, "github-plan");
-  const payload = parseJson(response, "github-plan instalado");
-
-  assertSuccessfulConstructor(response, "github-plan instalado");
-  assert.equal(payload.command, "github-plan");
-  assert.equal(payload.mutationPerformed, false);
-  assert.equal(payload.plan.mode, "dry-run");
-  assert.equal(payload.plan.mutationPerformed, false);
-  assert.equal(payload.plan.remote.status, "not-verified");
-  assert.equal(payload.plan.source, ".project-os/github/product-os.json");
-  assert.equal(payload.plan.provenance.kind, "target");
-  assert.equal(payload.plan.resources.discoveryIssues.length, 10);
-  for (const resource of ["labels", "statuses", "fields", "templates"]) {
-    assert.ok(payload.plan.resources[resource].length > 0, resource);
-  }
-  assert.ok(payload.plan.manualGates.length > 0);
-  for (const gate of payload.plan.manualGates) {
-    assert.equal(typeof gate.description, "string");
-    assert.notEqual(gate.description, "");
-    assert.equal(gate.status, "pending-manual");
-    assert.equal(Object.keys(gate).some((key) => /^\d+$/.test(key)), false);
-  }
-  assert.deepEqual(await exactSnapshot(target), beforePlan);
-});
-
 test("onboarding-plan instalado clasifica brownfield y permanece estrictamente read-only", { timeout: 120_000 }, async () => {
   const target = await cloneBaseline("onboarding-plan");
   const answersRelative = path.join(".project-os", "onboarding-answers.json");

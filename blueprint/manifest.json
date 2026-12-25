@@ -109,24 +109,6 @@
       "required": true
     },
     {
-      "id": "issue-discovery",
-      "source": "core/github/ISSUE_TEMPLATE/discovery.yml",
-      "target": ".github/ISSUE_TEMPLATE/discovery.yml",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "issue-epic",
-      "source": "core/github/ISSUE_TEMPLATE/epic.yml",
-      "target": ".github/ISSUE_TEMPLATE/epic.yml",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
       "id": "pull-request-template",
       "source": "core/github/PULL_REQUEST_TEMPLATE.md",
       "target": ".github/PULL_REQUEST_TEMPLATE.md",
@@ -373,15 +355,6 @@
       "id": "discovery-issues",
       "source": "core/project-os/github/discovery-issues.json",
       "target": ".project-os/github/discovery-issues.json",
-      "owner": "project",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "product-os",
-      "source": "core/project-os/github/product-os.json",
-      "target": ".project-os/github/product-os.json",
       "owner": "project",
       "mode": "json",
       "lineEndings": "lf",

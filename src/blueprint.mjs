@@ -421,7 +421,6 @@ export function validateManifest(rawManifest) {
     constructorVersion: String(rawManifest.constructorVersion ?? CONSTRUCTOR_VERSION),
     defaults: sortJson(rawManifest.defaults ?? {}),
     entries,
-    githubPlan: sortJson(rawManifest.githubPlan ?? rawManifest.github ?? null),
     schemaVersion: String(schemaVersion),
   };
 }
@@ -484,7 +483,6 @@ export async function loadBlueprint({
     manifest: {
       constructorVersion: manifest.constructorVersion,
       defaults: manifest.defaults,
-      githubPlan: manifest.githubPlan,
       schemaVersion: manifest.schemaVersion,
     },
   });

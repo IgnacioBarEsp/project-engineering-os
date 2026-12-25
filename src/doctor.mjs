@@ -908,10 +908,12 @@ export async function collectDoctorReport({
     })
     : result({
       id: "github.project",
-      status: "FAIL",
-      summary: "Falta el manifiesto Product OS",
+      status: upstream ? "FAIL" : "SKIP",
+      summary: upstream ? "Falta el manifiesto Product OS" : "Sin tablero de GitHub declarado",
       cause: "No existe .project-os/github/product-os.json.",
-      remediation: "Restaura el manifiesto canónico antes de preparar o verificar GitHub Project.",
+      remediation: upstream
+        ? "Restaura el manifiesto canónico antes de verificar GitHub Project."
+        : "Ninguna; PEOS no necesita un tablero.",
       evidence: { manifest: "ausente" },
     }));
 

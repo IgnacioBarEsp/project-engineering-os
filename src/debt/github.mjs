@@ -7,6 +7,7 @@ import {
   NO_NEW_DEBT_RULE,
   PLAN_MARKER_PREFIX,
 } from './constants.mjs';
+import { STATE_RELATIVE_PATH } from '../constants.mjs';
 import { run } from '../../blueprint/core/project-constructor/run.mjs';
 import { unitsFor } from './policy.mjs';
 import { sanitize } from './report.mjs';
@@ -30,13 +31,14 @@ function inert(value) {
   return sanitize(value).replaceAll('<!--', '<! --');
 }
 
-// El modo auto resuelve segun exista el manifest de GitHub del proyecto: con Project OS configurado
-// el default recomendado es required; sin el, off. Nunca adivina por red.
+// El modo auto envia la deuda en un proyecto con PEOS. Nunca adivina por red. Hasta 1.0.0 miraba el manifiesto del
+// tablero, que ya no se siembra: su nombre sigue en la configuracion de esos proyectos y no debe apagar el envio.
+const BOARD = '.project-os/github/product-os.json';
 export function resolveMode(config, root) {
-  const mode = config.github.mode;
+  const { mode, projectManifest = BOARD } = config.github;
   if (mode !== 'auto') return mode;
-  const manifest = config.github.projectManifest ?? '.project-os/github/product-os.json';
-  return existsSync(path.join(root, ...manifest.split('/'))) ? 'required' : 'off';
+  const signs = projectManifest === BOARD ? [BOARD, STATE_RELATIVE_PATH] : [projectManifest];
+  return signs.some((file) => existsSync(path.join(root, ...file.split('/')))) ? 'required' : 'off';
 }
 
 function severityRank(severity) {

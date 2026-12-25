@@ -14,7 +14,6 @@ import {
 } from './constants.mjs';
 import { exactPackageEntry, loadBlueprint } from './blueprint.mjs';
 import { ConstructorError } from './errors.mjs';
-import { buildGithubPlan } from './github-plan.mjs';
 import { materializeHarnessBlueprint } from './harness.mjs';
 import { sha256 } from './hash.mjs';
 import { formatLike, readJsonFile } from './json.mjs';
@@ -755,32 +754,6 @@ export async function runRollback({
     pendingProfiles,
     status: result.wasAlreadyRolledBack ? 'ALREADY_ROLLED_BACK' : 'ROLLED_BACK',
     ...result,
-  };
-}
-
-export async function runGithubPlan({
-  blueprintRoot = DEFAULT_BLUEPRINT_ROOT,
-  targetRoot = process.cwd(),
-}) {
-  const preflight = await preflightTarget(resolve(targetRoot), {
-    writable: false,
-  });
-  const {
-    baseBlueprint,
-  } = await loadBlueprintAndConfiguration({
-    blueprintRoot: resolve(blueprintRoot),
-    targetRoot: preflight.target,
-  });
-  const plan = await buildGithubPlan({
-    baseBlueprint,
-    targetRoot: preflight.target,
-  });
-  return {
-    command: 'github-plan',
-    exitCode: EXIT_CODES.success,
-    mutationPerformed: false,
-    plan,
-    status: 'PLANNED',
   };
 }
 

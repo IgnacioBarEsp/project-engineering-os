@@ -4,7 +4,6 @@ export {
 } from './blueprint.mjs';
 export {
   runBootstrapOrSync,
-  runGithubPlan,
   runRollback,
   runUpgrade,
 } from './commands.mjs';

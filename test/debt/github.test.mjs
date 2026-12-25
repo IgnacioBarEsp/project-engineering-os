@@ -60,6 +60,19 @@ test('el modo auto resuelve a required u off segun el manifest local, sin red', 
   assert.equal(resolveMode({ github: { mode: 'advisory' } }, root), 'advisory');
 });
 
+test('un proyecto con PEOS sigue enviando su deuda sin el manifiesto del tablero (P1)', () => {
+  const root = tempCopy('github-off');
+  const auto = (projectManifest) => ({ github: { mode: 'auto', ...(projectManifest && { projectManifest }) } });
+  mkdirSync(path.join(root, '.project-constructor'), { recursive: true });
+  writeFileSync(path.join(root, '.project-constructor/state.json'), '{}\n', 'utf8');
+  assert.equal(resolveMode(auto(), root), 'required');
+  // Lo que 1.0.0 dejó escrito en la configuración de cada proyecto.
+  assert.equal(resolveMode(auto('.project-os/github/product-os.json'), root), 'required');
+  // Un manifiesto elegido por el proyecto sigue mandando.
+  assert.equal(resolveMode(auto('mio/tablero.json'), root), 'off');
+  assert.equal(resolveMode({ github: { mode: 'off' } }, root), 'off');
+});
+
 test('modo off reporta SKIP y no invoca gh', () => {
   const root = tempCopy('github-off');
   const state = checkState({ root, now: NOW });

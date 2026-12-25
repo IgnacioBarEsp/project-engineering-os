@@ -28,6 +28,15 @@ test('doctor diferencia upstream explícito de consumidor sin ocultar obligacion
   assert.equal((await collectDoctorReport(options)).results.find(r=>r.id==='debt.health').status,'SKIP');
 });
 
+test('doctor no pide el tablero de GitHub a un proyecto que no lo tiene (P1)', async t => {
+  const root=await createHealthyFixture(t);
+  await rm(path.join(root,'.project-os/github/product-os.json'));
+  const {results}=await collectDoctorReport({target:root,runner:healthyRunner(),parityChecker:healthyParity,env:{}});
+  const board=results.find(entry=>entry.id==='github.project');
+  assert.equal(board.status,'SKIP');
+  assert.match(board.remediation,/Ninguna/);
+});
+
 test('doctor exige contrato fijo y fechado para el recibo de GitHub Project sin ejecutar renovaciones', async t => {
   const root=await createHealthyFixture(t);
   const config=JSON.parse(await readFile(path.join(root,'.project-os/github/product-os.json'),'utf8'));
