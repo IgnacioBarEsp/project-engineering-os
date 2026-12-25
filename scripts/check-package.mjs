@@ -562,7 +562,15 @@ export async function checkPackageRoot(root) {
   if (Object.hasOwn(manifest.bin ?? {}, 'project-constructor')) {
     failures.push('legacy bin without fixture');
   }
-  if (lock.name !== manifest.name || lock.version !== manifest.version) failures.push('lock identity');
+  if (lock.name !== manifest.name) failures.push('lock identity');
+  const blueprint = await readJson(path.join(root, 'blueprint', 'manifest.json'));
+  for (const [place, version] of [
+    ['package-lock.json version', lock.version],
+    ['package-lock.json packages[""].version', lock.packages?.['']?.version],
+    ['blueprint/manifest.json constructorVersion', blueprint.constructorVersion],
+  ]) {
+    if (version !== manifest.version) failures.push(`${place}: ${version} != ${manifest.version}`);
+  }
   if (lock.packages?.['']?.license !== 'MIT') failures.push('lock license');
 
   try {
@@ -637,14 +645,14 @@ export async function checkSeededIdentity(directory, expectedVersion) {
   // integrity: the blueprint ships inside the very tarball that hash would describe.
   if (declared[packageName] !== expectedVersion) {
     failures.push(
-      `blueprint pin ${packageName}: ${declared[packageName] ?? 'missing'} != ${expectedVersion}`,
+      `blueprint/core/package.json ${packageName}: ${declared[packageName] ?? 'missing'} != ${expectedVersion}`,
     );
   }
   const selfEntry = lock.packages?.[`node_modules/${packageName}`];
   const expectedResolved =
     `https://registry.npmjs.org/${packageName}/-/${packageName}-${expectedVersion}.tgz`;
   if (selfEntry && selfEntry.resolved !== expectedResolved) {
-    failures.push(`blueprint resolved ${packageName}: ${selfEntry.resolved ?? 'missing'}`);
+    failures.push(`blueprint/core/package-lock.json resolved: ${selfEntry.resolved ?? 'missing'} != ${expectedResolved}`);
   }
 
   // allowScripts names a pinned "<name>@<version>"; a bumped dependency must not silently unpin it.

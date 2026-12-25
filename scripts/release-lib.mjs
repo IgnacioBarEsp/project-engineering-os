@@ -65,3 +65,10 @@ export function nonCanonicalEolEntries(output) {
       worktreeEol: match[2],
     }));
 }
+
+// A fresh clone repairs a CRLF, but an undeclared binary fails in every clone.
+export function eolRemedy(offenders) {
+  return offenders.some((entry) => entry.worktreeEol === '-text')
+    ? 'Los marcados «w/-text» son binarios sin declarar: añade su extensión a .gitattributes, por ejemplo «*.pdf -text».'
+    : 'Use una worktree/clone fresca del commit; no publique desde un checkout legacy y no reetiquete.';
+}

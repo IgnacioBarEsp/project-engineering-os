@@ -19,6 +19,7 @@ import {
   readJson,
   resolveNpmCli,
   sha256,
+  eolRemedy,
   nonCanonicalEolEntries,
 } from './release-lib.mjs';
 
@@ -101,7 +102,7 @@ try {
       .join(', ');
     throw new Error(
       `El working tree no respeta LF canónico en ${eolOffenders.length} archivo(s): ${sample}. `
-      + 'Use una worktree/clone fresca del commit; no publique desde un checkout legacy y no reetiquete.',
+      + eolRemedy(eolOffenders),
     );
   }
   const packedRaw = await runChecked(

@@ -4,6 +4,8 @@
 *.ico -text
 *.jpeg -text
 *.jpg -text
+*.pdf -text
 *.png -text
+*.pptx -text
 *.tgz -text
 *.webp -text
