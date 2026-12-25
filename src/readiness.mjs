@@ -377,7 +377,7 @@ async function archiveReport({ change, root, runLocal, runner }) {
     const archive = 'openspec/changes/archive';
     const archived = statOf(root, archive)?.isDirectory() && readdirSync(path.join(root, archive)).some((name) => name.replace(/^\d{4}-\d{2}-\d{2}-/, '') === change);
     return [archived
-      ? fail('change.root', `«${change}» ya está archivado: el cierre va antes de archivar.`, 'Si se archivó sin cerrar, devuelve su carpeta a openspec/changes y repite.')
+      ? fail('change.root', `«${change}» ya está archivado: el cierre va antes de archivar.`, 'Si se archivó sin cerrar o algo cortó el cierre, devuelve su carpeta a openspec/changes, deja openspec/specs como estaba antes y repite.')
       : fail('change.root', `No existe ${folder}/proposal.md.`, 'Comprueba el nombre del cambio.')];
   }
 

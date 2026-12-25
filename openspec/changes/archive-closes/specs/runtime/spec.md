@@ -2,7 +2,7 @@
 
 ### Requirement: The seeded archive command ends on its own
 The seeded instructions SHALL teach one command to archive a change, `openspec.mjs archive <id>`, that ends without an interactive terminal. It SHALL run the closing check first, once, and SHALL archive only if it passes. When the closing check fails, or the change was already archived that day under the same name, it SHALL exit with an error, say what to correct and leave every file as it was.
-OpenSpec SHALL work on a copy, and the project SHALL change at the end. If the folder cannot be moved or a spec cannot be written, the command SHALL undo what it wrote without overwriting an edit made meanwhile, and SHALL say where the copy is when it cannot.
+OpenSpec SHALL work on a copy that can always be written, and the project SHALL change at the end, with the permissions that each file had. The command SHALL NOT delete the folder of the change before it checks that all its content is in the archive, nor mix it with a folder that already exists. If a step fails, it SHALL undo only what it did, without overwriting an edit made meanwhile, and SHALL delete the copy; when it cannot undo, it SHALL keep the copy and say what to bring back from it and what to delete.
 It SHALL publish each new capability with the `## Purpose` written in the change, and SHALL mark the archived change as closed. It SHALL NOT print the warning about a `## Why` section that the guide never asks for.
 
 #### Scenario: Archiving without a terminal (P1)
@@ -16,13 +16,21 @@ It SHALL publish each new capability with the `## Purpose` written in the change
 - **PRUEBA** `test/archive-closes.test.mjs` :: con algo sin terminar no archiva, no cambia ningún archivo y dice qué corregir
 
 #### Scenario: Something is open or someone edits a spec meanwhile (P1)
-- **WHEN** a terminal is inside the folder of the change, a program has one of its files open, or a published spec changes or cannot be written
-- **THEN** it exits with an error that says what to close, undoes what it wrote, keeps the edit, and if something is left halfway says where the copy is
+- **WHEN** a terminal is inside the folder of the change, a program has one of its files open, a published spec changes or cannot be written, the copy fails, another run archives the same change, or the process dies halfway
+- **THEN** it exits with an error, undoes what it wrote, keeps what others wrote, and following what it says, or what it says when repeated, archives the change once and loses nothing
 - **PRUEBA** `test/archive-closes.test.mjs` :: si algo tiene abierta la carpeta o una spec, no cambia nada y dice qué cerrar
 - **PRUEBA** `test/archive-closes.test.mjs` :: si una spec no se puede escribir o alguien la cambia mientras tanto, no se pierde nada
+- **PRUEBA** `test/archive-closes.test.mjs` :: si la copia falla o no se puede deshacer, no se pierde nada y seguir lo que dice lo termina
+- **PRUEBA** `test/archive-closes.test.mjs` :: si el proceso muere a mitad del cierre, repetir dice cómo terminarlo y no archiva dos veces
+- **PRUEBA** `test/archive-closes.test.mjs` :: si otra orden archiva mientras tanto, no se mezcla con lo suyo ni lo deshace
+
+#### Scenario: The project does not let the command write (P1)
+- **WHEN** a folder or a file that archiving has to write is read-only
+- **THEN** it exits with an error that names its path in the project and the command that gives permission, no file or permission changes and no copy is left
+- **PRUEBA** `test/archive-closes.test.mjs` :: si el proyecto no deja escribir, dice dónde y cómo darle permiso, y respeta los permisos de cada archivo
 
 #### Scenario: The specs would be lost or the name was already used today (P1)
-- **WHEN** `--skip-specs` would leave a spec unpublished, or a change with the same name was archived on the same day
+- **WHEN** `--skip-specs` would leave a spec or a new requirement unpublished, or a change with the same name was archived on the same day
 - **THEN** the command fails, says how to go on, and no file changes
 - **PRUEBA** `test/archive-closes.test.mjs` :: si OpenSpec no va a poder archivar, no publica nada a medias
 

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: The gate notices a change archived without closing
-The gate SHALL fail, without running the tests of the project, when the work it reviews archives a change without the mark that the seeded archive command leaves, in a project whose command already left it just before that change was archived. It SHALL say how to undo the move and which command to run. With `--staged` it SHALL look only at the commit.
+The gate SHALL fail, without running the tests of the project, when the work it reviews archives a change without the mark that the seeded archive command leaves, in a project whose command already left it just before that change was archived. It SHALL say how to undo the move and which command to run, and that a change archived before PEOS was upgraded needs a merge instead of a rebase or a squash. With `--staged` it SHALL look only at the commit.
 
 #### Scenario: The folder was moved by hand (P1)
 - **WHEN** the folder of a change is moved to the archive with `mv`, before the commit and in the CI

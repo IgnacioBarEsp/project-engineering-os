@@ -8,8 +8,7 @@ compuerta, `status` y `project-os:check` dijeron que todo estaba bien. Las skill
 ## What Changes
 
 - `openspec.mjs archive <id>` corre el cierre y solo archiva si pasa. Escribe el propósito de cada capability nueva.
-- Las skills y los comandos de archivar enseñan esa orden en vez de mover la carpeta.
-- La compuerta falla si un cambio se archivó sin pasar por ahí.
+- Las skills y los comandos de archivar enseñan esa orden, y la compuerta falla si un cambio se archivó sin pasar por ahí.
 
 ## Pedido
 
@@ -18,13 +17,8 @@ compuerta, `status` y `project-os:check` dijeron que todo estaba bien. Las skill
 
 ## Alcance
 
-- `blueprint/core/project-constructor/openspec.mjs`
-- `blueprint/core/AGENTS.md`, `blueprint/core/docs/engineering/SDD_WORKFLOW.md`
-- `blueprint/core/github/PULL_REQUEST_TEMPLATE.md`
-- `blueprint/core/openspec/**`
-- `src/opsx-check.mjs`, `src/opsx-adapt.mjs`, `src/superseded-seeds.mjs`, `src/adoption.mjs`
-- `src/readiness.mjs`, `src/spec-purpose.mjs`, `src/gate.mjs`
-- `test/**`
+- `blueprint/core/project-constructor/openspec.mjs`, `blueprint/core/openspec/**`, `blueprint/core/AGENTS.md`, `blueprint/core/docs/engineering/SDD_WORKFLOW.md`, `blueprint/core/github/PULL_REQUEST_TEMPLATE.md`
+- `src/opsx-check.mjs`, `src/opsx-adapt.mjs`, `src/superseded-seeds.mjs`, `src/adoption.mjs`, `src/readiness.mjs`, `src/spec-purpose.mjs`, `src/gate.mjs`, `test/**`
 - `docs/CLI_GUIDE.md`, `docs/SPEC_PURPOSE.md`, `CHANGELOG.md`
 
 ## Criterios
