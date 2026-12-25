@@ -46,6 +46,9 @@
   renueva, vale para lo capturado desde esta versión (#219).
 - `project-os debt` acepta `--target` igual que `--root`. Una opción desconocida, un valor vacío (salvo en
   `--labels`) o una carpeta que no existe termina con código 2; antes parecía sano (#219).
+- `opsx-adapt` ya no queda bloqueado si se corta antes de guardar su journal. Si el journal no se puede leer,
+  `opsx-adapt` y `opsx-check` dicen qué carpeta mover y qué ejecutar; antes recomendaban una orden que no
+  existe (#251).
 
 ## 1.0.0 - 2026-09-23
 

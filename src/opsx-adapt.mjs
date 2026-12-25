@@ -16,6 +16,7 @@ import {
 import { preflightTarget } from './preflight.mjs';
 import { atomicWrite } from './transaction.mjs';
 import {
+  brokenOpsxJournalAdvice,
   checkLocalOpenSpec,
   desiredBlockText,
   findOpsxGeneratedFiles,
@@ -199,12 +200,15 @@ async function readJournal(targetRoot, transactionId) {
   try {
     journal = JSON.parse(await readFile(resolveInside(targetRoot, relative), 'utf8'));
   } catch (error) {
+    // Sin journal no cambió ningún archivo: antes de guardarlo solo se escriben copias en backups.
+    if (error?.code === 'ENOENT') return null;
     throw new ConstructorError(
       'OPSX_TRANSACTION_CORRUPT',
       `No se puede leer ${relative}.`,
       {
         cause: error,
         details: [error.message],
+        remediation: brokenOpsxJournalAdvice([relative]),
       },
     );
   }
@@ -221,6 +225,7 @@ async function readJournal(targetRoot, transactionId) {
     throw new ConstructorError(
       'OPSX_TRANSACTION_CORRUPT',
       `${relative} no cumple el contrato de journal OPSX.`,
+      { remediation: brokenOpsxJournalAdvice([relative]) },
     );
   }
   return journal;
@@ -283,7 +288,7 @@ async function recoverIncompleteTransactions(targetRoot) {
     .filter((candidate) => candidate.isDirectory())
     .sort((left, right) => right.name.localeCompare(left.name))) {
     const journal = await readJournal(targetRoot, entry.name);
-    if (ACTIVE_STATUSES.has(journal.status)) {
+    if (ACTIVE_STATUSES.has(journal?.status)) {
       await rollbackJournal(targetRoot, journal);
       recovered.push(journal.id);
     }

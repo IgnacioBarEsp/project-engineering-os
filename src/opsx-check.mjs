@@ -5,6 +5,7 @@ import {
 } from 'node:fs/promises';
 
 import { toolchainRecovery } from './adoption.mjs';
+import { OPSX_TRANSACTIONS_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
 import { readJsonFile } from './json.mjs';
@@ -25,9 +26,15 @@ import { readInstalledState } from './state.mjs';
 import { inspectLocalPackage, PINNED_OPENSPEC_VERSION, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 export const OPSX_CONTRACT_PATH = '.project-os/openspec-ownership.json';
-const ADAPT_RECOVERY = 'Ejecute `project-constructor opsx-adapt --target .`.';
+const ADAPT_RECOVERY = 'Ejecute `npm run project-os:opsx:adapt`.';
 const LOCAL_OPEN_SPEC = 'node ./.project-constructor/openspec.mjs';
 const REQUIRED_WORKFLOWS = Object.freeze(['apply', 'archive', 'propose']);
+
+// Apartar la carpeta basta: opsx-adapt recalcula sus cambios sobre los archivos que encuentre.
+export function brokenOpsxJournalAdvice(journals) {
+  const folders = journals.map((journal) => journal.replace('/journal.json', '')).join(', ');
+  return `Mueva ${folders} fuera de ${OPSX_TRANSACTIONS_RELATIVE_PATH} y ejecute \`npm run project-os:opsx:adapt\`. Si necesita los archivos anteriores, hay copias en su carpeta backups.`;
+}
 
 function check(id, status, summary, cause, remediation = null, evidence = {}) {
   return {
@@ -349,7 +356,7 @@ async function walkFiles(targetRoot, relativeDirectory = '') {
 }
 
 async function checkOpsxTransactions(targetRoot) {
-  const relativeRoot = '.project-constructor/opsx-transactions';
+  const relativeRoot = OPSX_TRANSACTIONS_RELATIVE_PATH;
   const absoluteRoot = resolveInside(targetRoot, relativeRoot);
   let entries;
   try {
@@ -368,7 +375,7 @@ async function checkOpsxTransactions(targetRoot) {
       'FAIL',
       'No se pudieron inspeccionar las transacciones OPSX.',
       error.message,
-      ADAPT_RECOVERY,
+      `Compruebe que ${relativeRoot} sea una carpeta y se pueda leer.`,
     );
   }
 
@@ -381,12 +388,15 @@ async function checkOpsxTransactions(targetRoot) {
     const journal = await readJsonFile(
       resolveInside(targetRoot, relative),
       { label: relative, optional: true },
-    ).catch(() => null);
+    ).catch(() => false);
+    // Sin journal no cambió ningún archivo: antes de guardarlo solo se escriben copias en backups.
+    if (journal === null) continue;
     if (
       !journal
       || journal.schemaVersion !== '1.0.0'
       || journal.id !== entry.name
       || journal.command !== 'opsx-adapt'
+      || !Array.isArray(journal.operations)
     ) {
       corrupt.push(relative);
     } else if (['applying', 'failed', 'rolling-back'].includes(journal.status)) {
@@ -409,7 +419,7 @@ async function checkOpsxTransactions(targetRoot) {
       'FAIL',
       'Hay transacciones OPSX incompletas o corruptas.',
       [...incomplete, ...corrupt].join(', '),
-      ADAPT_RECOVERY,
+      corrupt.length > 0 ? brokenOpsxJournalAdvice(corrupt) : ADAPT_RECOVERY,
       { corrupt, incomplete },
     );
 }
@@ -637,7 +647,7 @@ export async function runOpsxCheck({
       'FAIL',
       'Hay archivos OPSX que invocan openspec sin el wrapper local.',
       bareFiles.join(', '),
-      'Ejecute `project-constructor opsx-adapt --target .` después de instalar OpenSpec local.',
+      'Ejecute `npm run project-os:opsx:adapt` después de instalar OpenSpec local.',
     ));
 
   if (contract.managedBlocks.length === 0) {
