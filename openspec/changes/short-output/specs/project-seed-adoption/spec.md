@@ -35,3 +35,8 @@ Git), read-only, below a file or named with other case. On an installed PEOS it 
 - **WHEN** adoption changes `package.json` or adds its block to `AGENTS.md`
 - **THEN** the output names them with their line counts in less than 4 KB, and `--diff` shows the lines
 - **PRUEBA** `test/short-output.test.mjs` :: bootstrap --adopt cuenta las líneas de lo tuyo que cambia y deja el contenido para --diff
+
+#### Scenario: A file cannot be adopted (P1)
+- **WHEN** `bootstrap --adopt --dry-run` finds a conflict
+- **THEN** the output names the file and the reason and does not offer to apply the plan
+- **PRUEBA** `test/short-output.test.mjs` :: si algo choca al adoptar, lo nombra con su motivo y no ofrece aplicarlo

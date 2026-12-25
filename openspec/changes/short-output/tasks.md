@@ -2,4 +2,10 @@
 - [x] 1.2 Salida corta en `src/cli.mjs` y `src/adoption.mjs`; `--diff`; quienes leían el texto siguen funcionando.
 - [x] 1.3 Comparación con la versión anterior: mismo `--json`, mismos códigos y mismo contenido con `--diff`.
 - [x] 1.4 Mutaciones, suite completa, comprobaciones del repositorio y fixture.
-- [ ] 1.5 Revisión adversarial en contexto limpio, con sus hallazgos resueltos.
+- [x] 1.5 Revisión adversarial en contexto limpio: sin Blockers y 4 Major, resueltos con prueba.
+  - Tras un corte con ediciones, borrar y repetir, o adoptar, no funcionaba: ahora dice qué hacer y las pruebas lo siguen al pie de la letra.
+  - Al reanudar callaba lo hecho antes del corte. El plan no reconoce las semillas renovadas: lo dice el registro de la transacción.
+  - `upgrade --check` no avisaba que `--apply` reescribe los comandos de OpenSpec.
+  - `opsx-adapt` salía después del commit: ahora va tras `npm ci`.
+  - Menores: ruta de `--target` en «Para deshacer», `--diff` solo antes de escribir, nombres de `state.json` saneados y ese archivo nombrado.
+- [x] 1.6 Mutaciones y comparación con `main` de lo corregido; suite, controles, paquete y fixture otra vez.

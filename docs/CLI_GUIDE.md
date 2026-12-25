@@ -238,9 +238,10 @@ check obligatorio en la protección de la rama; eso solo lo puedes hacer tú en 
 ## Resultados y códigos de salida
 
 `bootstrap`, `sync` y `upgrade` dicen qué archivos crean, cambian, borran y conservan, cuáles chocan y por qué,
-cómo deshacerlo y qué falta. No imprimen el contenido: para verlo, agrega `--diff`, con `--check`, con
-`--dry-run` o al aplicar. Desde un script de npm va después de `--`: `npm run project-os:sync:check -- --diff`.
-`--json` siempre trae el contenido.
+cómo deshacerlo y qué falta. Tras un corte dicen también qué comando se cortó, qué alcanzó a hacer y
+[cómo salir](RECOVERY.md#ejecución-interrumpida). No imprimen el contenido: para verlo antes de escribir, agrega
+`--diff`; después, usa `git diff`. Con `--adopt` muestra solo los archivos tuyos que cambian. Desde un script de npm va
+después de `--`: `npm run project-os:sync:check -- --diff`. `--json` siempre trae el contenido.
 
 `sync --check` distingue tres resultados:
 

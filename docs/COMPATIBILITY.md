@@ -93,6 +93,8 @@ Fuentes de lectura de `AGENTS.md`, consultadas el 2026-12-24:
 ### Actualizar un proyecto creado con 1.0.0
 
 `upgrade --check` nombra cada archivo que crea, cambia, borra o conserva; con `--diff` muestra también el contenido.
+Al aplicar se ponen al día, además, los comandos de OpenSpec de tus agentes. No están en ese plan: el check lo avisa y
+dice en qué carpetas. Si falta `npm ci`, quedan pendientes y la salida dice en qué paso hacerlo.
 
 `upgrade` retira `OPENCODE.md`, `.opencode/project-os.md`, `.cursor/rules/project-os.mdc`,
 `.claude/rules/project-os.md` y `.github/instructions/project-os.instructions.md` si nadie los editó. Si

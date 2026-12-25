@@ -13,22 +13,27 @@ Refs [#257](https://github.com/IgnacioBarEsp/project-engineering-os/issues/257),
 
 - `src/cli.mjs`, `src/adoption.mjs`, `test/**`
 - `src/readiness.mjs` y `src/doctor.mjs`: no estaban en el issue. El cierre lee los nombres de `sync --check`, y `doctor` manda a ese comando «para obtener el diff».
-- `docs/CLI_GUIDE.md`, `docs/EXISTING_PROJECTS.md`, `docs/COMPATIBILITY.md`, `CHANGELOG.md`
+- `src/superseded-seeds.mjs`: da nombre al aviso de que faltan los comandos de OpenSpec.
+- `docs/CLI_GUIDE.md`, `docs/EXISTING_PROJECTS.md`, `docs/COMPATIBILITY.md`, `docs/RECOVERY.md`, `CHANGELOG.md`
 
 ## What Changes
 
 - Cada archivo sale con su nombre, agrupado por carpeta. Lo que se borra y lo que choca, con la ruta entera.
 - `sync --check` y `upgrade --check` dicen cómo recuperar un archivo de PEOS que alguien editó.
-- Al aplicar dicen cómo deshacer y qué falta; en `--check` y `--dry-run`, cómo aplicarlo.
+- Al aplicar dicen cómo deshacer y qué falta, en orden; en `--check` y `--dry-run`, cómo aplicarlo.
+- `upgrade --check` avisa que `--apply` también pone al día los comandos de OpenSpec, que no están en el plan.
+- Tras un corte dicen qué comando se cortó, qué alcanzó a hacer y cómo salir, también si ya editaste algo encima.
 - `--diff` suma el contenido. Con `--adopt` también muestra entero el bloque de `AGENTS.md`, que antes solo salía en `--dry-run`.
 
 ## Criterios
 
-- `bootstrap`, `sync` y `upgrade` desde 1.0.0 imprimen menos de 4 KB, con `--check` o aplicando.
+- `bootstrap`, `sync` y `upgrade` desde 1.0.0 imprimen menos de 4 KB en un proyecto limpio y menos de 5 KB en los demás, con `--check` o aplicando.
 - Todo lo que se crea, cambia, borra, choca o conserva sale con su nombre, sin recortar.
-- `--diff` muestra el contenido de hoy, y la salida corta lo dice. `--json` y los códigos de salida no cambian.
+- `--diff` muestra el contenido de hoy, y la salida corta lo dice mientras no se haya escrito. `--json` y los códigos de salida no cambian.
+- Seguir al pie de la letra lo que dice la salida funciona, también tras un corte con ediciones encima.
 
 ## Qué no
 
 - Cambiar qué archivos se escriben, la transacción o los mensajes de error.
 - Acortar `doctor`, `opsx-adapt` o `rollback`.
+- Mostrar con `--adopt --diff` los archivos que PEOS crea: son suyos y pasan de 200 KB.

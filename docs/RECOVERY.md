@@ -24,7 +24,11 @@ check es read-only en todos estos casos.
 ## Ejecución interrumpida
 
 Repite exactamente el comando y versión originales. Si blueprint, configuración o contenido planeado no
-cambiaron, el journal permite reanudar.
+cambiaron, el journal permite reanudar. `sync --check` y `upgrade --check` dicen qué comando se cortó y qué alcanzó a
+hacer.
+
+Si editaste algún archivo después del corte, no lo borres para repetir: la transacción se detiene. Guarda aparte lo tuyo,
+devuelve el archivo con `git restore` (o bórralo si es nuevo) y cancela la transacción.
 
 Si el corte ocurrió antes de guardar el journal, la transacción no había escrito nada; `profile` pudo dejar
 declarado el perfil: repite la orden. La carpeta vacía puede quedarse donde está. Si hay respaldos sin journal,
