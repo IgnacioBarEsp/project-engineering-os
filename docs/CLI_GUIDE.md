@@ -245,7 +245,7 @@ terminó y qué se decidió o rechazó. Siempre sale con `0`.
   código. Solo se quitan los comentarios `<!-- -->` y los caracteres que no se ven.
 - **Lo último terminado** es el cambio archivado con la fecha más nueva: qué se pidió y qué no se hizo. Entre dos del mismo
   día, el del commit más nuevo. Un ajuste directo no sale ahí: está en `git log`.
-- **Un pendiente menor** es una línea en `## Pendientes` de `DECISIONES.md`. Si tu archivo no tiene ese título, agrégalo.
+- **Un pendiente menor** es una línea en `## Pendientes` de `DECISIONES.md`. Si tu archivo no tiene ese título, agrégalo antes de `## Vigentes`.
   Para lo grave, y con el control de deuda activado, está `debt capture`.
 - **Si no cabe**, cede primero lo terminado; después el alcance, «Qué no», lo que falta y los pendientes; luego se acortan
   los pedidos largos. Deja fuera bloques enteros, nunca media sublista, y dice cuánto falta y qué archivo leer. Las reglas
