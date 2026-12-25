@@ -349,7 +349,6 @@ test('rollback devuelve cada byte, dice qué reinstalar y nada de eso entra en G
   const root = await project();
   rmSync(path.join(root, '.project-constructor/transactions/.gitignore'), { force: true });
   rmSync(path.join(root, '.project-constructor/opsx-transactions'), { force: true, recursive: true });
-  write(root, '.project-constructor/opsx-transactions/1/journal.json', '{}');
   write(root, '.gitignore', 'node_modules/\n');
   await save(root);
   const original = snapshot(root);
@@ -357,6 +356,8 @@ test('rollback devuelve cada byte, dice qué reinstalar y nada de eso entra en G
   assert.equal(adopted.code, 2);
   const [, upgrade] = new RegExp(`para actualizarlo ejecuta \`npx --yes ${PEOS}@${NEW} (upgrade --target \\. --apply)\``).exec(adopted.out) ?? [];
   assert.ok(upgrade, adopted.out);
+  // El .gitignore de 1.0.0 no nombra las de OpenSpec: Git las vería como archivos nuevos.
+  write(root, '.project-constructor/opsx-transactions/1/journal.json', '{}');
   const applied = await peos(root, ...upgrade.split(' '));
   assert.match(applied.out, /Falta: 1\) npm ci 2\)/);
   assert.doesNotMatch((await git(root, 'status', '--porcelain', '-uall')).out, /transactions/);
