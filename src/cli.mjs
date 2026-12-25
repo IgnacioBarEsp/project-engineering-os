@@ -38,7 +38,6 @@ import {
   runUpgrade,
 } from './commands.mjs';
 import { runReadinessCheck } from './readiness.mjs';
-import { freshnessText, runFreshness } from './freshness.mjs';
 import { gateError, gateText, runGate } from './gate.mjs';
 import { releaseHooks, runHooks } from './hooks.mjs';
 import { OPSX_CONTRACT_PATH } from './opsx-check.mjs';
@@ -55,6 +54,7 @@ const PLANNERS = ['bootstrap', 'sync', 'upgrade'];
 
 // Existieron hasta la 1.0.0. Un script viejo puede llamarlos: dice qué usar en vez de «comando desconocido».
 const RETIRED = new Map([
+  ['freshness', '`npm run project-os:doctor` avisa si un recibo guardado venció, y `npm outdated`, qué paquetes tienen versión nueva.'],
   ['tracker', 'Crea o conecta el tablero en la página de su servicio. La deuda registrada se sigue enviando a GitHub con `npm run debt:sync`.'],
 ]);
 
@@ -66,7 +66,6 @@ Uso:
   project-os upgrade [--target <ruta>] <--check|--apply> [--open-pr] [--diff] [--json]
   project-os doctor [--target <ruta>] [--json]
   project-os profile <enable|disable> <perfil> [--target <ruta>] [--json]
-  project-os freshness [--target <ruta>] [--json]
   project-os opsx-adapt [--target <ruta>] [--json]
   project-os opsx-check [--target <ruta>] [--json]
   project-os readiness-check --phase propose (--issue <n>|--change <slug>) [--target <ruta>] [--json]
@@ -118,10 +117,9 @@ status: qué se pidió, qué no se hará, qué falta, qué se terminó y qué se
 hooks: activa el pre-commit de este clon (core.hooksPath) y completa el hook de inicio de sesión. Se ejecuta una
 vez por clon. Si ya usas otros hooks no los toca: dice qué línea agregar y sale con 1.
 
-doctor, freshness, gate, status, github-plan, onboarding-plan, tool-catalog, opsx-check y readiness-check son read-only. opsx-adapt muta
+doctor, gate, status, github-plan, onboarding-plan, tool-catalog, opsx-check y readiness-check son read-only. opsx-adapt muta
 solo archivos generados por OpenSpec bajo su contrato separado. sync --check no escribe ni repara.
 tool-catalog describe herramientas sin activarlas y solo acepta rutas locales: no descarga contenido.
-freshness reporta pines y recibos con fecha; no contacta servicios ni ejecuta comandos de renovación.
 `;
 
 export function assertSupportedNode(version = process.versions.node) {
@@ -290,7 +288,6 @@ function parseArguments(argv) {
   if (![
     'bootstrap',
     'doctor',
-    'freshness',
     'gate',
     'github-plan',
     'hooks',
@@ -611,9 +608,6 @@ export async function runCli(argv = process.argv.slice(2)) {
       case 'doctor':
         result = await runDoctorDynamic(parsed.options);
         break;
-      case 'freshness':
-        result = await runFreshness(parsed.options);
-        break;
       case 'gate':
         result = await runGate(parsed.options);
         break;
@@ -647,8 +641,6 @@ export async function runCli(argv = process.argv.slice(2)) {
       write(onboardingPlanText(result));
     } else if (parsed.command === 'tool-catalog') {
       write(toolCatalogText(result));
-    } else if (parsed.command === 'freshness') {
-      write(freshnessText(result));
     } else if (parsed.command === 'gate') {
       write(gateText(result));
     } else if (parsed.command === 'opsx-check') {

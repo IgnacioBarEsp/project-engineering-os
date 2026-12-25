@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cp, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -84,6 +84,64 @@ test('doctor exige contrato fijo y fechado para el recibo de GitHub Project sin 
   }
     assert.equal(calls.filter(call=>call==='ghVersion').length,10);
   assert.ok(calls.every(call=>['nodeVersion','npmVersion','gitRoot','gitStatus','ghVersion'].includes(call)));
+});
+
+test('el recibo de GitHub Project del upstream rechaza forma, fechas, secreto, comando y enlace fuera de lo fijo', async t => {
+  const root=await createHealthyFixture(t);
+  const pkg=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
+  await json(root,'package.json',{...pkg,name:'create-project-engineering-os'});
+  await json(root,'.project-os/repository-governance.json',{repositoryKind:'upstream'});
+  const config=JSON.parse(await readFile(path.join(root,'.project-os/github/product-os.json'),'utf8'));
+  const relative='.project-os/evidence/github-project.json';
+  const day=24*60*60*1000;
+  const from=(days)=>new Date(Date.now()+days*day).toISOString();
+  const receipt={
+    schemaVersion:'1.0.0',status:'PASS',optIn:true,
+    configHash:doctorInternals.sha256(`${doctorInternals.stableStringify(config)}\n`),
+    issuedAt:from(-1),expiresAt:from(30),
+    source:'https://github.com/users/Owner/projects/3',
+    verification:'La vista devolvió el owner y título configurados; sin mutación remota.',
+    renewalCommand:'gh project view 3 --owner Owner --format json',
+  };
+  const status=async (value)=>{
+    await json(root,relative,value);
+    return (await collectDoctorReport({target:root,runner:healthyRunner(),parityChecker:healthyParity,env:{}})).results.find(r=>r.id==='github.project');
+  };
+  assert.equal((await status(receipt)).status,'PASS');
+  assert.equal((await status({...receipt,source:'https://github.com/orgs/Org/projects/42',renewalCommand:'gh project view 42 --owner Org --format json'})).status,'PASS');
+  const {verification,...incomplete}=receipt;
+  for(const [value,cause] of [
+    [{...receipt,extra:true},/campos fijos/],
+    [incomplete,/campos fijos/],
+    [{...receipt,optIn:false},/campos fijos/],
+    [{...receipt,source:'https://example.test/users/Owner/projects/3'},/fuente/],
+    [{...receipt,renewalCommand:`${receipt.renewalCommand}; whoami`},/comando de renovación/],
+    [{...receipt,renewalCommand:'gh project view 2 --owner Owner --format json'},/mismo owner/],
+    [{...receipt,renewalCommand:'gh project view 3 --owner SomeoneElse --format json'},/mismo owner/],
+    [{...receipt,expiresAt:from(30).slice(0,10)},/UTC canónicas/],
+    [{...receipt,issuedAt:from(1)},/UTC canónicas/],
+    [{...receipt,issuedAt:from(-1),expiresAt:from(181)},/180 días/],
+    [{...receipt,expiresAt:from(-0.5)},/vencida/],
+    [{...receipt,configHash:'0'.repeat(64)},/hash/],
+    [{...receipt,verification:' '},/verificación/],
+    [{...receipt,verification:'x'.repeat(513)},/verificación/],
+    [{...receipt,verification:'Bearer abcdefghijklmnop'},/secreto/],
+    [{...receipt,verification:'credential evidence: sk-abcdefghijklmnop'},/secreto/],
+    [{...receipt,verification:'github_pat_1234567890123456'},/secreto/],
+  ]) {
+    const result=await status(value);
+    assert.equal(result.status,'FAIL',JSON.stringify(value));
+    assert.match(result.cause,cause);
+  }
+  const elsewhere=await mkdtemp(path.join(tmpdir(),'peos-fuera-'));
+  t.after(()=>rm(elsewhere,{recursive:true,force:true}));
+  const outside=path.join(elsewhere,'fuera.json');
+  await json(elsewhere,'fuera.json',receipt);
+  await rm(path.join(root,relative));
+  try { await symlink(outside,path.join(root,relative),'file'); }
+  catch(error) { if(['EPERM','EACCES','ENOSYS','EOPNOTSUPP'].includes(error.code)) return t.diagnostic(`sin enlaces: ${error.code}`); throw error; }
+  const linked=(await collectDoctorReport({target:root,runner:healthyRunner(),parityChecker:healthyParity,env:{}})).results.find(r=>r.id==='github.project');
+  assert.equal(linked.status,'FAIL');
 });
 
 test('doctor conserva la ruta heredada del recibo de GitHub Project para consumidores', async t => {

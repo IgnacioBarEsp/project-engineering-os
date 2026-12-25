@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import test from 'node:test';
@@ -80,4 +81,29 @@ test('el baseline versionado coincide con el upstream y la comprobación conserv
   assert.deepEqual(await readFile(path.join(root, '.project-os/doctor-failure-baseline.json')), baselineBytes);
   assert.deepEqual(await readFile(path.join(root, '.project-os/evidence/github-project.json')), receiptBytes);
   assert.deepEqual(await readFile(path.join(root, '.project-os/github/product-os.json')), configBytes);
+});
+
+test('un recibo de GitHub Project ausente, vencido, alterado o ajeno sigue fallando sin el comando freshness (P1)', async (t) => {
+  const copy = await mkdtemp(path.join(tmpdir(), 'peos-upstream-'));
+  t.after(() => rm(copy, { recursive: true, force: true }));
+  await cp(path.join(root, '.project-os'), path.join(copy, '.project-os'), { recursive: true });
+  for (const file of ['package.json', 'package-lock.json']) await cp(path.join(root, file), path.join(copy, file));
+  const file = path.join(copy, '.project-os/evidence/github-project.json');
+  const receipt = JSON.parse(await readFile(file, 'utf8'));
+  const about = async () => (await checkUpstreamDoctorBaseline({ root: copy })).errors.filter((error) => /^El recibo github\.project/.test(error));
+
+  assert.deepEqual(await about(), []);
+  for (const [change, cause] of [
+    [{ issuedAt: '2026-01-01T00:00:00.000Z', expiresAt: '2026-06-01T00:00:00.000Z' }, /vencida/],
+    [{ configHash: '0'.repeat(64) }, /hash/],
+    [{ renewalCommand: 'gh project delete 3 --owner Owner' }, /comando de renovación/],
+  ]) {
+    await writeFile(file, JSON.stringify({ ...receipt, ...change }));
+    const errors = await about();
+    assert.equal(errors.length, 1, JSON.stringify(change));
+    assert.match(errors[0], cause);
+  }
+  // Ausente es solo un aviso del doctor: sin esta comprobación pasaría.
+  await rm(file);
+  assert.match((await about()).join(), /No existe evidencia/);
 });
