@@ -254,7 +254,7 @@ function commitBefore(root, folder) {
 
 function reviewTasks(tasks) {
   const pending = tasks?.match(/^\s*[-*+] \[ \].*$/gm)?.length ?? 0;
-  if (pending > 0) return fail('change.tasks', `Quedan ${pending} tareas sin terminar en tasks.md.`, 'Termínalas; si una sobra, quítala y dilo.');
+  if (pending > 0) return fail('change.tasks', `Tareas sin terminar en tasks.md: ${pending}.`, 'Termínalas; si una sobra, quítala y dilo.');
   return /^\s*[-*+] \[x\]/im.test(tasks ?? '')
     ? pass('change.tasks', 'Todas las tareas están terminadas.')
     : fail('change.tasks', 'tasks.md no existe o no tiene tareas.', 'Escribe las tareas del cambio y marca las terminadas.');
