@@ -138,13 +138,13 @@ pruebas y las imágenes no cuentan. No escribe nada. La ejecutan el pre-commit, 
 | `--base <ref>` | Revisa todos los commits desde esa rama. Es el modo para la CI y necesita el historial completo (`fetch-depth: 0`). |
 | `--cierre` | Exige que cada punto de `## Pedido` tenga un escenario y que cada escenario cite una prueba que exista y corra. |
 | `--cambio <id>` | Lo mismo para un cambio concreto. Si nadie trabajó en él, falla. |
-| `--run` | Corre `typecheck`, `lint`, `test` y `build` si están en `package.json`, y el `test` de cada subcarpeta con `package.json` donde algo cambió. Con `yarn` si hay un `.pnp.cjs`. |
+| `--run` | Corre `typecheck`, `lint`, `test` y `build` si están en `package.json`, y el `test` de cada subcarpeta con `package.json` donde algo cambió o donde está una prueba citada. Con `yarn` si hay un `.pnp.cjs`. |
 
 Sale con `0` si pasa, `1` si lo puede arreglar el agente, `2` si no pudo comparar y `3` si hace falta que
 una persona mire:
 
-- Cambió algo que el alcance dice que no se toca. Vale siempre, también en el commit, la CI y el cierre: mientras el
-  alcance lo prohíba, no pasa. O se devuelve, o lo aceptas y se cambia esa línea.
+- Cambió algo que un cambio abierto dice que no se toca, lo actualice o no tu trabajo. Vale también en el commit, la CI y
+  el cierre. O se devuelve o, si lo aceptas, esa línea se queda y la ruta se suma al alcance.
 - Se quitó una prueba, se descartó un pedido, cambió un comando de comprobación o una ruta dejó de ser sensible. Dura
   hasta el commit; con `--cambio`, hasta que lo unas a la rama principal, porque ahí el commit lo hace el agente.
 - Se borró o se reescribió un pedido ya anotado, o se quitó o aflojó un «No tocar», aunque tenga commit. El mensaje
@@ -168,7 +168,10 @@ borrar y mover, y el mensaje cita la línea.
   «Do not touch», «Don't touch», «Forbidden» u «Out of scope». Un título con solo esas palabras prohíbe su lista,
   dentro de `## Alcance` o a su misma altura, como `## No tocar`.
 - Una viñeta «No tocar» con su ruta puede colgar de otra: la de arriba se permite y la de abajo no.
-- Gana la ruta más específica. Para abrir una parte, ponla en su propia línea: ``- `src/legado/nuevo/**` ``.
+- Gana la ruta más específica. Para abrir una parte, ponla en su propia línea: ``- `src/legado/nuevo/**` ``. Sale un aviso
+  con lo que decía. Si lo prohibido es justo ese archivo, hay que quitar la línea.
+- Rige desde que está escrito. Lo que ya tenía commit antes, o llega al unir otra rama que no lo tenía, no cuenta; volver a
+  tocarlo, sí. Quitar la línea para tocar el archivo y devolverla después también cuenta.
 - Si una línea con ruta niega o exceptúa de otra forma, como ``- `src/a/**` sin `src/b/**` `` o ``- `!src/b/**` ``, no
   permite ni prohíbe. `readiness-check --phase propose --change <id>` la rechaza y la compuerta avisa.
 - También duda con descripciones normales: ``- `src/ui/**`: el menú ya no se corta``. Si eso deja código sin anotar, la falla
@@ -187,23 +190,28 @@ quedan fuera. En una pantalla (`.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.ht
 aviso, y mover o reindentar un archivo también. Si el alcance de un cambio incluye alguno, lo dice. Palabras
 como «precio», «carrito», «tarjeta», «usuarios», «admin» o «clave» no están porque son ambiguas: si en tu
 proyecto importan, agrega sus rutas a `sensible`. Si un nombre engaña, como `paymentCardStyle.ts`, agrega su ruta a
-`noSensible`; cada una empieza por una carpeta o es un archivo, y si está en las dos listas es sensible. Sumar ahí o
-quitar de `sensible` sale con `3` hasta el commit, y en la CI es un aviso.
+`noSensible`: un archivo o una carpeta de dos niveles o más, como `src/ui`, sin asteriscos. `src` no vale, porque
+apagaría casi todo, y si está en las dos listas es sensible. Para datos, migraciones y claves la compuerta no ofrece esa
+salida. Sumar ahí o quitar de `sensible` sale con `3` hasta el commit, y en la CI es un aviso.
 
 **Sin pruebas automáticas.** Un ajuste suelto solo avisa. Un cambio declarado sale con `3` con `--run`, salvo que
 todos sus escenarios digan qué se mira a mano. Un comando que no comprueba nada (`exit 0`) o esconde los fallos
-(`|| true`) no vale. Si solo hay `test:unit` o parecido, dice la línea que falta para poder correrlo.
+(`|| true`) no vale. Si solo hay `test:unit` o parecido, dice la línea que falta para poder correrlo todo.
 
 **Pruebas en subcarpetas.** Con `--run`, si cambió algo en `site/` que no sea un documento o una imagen, y
 `site/package.json` tiene un `test`, lo corre dentro de `site`. No corre el de carpetas que nadie tocó, ni su `lint`,
 tipos o `build`, ni lo que esté en `node_modules` o `fixtures`.
 
-- Sale como `test (site)`. El límite de `minutos` es por comando. La CI tiene que instalar también esa carpeta:
-  `npm ci --prefix site`.
-- Si el `test` de la raíz ya nombra esa carpeta, como `npm test --prefix site`, no se repite. Sirve también si esas
-  pruebas solo funcionan desde la raíz. Con `--workspaces`, `pnpm -r`, turbo o `cd site`, sí se repiten: no sabe qué
-  carpetas recorren.
-- Si un cambio cita una prueba que está fuera de lo que corrió, falla y lo dice.
+- Sale como `test (site)`. El límite de `minutos` es por comando.
+- **La prueba que cita un cambio** tiene que correr en su paquete: el `package.json` más cercano hacia arriba que tenga
+  nombre o comandos. Corre aunque el cambio no toque esa carpeta. Si ahí no hay un `test` de verdad, falla y da la línea
+  que falta, aunque la raíz tenga el suyo: no sabe si ese la incluye.
+- **La CI sembrada** instala la raíz y cada subcarpeta con su propio lock en Git, salvo en `node_modules` y `fixtures`. Si tu
+  proyecto es anterior, agrégalo al paso «Instalar»: `npm ci --prefix site`.
+- Si el `test` de la raíz ya nombra esa carpeta, como `npm test --prefix site`, no se repite. Con `--workspaces`,
+  `pnpm -r`, turbo, `yarn workspace` o `cd site`, sí se repiten: no sabe qué carpetas recorren.
+- Si esas pruebas necesitan algo que solo prepara un comando propio de la raíz, como `node correr.mjs` con una base de
+  datos, no lo sabe y fallan al correr solas: haz que la carpeta prepare lo suyo.
 
 `.project-os/gate.json` guarda el límite (`lineas`), los minutos por comando (`minutos`), tus rutas sensibles
 (`sensible`), las que solo lo parecen por su nombre (`noSensible`) y, si no se llama `main` o `master`, tu rama
@@ -212,9 +220,10 @@ misma propuesta no sirve para pasar. La compuerta mira el repositorio entero: si
 mayor, no ve sus cambios y lo avisa.
 
 **Lo que no puede ver:** un alcance escrito después de programar, una prueba que pasa sin comprobar nada útil (avisa
-si no ve ninguna comprobación), si tu comando `test` incluye de verdad la prueba citada, un pedido que nadie anotó,
-un archivo sensible con nombre inocente o código que hace otra cosa. Si un pedido se marca como descartado o una
-prueba como manual, en el commit y en la CI solo avisa. Por eso no reemplaza la revisión.
+si no ve ninguna comprobación), si tu comando `test` incluye de verdad la prueba citada, si la raíz corre todas las de una
+carpeta que nombra, un `package.json` dentro de `docs/`, un pedido que nadie anotó, un archivo sensible con nombre
+inocente o código que hace otra cosa. Si un pedido se marca como descartado o una prueba como manual, en el commit y en
+la CI solo avisa. Por eso no reemplaza la revisión.
 
 ## Estado y hooks
 

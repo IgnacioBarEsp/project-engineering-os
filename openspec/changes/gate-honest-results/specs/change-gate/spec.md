@@ -19,19 +19,24 @@
 #### Scenario: The name misleads (P2)
 
 - **WHEN** one line changes in `paymentCardStyle.ts` and the base branch lists its folder in `noSensible`
-- **THEN** the gate exits 0; without that entry it fails and shows the exact line the owner can add
+- **THEN** the gate exits 0; without that entry it fails and shows the exact line the owner can add, but for data and secrets it says to ask the person
 - **PRUEBA** `test/gate.test.mjs` :: el dueño puede decir que una ruta no es sensible, desde la rama principal, y quitar protección lo ve la persona
 - **PRUEBA** `test/readiness.test.mjs` :: design.md no se exige en lo que el dueño dijo que no es sensible
 
 ### Requirement: A path the scope forbids is the person's call
 
-The gate SHALL forbid the paths of a line in `## Alcance` that starts with an order such as `No tocar`, whatever sign comes before it, and those listed under a title that is only that order, inside `## Alcance` or beside it at the same level. A child bullet that starts with the order and names its path SHALL be its own line. A forbidden `src/legado/*` SHALL cover everything below it. The gate SHALL report every created, edited, deleted or moved file that matches one, naming the file and quoting the title and the line. The most specific path SHALL win, and the prohibition SHALL win a tie. While the scope forbids a path and the reviewed work touches it, the gate SHALL exit 3 in every mode, committed or not, and the closing check SHALL fail; both SHALL name the two ways out: give the file back or, if the person agrees, change that line. When another complete change of the same work already asked for that path in the base branch, it SHALL be a warning. A file back to its original content and the change's own documents SHALL NOT be reported.
+The gate SHALL forbid the paths of a line in `## Alcance` that starts with an order such as `No tocar`, whatever sign comes before it, and those listed under a title that is only that order, inside `## Alcance` or beside it at the same level. A child bullet that starts with the order and names its path SHALL be its own line. A forbidden `src/legado/*` SHALL cover everything below it. The gate SHALL report every created, edited, deleted or moved file that matches one, naming the file and quoting the title and the line. The most specific path SHALL win, and the prohibition SHALL win a tie. What an open change forbids SHALL bind all work, whether or not it updates that change, from the commit that wrote it on: a file committed before, or merged from a branch without it, SHALL NOT be reported; taking the line out to touch the file and writing it back SHALL. While it binds, the gate SHALL exit 3 in every mode, committed or not, and the closing check SHALL fail; both SHALL name the two ways out: give the file back or, if the person agrees, keep the line and add that path to the scope, which SHALL be shown to the person. When another complete change of the same work already asked for that path in the base branch, it SHALL be a warning. A file back to its original content and the change's own documents SHALL NOT be reported.
 
 #### Scenario: The agent enters a forbidden folder (P1)
 
 - **WHEN** the scope covers `src/**`, says `No tocar: src/legado/**`, and a file there is created, edited, deleted or moved, even if the agent adds another change that asks for it
 - **THEN** the gate exits 3 and names the file and the line, in the folder, with `--staged`, with `--base` and with `--cambio`
 - **PRUEBA** `test/gate.test.mjs` :: tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar, borrar y mover
+
+#### Scenario: The prohibition starts when it is written (P1, P2)
+- **WHEN** an open change forbids a path and this work, which does not update that change, touches it
+- **THEN** the gate exits 3; it does not when the file was committed before the line existed or came from another branch
+- **PRUEBA** `test/gate.test.mjs` :: lo que un cambio abierto prohíbe rige desde que está escrito, lo actualice o no este trabajo
 
 #### Scenario: Ordinary ways to write the order (P1, P2)
 
@@ -47,8 +52,7 @@ The gate SHALL forbid the paths of a line in `## Alcance` that starts with an or
 - **PRUEBA** `test/gate.test.mjs` :: la viñeta hija que empieza por la orden es su propia línea
 
 #### Scenario: Closing after the person agreed (P2)
-
-- **WHEN** a forbidden path changed, the person agreed, and the line that forbade it was changed and committed
+- **WHEN** a forbidden path changed, the person agreed, and that path was added to the scope and committed
 - **THEN** the closing check passes with a warning that quotes the former line; until then it fails, even after the merge
 - **PRUEBA** `test/readiness.test.mjs` :: lo que el alcance prohíbe impide cerrar aunque tenga commit, hasta devolverlo o cambiar la línea
 
@@ -56,27 +60,26 @@ The gate SHALL forbid the paths of a line in `## Alcance` that starts with an or
 
 ### Requirement: Existing tests are run or named, never denied
 
-With `--run`, the gate SHALL also run the `test` script of every versioned or new `package.json` below the root whose folder has a changed file other than a document, unless the root `test` already runs that folder by name. It SHALL NOT run scripts of an untouched folder. When only a `test:<name>` script exists, or a cited test is outside every folder that ran, it SHALL say which one did not run and the line that is missing; a declared change SHALL fail and a small fix SHALL only be warned. It SHALL say that the project has no automated tests only when no `package.json` has them.
+With `--run`, the gate SHALL also run the `test` script of every versioned or new `package.json` below the root whose folder has a changed file other than a document or holds a cited test, unless the root `test` already runs that folder by name. It SHALL NOT run scripts of any other folder. A cited test SHALL belong to the deepest package that contains it. When that package has no `test`, only `test:<name>`, or one that checks nothing or hides failures, the gate SHALL fail, whatever the root runs, and SHALL give the line that is missing. For a touched package without a cited test it SHALL warn. It SHALL say that the project has no automated tests only when no `package.json` has them. The seeded CI SHALL install every folder that has its own versioned lock.
 
 #### Scenario: The web lives in a subfolder (P1)
-
 - **WHEN** the root has no `test`, `site/package.json` has one and a file of `site` changed
 - **THEN** the gate runs it, fails if it fails and passes with a cited green test, without asking for a manual check
 - **PRUEBA** `test/gate.test.mjs` :: --run corre las pruebas de la subcarpeta que cambió, y nunca dice que no las hay
 - **PRUEBA** `test/gate.test.mjs` :: --run junta las pruebas de la raíz y las de cada paquete que cambió, sin repetir la que la raíz ya nombra
+- **PRUEBA** `test/hooks.test.mjs` :: la CI instala con el gestor que diga el lock y además donde estén las herramientas
 
 #### Scenario: No command runs the tests (P2)
-
-- **WHEN** `site/package.json` has `test:unit` and no `test`
-- **THEN** the gate names that file and gives the exact line to add
+- **WHEN** the cited test is in `site`, whose `package.json` has `test:unit` and no `test`, and the root has a green `test`
+- **THEN** the gate fails, names that file and gives the exact line to add
+- **PRUEBA** `test/gate.test.mjs` :: la prueba citada corre en su paquete, o no pasa: tenga o no «test» la raíz, y aunque el cambio no lo toque
 - **PRUEBA** `test/gate.test.mjs` :: si hay pruebas y ningún comando las corre, dice la línea que falta en vez de negarlas
 
 ### Requirement: Dropping a sensitive area is seen by the person
 
-Removing or narrowing a path of `sensible`, or adding one to `noSensible`, SHALL exit 3 in the working folder until committed, and with `--cambio` until merged; with `--staged` or `--base` it SHALL be a warning that names the path. `noSensible` SHALL NOT accept a pattern that names no folder, such as `**`.
+Removing or narrowing a path of `sensible`, or adding one to `noSensible`, SHALL exit 3 in the working folder until committed, and with `--cambio` until merged; with `--staged` or `--base` it SHALL be a warning that names the path. `noSensible` SHALL accept only a file or a folder of two or more levels, without wildcards, and SHALL name what it rejects. Closing on the main branch SHALL use the policy that branch has now.
 
 #### Scenario: The agent opens its own door (P1)
-
 - **WHEN** the same work edits a sensitive file and lists it in `noSensible`
 - **THEN** the file still fails and the person sees that it stops being sensitive
 - **PRUEBA** `test/gate.test.mjs` :: el dueño puede decir que una ruta no es sensible, desde la rama principal, y quitar protección lo ve la persona

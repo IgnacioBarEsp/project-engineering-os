@@ -325,6 +325,19 @@ test('design.md no se exige en lo que el dueño dijo que no es sensible', async 
   web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- `src/cart`\n', '- `src/**`\n'));
   web.write('src/session.js', '1;\n');
   assert.equal(find(await web.close(), 'change.design').status, 'FAIL', 'fuera de esa carpeta, sí');
+
+  // Trabajando en la principal vale lo que ella dice hoy, no lo que decía al abrir el cambio.
+  const own = finished();
+  own.write('src/cart/session.js', '1;\n');
+  own.commit();
+  own.git('checkout', '-q', 'main');
+  own.git('merge', '-q', '--no-ff', 'trabajo', '-m', 'm');
+  assert.ok(failures(await own.close()).includes('change.design'));
+  own.write('.project-os/gate.json', { noSensible: ['src/cart/session.js'] });
+  own.commit();
+  const agreed = await own.close();
+  expectPass(agreed);
+  assert.equal(find(agreed, 'gate.GATE_SENSITIVE_COVERED'), undefined);
 });
 
 test('design.md se exige en las rutas sensibles del proyecto y al mover un archivo, no por lo que toca otro cambio', async () => {
@@ -615,9 +628,9 @@ test('lo que el alcance prohíbe impide cerrar aunque tenga commit, hasta devolv
     expectFail(report, 'gate.GATE_FORBIDDEN');
     const { cause, remediation } = find(report, 'gate.GATE_FORBIDDEN');
     assert.match(cause, /cambió: src\/legado\/a\.js\. La línea: - No tocar: `src\/legado/);
-    assert.match(remediation, /^pregunta a la persona: ¿lo pediste tú\? Si no, pide que lo devuelvan\. Si sí, pide que cambien esa línea/);
+    assert.match(remediation, /^pregunta a la persona: ¿lo pediste tú\? Si no, pide que lo devuelvan\. Si sí, .* dejen esa línea y sumen: - `src\/legado\/a\.js`\./);
   }
-  web.write(`${CHANGE}/proposal.md`, TWO);
+  web.write(`${CHANGE}/proposal.md`, LIMITED.replace('- No tocar', '- `src/legado/a.js`\n- No tocar'));
   web.commit();
   const agreed = await web.close();
   expectPass(agreed);

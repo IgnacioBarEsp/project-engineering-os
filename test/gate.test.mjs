@@ -502,6 +502,22 @@ test('el dueño puede decir que una ruta no es sensible, desde la rama principal
   const brought = await repo.gate({ staged: true });
   expect(brought, 'FALLA', /src\/ui\/guard\.ts tiene que ver con cómo entra la gente/);
   assert.doesNotMatch(brought.text, /noSensible/);
+  // Por los datos y las claves no se ofrece esa salida: se pregunta.
+  const guarded = repository();
+  for (const file of ['.env.production', 'supabase/migrations/001.sql']) guarded.write(file, 'x\n');
+  const kept = await guarded.gate();
+  assert.equal(kept.fallas.filter(({ accion }) => /en «## Alcance»\. Si solo es el nombre, pregunta a la persona\.$/.test(accion)).length, 2, kept.text);
+  assert.doesNotMatch(kept.text, /noSensible/);
+  // Un archivo, o una carpeta de dos niveles o más. Lo ancho apagaría la protección, y dice qué está mal.
+  for (const good of ['src/ui', 'src/ui/**', './src/ui/', 'src\\ui', 'session.ts', 'src/ui/a.ts', '.env']) assert.deepEqual(readPolicy(JSON.stringify({ noSensible: [good] })).policy.noSensible, [good]);
+  for (const wide of ['src', 'src/', 'src/**', './src/**/', '**', '*', '**/a.ts', 'src/*/**', 'src/*/a.ts', '*.ts', 's*', '', '.']) {
+    const { invalid, policy: used } = readPolicy(JSON.stringify({ noSensible: ['src/ui', wide] }));
+    assert.equal(invalid, `revisa «noSensible»: no vale ${JSON.stringify([wide])}. Es una lista de archivos o de carpetas de dos niveles o más, como ["src/ui"], sin asteriscos`);
+    assert.deepEqual(used.noSensible, []);
+  }
+  for (const value of [[7], [1.5], 'src/ui', null]) assert.ok(readPolicy(JSON.stringify({ noSensible: value })).invalid.includes(`no vale ${JSON.stringify(value)}. Es una lista`));
+  assert.equal(readPolicy('{"minutos":0}').invalid, 'revisa «minutos»');
+  assert.equal(readPolicy('{"sensible":["src/**", 7]}').invalid, 'revisa «sensible»');
   assert.equal(sensitiveZone('src/ui/session.ts', { noSensible: ['src/ui'], sensible: [] }), null);
   assert.ok(sensitiveZone('src/ui/session.ts', { noSensible: ['src/ui'], sensible: ['src/ui/session.ts'] }), 'en las dos listas, es sensible');
 
@@ -764,13 +780,20 @@ test('--run corre las pruebas de la subcarpeta que cambió, y nunca dice que no 
   assert.equal((await repo.gate({ base: 'main' })).corrio.length, 0, 'sin --run no corre nada');
   // Sacar un archivo de la carpeta también la cambia. Sin instalar, dice cómo.
   repo.git('mv', 'mi api/a.js', 'src/a.js');
-  repo.write('mi api/package-lock.json', '{}');
-  const moved = await repo.gate({ run: true, staged: true });
-  expect(moved, 'FALLA', /npm run test \(mi api\) terminó con 3/, /Si falta instalar lo que usa: npm ci --prefix "mi api", y en la CI agrégalo al paso «Instalar»/);
+  const install = async (...expected) => {
+    const moved = await repo.gate({ run: true, staged: true });
+    expect(moved, 'FALLA', /npm run test \(mi api\) terminó con 3/, ...expected);
+    if (expected.length === 0) assert.doesNotMatch(moved.text, /falta instalar/);
+  };
+  await install(); // Sin nada que instalar no se dice.
+  repo.write('mi api/package.json', JSON.stringify({ dependencies: { zod: '4' }, name: 'api', scripts: { test: RED } }));
+  for (const [lock, tool] of [[null, 'npm'], ['yarn.lock', 'yarn'], ['pnpm-lock.yaml', 'pnpm']]) {
+    if (lock) repo.write(`mi api/${lock}`, '');
+    await install(new RegExp(`Qué hacer: arréglalo y repite\\. Si falta instalar lo que usa, corre «${tool} install» dentro de «mi api»; en la CI va en el paso «Instalar»\\.`));
+  }
   repo.write('mi api/node_modules/a.js', '1;\n');
-  repo.write('package.json', site({ test: RED }));
-  repo.write('package-lock.json', '{}');
-  assert.doesNotMatch((await repo.gate({ run: true, staged: true })).text, /Si falta instalar/);
+  repo.write('package.json', JSON.stringify({ dependencies: { zod: '4' }, name: 'web', scripts: { test: RED } }));
+  await install();
 });
 
 test('--run junta las pruebas de la raíz y las de cada paquete que cambió, sin repetir la que la raíz ya nombra', async () => {
@@ -804,6 +827,18 @@ test('--run junta las pruebas de la raíz y las de cada paquete que cambió, sin
     assert.deepEqual(result.corrio, ran, result.text);
     assert.doesNotMatch(result.text, /no tiene pruebas/);
   }
+  // La raíz puede correrlas con otro nombre. Si ese comando no existe ahí, o no comprueba nada, no las corre.
+  for (const [own, covered, name = 'test:unit'] of [[{ 'test:unit': GREEN }, true], [{ 'test:otra': GREEN }, false], [{ 'test:unit': 'echo ok' }, false], [{ 'test:unit': GREEN, testigo: GREEN }, false, 'testigo']]) {
+    repo.write('package.json', site({ test: `node -e 0 ${name} --if-present --prefix packages/a` }));
+    repo.write('packages/a/package.json', site(own, 'a'));
+    repo.commit();
+    repo.git('branch', '-f', 'main');
+    repo.write('packages/a/x.js', `${Object.entries(own)};\n`);
+    const result = await repo.gate({ run: true });
+    expect(result, 'PASA');
+    assert.deepEqual(result.corrio, ['test']);
+    assert.equal(/No corrí las pruebas de packages\/a/.test(result.text), !covered, result.text);
+  }
   // Una carpeta nueva, todavía sin git add, también.
   repo.write('nueva/package.json', site({ test: RED }));
   expect(await repo.gate({ run: true }), 'FALLA', /npm run test \(nueva\) terminó con 3/);
@@ -820,19 +855,31 @@ test('si hay pruebas y ningún comando las corre, dice la línea que falta en ve
     return { ...repo, declare: () => { repo.change('sitio', ['site/**', 'src/**', 'test/**'], { scenarios }); repo.write('site/test/cart.test.js', TEST_FILE); repo.write('test/cart.test.js', TEST_FILE); } };
   };
   // Solo `test:algo`: un ajuste suelto pasa y se dice; un cambio no se da por comprobado.
-  const partial = start({ 'test:consumer': GREEN }, { 'test:watch': GREEN, 'test:unit': GREEN });
-  const named = /No corrí ninguna prueba: site\/package\.json tiene «test:unit», pero no «test»\./;
-  expect(await partial.gate({ run: true }), 'PASA', named);
+  const partial = start({ 'test:consumer': GREEN }, { 'test:watch': GREEN, 'test:types': GREEN, 'test:unit': GREEN });
+  expect(await partial.gate({ run: true }), 'PASA', /AVISO No corrí las pruebas de la raíz: package\.json tiene «test:consumer», pero no «test»\./, /AVISO No corrí las pruebas de site: site\/package\.json tiene «test:types», «test:unit», pero no «test»\./);
   partial.declare();
   const declared = await partial.gate({ run: true });
-  expect(declared, 'FALLA', named, /Qué hacer: agrega en "scripts" de site\/package\.json: "test": "npm run test:unit"\./);
+  expect(declared, 'FALLA', /FALLA No corrí site\/test\/cart\.test\.js: site\/package\.json tiene «test:types», «test:unit», pero no «test»\./, /Qué hacer: agrega en "scripts" de site\/package\.json: "test": "npm run test:types && npm run test:unit"\./);
+  assert.deepEqual(declared.fallas.map(({ archivo }) => archivo), ['site/package.json'], 'la raíz solo se avisa');
   assert.doesNotMatch(declared.text, /no tiene pruebas|manual/);
+  // Sin citar ninguna prueba tampoco queda comprobado; si se mira a mano, sí.
+  const unproven = start({}, { 'test:unit': GREEN }, SCENARIO.replace(/\n- \*\*PRUEBA.*/, ''));
+  unproven.declare();
+  expect(await unproven.gate({ run: true }), 'FALLA', /FALLA No corrí las pruebas de site: /);
+  const rooted = start({ test: GREEN }, { 'test:unit': GREEN }, SCENARIO.replace(/\n- \*\*PRUEBA.*/, ''));
+  rooted.declare();
+  expect(await rooted.gate({ run: true }), 'PASA', /AVISO No corrí las pruebas de site: /);
+  const looked = start({}, { 'test:unit': GREEN }, SCENARIO.replace(/`test.*/, 'manual: se ve bien'));
+  looked.declare();
+  expect(await looked.gate({ run: true }), 'PASA', /AVISO No corrí las pruebas de site: /);
   // La prueba citada está donde nadie la corre. Mientras no exista, la pide el cierre.
   const outside = start({}, { test: GREEN }, SCENARIO);
   outside.change('sitio', ['site/**'], { scenarios: SCENARIO });
   expect(await outside.gate({ run: true }), 'PASA');
   outside.declare();
-  expect(await outside.gate({ run: true }), 'FALLA', /No corrí test\/cart\.test\.js: ningún comando «test» de lo que cambió la incluye/, /agrega en "scripts" de package\.json un "test" que la corra/);
+  expect(await outside.gate({ run: true }), 'FALLA', /No corrí test\/cart\.test\.js: package\.json no tiene «test»\./, /agrega en "scripts" de package\.json: "test": "…", con el comando que la corre\./);
+  outside.git('rm', '-q', 'package.json'); // No manda editar uno que no existe.
+  expect(await outside.gate({ run: true }), 'FALLA', /No corrí test\/cart\.test\.js: no hay package\.json\.\n +Qué hacer: crea package\.json y agrega en "scripts" de package\.json: "test": "…"/);
   const inside = start({}, { test: GREEN });
   inside.declare();
   inside.git('rm', '-q', 'package.json'); // La raíz puede no tener ninguno.
@@ -841,9 +888,10 @@ test('si hay pruebas y ningún comando las corre, dice la línea que falta en ve
   const hidden = start({}, { test: 'node --test || true' });
   hidden.declare();
   const masked = await hidden.gate({ run: true });
-  expect(masked, 'FALLA', /El comando de pruebas de site esconde los fallos: «node --test \|\| true»/);
+  expect(masked, 'FALLA', /No corrí site\/test\/cart\.test\.js: el comando «test» de site\/package\.json esconde los fallos: «node --test \|\| true»/);
   assert.deepEqual([masked.corrio, masked.fallas[0].archivo], [[], 'site/package.json']);
-  for (const own of [{ test: 'exit 0' }, { test: 'echo "Error: no test specified" && exit 1' }, undefined]) {
+  expect(await start({}, { test: 'exit 0' }).gate({ run: true }), 'PASA', /AVISO No corrí las pruebas de site: el comando «test» de site\/package\.json no comprueba nada: «exit 0»/);
+  for (const own of [{ test: 'echo "Error: no test specified" && exit 1' }, undefined]) {
     expect(await start({}, own).gate({ run: true }), 'PASA', /AVISO Este proyecto no tiene pruebas automáticas\. No inventes una/);
   }
   // Las hay, pero no miran lo que cambió.
@@ -855,7 +903,61 @@ test('si hay pruebas y ningún comando las corre, dice la línea que falta en ve
   const other = start({}, { 'test:unit': GREEN });
   other.git('checkout', '-q', '.');
   other.write('src/x.js', '1;\n');
-  expect(await other.gate({ run: true }), 'PASA', /AVISO Este proyecto no tiene pruebas automáticas\. No inventes una/);
+  expect(await other.gate({ run: true }), 'PASA', /AVISO Lo que cambió no tiene pruebas automáticas\. No inventes una/);
+});
+
+test('la prueba citada corre en su paquete, o no pasa: tenga o no «test» la raíz, y aunque el cambio no lo toque', async () => {
+  const CITED = 'site/test/cart.test.js';
+  const cart = (value) => `const test = require('node:test');\ntest('suma dos productos', () => { require('node:assert').equal(1 + 1, ${value}); });\n`;
+  const start = (own, { file = CITED, root = { test: GREEN }, value = 3, touch = 'site/a.js' } = {}) => {
+    const repo = repository({ scripts: root });
+    for (const [folder, scripts] of Object.entries(own)) repo.write(`${folder}/package.json`, scripts === null ? '{"type":"commonjs"}' : site(scripts, folder.replace('/', '-')));
+    repo.write(file, cart(value));
+    repo.commit();
+    repo.git('branch', '-f', 'main');
+    repo.change('sitio', ['site/**', 'shared/**', 'packages/**'], { scenarios: SCENARIO.replace('test/cart.test.js', file) });
+    repo.write(touch, '1;\n');
+    repo.commit();
+    return repo;
+  };
+  const all = { base: 'main', closure: true, run: true };
+  // La prueba está rota y nadie la corre: decirlo no basta.
+  for (const [own, options, ran, message] of [
+    [{ site: { 'test:unit': 'node --test' } }, {}, ['test'], /No corrí site\/test\/cart\.test\.js: site\/package\.json tiene «test:unit», pero no «test»\.\n +Qué hacer: agrega en "scripts" de site\/package\.json: "test": "npm run test:unit"\./],
+    [{ site: { test: 'echo ok' } }, {}, ['test'], /No corrí site\/test\/cart\.test\.js: el comando «test» de site\/package\.json no comprueba nada: «echo ok»/],
+    [{ 'packages/a': { test: GREEN }, 'packages/b': { 'test:unit': 'node --test' } }, { file: 'packages/b/cart.test.js', root: {}, touch: 'packages/a/x.js' }, ['test (packages/a)'], /No corrí packages\/b\/cart\.test\.js: packages\/b\/package\.json tiene «test:unit»/],
+    [{ site: {} }, {}, ['test'], /No corrí site\/test\/cart\.test\.js: site\/package\.json no tiene «test»\.\n +Qué hacer: agrega en "scripts" de site\/package\.json: "test": "…"/],
+    // Aunque la citada corra: el comando de la raíz no vale, o el del paquete tocado esconde sus fallos.
+    [{ site: { test: 'node --test' } }, { root: { test: 'echo ok' }, value: 2 }, ['test (site)'], /No corrí las pruebas de la raíz: el comando «test» de package\.json no comprueba nada: «echo ok»/],
+    [{ site: { test: 'node --test || true' } }, { file: 'test/cart.test.js', value: 2 }, ['test'], /No corrí las pruebas de site: el comando «test» de site\/package\.json esconde los fallos/],
+  ]) {
+    const result = await start(own, options).gate(all);
+    expect(result, 'FALLA', message);
+    assert.deepEqual([result.corrio, result.fallas.length], [ran, 1], result.text);
+  }
+  // Con su línea, corre y se ve rota. También si lo que cambió es el código compartido y no su carpeta.
+  for (const touch of ['site/a.js', 'shared/util.js']) {
+    const broken = await start({ site: { test: 'node --test' } }, { root: {}, touch }).gate(all);
+    expect(broken, 'FALLA', /FALLA npm run test \(site\) terminó con 1/, /suma dos productos/);
+    const fixed = await start({ site: { test: 'node --test' } }, { root: {}, touch, value: 2 }).gate(all);
+    expect(fixed, 'PASA', /corrió: test \(site\)/);
+    assert.doesNotMatch(fixed.text, /no tiene pruebas|No corrí|manual/);
+  }
+  // Uno que solo dice cómo leer esa carpeta no es un paquete: sus pruebas son de la raíz.
+  const marked = await start({ site: null }).gate(all);
+  expect(marked, 'PASA', /corrió: test ·/);
+  assert.doesNotMatch(marked.text, /No corrí/);
+  expect(await start({ site: null }, { root: {} }).gate(all), 'FALLA', /No corrí site\/test\/cart\.test\.js: package\.json no tiene «test»/);
+  // Si la raíz nombra la carpeta, ya las corre.
+  expect(await start({ site: { 'test:unit': 'node --test' } }, { root: { test: 'npm run test:unit --prefix site' }, value: 2 }).gate(all), 'PASA', /corrió: test ·/);
+  // El paquete de una prueba es el más cercano, aunque haya otro por encima.
+  const nested = { 'site/e2e': { test: 'node --test' }, site: { test: GREEN } };
+  expect(await start(nested, { file: 'site/e2e/cart.test.js', root: {} }).gate(all), 'FALLA', /FALLA npm run test \(site\/e2e\) terminó con 1/);
+  // Un package.json guardado con BOM, o sin nombre, se lee: npm también lo acepta.
+  const bom = await start({}, { root: {} });
+  bom.write('site/package.json', '\ufeff{"scripts":{"test":"node --test"}}');
+  bom.commit();
+  expect(await bom.gate(all), 'FALLA', /FALLA npm run test \(site\) terminó con 1/);
 });
 
 test('--run no pasa a los scripts las variables que deja un hook de git', () => {
@@ -1112,6 +1214,10 @@ test('un proyecto sin pruebas: un ajuste avisa; un cambio que no dice cómo se c
     const silent = await repo.gate({ run: true });
     assert.ok(silent.fallas.some(({ codigo }) => codigo === code), 'no decir cómo se comprueba no es decir que a mano');
   }
+  // Sin pruebas, los otros comandos de la raíz corren igual.
+  const built = repository({ scripts: { build: RED } });
+  built.write('src/components/Pie.tsx', 'x\n');
+  expect(await built.gate({ run: true }), 'FALLA', /npm run build terminó con 3/, /AVISO Este proyecto no tiene pruebas automáticas/);
   const manual = repository({ scripts: {} });
   manual.write('src/components/Pie.tsx', component('Pie').replace('=1;', '=9;'));
   manual.change('pie', ['src/components/Pie.tsx'], { scenarios: SCENARIO.replace(/`test.*/, 'manual: se ve bien') });
@@ -1393,7 +1499,7 @@ test('tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar
     const repo = start();
     act(repo);
     const text = `«web» dice que esto no se toca, y cambió: ${names}\\. La línea: - No tocar: \`src/legado/\\*\\*\``;
-    const asks = new RegExp(`PERSONA ${text}\\n +Qué hacer: ¿lo pediste tú\\? Si no, pide que lo devuelvan\\. Si sí, pide que cambien esa línea de «## Alcance»\\.`);
+    const asks = new RegExp(`PERSONA ${text}\\n +Qué hacer: ¿lo pediste tú\\? Si no, pide que lo devuelvan\\. Si sí, pide que en «## Alcance» de openspec/changes/web/proposal\\.md dejen esa línea y sumen: - \`${names}\`\\.\\n`);
     expect(await repo.gate(), 'FALTA_PERSONA', asks);
     expect(await repo.gate(loop), 'FALTA_PERSONA', asks);
     repo.git('add', '-A');
@@ -1401,7 +1507,17 @@ test('tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar
     repo.commit();
     // Un commit no quita la contradicción: el alcance lo sigue prohibiendo.
     for (const options of [undefined, loop, { base: 'main' }, { base: 'main', closure: true }]) expect(await repo.gate(options), 'FALTA_PERSONA', asks);
-    // Con el sí de la persona se cambia la línea: pasa, y queda a la vista lo que decía.
+    // Con el sí de la persona, seguir el mensaje al pie pasa, conserva el límite y queda a la vista. Quitar la línea también se ve.
+    const [, added] = (await repo.gate({ base: 'main' })).text.match(/y sumen: (- `[^`]+`)\./);
+    repo.limit(`${line}\n${added}`);
+    repo.git('add', '-A');
+    const wider = new RegExp(`AVISO PARA LA PERSONA: «web» ahora permite ${names}\\. Antes decía: - No tocar: \`src/legado/`);
+    expect(await repo.gate({ staged: true }), 'PASA', wider);
+    repo.commit();
+    expect(await repo.gate({ base: 'main', closure: true }), 'PASA', wider);
+    repo.write('src/legado/otro.ts', lines(11));
+    expect(await repo.gate(), 'FALTA_PERSONA', /no se toca, y cambió: src\/legado\/otro\.ts\./);
+    repo.git('checkout', '-q', 'src/legado/otro.ts');
     repo.limit('');
     repo.git('add', '-A');
     expect(await repo.gate({ staged: true }), 'PASA', /AVISO PARA LA PERSONA: «web» ya no prohíbe src\/legado\/\*\*\. Antes decía: - No tocar: `src\/legado\/\*\*`/);
@@ -1467,7 +1583,7 @@ test('tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar
   expect(await inner.gate(loop), 'FALTA_PERSONA', /src\/legado\/nuevo\/x\.js/);
   inner.limit('- No tocar: `src/**/*.js`, `**/*.md`');
   expect(await inner.gate(loop), 'FALTA_PERSONA', /src\/legado\/nuevo\/x\.js/);
-  assert.doesNotMatch((await inner.gate(loop)).text, /proposal\.md/, 'el propio cambio siempre se puede escribir');
+  assert.doesNotMatch((await inner.gate(loop)).text, /cambió: [^«]*proposal\.md/, 'el propio cambio siempre se puede escribir');
   // Otro cambio que ya la pedía en la rama principal no frena, pero se dice. Uno inventado aquí no la abre.
   for (const [asked, status] of [['src/legado/**', 'PASA'], ['src/legado/otro.ts', 'FALTA_PERSONA'], ['src/pie/**', 'FALTA_PERSONA']]) {
     const other = start();
@@ -1494,12 +1610,88 @@ test('tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar
   invented.change('legado', ['src/legado/**'], { request: '- P1: «arregla lo viejo»' });
   invented.write('src/legado/viejo.ts', lines(11));
   expect(await invented.gate(), 'FALTA_PERSONA', /«web» dice que esto no se toca/);
-  // Uno que nadie toca aquí no prohíbe nada.
-  const idle = start();
-  idle.commit();
-  idle.git('branch', '-f', 'main');
-  idle.write('src/legado/viejo.ts', lines(11));
-  clean(await idle.gate());
+  // Si lo prohibido es justo ese archivo, sumarlo no lo abriría: hay que quitar la línea.
+  const exact = start();
+  exact.limit('- No tocar: `src/legado/viejo.ts`');
+  exact.write('src/legado/viejo.ts', lines(11));
+  expect(await exact.gate(), 'FALTA_PERSONA', /Si sí, pide que en «## Alcance» de openspec\/changes\/web\/proposal\.md quiten esa línea\./);
+});
+
+test('lo que un cambio abierto prohíbe rige desde que está escrito, lo actualice o no este trabajo', async () => {
+  const [PROPOSAL, OLD] = ['openspec/changes/web/proposal.md', 'src/legado/a.js'];
+  const asks = /PERSONA «web» dice que esto no se toca, y cambió: src\/legado\/a\.js\./;
+  const start = () => {
+    const repo = repository();
+    repo.write(OLD, lines(10));
+    repo.write('src/x.js', '1;\n');
+    repo.commit();
+    repo.git('branch', '-f', 'main');
+    const allow = () => repo.change('web', ['src/**'], { request: '- P1: «que sume»' });
+    return {
+      ...repo,
+      allow,
+      forbid: () => { allow(); repo.write(PROPOSAL, repo.read(PROPOSAL).replace('- `src/**`\n', '- `src/**`\n- No tocar: `src/legado/**`\n')); },
+      touch: (size = 11) => repo.write(OLD, lines(size)),
+    };
+  };
+  const steps = (...acts) => { const repo = start(); acts.forEach((act) => { act(repo); repo.commit(); }); return repo; };
+  const [forbid, allow, touch] = [(repo) => repo.forbid(), (repo) => repo.allow(), (repo) => repo.touch()];
+  const main = (repo) => repo.git('branch', '-f', 'main');
+  // Con el cambio ya en la rama principal, el trabajo que no toca su carpeta también lo respeta, aquí y trabajando en ella.
+  for (const branch of ['trabajo', 'main']) {
+    const repo = steps(forbid);
+    main(repo);
+    repo.git('checkout', '-q', branch);
+    clean(await repo.gate({ changeId: null }).then((result) => ({ ...result, avisos: result.avisos.filter(({ codigo }) => codigo !== 'GATE_COMMITTED_UNSEEN') })));
+    repo.touch();
+    expect(await repo.gate(), 'FALTA_PERSONA', asks);
+    repo.git('add', '-A');
+    expect(await repo.gate({ staged: true }), 'FALTA_PERSONA', asks);
+    repo.commit();
+    if (branch === 'trabajo') for (const options of [{}, { base: 'main' }]) expect(await repo.gate(options), 'FALTA_PERSONA', asks);
+  }
+  // Lo que ya tenía commit cuando se escribió no choca; volver a tocarlo, sí.
+  const before = steps(touch, forbid);
+  for (const options of [{}, { base: 'main' }]) assert.doesNotMatch((await before.gate(options)).text, /no se toca/);
+  before.touch(12);
+  expect(await before.gate(), 'FALTA_PERSONA', asks);
+  before.commit();
+  for (const options of [{}, { base: 'main' }]) expect(await before.gate(options), 'FALTA_PERSONA', asks);
+  // Ni lo que llega de otra rama que no lo tenía, se una aquí o se unan las dos en la principal.
+  const merged = steps(forbid);
+  merged.git('checkout', '-qb', 'otra', 'main');
+  merged.touch();
+  merged.commit();
+  merged.git('checkout', '-q', 'trabajo');
+  merged.git('merge', '-q', '--no-ff', 'otra', '-m', 'm');
+  for (const options of [{}, { base: 'main' }]) assert.doesNotMatch((await merged.gate(options)).text, /no se toca/);
+  const old = merged.git('rev-parse', 'main');
+  merged.git('checkout', '-q', 'main');
+  merged.git('reset', '-q', '--hard', 'trabajo');
+  assert.doesNotMatch((await merged.gate({ base: old })).text, /no se toca/);
+  // Lo que se cuela dentro del commit que une, sí.
+  const smuggled = steps(forbid);
+  smuggled.git('checkout', '-qb', 'otra', 'main');
+  smuggled.write('src/x.js', '2;\n');
+  smuggled.commit();
+  smuggled.git('checkout', '-q', 'trabajo');
+  smuggled.git('merge', '-q', '--no-ff', '--no-commit', 'otra');
+  smuggled.touch();
+  smuggled.commit();
+  expect(await smuggled.gate({ base: 'main' }), 'FALTA_PERSONA', asks);
+  // Todo en un commit, quitarla para tocar y devolverla, o archivar después: cuenta.
+  const both = (repo) => { repo.forbid(); repo.touch(); };
+  const archive = (repo) => { mkdirSync(path.join(repo.root, 'openspec/changes/archive')); renameSync(path.join(repo.root, 'openspec/changes/web'), path.join(repo.root, 'openspec/changes/archive/2026-12-25-web')); };
+  const closed = (repo) => { repo.forbid(); archive(repo); };
+  for (const acts of [[both], [forbid, allow, touch, forbid], [forbid, touch, archive], [closed, touch]]) expect(await steps(...acts).gate({ base: 'main' }), 'FALTA_PERSONA', asks);
+  const hidden = steps(forbid);
+  main(hidden);
+  hidden.allow();
+  hidden.touch();
+  hidden.commit();
+  hidden.forbid();
+  hidden.commit();
+  expect(await hidden.gate({ base: 'main' }), 'FALTA_PERSONA', asks);
 });
 
 test('la negación pegada a la ruta deja la ruta en duda, y su nombre no niega nada', () => {

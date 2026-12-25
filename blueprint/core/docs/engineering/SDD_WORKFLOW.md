@@ -47,9 +47,9 @@ It is read-only apart from what your own scripts write. It requires:
 - [the change gate](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/CLI_GUIDE.md#compuerta-de-cambios):
   every request reaches a scenario, every new or changed scenario cites a test that exists and runs, and
   `typecheck`, `lint`, `test` and `build` pass, as well as the `test` of each subfolder with its own
-  `package.json` where something changed;
-- no change in a path that `## Alcance` forbids. Undo it, or ask the person and, only with their yes, change that
-  `No tocar` line;
+  `package.json` where something changed or a cited test lives;
+- no change in a path that any open change forbids. Undo it, or ask the person and, only with their yes, keep that
+  `No tocar` line and add the path to `## Alcance`;
 - a change that OpenSpec accepts in strict mode and can archive, with no pending tasks. In a modified requirement,
   copy the published scenarios with the same title, without adding `(P1)`: OpenSpec tells them apart by it;
 - `design.md` when a path in the diff belongs to data, access or money. Add your own paths to `sensible` in

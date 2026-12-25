@@ -9,16 +9,16 @@ Refs [#264](https://github.com/IgnacioBarEsp/project-engineering-os/issues/264),
 - P2: «Que sean útiles y que no estorben»
 
 ## Alcance
-- `src/gate.mjs`, `src/readiness.mjs`, `src/cli.mjs`
-- `test/gate.test.mjs`, `test/readiness.test.mjs`
-- `blueprint/core/project-os/gate.json`, `blueprint/core/docs/engineering/SDD_WORKFLOW.md`
+- `src/gate.mjs`, `src/gate-git.mjs`, `src/readiness.mjs`, `src/cli.mjs`
+- `test/gate.test.mjs`, `test/readiness.test.mjs`, `test/hooks.test.mjs`
+- `blueprint/core/project-os/gate.json`, `blueprint/core/github/workflows/project-os-gate.yml`, `blueprint/core/docs/engineering/SDD_WORKFLOW.md`
 - `docs/CLI_GUIDE.md`, `CHANGELOG.md`
 - No tocar: `src/commands.mjs`, `src/adoption.mjs`, `src/doctor.mjs`, `.github/workflows/ci.yml`
 
 ## What Changes
-- `--run` corre también el `test` de cada subcarpeta con `package.json` donde algo cambió, salvo que el de la raíz ya la nombre. Si solo hay `test:algo`, dice la línea que falta.
-- Mientras el alcance prohíba una ruta y el trabajo la toque, la compuerta y el cierre fallan siempre, no solo sin commit. Cambiar esa línea sigue siendo un aviso con lo que decía.
-- `gate.json` acepta `noSensible`. Se lee de la rama principal, y quitar protección lo ve la persona, como una prueba borrada.
+- `--run` corre también el `test` de cada subcarpeta con `package.json` donde algo cambió o donde vive una prueba citada, salvo que el de la raíz ya la nombre. Si esa prueba no tiene quién la corra, falla y da la línea que falta. La CI sembrada instala cada subcarpeta con su propio lock.
+- Lo que prohíbe un cambio abierto rige para todo trabajo desde que está escrito, con commit o sin él, y también al cerrar. Si la persona acepta, la línea se queda y esa ruta se suma al alcance: sale un aviso con lo que decía.
+- `gate.json` acepta `noSensible`: archivos, o carpetas de dos niveles o más. Se lee de la rama principal, y quitar protección lo ve la persona, como una prueba borrada.
 - `.prettierignore` deja de contar como código. `src/cli.mjs` se suma al alcance del issue: su ayuda quedaría mintiendo.
 
 ## Criterios
@@ -27,4 +27,4 @@ Refs [#264](https://github.com/IgnacioBarEsp/project-engineering-os/issues/264),
 
 ## Qué no
 - Adivinar por contenido si un archivo es sensible, ni cambiar cómo se lee `## Alcance`.
-- Correr las pruebas de subcarpetas que el cambio no toca, ni su `lint`, tipos o build.
+- Correr las pruebas de subcarpetas que el cambio no toca ni cita, ni su `lint`, tipos o build.

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
 import {
-  FULL_HISTORY, cannotCompare, changedFiles, committedVersions, countLines, countText, findBase, looksBinary, openRepository,
+  FULL_HISTORY, cannotCompare, changedFiles, commitLog, committedVersions, countLines, countText, findBase, looksBinary, openRepository,
   pendingFiles, readBlobs, readFiles, runCommand, splitNul,
 } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
@@ -270,21 +270,26 @@ function readChanges(repository, mode, branch, base) {
   });
 }
 
-const isPathList = (value) => Array.isArray(value) && value.every((item) => typeof item === 'string' && normalizeScope(item) !== '');
+// Un archivo o una carpeta de dos niveles o más: `src` o `**` apagarían casi toda la protección.
+const isNarrow = (item) => {
+  const place = typeof item === 'string' ? normalizeScope(item).replace(/\/\*\*$/, '') : '*';
+  return !place.includes('*') && /\/|\.\w+$/.test(place);
+};
 const VALID = {
   lineas: (value) => Number.isSafeInteger(value) && value >= 0,
   minutos: (value) => typeof value === 'number' && value > 0 && value <= 1440,
-  noSensible: (value) => isPathList(value) && !value.some(namesNoFolder), // `**` apagaría la protección entera.
+  noSensible: (value) => Array.isArray(value) && value.every(isNarrow),
   rama: (value) => value === null || /^[^\s~^:]+$/.test(value),
   schemaVersion: () => true,
-  sensible: isPathList,
+  sensible: (value) => Array.isArray(value) && value.every((item) => typeof item === 'string' && normalizeScope(item) !== ''),
 };
 
 export function readPolicy(text = '{}') {
   try {
     const policy = { ...DEFAULT_POLICY, ...JSON.parse(text) };
     const wrong = Object.keys(policy).filter((key) => !VALID[key]?.(policy[key]));
-    return wrong.length > 0 ? { invalid: `revisa «${wrong.join('», «')}»`, policy: DEFAULT_POLICY } : { policy };
+    const wide = wrong.includes('noSensible') ? `: no vale ${JSON.stringify(Array.isArray(policy.noSensible) ? policy.noSensible.filter((item) => !isNarrow(item)) : policy.noSensible)}. Es una lista de archivos o de carpetas de dos niveles o más, como ["src/ui"], sin asteriscos` : '';
+    return wrong.length > 0 ? { invalid: `revisa «${wrong.join('», «')}»${wide}`, policy: DEFAULT_POLICY } : { policy };
   } catch (error) {
     return { invalid: error.message, policy: DEFAULT_POLICY };
   }
@@ -311,6 +316,8 @@ function reviewCoverage(uncovered, { declared, hint, moved, policy, since, size,
       fail('GATE_REPOSITORY', `${file} es otro repositorio y su código no se puede medir aquí.`, 'añade su ruta a «## Alcance» de un cambio, o ignóralo en .gitignore.', file)
     )),
   ];
+  const named = (file, zone) => (zone === OWN_ZONE || !sensitiveZone(file, policy) ? '' : ` Si solo es el nombre, ${SENSITIVE.slice(1).some(([name]) => name === zone)
+    ? `dilo tú en ${POLICY}: "noSensible": ["${file}"]. Vale cuando está en la rama principal.` : 'pregunta a la persona.'}`); // Los datos y las claves, no.
   for (const entry of uncovered) {
     const { file } = entry;
     const zone = zoneOf(entry, policy);
@@ -320,7 +327,7 @@ function reviewCoverage(uncovered, { declared, hint, moved, policy, since, size,
     const small = same || (zone !== OWN_ZONE && PRESENTATION.test(file) && size([entry]) <= 10);
     findings.push(...when(zone, small
       ? warn('GATE_SENSITIVE', `${file} tiene que ver con ${zone}. ${same ? 'No cambió ninguna línea' : 'Son pocas líneas'} y lo dejo pasar.`, file)
-      : fail('GATE_SENSITIVE', `${file} tiene que ver con ${zone}.`, unclear([file], `pide al agente que anote qué cambia y cómo se comprueba, en un cambio de ${CHANGES} con esa ruta en «## Alcance».${hint([file])}${zone !== OWN_ZONE && sensitiveZone(file, policy) ? ` Si solo es el nombre, dilo tú en ${POLICY}: "noSensible": ["${file}"]. Vale cuando está en la rama principal.` : ''}`), file)));
+      : fail('GATE_SENSITIVE', `${file} tiene que ver con ${zone}.`, unclear([file], `pide al agente que anote qué cambia y cómo se comprueba, en un cambio de ${CHANGES} con esa ruta en «## Alcance».${hint([file])}${named(file, zone)}`), file)));
   }
   return findings;
 }
@@ -349,15 +356,33 @@ const reviewScope = ({ doubtful, id, proposal, scope, unreadScope }) => [
 // Las rutas de un alcance que caen dentro de otra. En un empate no la abren, salvo que se pida.
 const inside = (scope, path, same = false) => scope.filter((item) => contains(path, item) && (same || !contains(item, path)));
 
-// Lo que el alcance dice que no se toca. Mientras lo diga y el trabajo lo toque, se contradicen y no pasa: o se devuelve, o la
-// persona acepta y se cambia la línea. Gana la ruta más específica. Si otro cambio ya la pedía en la rama principal, se
-// dice y no frena; uno que nace aquí no la abre.
+const bans = ({ scope }, path, name) => matchesScope(path, name) && !covers({ scope: inside(scope, path) }, name);
+
+// Qué archivos se tocaron con su prohibición ya escrita: en el commit que la trae o en uno posterior. Lo de antes y lo que llega
+// de otra rama no cuentan. Quitarla para tocar y volver a ponerla, sí.
+function touchedAfterBan(repository, from, to, proposals) {
+  const log = commitLog(repository, from, to);
+  const trees = new Set(log.flatMap(({ commit, parents }) => [commit, ...parents]));
+  const texts = readBlobs(repository, null, [...trees].flatMap((tree) => proposals.map((file) => `${tree}:${file}`)));
+  const rules = Map.groupBy([...texts].map(([name, text]) => ({ ...parseProposal(text), tree: name.split(':')[0] })), ({ tree }) => tree);
+  return (name) => {
+    const written = new Set([...trees].filter((tree) => rules.get(tree)?.some((change) => change.forbidden.some(({ path }) => bans(change, path, name)))));
+    return log.some(({ commit, files, parents }) => {
+      if (parents.some((parent) => written.has(parent))) written.add(commit);
+      return written.has(commit) && files.includes(name);
+    });
+  };
+}
+
+// Lo que un cambio abierto prohíbe, lo actualice o no este trabajo: o se devuelve, o la persona acepta y la ruta se suma al alcance.
+// Si otro cambio ya la pedía en la rama principal, se dice y no frena; uno que nace aquí no la abre.
 function reviewForbidden(change, covering, names) {
   return change.forbidden.flatMap(({ line, path }) => {
-    const [own, asked] = [inside(change.scope, path), covering.filter((other) => other !== change).flatMap(({ former }) => inside(former, path, true))];
-    const touched = names.filter((name) => matchesScope(path, name) && !covers({ scope: own }, name));
+    const asked = covering.filter((other) => other !== change).flatMap(({ former }) => inside(former, path, true));
+    const touched = names.filter((name) => bans(change, path, name));
+    const open = touched.filter((name) => !contains(name, path));
     const item = ask('GATE_FORBIDDEN', `«${change.id}» dice que esto no se toca, y cambió: ${list(touched)}. La línea: ${line}`,
-      '¿lo pediste tú? Si no, pide que lo devuelvan. Si sí, pide que cambien esa línea de «## Alcance».', touched[0]);
+      `¿lo pediste tú? Si no, pide que lo devuelvan. Si sí, pide que en «## Alcance» de ${change.proposal} ${open.length > 0 ? `dejen esa línea y sumen: ${list(open.map((name) => `- \`${name}\``))}` : 'quiten esa línea'}.`, touched[0]);
     return when(touched.length > 0, touched.every((name) => covers({ scope: asked }, name)) ? forThePerson(item) : item);
   });
 }
@@ -435,7 +460,7 @@ function reviewLimits(id, past, change, file) {
 
 function parseManifest(text) {
   try {
-    return JSON.parse(text) ?? {};
+    return JSON.parse(text.replace(/^\uFEFF/, '')) ?? {}; // npm también lo acepta.
   } catch {
     return {};
   }
@@ -554,73 +579,73 @@ export function reviewTests(tests) {
 
 const checksNothing = (script) => script.split(/&&|\|\||[;&|]/).every((part) => /^(?:exit(?: 0)?|true|:|echo\b.*)?$/.test(part.trim()));
 const hidesFailure = (script) => /\|\|\s*(?:true\b|:|echo\b|exit 0)|(?:;|(?<!&)&)\s*(?:true|:|exit 0)\s*$/.test(script);
-const hollowness = (script) => (checksNothing(script) ? 'no comprueba nada' : hidesFailure(script) && 'esconde los fallos');
+const checksForReal = (script) => script !== undefined && !checksNothing(script) && !hidesFailure(script);
 const inFolder = (folder, file) => folder === '' || file.startsWith(`${folder}/`);
 
-// La raíz y cada subcarpeta con su propio `package.json`. `touched`: ahí cambió algo más que un documento.
-function findPackages(repository, files) {
+// `npm test --prefix site` en la raíz ya corre las de `site`. Con `;` o `|` su fallo se perdería y no cuenta.
+const runsFolder = (script, folder, manifest) => checksForReal(script) && !/[;|&]/.test(script.replaceAll('&&', '')) && script.split('&&').some((part) => {
+  const words = part.trim().split(/[\s=]+/);
+  return words.some((word) => /^test(?::|$)/.test(word) && checksForReal(command(manifest, word)))
+    && words.some((word, index) => /^(?:--(?:prefix|cwd|dir|workspace)|-[Cw])$/.test(words[index - 1]) && normalizeScope(word) === folder);
+});
+
+// La raíz y cada subcarpeta con su propio `package.json`, de fuera hacia dentro. `runs`: un comando, suyo o de la raíz, corre sus
+// pruebas de verdad; si no, `gap` dice qué hay en su lugar. Sin `speaks`, ahí nadie habló de pruebas. Uno sin nombre ni
+// comandos solo dice cómo leer esa carpeta.
+function findProjects(repository, files) {
   const changed = files.flatMap(({ file, previous }) => [file, previous ?? file]);
   const code = changed.filter((file) => !NOT_CODE.some((pattern) => pattern.test(file)));
   const manifests = [...splitNul(repository.git(['ls-files', '-z', '--', '*package.json'])), ...changed]
     .filter((file) => /.\/package\.json$/.test(file) && !/(?:^|\/)(?:node_modules|fixtures?)\//.test(file));
-  return [...readFiles(repository, 'worktree', ['package.json', ...manifests])].map(([file, text]) => {
+  const texts = new Map([['package.json', null], ...readFiles(repository, 'worktree', ['package.json', ...manifests])]);
+  const main = command(parseManifest(texts.get('package.json')), 'test');
+  return [...texts].flatMap(([file, text]) => {
     const [folder, manifest] = [file.slice(0, -'/package.json'.length), parseManifest(text)];
-    return { file, folder, manifest, test: command(manifest, 'test'), touched: code.some((name) => inFolder(folder, name)) };
-  });
+    if (folder && !manifest.name && !manifest.scripts) return [];
+    const test = command(manifest, 'test');
+    const others = Object.keys(manifest.scripts ?? {}).filter((name) => /^test:(?!.*watch)/.test(name));
+    const byRoot = folder !== '' && runsFolder(main, folder, manifest);
+    const runs = byRoot || checksForReal(test);
+    const gap = test !== undefined
+      ? { action: 'pon el que corre las pruebas de verdad. Si no hay pruebas, quítalo y dilo.', code: 'GATE_TEST_HOLLOW', firm: folder === '' || hidesFailure(test), text: `el comando «test» de ${file} ${checksNothing(test) ? 'no comprueba nada' : 'esconde los fallos'}: «${test}»` }
+      : { action: `${text === null ? 'crea package.json y ' : ''}agrega en "scripts" de ${file}: "test": "${others.map((name) => `npm run ${name}`).join(' && ') || '…'}"${others.length > 0 ? '' : ', con el comando que la corre'}.`, code: 'GATE_TEST_MISSING', text: text === null ? 'no hay package.json' : `${file} ${others.length > 0 ? `tiene ${others.map((name) => `«${name}»`).join(', ')}, pero no` : 'no tiene'} «test»` };
+    return { byRoot, file, folder, gap: !runs && gap, manifest, runs, speaks: test !== undefined || others.length > 0, touched: code.some((name) => inFolder(folder, name)) };
+  }).sort((left, right) => left.folder.length - right.folder.length);
 }
 
-// `npm test --prefix site` en la raíz ya corre las de `site`. Con `;` o `|` su fallo se perdería y no cuenta.
-const runsFolder = (script, folder) => !/[;|&]/.test(script.replaceAll('&&', '')) && script.split('&&').some((part) => {
-  const words = part.trim().split(/[\s=]+/);
-  return words.includes('test') && words.some((word, index) => /^(?:--(?:prefix|cwd|dir|workspace)|-[Cw])$/.test(words[index - 1]) && normalizeScope(word) === folder);
-});
-
-// Un ajuste suelto sin pruebas solo se avisa. Un cambio declarado tiene que decir cómo se comprueba.
-function reviewTestCommand(repository, packages, changes) {
+// La prueba que cita un cambio tiene que correr, esté donde esté. Un ajuste suelto sin pruebas solo se avisa.
+function reviewProjects(repository, changes, files) {
   const proofs = changes.flatMap(({ scenarios }) => scenarios.flatMap((scenario) => (scenario.proofs.length > 0 ? scenario.proofs : [{}])));
-  const byHand = proofs.every(({ manual }) => manual);
-  const report = (strict, code, text, action, file, blame = fail) => (strict ? blame(code, text, action, file) : warn(code, text, file));
-  // Un `exit 0` en una subcarpeta es no tener pruebas; en la raíz se dice.
-  const real = packages.filter(({ folder, test }) => test !== undefined && (folder === '' || !checksNothing(test)));
-  const tested = real.filter(({ touched }) => touched);
-  const useless = tested.filter(({ test }) => hollowness(test)).map(({ file, folder, test }) => report(
-    changes.length > 0, 'GATE_TEST_HOLLOW', `El comando de pruebas${folder && ` de ${folder}`} ${hollowness(test)}: «${test}».`, 'pon el que corre las pruebas de verdad. Si no hay pruebas, quítalo y dilo.', file,
-  ));
-  if (tested.length > 0) {
-    const cited = readFiles(repository, 'worktree', proofs.flatMap(({ file }) => file ?? [])); // Una que aún no existe la pide el cierre.
-    const alone = [...cited.keys()].filter((file) => !tested.some(({ folder }) => inFolder(folder, file)));
-    return [...useless, ...when(alone.length > 0, fail('GATE_TEST_MISSING', `No corrí ${list(alone)}: ningún comando «test» de lo que cambió la incluye.`, 'agrega en "scripts" de package.json un "test" que la corra.', 'package.json'))];
-  }
-  // La de más adentro primero.
-  const [partial] = packages.filter(({ touched }) => touched).sort((left, right) => right.folder.length - left.folder.length).flatMap(({ file, manifest }) => (
-    Object.keys(manifest.scripts ?? {}).filter((name) => /^test:(?!.*watch)/.test(name)).map((name) => ({ file, name }))
-  ));
-  return [partial
-    ? report(!byHand, 'GATE_TEST_MISSING', `No corrí ninguna prueba: ${partial.file} tiene «${partial.name}», pero no «test».`, `agrega en "scripts" de ${partial.file}: "test": "npm run ${partial.name}".`, partial.file)
-    : report(!byHand, 'GATE_TEST_MISSING', `${real.length > 0 ? 'Lo que cambió' : 'Este proyecto'} no tiene pruebas automáticas. No inventes una: pregunta a la persona si quiere agregarlas.`, 'si la persona no quiere, escribe en cada escenario - **PRUEBA** manual: qué se mira.', 'package.json', ask)];
+  const cited = [...readFiles(repository, 'worktree', proofs.flatMap(({ file }) => file ?? [])).keys()]; // Una que aún no existe la pide el cierre.
+  const projects = findProjects(repository, files);
+  const used = projects.map((project) => ({ ...project, own: cited.filter((name) => projects.findLast(({ folder }) => inFolder(folder, name)) === project) }))
+    .filter(({ own, touched }) => own.length > 0 || touched);
+  const strict = !used.some(({ own, runs }) => runs || own.length > 0) && !proofs.every(({ manual }) => manual);
+  const report = (firm, code, text, action, file, blame = fail) => (firm ? blame(code, text, action, file) : warn(code, text, file));
+  const findings = used.filter(({ gap, own, speaks }) => gap && (speaks || own.length > 0)).map(({ file, folder, gap, own }) => (
+    report(own.length > 0 || strict || (gap.firm && changes.length > 0), gap.code, `No corrí ${list(own) || `las pruebas de ${folder || 'la raíz'}`}: ${gap.text}.`, gap.action, file)));
+  return { findings: [...findings, ...when(findings.length === 0 && !used.some(({ runs }) => runs), report(strict, 'GATE_TEST_MISSING', `${projects.some(({ speaks }) => speaks) ? 'Lo que cambió' : 'Este proyecto'} no tiene pruebas automáticas. No inventes una: pregunta a la persona si quiere agregarlas.`, 'si la persona no quiere, escribe en cada escenario - **PRUEBA** manual: qué se mira.', 'package.json', ask))], used };
 }
 
-// En la raíz, los cuatro comandos; en una subcarpeta donde algo cambió, sus pruebas.
+// En la raíz, los cuatro comandos; en una subcarpeta, sus pruebas.
 async function runScripts(repository, minutes, changes, files) {
   const { root } = repository;
-  const packages = findPackages(repository, files);
-  const findings = reviewTestCommand(repository, packages, changes);
-  const main = packages.find(({ folder }) => folder === '')?.test;
-  const jobs = packages.filter(({ folder, touched }) => touched && !(folder && main && !hollowness(main) && runsFolder(main, folder)))
-    .flatMap(({ folder, manifest, test }) => (folder ? ['test'] : ['typecheck', 'lint', 'test', 'build'])
-      .filter((name) => command(manifest, name) && !(name === 'test' && hollowness(test)))
-      .map((name) => ({ cwd: path.join(root, folder), folder, name, title: folder ? `${name} (${folder})` : name })));
+  const { findings, used } = reviewProjects(repository, changes, files);
+  const jobs = used.flatMap(({ byRoot, folder, manifest }) => (folder ? ['test'] : ['typecheck', 'lint', 'test', 'build'])
+    .filter((name) => (name === 'test' ? !byRoot && checksForReal(command(manifest, name)) : command(manifest, name)))
+    .map((name) => ({ cwd: path.join(root, folder), folder, manifest, name, title: folder ? `${name} (${folder})` : name })));
   const slashes = (text) => text.replace(/[\\/]+/g, '/'); // La huella no depende de en qué carpeta está el proyecto.
   let failures = [];
-  for (const { cwd, folder, name, title } of jobs) {
+  for (const { cwd, folder, manifest, name, title } of jobs) {
     // Con Yarn Plug'n'Play no hay `node_modules/.bin`: solo yarn encuentra los comandos del proyecto.
     const [runner, quiet] = [cwd, root].some((place) => existsSync(path.join(place, '.pnp.cjs'))) ? ['yarn run', 'yarn run'] : ['npm run', 'npm run -s'];
     const { alive, blocked, failures: seen, status, tail, timedOut } = await runCommand(`${quiet} ${name}`, { cwd, timeoutMs: minutes * 60_000 });
     if (status === 0 && !timedOut && !blocked) continue; // Hay corredores que no pueden lanzar nada y terminan con 0.
     const silent = tail.length === 0 ? ' No escribió nada.' : '';
     const left = alive ? ' Este entorno no me dejó cerrar todo: puede quedar un programa corriendo. Ciérralo en el Administrador de tareas; suele llamarse «Node.js».' : '';
-    const install = folder && existsSync(path.join(cwd, 'package-lock.json')) && !existsSync(path.join(cwd, 'node_modules'))
-      ? ` Si falta instalar lo que usa: npm ci --prefix "${folder}", y en la CI agrégalo al paso «Instalar».` : '';
+    const manager = ['pnpm', 'yarn'].find((tool) => existsSync(path.join(cwd, `${tool}${tool === 'pnpm' ? '-lock.yaml' : '.lock'}`))) ?? 'npm';
+    const install = folder && packages(manifest).length > 0 && !existsSync(path.join(cwd, 'node_modules'))
+      ? ` Si falta instalar lo que usa, corre «${manager} install» dentro de «${folder}»; en la CI va en el paso «Instalar».` : '';
     const failure = blocked
       ? fail(RUN_BLOCKED, `${runner} ${title} no pudo lanzar sus procesos: este entorno no lo deja (EPERM). No sé si está bien o mal.${left}`, `no cambies el código ni las pruebas por esto. ${BLOCKED_ADVICE}`)
       : timedOut
@@ -713,7 +738,7 @@ function reviewBehind(repository, { commit, name, tip }, { id, requests }) {
   ));
 }
 
-async function review({ base: requested = null, changeId = null, closure = false, run = false, staged = false, targetRoot }) {
+async function review({ base: requested = null, changeId = null, closure = false, policyFrom = null, run = false, staged = false, targetRoot }) {
   if (staged && requested !== null) {
     throw cannotCompare('GATE_MODE_CONFLICT', '--staged y --base no van juntos.', 'Usa --staged al hacer commit y --base en la CI.');
   }
@@ -738,7 +763,7 @@ async function review({ base: requested = null, changeId = null, closure = false
   const seeds = findSeeds(repository, mode, [...all, ...uncommitted].map(({ file }) => file));
   const [branch, pending] = [all, uncommitted].map((entries) => entries.filter(({ file }) => !seeds.has(file)));
   const [files, from] = mode === 'staged' ? [pending, base.head] : [branch, base.commit];
-  const { invalid, policy } = readPolicy(policyAt(base.tip)); // Subir el límite en la propuesta no sirve para pasar.
+  const { invalid, policy } = readPolicy(policyAt(policyFrom ?? base.tip)); // Subir el límite en la propuesta no sirve para pasar.
   const proposed = readPolicy(readFiles(repository, mode, [POLICY]).get(POLICY));
   const known = readChanges(repository, mode, branch, base.commit);
   const asked = known.filter(({ id }) => id === changeId);
@@ -760,6 +785,10 @@ async function review({ base: requested = null, changeId = null, closure = false
   // Primero lo que no tiene commit. Lo que se devolvió como estaba no se tocó, y las notas del cambio siempre se escriben.
   const [now, whole, seen] = [pending, branch, files].map((entries) => new Set(entries.flatMap(({ file, previous }) => [file, previous ?? file])));
   const names = [...new Set([...now, ...seen])].filter((name) => whole.has(name) && !name.startsWith(CHANGES));
+  // Lo que ya tiene commit solo cuenta si la prohibición estaba escrita. Se mira solo si algo choca.
+  const barred = names.filter((name) => known.some((change) => change.forbidden.some(({ path }) => bans(change, path, name))));
+  const loose = (name) => mode !== 'base' && now.has(name);
+  const late = barred.every(loose) ? null : touchedAfterBan(repository, base.commit, base.head, known.flatMap(({ id, proposal }) => [proposal, `${CHANGES}${id}/proposal.md`]));
   const { size, sizes } = measure(repository, mode, from, files);
   const total = mode === 'staged' && ahead ? measure(repository, mode, base.commit, branch).size(branch.filter((entry) => isProduct(entry.file) && uncovered(entry))) : 0;
   // Un commit vacío o solo de documentación no tiene nada que cerrar. Para saber si un cambio terminó está --cambio.
@@ -779,7 +808,7 @@ async function review({ base: requested = null, changeId = null, closure = false
     ...files.filter((entry) => !uncovered(entry) && zoneOf(entry, policy)).map((entry) => (
       warn('GATE_SENSITIVE_COVERED', `PARA LA PERSONA: el alcance de ${list(covering.filter((change) => covers(change, entry.file)).map(({ id }) => `«${id}»`))} incluye ${entry.file}, que tiene que ver con ${zoneOf(entry, policy)}. ¿Lo pediste?`, entry.file)
     )),
-    ...changes.flatMap((change) => reviewForbidden(change, covering, names)),
+    ...known.flatMap((change) => reviewForbidden(change, covering, barred.filter((name) => loose(name) || late(name)))),
     ...when(repository.nested, warn('GATE_NESTED', `PEOS está en ${repository.nested}, dentro de un repositorio mayor. Solo leo ${CHANGES} en la raíz del repositorio: los cambios de esa subcarpeta no cubren nada.`)),
     ...when(total > policy.lineas, warn('GATE_BRANCH_TOTAL', `En esta rama llevas ${total} de ${policy.lineas} líneas sin anotar; la CI lo pedirá al unir.`)),
     ...changes.flatMap((change) => [...reviewScope(change), ...reviewBlind(repository, change, names)]),
