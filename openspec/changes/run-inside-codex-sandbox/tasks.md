@@ -4,4 +4,7 @@
 - [x] 1.4 Pruebas con el entorno simulado en los tres sistemas.
 - [x] 1.5 Medición antes y después dentro del entorno real, sin conversación.
 - [x] 1.6 Suite completa, comprobaciones del repositorio y los dos fixtures.
-- [ ] 1.7 Revisión en contexto limpio.
+- [x] 1.7 Revisión en contexto limpio, con casos en Codex real. Encontró:
+  - Dos fallos graves, corregidos: aprobaba si el corredor avisaba que no pudo lanzar nada y terminaba con 0; con más de 512 MB de salida reventaba y dejaba los archivos.
+  - Menores, corregidos: muchos avisos tapaban el fallo, `gh` podía fallar sin mensaje, y `design.md` decía «Nunca aprueba».
+  - Tres límites que quedan, anotados en `design.md`: tamaño en disco, `maxBuffer` y la carpeta temporal si matan a PEOS.

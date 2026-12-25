@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, fstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, fstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
@@ -127,6 +127,26 @@ test('sin esperar, la salida es la misma por tuberías y por archivos', async ()
   assert.deepEqual(left(folder), []);
 });
 
+test('una salida larga se lee por trozos, solo hasta donde iba, y los archivos se borran aunque algo falle', async () => {
+  const folder = ownTemporary();
+  const launch = (command, args, options) => { if (usesPipes(options)) throw eperm('spawn'); return spawn(command, args, options); };
+  const long = (onText) => new Promise((resolve, reject) => {
+    const { child, close } = start(process.execPath, script("process.stdout.write('a'+'ñ'.repeat(1e5))"), {}, onText, { launch, platform: 'win32' });
+    child.once('close', () => { try { resolve(close()); } catch (error) { reject(error); } });
+  });
+  const pieces = [];
+  await long((index, text) => {
+    pieces.push(text);
+    assert.ok(pieces.length < 20, 'lee lo que se sigue escribiendo');
+    appendFileSync(path.join(folder, left(folder)[0], 'salida'), 'x'.repeat(1e5));
+  });
+  assert.equal(pieces.join(''), `a${'ñ'.repeat(1e5)}`);
+  assert.ok(Math.max(...pieces.map(({ length }) => length)) <= 2 ** 16);
+  assert.deepEqual(left(folder), []);
+  await assert.rejects(long(() => { throw new Error('no cabe'); }), /no cabe/);
+  assert.deepEqual(left(folder), []);
+});
+
 test('un proceso que sigue vivo no impide terminar', async () => {
   ownTemporary();
   const launch = (command, args, options) => { if (usesPipes(options)) throw eperm('spawn'); return spawn(command, args, options); };
@@ -182,21 +202,28 @@ console.log(JSON.stringify([
   await doctorInternals.spawnReadOnly({ args: ['status', '--short'], command: 'git', timeoutMs: 20000 }, { cwd }),
   await doctorInternals.spawnReadOnly({ args: bad, command: 'git', timeoutMs: 20000 }, { cwd }),
   spawnReadOnly('git', ['status', '--short'], { cwd }), spawnReadOnly('git', bad, { cwd }),
-  defaultRunner('git', ['-C', cwd, 'status', '--short']), defaultRunner('git', bad), defaultRunner('no-existe-este-programa', []).status,
+  defaultRunner('git', ['-C', cwd, 'status', '--short']), defaultRunner('git', bad), defaultRunner('no-existe-este-programa', []), defaultRunner('git', ['-C', cwd, 'config', '--get', 'no.existe']),
+  await context(process.argv[3]).catch(({ code }) => code),
   await preflightTarget(cwd), isGitSymlink(cwd, 'package.json'), gitIgnoredTargets(cwd, ['secreto', 'src']),
   (await context(cwd)).github, await inspectOnboardingTarget({ targetRoot: cwd }),
 ], null, 1));
 `);
-  const [outside, inside] = [[], SANDBOX].map((extra) => node([...extra, probe, root]));
+  const plain = path.join(workspace, 'sin-git');
+  mkdirSync(plain);
+  const [outside, inside] = [[], SANDBOX].map((extra) => node([...extra, probe, root, plain]));
   assert.equal(outside.status, 0, outside.stderr);
-  const [doctor, doctorBad, readiness, readinessBad, debt, debtBad, debtMissing, preflight, , ignored, github, onboarding] = JSON.parse(outside.stdout);
+  const [doctor, doctorBad, readiness, readinessBad, debt, debtBad, debtMissing, debtSilent, tracker, preflight, , ignored, github, onboarding] = JSON.parse(outside.stdout);
   const DIRTY = ' M src/envio.js\n';
   assert.deepEqual([doctor.ok, doctor.stdout, readiness.stdout, debt.stdout, debt.status], [true, DIRTY, DIRTY, DIRTY, 0]);
   for (const [status, { stderr }] of [[doctorBad.exitCode, doctorBad], [readinessBad.status, readinessBad], [debtBad.status, debtBad]]) {
     assert.equal(status, 128);
     assert.match(stderr, /no-existe/);
   }
-  assert.deepEqual([doctorBad.ok, debtMissing, preflight.gitChanges, ignored, github], [false, 1, ['src/envio.js'], ['secreto'], true]);
+  assert.deepEqual([doctorBad.ok, preflight.gitChanges, ignored, github], [false, ['src/envio.js'], ['secreto'], true]);
+  // Un programa que falla sin escribir también deja un motivo.
+  assert.deepEqual([debtMissing.status, debtSilent.status, debtSilent.stderr], [1, 1, 'git terminó con 1 y no escribió nada.']);
+  assert.match(debtMissing.stderr, /ENOENT/);
+  assert.equal(tracker, 'TRACKER_GIT_CONTEXT');
   assert.match(JSON.stringify(onboarding), /git\.history.*git\.working-tree.*remote\.provider/);
   assert.equal(inside.stderr, '');
   assert.equal(inside.stdout, outside.stdout);
@@ -228,6 +255,13 @@ test('la compuerta dentro del entorno cerrado da el mismo resultado, y sin poder
   assert.deepEqual([outside.status, outside.fallas[0].codigo], [1, 'GATE_RUN_FAILED']);
   assert.deepEqual([inside.status, inside.veredicto, inside.fallas[0].codigo], [2, 'NO_EVALUADA', 'GATE_RUN_BLOCKED']);
   assert.match(inside.fallas[0].accion, /no cambies el código ni las pruebas.*permiso para correr este mismo comando fuera/);
+  // Hay corredores que lo escriben y terminan bien: dentro no se sabe si algo corrió; fuera es texto como cualquier otro.
+  scripts({ test: DENIED.replace('exit(1)', 'exit(0)') });
+  assert.deepEqual(both().map(({ status, veredicto }) => [status, veredicto]), [[0, 'PASA'], [2, 'NO_EVALUADA']]);
+  // Los avisos no tapan el fallo, aunque con archivos lleguen todos después.
+  scripts({ test: 'node -e "for(let i=0;i<45;i++)console.error(\'aviso \'+i);console.log(\'esperaba 50\');process.exitCode=1"' });
+  const noisy = gate(SANDBOX).fallas[0].salida;
+  assert.deepEqual([noisy[0], noisy.at(-1), noisy.length], ['esperaba 50', 'aviso 44', 21]);
   // Con un fallo de verdad al lado, el agente todavía tiene algo que arreglar.
   scripts({ lint: 'node -e "process.exit(1)"', test: DENIED });
   assert.equal(gate(SANDBOX).status, 1);
@@ -255,6 +289,8 @@ test('si nada se puede lanzar, el mensaje pide correr fuera en vez de culpar al 
   const runner = node([...SANDBOX, '-e', `import(${JSON.stringify(source('gate-git.mjs'))}).then(async (m) => console.log(JSON.stringify(await m.runCommand('npm test', { cwd: '.', timeoutMs: 9000 }))))`], { env });
   const { blocked, status, tail } = JSON.parse(runner.stdout);
   assert.deepEqual([blocked, status, tail], [true, null, ['spawn EPERM']]);
+  const onboarding = node([...SANDBOX, '-e', `import(${JSON.stringify(source('onboarding.mjs'))}).then(async (m) => console.log(JSON.stringify(await m.inspectOnboardingTarget({ targetRoot: ${JSON.stringify(root)} }))))`], { env });
+  assert.match(onboarding.stdout, /git-history-unverified/);
 });
 
 test('si un comando se cuelga y no se puede cerrar todo, el mensaje lo dice', () => {
@@ -268,6 +304,24 @@ test('si un comando se cuelga y no se puede cerrar todo, el mensaje lo dice', ()
   assert.match(outside.stdout, /no terminó en 0\.01 min/);
   assert.doesNotMatch(outside.stdout, /puede quedar un programa corriendo/);
   assert.match(inside.stdout, /no terminó en 0\.01 min[^]*puede quedar un programa corriendo[^]*Administrador de tareas/);
+  // Si se cuelga porque no pudo lanzar sus procesos, no se manda a buscar el fallo en el proyecto.
+  scripts({ test: 'node -e "console.error(\'Error: spawn EPERM\');setTimeout(()=>{},12000)"' }, { minutos: 0.1 });
+  const stuck = gate(SANDBOX);
+  assert.equal(stuck.status, 2);
+  assert.match(stuck.stdout, /no pudo lanzar sus procesos[^]*puede quedar un programa corriendo[^]*no cambies el código ni las pruebas/);
+});
+
+test('al interrumpir la compuerta no quedan archivos temporales', () => {
+  const folder = ownTemporary();
+  // Un bucle de la propia consola: así no hay un segundo proceso que retenga los archivos.
+  const loop = process.platform === 'win32' ? 'for /L %i in (0,0,1) do @rem' : 'while :; do :; done';
+  const { status, stdout } = node([...SANDBOX, '-e', `import(${JSON.stringify(source('gate-git.mjs'))}).then((m) => {
+    m.runCommand(${JSON.stringify(loop)}, { cwd: '.', timeoutMs: 20000 });
+    console.log(require('node:fs').readdirSync(${JSON.stringify(folder)}).length);
+    process.emit('SIGINT');
+  })`]);
+  assert.deepEqual([status, stdout], [2, '1\n']);
+  assert.deepEqual(left(folder), []);
 });
 
 test('solo run.mjs lee la salida de otros programas, en el CLI y en los scripts sembrados', () => {

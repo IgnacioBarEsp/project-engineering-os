@@ -461,13 +461,13 @@ async function runScripts(root, minutes, changes) {
   const [runner, quiet] = existsSync(path.join(root, '.pnp.cjs')) ? ['yarn run', 'yarn run'] : ['npm run', 'npm run -s'];
   for (const name of ran) {
     const { alive, blocked, failures: seen, status, tail, timedOut } = await runCommand(`${quiet} ${name}`, { cwd: root, timeoutMs: minutes * 60_000 });
-    if (status === 0 && !timedOut) continue;
+    if (status === 0 && !timedOut && !blocked) continue; // Hay corredores que no pueden lanzar nada y terminan con 0.
     const silent = tail.length === 0 ? ' No escribió nada.' : '';
     const left = alive ? ' Este entorno no me dejó cerrar todo: puede quedar un programa corriendo. Ciérralo en el Administrador de tareas; suele llamarse «Node.js».' : '';
-    const failure = timedOut
-      ? fail('GATE_RUN_TIMEOUT', `${runner} ${name} no terminó en ${minutes} min y lo corté.${silent}${left}`, `busca qué se queda esperando; si de verdad tarda más, sube «minutos» en ${POLICY}: vale cuando ese cambio está en la rama principal.`)
-      : blocked
-        ? fail(RUN_BLOCKED, `${runner} ${name} no pudo lanzar sus procesos: este entorno no lo deja (EPERM). No sé si está bien o mal.`, `no cambies el código ni las pruebas por esto. ${BLOCKED_ADVICE}`)
+    const failure = blocked
+      ? fail(RUN_BLOCKED, `${runner} ${name} no pudo lanzar sus procesos: este entorno no lo deja (EPERM). No sé si está bien o mal.${left}`, `no cambies el código ni las pruebas por esto. ${BLOCKED_ADVICE}`)
+      : timedOut
+        ? fail('GATE_RUN_TIMEOUT', `${runner} ${name} no terminó en ${minutes} min y lo corté.${silent}${left}`, `busca qué se queda esperando; si de verdad tarda más, sube «minutos» en ${POLICY}: vale cuando ese cambio está en la rama principal.`)
         : fail('GATE_RUN_FAILED', `${runner} ${name} terminó con ${status ?? 'una interrupción'}.${silent}`, 'arréglalo y repite.');
     failures = [...failures, name, ...seen.map((line) => slashes(line).replaceAll(`${slashes(root)}/`, ''))]; // Con `push(...)`, miles de fallos desbordan la pila.
     findings.push({ ...failure, salida: tail });

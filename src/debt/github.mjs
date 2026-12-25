@@ -16,7 +16,8 @@ import { loadRegistry, registryPath, writeJsonAtomic } from './store.mjs';
 // strings hacia un interprete, asi que el contenido de issues y registry es siempre dato inerte.
 export function defaultRunner(command, args) {
   const { error, status, stderr, stdout } = run(command, args);
-  return { status: error ? 1 : status ?? 1, stderr: `${stderr}${error?.message ?? ''}`, stdout };
+  const said = `${stderr}${error?.message ?? ''}`;
+  return { status: error ? 1 : status ?? 1, stderr: said || status === 0 ? said : `${command} terminó con ${status ?? 'una interrupción'} y no escribió nada.`, stdout };
 }
 
 export function planMarker(planId) {

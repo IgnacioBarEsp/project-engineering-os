@@ -16,6 +16,12 @@ PEOS and the scripts it leaves in a project SHALL read the output of other progr
 - **THEN** each one answers as it does outside, and undeclared code is still rejected
 - **PRUEBA** `test/hooks.test.mjs` :: dentro del entorno cerrado de Codex el proyecto contesta igual que fuera
 
+#### Scenario: A very long output (P1)
+
+- **WHEN** the output does not fit in one string, keeps growing after the program is cut, or cannot be processed
+- **THEN** it is read in parts up to the size it had, and the temporary files are deleted
+- **PRUEBA** `test/run.test.mjs` :: una salida larga se lee por trozos, solo hasta donde iba, y los archivos se borran aunque algo falle
+
 #### Scenario: A real block (P2)
 
 - **WHEN** the program is also refused with files, had already started, or failed for another reason
@@ -24,11 +30,11 @@ PEOS and the scripts it leaves in a project SHALL read the output of other progr
 
 ### Requirement: Checks that could not run are never an approval
 
-When the project's own command cannot launch its processes, `gate --run` SHALL exit 2 and ask for permission to run outside without changing code or tests, unless the agent still has another failure to fix. When a command is cut and something may still be running, the message SHALL say so.
+When the output of the project's own command says that it could not launch its processes, `gate --run` SHALL exit 2, even if that command ended with 0 or hung, and ask for permission to run outside without changing code or tests, unless the agent still has another failure to fix. When a command is cut and something may still be running, the message SHALL say so.
 
 #### Scenario: The test runner is blocked (P3)
 
-- **WHEN** `node --test` is refused its child processes inside the sandbox
+- **WHEN** the test runner says that it was refused its child processes inside the sandbox, whatever its exit code
 - **THEN** the gate exits 2 as not evaluated, never 0
 - **PRUEBA** `test/run.test.mjs` :: la compuerta dentro del entorno cerrado da el mismo resultado, y sin poder correr las pruebas no aprueba
 

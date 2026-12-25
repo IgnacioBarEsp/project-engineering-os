@@ -249,19 +249,21 @@ export function runCommand(command, { cwd, timeoutMs }) {
   // Un hook de git deja GIT_DIR y GIT_INDEX_FILE en el entorno y rompería las pruebas que usan git.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
   return new Promise((resolve) => {
-    const [failures, tail, partial] = [new Set(), [], ['', '']];
+    const [failures, tails, partial] = [new Set(), [[], []], ['', '']];
     let [alive, blocked, status, timedOut] = [false, false, null, false];
-    const keep = (line) => {
+    const keep = (line, index) => {
       const text = line.replace(COLOR, '').trimEnd();
       if (text === '') return;
-      if (tail.push(text) > 40) tail.shift();
+      // Con archivos llega toda la salida y después todos los errores: cada una guarda su propio final.
+      const [tail, most] = running.throughFiles ? [tails[index], 20] : [tails[0], 40];
+      if (tail.push(text) > most) tail.shift();
       if (FAILED_LINE.test(text.trim())) failures.add(stableText(text));
       blocked ||= running.throughFiles && /\bspawn\S* .*\bEPERM\b/.test(text);
     };
     const receive = (index, text) => {
       const lines = (partial[index] + text).split(/\r?\n/).map((line) => line.slice(0, 2000)); // Basta el principio.
       partial[index] = lines.pop();
-      lines.forEach(keep);
+      lines.forEach((line) => keep(line, index));
     };
     let running;
     try {
@@ -283,7 +285,7 @@ export function runCommand(command, { cwd, timeoutMs }) {
       process.off('SIGTERM', interrupt);
       close();
       partial.splice(0).forEach(keep);
-      resolve({ alive, blocked, failures: [...failures], status, tail, timedOut });
+      resolve({ alive, blocked, failures: [...failures], status, tail: tails.flat(), timedOut });
     };
     const timer = setTimeout(() => {
       timedOut = true;
@@ -291,7 +293,7 @@ export function runCommand(command, { cwd, timeoutMs }) {
     }, timeoutMs);
     process.once('SIGINT', interrupt);
     process.once('SIGTERM', interrupt);
-    child.once('error', (error) => { keep(error.message); finish(); });
+    child.once('error', (error) => { keep(error.message, 1); finish(); });
     // Un proceso que quedó en segundo plano puede retener la salida: tras `exit` se espera solo un momento.
     child.once('exit', (code) => { status = code; setTimeout(finish, 1000).unref(); });
     child.once('close', finish);

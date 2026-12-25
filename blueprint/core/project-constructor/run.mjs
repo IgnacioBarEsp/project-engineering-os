@@ -1,9 +1,11 @@
 /* global process */
 
+import { Buffer } from 'node:buffer';
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 
 // El único sitio que lanza un programa y lee su salida, en el CLI y en los scripts que quedan en cada proyecto.
 //
@@ -26,6 +28,23 @@ function openFiles(input) {
       try {
         rmSync(folder, { force: true, maxRetries: 3, recursive: true });
       } catch { /* Un proceso que sigue vivo los retiene. */ }
+    },
+    // Por trozos: una salida enorme no cabe en un solo texto.
+    each(onText) {
+      const buffer = Buffer.alloc(2 ** 16);
+      outputs.forEach((file, index) => {
+        const [decoder, from] = [new StringDecoder('utf8'), openSync(file, 'r')];
+        try {
+          let left = fstatSync(from).size; // Lo que siga vivo puede escribir sin parar: se lee hasta donde iba.
+          for (let size = 1; left > 0 && size > 0; left -= size) {
+            size = readSync(from, buffer, 0, Math.min(left, buffer.length), null);
+            onText(index, decoder.write(buffer.subarray(0, size)));
+          }
+          onText(index, decoder.end());
+        } finally {
+          closeSync(from);
+        }
+      });
     },
     read: (encoding) => outputs.map((file) => readFileSync(file, encoding)),
     stdio: input === undefined ? ['ignore', ...opened] : opened,
@@ -81,9 +100,13 @@ export function start(command, args, options, onText, { launch = spawn, platform
     child,
     close() {
       streams.forEach((stream) => stream?.destroy());
-      files?.read('utf8').forEach((text, index) => onText(index, text));
-      files?.close();
+      const ended = files;
       files = null;
+      try {
+        ended?.each(onText);
+      } finally {
+        ended?.close();
+      }
     },
     throughFiles: files !== null,
   };
