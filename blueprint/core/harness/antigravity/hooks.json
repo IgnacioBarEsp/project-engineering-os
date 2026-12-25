@@ -2,9 +2,9 @@
   "project-os": {
     "SessionStart": [
       {
-        "type": "command",
         "command": "git -c \"alias.peos=!node .project-constructor/project-os.mjs session-start\" peos",
-        "timeout": 15
+        "timeout": 15,
+        "type": "command"
       }
     ]
   }

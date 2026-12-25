@@ -276,9 +276,13 @@ test('acorta antes de quitar, dice cuánto falta y manda a leer el archivo', () 
   assert.match(lastLine(text), /^\/goal /);
 
   // Una lista larguísima de reglas no echa a los pedidos: pierde las más viejas.
-  repo.write('DECISIONES.md', `## Vigentes\n${Array.from({ length: 60 }, (_, index) => `- Decisión ${index + 1}, una línea larga que se repite para ocupar espacio.\n`).join('')}`);
-  const rules = repo.status('--sesion');
-  assert.match(rules, /- P10: [\s\S]*primero:\n- Decisión 60,[\s\S]*y \d+ más: lee DECISIONES\.md completo antes de seguir\./);
+  const decisions = Array.from({ length: 60 }, (_, index) => `- Decisión ${index + 1}, una línea larga que se repite para ocupar espacio.\n`).join('');
+  repo.write('DECISIONES.md', `## Vigentes\n${decisions}`);
+  const newest = String.raw`primero:\n- Decisión 60,[\s\S]*y \d+ más: lee DECISIONES\.md completo antes de seguir\.`;
+  assert.match(repo.status('--sesion'), new RegExp(`- P10: [\\s\\S]*${newest}`));
+  // Dos listas larguísimas se reparten el mismo espacio.
+  repo.write('DECISIONES.md', `## Vigentes\n${decisions}\n## Rechazadas\n${decisions}`);
+  assert.match(repo.status('--sesion'), new RegExp(`- P8: [\\s\\S]*${newest}[\\s\\S]*${newest.replace('primero:', '')}`));
   repo.write('DECISIONES.md', '## Vigentes\n');
 
   // Cada pedido largo se corta por el medio: el final suele traer el límite.
