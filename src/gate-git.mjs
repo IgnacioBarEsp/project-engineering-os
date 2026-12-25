@@ -125,6 +125,17 @@ export function committedVersions({ git }, from, to, folder) {
   ]).toString('utf8')).filter(({ status }) => status !== 'D');
 }
 
+// Los commits de `from`..`to`, cada uno después de sus padres, con los archivos que tocó. Una fusión, solo los que no quedan como en
+// ninguna de las ramas que une.
+export function commitLog({ git }, from, to) {
+  return git(['log', '-c', '--reverse', '--topo-order', '--no-show-signature', '--no-renames', '--name-only', '-z', '--format=%x01%H %P', `${from}..${to}`])
+    .toString('utf8').split('\x01').slice(1).map((block) => {
+      const [ids, ...files] = block.split(/\0\n?/).filter(Boolean);
+      const [commit, ...parents] = ids.trim().split(' ');
+      return { commit, files, parents };
+    });
+}
+
 // Lo que todavía no tiene commit. En mitad de una fusión, lo que llega igual de la otra rama no es de este trabajo.
 export function pendingFiles(repository, mode, { head, merging }) {
   return merging.reduce((files, other) => {
