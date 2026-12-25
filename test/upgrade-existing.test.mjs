@@ -512,12 +512,15 @@ test('con otro gestor en la raíz todo dice el mismo comando, y es de ese gestor
   await save(root);
   const original = snapshot(root);
   const command = `\`pnpm add -D -E ${PEOS}@${NEW}\``;
+  const said = [];
   for (const args of [['upgrade', '--check'], ['upgrade', '--apply'], ['sync']]) {
     const stopped = await peos(root, ...args);
     assert.equal(stopped.code, 2, stopped.out);
     assert.ok(stopped.out.includes(command), stopped.out);
     assert.doesNotMatch(stopped.out, /`npm /);
+    said.push(stopped.out);
   }
+  assert.deepEqual(said, Array(3).fill(said[0]), 'un solo mensaje');
   assert.deepEqual(snapshot(root), original);
   // Lo que hace ese comando, sin exigir que pnpm esté instalado aquí.
   assert.equal((await execute(root, `npm install --no-package-lock -D -E ${PEOS}@${NEW}`, [], { shell: true })).code, 0);

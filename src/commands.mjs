@@ -243,8 +243,8 @@ async function pinRootIdentity({ location, previousState, targetRoot }) {
         [entry]: packages[entry]?.version === CONSTRUCTOR_VERSION ? packages[entry] : exactPackageEntry(),
       },
     }]);
-  } else if (owns && tools.loose.length > 0) {
-    throw new ConstructorError('TOOLCHAIN_OUTDATED', `Tu package.json pide PEOS ${tools.declared}, y hace falta ${CONSTRUCTOR_VERSION}.`, { remediation: runFirst(tools) });
+  } else if (owns) {
+    assertTools(root, ({ loose }) => loose.length === 0);
   }
   // Reescribir lo que ya dice esta versión, o su `integrity`, sería deriva después de cada `npm install`.
   return files.filter(([, raw, next]) => raw && !isDeepStrictEqual(JSON.parse(raw), next))
