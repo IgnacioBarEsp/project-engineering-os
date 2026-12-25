@@ -5,8 +5,9 @@ import {
 } from 'node:fs/promises';
 
 import { toolchainRecovery } from './adoption.mjs';
-import { OPSX_TRANSACTIONS_RELATIVE_PATH } from './constants.mjs';
+import { OPSX_TRANSACTIONS_RELATIVE_PATH, STATE_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
+import { FULL_HISTORY } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
 import { readJsonFile } from './json.mjs';
 import {
@@ -17,16 +18,18 @@ import {
 } from './paths.mjs';
 import { preflightTarget } from './preflight.mjs';
 import {
+  classifySpecPurpose,
   inspectSpecPurposes,
   specPurposePath,
   specPurposeRecovery,
   SPECS_ROOT,
 } from './spec-purpose.mjs';
 import { readInstalledState } from './state.mjs';
+import { run } from '../blueprint/core/project-constructor/run.mjs';
 import { inspectLocalPackage, PINNED_OPENSPEC_VERSION, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 export const OPSX_CONTRACT_PATH = '.project-os/openspec-ownership.json';
-const ADAPT_RECOVERY = 'Ejecute `project-os opsx-adapt --target .` (con los scripts de PEOS, `npm run project-os:opsx:adapt`).';
+const ADAPT_RECOVERY = 'Ejecuta `node .project-constructor/project-os.mjs opsx-adapt --target .`.';
 const LOCAL_OPEN_SPEC = 'node ./.project-constructor/openspec.mjs';
 const REQUIRED_WORKFLOWS = Object.freeze(['apply', 'archive', 'propose']);
 
@@ -449,6 +452,20 @@ async function checkOpsxTransactions(targetRoot) {
     );
 }
 
+// Si una spec ya estaba sin Purpose al adoptar PEOS: en el commit anterior al que guardó su registro o, si todavía no se
+// guardó, en el último. Un clon superficial no trae ese commit: ahí ninguna cuenta como vieja.
+function purposeBeforeAdoption(targetRoot) {
+  const git = (...args) => run('git', ['-C', targetRoot, ...args]);
+  const adopted = git('log', '-1', '--no-show-signature', '--diff-filter=A', '--format=%H', '--', STATE_RELATIVE_PATH).stdout.trim();
+  return {
+    lacked: (capability) => {
+      const { status, stdout } = git('show', `${adopted ? `${adopted}^` : 'HEAD'}:${specPurposePath(capability)}`);
+      return status === 0 && classifySpecPurpose(stdout) !== null;
+    },
+    shallow: git('rev-parse', '--is-shallow-repository').stdout.trim() === 'true',
+  };
+}
+
 // El archive de OpenSpec publica cada capability nueva con un texto sembrado bajo `## Purpose` que
 // `validate --all --strict` acepta, porque solo exige que la sección exista. El gate del upstream vivía en
 // `scripts/`, que no se distribuye, así que ningún repositorio bootstrapeado lo observaba. Aquí llega al
@@ -495,8 +512,19 @@ async function checkSpecPurposes(targetRoot) {
     )];
   }
 
+  const before = failures.length > 0 ? purposeBeforeAdoption(targetRoot) : {};
+  const old = failures.filter(({ capability, kind }) => kind.startsWith('purpose-') && before.lacked(capability)).map(({ capability }) => capability);
+  const warning = old.length === 0 ? [] : [check(
+    'opsx.spec-purpose',
+    'WARN',
+    `Specs de antes de PEOS sin su \`## Purpose\` escrito: ${old.length} (${old.slice(0, 5).join(', ')}${
+      old.length > 5 ? ` y ${old.length - 5} más` : ''}). No bloquea: escríbelo cuando cambies cada una.`,
+    'Ya estaban sin Purpose cuando el proyecto adoptó PEOS.',
+    null,
+    { paths: old.map(specPurposePath) },
+  )];
   const byCapability = new Map(failures.map((failure) => [failure.capability, failure]));
-  return capabilities.map((capability) => {
+  return [...warning, ...capabilities.filter((capability) => !old.includes(capability)).map((capability) => {
     const failure = byCapability.get(capability);
     const path = specPurposePath(capability);
     return failure
@@ -505,7 +533,7 @@ async function checkSpecPurposes(targetRoot) {
         'FAIL',
         'Una capability publicada no declara su Purpose redactado.',
         failure.kind,
-        specPurposeRecovery(failure),
+        `${specPurposeRecovery(failure)}${before.shallow ? ` Si es de antes de PEOS, este clon no trae la historia que lo dice. ${FULL_HISTORY}` : ''}`,
         { path },
       )
       : check(
@@ -516,7 +544,7 @@ async function checkSpecPurposes(targetRoot) {
         null,
         { path },
       );
-  });
+  })];
 }
 
 export async function findOpsxGeneratedFiles(targetRoot, contract) {
@@ -540,9 +568,8 @@ export function hasBareOpenSpecCommand(text) {
 }
 
 export function rewriteBareOpenSpecCommands(text, replacement = LOCAL_OPEN_SPEC) {
-  return normalizeLf(text).replace(BARE_OPEN_SPEC, (match, ...arguments_) => {
-    const offset = arguments_.at(-2);
-    const prefix = normalizeLf(text).slice(Math.max(0, offset - 32), offset);
+  return normalizeLf(text).replace(BARE_OPEN_SPEC, (match, offset, normalized) => {
+    const prefix = normalized.slice(Math.max(0, offset - 32), offset);
     return prefix.endsWith('npm exec --yes=false -- ') ? match : replacement;
   });
 }

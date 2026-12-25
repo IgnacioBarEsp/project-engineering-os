@@ -1608,14 +1608,12 @@ test("opsx-adapt sigue tras un corte real anterior al journal, aunque ya hubiera
 
   const pending = parseJson(await runInstalled(target, "opsx-check"), "opsx-check tras el corte");
   assert.equal(pending.checks.find((item) => item.id === "opsx.transactions").status, "PASS");
-  const { bin } = await readJson(path.join(packageRoot, "package.json"));
-  const { scripts } = await readJson(path.join(target, "package.json"));
   const failures = pending.checks.filter((item) => item.status === "FAIL");
   assert.ok(failures.some((item) => item.id === "opsx.local-cli-references"));
   for (const { remediation } of failures) {
-    const [, order, name, script] = remediation.match(/^Ejecute `((\S+) opsx-adapt --target \.)` \(.+`npm run (\S+)`\)\.$/);
-    assert.ok(bin[name]);
-    assert.equal(scripts[script], order);
+    // El lanzador vale con las herramientas en la raíz o aparte; `project-os` suelto no está en el PATH.
+    const [, launcher] = remediation.match(/^Ejecuta `node (\S+) opsx-adapt --target \.`\.$/);
+    await access(path.join(target, launcher));
   }
 
   // Una transacción incompleta real, entre carpetas sin journal más antiguas y más nuevas, no queda oculta.

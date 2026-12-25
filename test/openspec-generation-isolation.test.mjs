@@ -39,8 +39,9 @@ test('init/update isolate host settings and clean only their temporary output', 
         assert.notEqual(options.env.CODEX_HOME,environment.CODEX_HOME);
         temporary=path.dirname(options.env.CODEX_HOME);
         assert.ok(existsSync(temporary));
-        // Nada del dueño: solo que un proyecto de 0.1.x, que tiene comandos pero no skills, reciba ambos.
-        assert.deepEqual(JSON.parse(readFileSync(path.join(options.env.XDG_CONFIG_HOME,'openspec/config.json'),'utf8')),{delivery:'both'});
+        // `init` fija el perfil que PEOS completa; en `update` borraría los flujos propios.
+        const config=path.join(options.env.XDG_CONFIG_HOME,'openspec/config.json');
+        assert.deepEqual(existsSync(config)&&JSON.parse(readFileSync(config,'utf8')),command==='init'&&{profile:'core',delivery:'both'});
         assert.equal(options.env.OPENSPEC_TELEMETRY,'1');
         return {status:0};
       }}),0);
