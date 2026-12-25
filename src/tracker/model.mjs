@@ -5,7 +5,7 @@ import { ConstructorError } from '../errors.mjs';
 import { stableStringify } from '../json.mjs';
 import { normalizeRelativePath, resolveInside } from '../paths.mjs';
 import { migrateOnboardingState } from '../onboarding.mjs';
-import { run } from '../run.mjs';
+import { run } from '../../blueprint/core/project-constructor/run.mjs';
 import { sanitize } from '../debt/report.mjs';
 
 export const REQUEST_PATH = '.project-os/tracker-request.json';

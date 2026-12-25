@@ -13,7 +13,7 @@ import {
   normalizeRelativePath,
   resolveInside,
 } from './paths.mjs';
-import { run } from './run.mjs';
+import { run } from '../blueprint/core/project-constructor/run.mjs';
 
 export const ONBOARDING_SCHEMA_VERSION = '1.0.0';
 export const ONBOARDING_CLASSIFIER_VERSION = '1.0.0';

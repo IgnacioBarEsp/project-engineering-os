@@ -3,7 +3,7 @@ import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync } fr
 import path from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
-import { BLOCKED_ADVICE, run, start } from './run.mjs';
+import { BLOCKED_ADVICE, run, start } from '../blueprint/core/project-constructor/run.mjs';
 
 // Lo que la compuerta necesita de Git y de los procesos. Aquí no hay reglas: están en gate.mjs.
 // Nada escribe en el repositorio. Si algo no se puede leer se lanza un error: aproximar dejaría pasar en silencio.

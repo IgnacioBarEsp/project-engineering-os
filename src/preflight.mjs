@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
 import { parentDirectories, resolveInside } from './paths.mjs';
-import { BLOCKED_ADVICE, run } from './run.mjs';
+import { BLOCKED_ADVICE, run } from '../blueprint/core/project-constructor/run.mjs';
 
 function samePath(left, right) {
   const normalizedLeft = resolve(left);

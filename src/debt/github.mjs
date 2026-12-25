@@ -7,7 +7,7 @@ import {
   NO_NEW_DEBT_RULE,
   PLAN_MARKER_PREFIX,
 } from './constants.mjs';
-import { run } from '../run.mjs';
+import { run } from '../../blueprint/core/project-constructor/run.mjs';
 import { unitsFor } from './policy.mjs';
 import { sanitize } from './report.mjs';
 import { loadRegistry, registryPath, writeJsonAtomic } from './store.mjs';

@@ -1,9 +1,11 @@
+/* global process */
+
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-// El único sitio que lanza un programa y lee su salida.
+// El único sitio que lanza un programa y lee su salida, en el CLI y en los scripts que quedan en cada proyecto.
 //
 // En el entorno cerrado de Codex en Windows (`windows.sandbox = "unelevated"`) Node no puede abrir las tuberías con sus
 // hijos y da EPERM antes de lanzarlos (openai/codex#57122, libuv/libuv#5464). Con archivos sí puede. Se repite así solo
@@ -29,8 +31,8 @@ function openFiles(input) {
   };
 }
 
-function filesInstead({ error, input, pid, platform }) {
-  if (platform !== 'win32' || error?.code !== 'EPERM' || pid) return null;
+function filesInstead({ error, input, pid, platform, stdio }) {
+  if (platform !== 'win32' || error?.code !== 'EPERM' || pid || stdio) return null;
   try {
     return openFiles(input);
   } catch {
@@ -38,12 +40,13 @@ function filesInstead({ error, input, pid, platform }) {
   }
 }
 
-// Como `spawnSync`, en UTF-8 y con la salida nunca nula. Con `encoding: null` da los bytes.
+// Como `spawnSync`, en UTF-8 y con la salida nunca nula. Con `encoding: null` da los bytes. Con un `stdio`
+// propio no hay tuberías que evitar y se lanza una sola vez.
 export function run(command, args, options = {}, { launch = spawnSync, platform = process.platform } = {}) {
   const { input, ...settings } = { encoding: 'utf8', windowsHide: true, ...options };
   const text = (result) => ({ ...result, stderr: result.stderr ?? '', stdout: result.stdout ?? '' });
   const first = launch(command, args, { ...settings, input });
-  const files = filesInstead({ error: first.error, input, pid: first.pid, platform });
+  const files = filesInstead({ error: first.error, input, pid: first.pid, platform, stdio: settings.stdio });
   if (files === null) return text(first);
   try {
     const second = launch(command, args, { ...settings, stdio: files.stdio });

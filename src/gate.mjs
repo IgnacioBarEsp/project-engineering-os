@@ -7,7 +7,7 @@ import {
   pendingFiles, readBlobs, readFiles, runCommand, splitNul,
 } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
-import { BLOCKED_ADVICE } from './run.mjs';
+import { BLOCKED_ADVICE } from '../blueprint/core/project-constructor/run.mjs';
 
 // La regla: el código que ningún pedido declarado cubre debe caber en `lineas` y no tocar zona sensible.
 // Todo se calcula del diff de git; nadie lo declara. docs/CLI_GUIDE.md dice lo que esto no puede ver.

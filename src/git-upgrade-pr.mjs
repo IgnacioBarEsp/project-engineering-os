@@ -3,7 +3,7 @@ import {
   STATE_RELATIVE_PATH,
 } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
-import { run } from './run.mjs';
+import { run } from '../blueprint/core/project-constructor/run.mjs';
 
 function runChecked(
   runner,

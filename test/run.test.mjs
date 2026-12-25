@@ -6,7 +6,7 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { run, start } from '../src/run.mjs';
+import { run, start } from '../blueprint/core/project-constructor/run.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = (file) => pathToFileURL(path.join(packageRoot, 'src', file)).href;
@@ -69,6 +69,14 @@ test('con las tuberías bloqueadas repite con archivos, da lo mismo y no deja na
   assert.deepEqual(left(folder), []);
   const bytes = run(process.execPath, script("process.stdout.write(Buffer.from([0, 255]))"), { encoding: null }, { ...closedSync(), platform: 'win32' });
   assert.deepEqual([...bytes.stdout], [0, 255]);
+});
+
+test('sin tuberías que evitar se lanza una sola vez, y su EPERM se informa', () => {
+  const folder = ownTemporary();
+  const { calls, launch } = recorder(spawnSync, () => NEVER_STARTED);
+  assert.equal(run('git', ['push'], { stdio: 'inherit' }, { launch, platform: 'win32' }).error.code, 'EPERM');
+  assert.equal(calls.length, 1);
+  assert.deepEqual(left(folder), []);
 });
 
 test('un EPERM que no es de tuberías se informa, y una orden que ya empezó no se repite', () => {
@@ -262,10 +270,14 @@ test('si un comando se cuelga y no se puede cerrar todo, el mensaje lo dice', ()
   assert.match(inside.stdout, /no terminó en 0\.01 min[^]*puede quedar un programa corriendo[^]*Administrador de tareas/);
 });
 
-test('en src solo run.mjs lee la salida de otros programas', () => {
-  const files = readdirSync(path.join(packageRoot, 'src'), { recursive: true }).filter((file) => file.endsWith('.mjs'));
-  const direct = files.filter((file) => /node:child_process/.test(readFileSync(path.join(packageRoot, 'src', file), 'utf8')));
-  assert.deepEqual(direct.sort(), ['gate-git.mjs', 'run.mjs']);
-  // El único otro lanzamiento es `taskkill`, que no lee nada.
-  assert.match(readFileSync(path.join(packageRoot, 'src/gate-git.mjs'), 'utf8').match(/spawnSync\(.*/g).join('\n'), /^spawnSync\('taskkill'.*stdio: 'ignore'.*$/);
+test('solo run.mjs lee la salida de otros programas, en el CLI y en los scripts sembrados', () => {
+  const direct = ['src', 'blueprint'].flatMap((folder) => readdirSync(path.join(packageRoot, folder), { recursive: true })
+    .map((file) => `${folder}/${file.replaceAll('\\', '/')}`)
+    .filter((file) => file.endsWith('.mjs') && /node:child_process/.test(readFileSync(path.join(packageRoot, file), 'utf8'))));
+  const seeded = 'blueprint/core/project-constructor';
+  assert.deepEqual(direct.sort(), [`${seeded}/openspec.mjs`, `${seeded}/run.mjs`, 'src/gate-git.mjs']);
+  // Los otros dos no leen nada: `taskkill` y OpenSpec, que escribe directo en la consola.
+  const read = (file) => readFileSync(path.join(packageRoot, file), 'utf8');
+  assert.deepEqual(read('src/gate-git.mjs').match(/spawnSync\([^;]*/g).map((launch) => /'taskkill'[^]*stdio: 'ignore'/.test(launch)), [true]);
+  assert.match(read(`${seeded}/openspec.mjs`), /stdio: 'inherit'/);
 });

@@ -28,6 +28,15 @@
       "required": true
     },
     {
+      "id": "project-os-run",
+      "source": "core/project-constructor/run.mjs",
+      "target": ".project-constructor/run.mjs",
+      "owner": "constructor",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
       "id": "project-os-runner",
       "source": "core/project-constructor/project-os.mjs",
       "target": ".project-constructor/project-os.mjs",

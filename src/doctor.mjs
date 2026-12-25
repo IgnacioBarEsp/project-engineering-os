@@ -17,7 +17,7 @@ import {
   readBoundedFile,
   resolveInside,
 } from "./paths.mjs";
-import { start } from "./run.mjs";
+import { start } from "../blueprint/core/project-constructor/run.mjs";
 import {
   isSupportedNode,
   SUPPORTED_NODE_RANGE,

@@ -4,13 +4,13 @@
 
 /* global process */
 
-import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { text as readAll } from 'node:stream/consumers';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { run } from './run.mjs';
 import { openChanges, statusText } from './status-text.mjs';
 import { resolveLocalToolchain } from './toolchain.mjs';
 
@@ -32,7 +32,7 @@ function projectOs(args, options) {
   if (!existsSync(binary)) {
     throw new Error(`PEOS no está instalado en ${isolated ? relative : 'esta carpeta'}; ejecuta \`${installCommand(toolchain)}\`.`);
   }
-  const result = spawnSync(process.execPath, [binary, ...args], { cwd: ROOT, windowsHide: true, ...options });
+  const result = run(process.execPath, [binary, ...args], { cwd: ROOT, ...options });
   if (result.error) throw result.error;
   return result;
 }
@@ -42,7 +42,7 @@ const written = (reason) => statusText(ROOT, { cambios: openChanges(ROOT), estad
 
 function sessionText() {
   try {
-    const { status, stderr, stdout } = projectOs(['status', '--sesion'], { encoding: 'utf8', timeout: STATUS_LIMIT_MS });
+    const { status, stderr, stdout } = projectOs(['status', '--sesion'], { timeout: STATUS_LIMIT_MS });
     if (status === 0 && stdout) return stdout;
     return written(stderr.trim().split('\n')[0] || `project-os status terminó con ${status}.`);
   } catch (error) {
@@ -52,8 +52,8 @@ function sessionText() {
 
 async function sessionStart() {
   // Apagarlo en la configuración de Git no cambia ningún archivo: `sync --check` sigue en orden.
-  const setting = spawnSync('git', ['config', '--type=bool', '--get', 'project-os.sesion'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
-  if (setting.stdout?.trim() === 'false') process.exit(0);
+  const setting = run('git', ['config', '--type=bool', '--get', 'project-os.sesion'], { cwd: ROOT });
+  if (setting.stdout.trim() === 'false') process.exit(0);
   const received = process.stdin.isTTY ? '' : await Promise.race([readAll(process.stdin), wait(1000, '')]);
   let input = {};
   try {
@@ -68,7 +68,7 @@ async function sessionStart() {
 
 // Solo lo que la compuerta rechaza detiene un commit. Si no pudo revisarlo, se dice qué arreglar y pasa: lo verá la CI.
 function reviewCommit(args) {
-  const { status, stderr, stdout } = projectOs(args, { encoding: 'utf8' });
+  const { status, stderr, stdout } = projectOs(args);
   if (status === 2) {
     const [, reason, advice] = stdout.match(/^FALLA (.*)\n +Qué hacer: (.*)$/m) ?? [];
     throw new Error(reason

@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
-  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { stableStringify } from '../src/json.mjs';
 
@@ -264,6 +264,55 @@ test('un commit que la compuerta no puede evaluar pasa y dice qué arreglar', ()
     assert.notEqual(stopped.code, 0);
     assert.match(stopped.out, /FALLA algo/);
   }
+});
+
+test('dentro del entorno cerrado de Codex el proyecto responde y revisa el commit igual que fuera', () => {
+  const temporary = path.join(workspace, 'temporal');
+  mkdirSync(temporary);
+  // Con NODE_OPTIONS lo heredan también los programas que se lanzan desde el pre-commit y desde PEOS.
+  const closed = {
+    NODE_OPTIONS: `--import=${pathToFileURL(path.join(packageRoot, 'test', 'helpers', 'codex-sandbox.mjs')).href}`,
+    TEMP: temporary, TMP: temporary, TMPDIR: temporary,
+  };
+  const [outside, inside] = [{}, closed].map((extra) => {
+    const repo = project();
+    const results = [];
+    const launch = (command, args, input = '') => {
+      const { status, stderr, stdout } = spawnSync(command, args, { cwd: repo.root, encoding: 'utf8', env: { ...env, ...extra }, input });
+      results.push([status, stdout, stderr].map((value) => (typeof value === 'string' ? value.replaceAll(path.basename(repo.root), 'proyecto') : value)));
+    };
+    const seeded = (...args) => launch(process.execPath, ['.project-constructor/project-os.mjs', ...args], '{}');
+    const commit = (lines) => {
+      repo.write('src/inventado.js', code(lines));
+      repo.git('add', 'src/inventado.js');
+      launch('git', ['-c', 'user.email=t@example.test', '-c', 'user.name=t', 'commit', '-qm', 'x']);
+    };
+    seeded('status');
+    seeded('session-start');
+    seeded('hooks');
+    repo.write('src/inventado.js', code(200));
+    repo.git('add', 'src/inventado.js');
+    seeded('gate', '--staged');
+    commit(200);
+    commit(1);
+    repo.git('config', 'project-os.sesion', 'false');
+    seeded('session-start');
+    // Sin remoto y con dos ramas no se sabe cuál es la principal: pasa con un aviso.
+    repo.git('branch', '-m', 'main', 'desarrollo');
+    repo.git('branch', 'otra');
+    commit(2);
+    return results;
+  });
+  assert.deepEqual(outside.map(([status]) => status), [0, 0, 0, 1, 1, 0, 0, 0]);
+  const [status, session, , gate, rejected, , off, unsure] = outside.map((result) => result.join('\n'));
+  assert.match(status, /que recuerde el carrito[^]*\/goal/);
+  assert.match(session, /que recuerde el carrito[^]*Falta/);
+  assert.match(gate, /200 líneas/);
+  assert.match(rejected, /200 líneas/);
+  assert.equal(off, '0\n\n');
+  assert.match(unsure, /AVISO Este commit no se revisó/);
+  assert.deepEqual(inside, outside);
+  assert.deepEqual(readdirSync(temporary), []);
 });
 
 test('sin node o sin PEOS instalado el commit pasa con un aviso, y la CI no', () => {

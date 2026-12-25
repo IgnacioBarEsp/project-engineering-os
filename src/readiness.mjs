@@ -10,7 +10,7 @@ import { changedFiles, findBase, openRepository, readBlobs, readFiles, splitNul 
 import { matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
 import { redact } from './report.mjs';
-import { run } from './run.mjs';
+import { run } from '../blueprint/core/project-constructor/run.mjs';
 
 // Entrada: cuatro datos. Cierre: lo que comprueba la compuerta, más OpenSpec, tareas y deuda.
 // Lo que alguien declara no cuenta, salvo una prueba manual, y esa queda como aviso.
