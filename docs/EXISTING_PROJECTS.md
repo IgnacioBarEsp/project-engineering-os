@@ -23,10 +23,14 @@ el plan sin escribir nada, agrega `--dry-run`; con `--diff` muestra además qué
 | `AGENTS.md`, `CLAUDE.md` u otro Markdown que PEOS también use | Conserva tu texto y agrega un bloque al final, entre `project-os:start` y `project-os:end` |
 | Otra configuración que PEOS también use, como `.mcp.json` | No la toca, no la gestiona y te avisa |
 | Prettier | Agrega a `.prettierignore` las rutas de PEOS |
+| Comandos de OpenSpec, `package-lock.json` o hooks de tu agente | No los toca, pero los pasos de [Después](#después) sí: antes te dice cuáles y cómo devolverlos |
 | Cualquier otro archivo | No lo toca |
 
 Escribe fuera del bloque marcado: lo de dentro se regenera. Las reglas propias también pueden ir en
 `.project-os/instructions.md`.
+
+`CLAUDE.md` pasa a importar `AGENTS.md`. Si los dos repetían texto, Claude lo lee dos veces: el comando lo avisa y no
+quita nada. Deja en `AGENTS.md` lo que sirve a cualquier agente y en `CLAUDE.md` solo lo de Claude.
 
 **En GitHub empiezan a actuar cuatro cosas:**
 
@@ -46,6 +50,14 @@ npm run project-os:opsx:adapt
 npm run project-os:check
 node .project-constructor/project-os.mjs hooks
 ```
+
+**Si ya usabas OpenSpec**, `openspec:init` y `project-os:opsx:adapt` reescriben tus comandos y skills de OpenSpec, y borran
+los de una versión vieja. Son archivos generados: si los editaste, pierdes esos cambios. El comando los nombra antes y
+da la orden de Git que los devuelve, aparte de la de tus hooks. Úsala solo si quieres los tuyos de vuelta: descarta lo que
+hayas cambiado después en esos archivos, y `project-os:check` fallará en ellos, porque les falta lo que agrega PEOS.
+
+Las specs que ya tenías sin `## Purpose` salen en un solo aviso de `project-os:check` y no lo hacen fallar. Las que
+publiques después [sí lo necesitan](SPEC_PURPOSE.md).
 
 `npm install` actualiza tu lock; desde ahí `npm ci` funciona. `hooks` se ejecuta una vez por clon: hace que cada commit
 pase por la compuerta y que tu agente reciba el pedido al empezar. Revisa con `git status` y `git diff`, y guarda todo
@@ -102,8 +114,18 @@ retiran. Si cambiaste después alguno de ellos, se detiene sin tocar nada: guard
 quedó al adoptar y repite. Si PEOS hizo otra operación después, el mensaje dice cuál revertir primero. Si el
 rollback se corta, repite el mismo comando. Hay más casos en [recuperación](RECOVERY.md).
 
+Si usabas una OpenSpec vieja, `openspec:init` quitó su bloque de `AGENTS.md` y `CLAUDE.md`, y `rollback` se detiene por eso.
+Devuélvelos primero, con el commit que dio la adopción en `git show` y solo los archivos que nombró. Se pierde lo que
+hayas escrito en ellos desde entonces:
+
+```sh
+git restore --source=<commit> -- AGENTS.md CLAUDE.md
+```
+
 Si ya habías instalado, ejecuta `npm install` otra vez para limpiar el lock. `rollback` no retira lo que se
-generó después. Puedes borrar:
+generó después. Si ya usabas OpenSpec, usa primero la orden de Git que imprimió la adopción: devuelve tus
+archivos. De estas rutas, borra solo lo que no tenías antes de PEOS; `git status` lo marca como nuevo si aún no
+hiciste un commit:
 
 - `.claude/commands/opsx/`, `.cursor/commands/opsx-*`, `.github/prompts/opsx-*` y `.opencode/commands/opsx-*`
 - `skills/openspec-*` dentro de `.claude`, `.codex`, `.cursor`, `.github` y `.opencode`
