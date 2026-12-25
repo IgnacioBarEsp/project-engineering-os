@@ -212,15 +212,20 @@ export function statusText(root, { avisos = [], cambios = [], estado, falta = []
 
   const size = { requests: Infinity, room: Infinity, rules: Infinity, width: Infinity };
   const fits = (change) => Buffer.byteLength(print({ ...size, ...change })) <= MAX_BYTES;
-  for (const [key, least] of [['room', 60], ['width', 40], ['rules', 700], ['requests', 60], ['room', 9], ['requests', 9], ['rules', 9]]) {
-    if (fits()) break;
+  const largest = (key, least) => {
     let [low, high] = [least, MAX_BYTES];
     while (low < high) {
       const middle = Math.ceil((low + high) / 2);
       if (fits({ [key]: middle })) low = middle;
       else high = middle - 1;
     }
-    size[key] = low;
+    return low;
+  };
+  for (const [key, least] of [['room', 60], ['width', 40], ['rules', 700], ['requests', 60], ['room', 9], ['requests', 9], ['rules', 9]]) {
+    if (fits()) break;
+    size[key] = largest(key, least);
   }
+  // Quitar un bloque entero puede dejar sitio de sobra para lo que se acortó antes.
+  for (const key of [size.requests < Infinity ? 'requests' : 'width', 'room']) if (size[key] < Infinity) size[key] = largest(key, size[key]);
   return print(size);
 }

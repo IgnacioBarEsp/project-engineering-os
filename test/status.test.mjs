@@ -12,6 +12,7 @@ after(() => rmSync(workspace, { force: true, maxRetries: 3, recursive: true }));
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
 
 const SCENARIO = '#### Scenario: suma (P1)\n- **WHEN** hay dos productos\n- **THEN** muestra el total\n- **PRUEBA** `test/cart.test.js` :: suma dos productos\n';
+const TEST = "test('suma dos productos', () => { assert.equal(1 + 1, 2); });\n";
 
 function folder() {
   const root = mkdtempSync(path.join(workspace, 'p-'));
@@ -19,14 +20,20 @@ function folder() {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), text);
   };
-  return {
+  const repo = {
     change: (id, { request = '- P1: «que sume»', scope = '- `src/cart/**`', scenarios = SCENARIO } = {}) => {
       write(`openspec/changes/${id}/proposal.md`, `## Why\nx\n\n## Pedido\n${request}\n\n## Alcance\n${scope}\n\n## What Changes\n- x\n`);
       write(`openspec/changes/${id}/specs/cart/spec.md`, `## ADDED Requirements\n\n### Requirement: Suma\nThe system SHALL sum.\n\n${scenarios}`);
     },
+    commit: () => {
+      repo.git('add', '-A');
+      repo.git('commit', '-qm', 'avance');
+    },
+    // Corre lo que nombra la línea /goal, tal cual.
     gate: (command) => {
       const [, args] = command.match(/node \.project-constructor\/project-os\.mjs (gate [^»]+)/);
-      return spawnSync(process.execPath, [cli, ...args.split(' '), '--target', root], { encoding: 'utf8', env }).status;
+      const { status, stderr, stdout } = spawnSync(process.execPath, [cli, ...args.split(' '), '--target', root], { encoding: 'utf8', env });
+      return { out: `${stdout}${stderr}`, status };
     },
     git: (...args) => {
       const result = spawnSync('git', ['-c', 'user.email=t@example.test', '-c', 'user.name=t', ...args], { cwd: root, encoding: 'utf8', env });
@@ -42,6 +49,7 @@ function folder() {
     },
     write,
   };
+  return repo;
 }
 
 function repository() {
@@ -66,8 +74,8 @@ test('con un cambio abierto dice pedido, alcance, qué falta y termina en /goal'
   assert.match(text, /src\/cart\/\*\*/);
   assert.match(text, /Falta:\n- carrito: P2 no tiene ningún escenario/);
   assert.match(text, /cita una prueba que no existe/);
-  assert.match(lastLine(text), /^\/goal «node \.project-constructor\/project-os\.mjs gate --cambio carrito --run» sale con 0/);
-  assert.match(lastLine(text), /sale 3.*5 rondas.*misma huella sale dos veces/);
+  assert.match(lastLine(text), /^\/goal «node \.project-constructor\/project-os\.mjs gate --cambio carrito --run» sale con 0 o con 3, /);
+  assert.match(lastLine(text), /5 rondas.*misma huella sale dos veces/);
   assert.doesNotMatch(text, /Haz commit antes/, 'en su rama la compuerta también ve lo que no tiene commit');
 });
 
@@ -82,24 +90,24 @@ function workOnMain({ remote }) {
   commit();
   repo.change('carrito', { request: '- P1: «que sume»\n- P2: «que NO pida login»' });
   repo.write('src/cart/a.js', 'export const a = 1;\n');
-  repo.write('test/cart.test.js', "test('suma dos productos', () => {});\n");
+  repo.write('test/cart.test.js', TEST);
   commit();
   const text = repo.status();
   assert.match(text, /^Cambio abierto: carrito/);
   assert.match(text, /- P2: «que NO pida login»\nAlcance:\n- `src\/cart\/\*\*`\nFalta:\n- carrito: P2 no tiene ningún escenario/);
-  assert.match(lastLine(text), /tareas sin marcar\. Haz commit antes: solo mira lo que ya lo tiene\./);
-  assert.equal(repo.gate(lastLine(text)), 1, 'a medias no termina');
+  assert.match(lastLine(text), /su salida se ve aquí\. Haz commit antes: solo mira lo que ya lo tiene\./);
+  assert.equal(repo.gate(lastLine(text)).status, 1, 'a medias no termina');
 
   repo.change('carrito', { request: '- P1: «que sume»', scenarios: SCENARIO });
   commit();
   const done = repo.status();
   assert.match(done, /Nada a la vista\. Confírmalo con: node .* gate --base \w+ --cambio carrito --run\. Haz commit antes/);
-  assert.equal(repo.gate(lastLine(done)), 0, 'terminado y con commit sale con 0');
+  return repo.gate(lastLine(done)).status;
 }
 
-test('en main sin remoto, un commit a medias no borra el pedido y /goal puede terminar', () => workOnMain({ remote: false }));
+test('en main sin remoto, un commit a medias no borra el pedido y /goal puede terminar', () => assert.equal(workOnMain({ remote: false }), 0));
 
-test('en main con origin/main al día, tampoco', () => workOnMain({ remote: true }));
+test('en main con origin/main al día, tampoco', () => assert.equal(workOnMain({ remote: true }), 0));
 
 test('un cambio que llegó en el primer commit también se compara desde antes de su código', () => {
   const repo = folder();
@@ -109,26 +117,99 @@ test('un cambio que llegó en el primer commit también se compara desde antes d
   repo.git('add', '-A');
   repo.git('commit', '-qm', 'todo junto');
   repo.write('src/cart/a.js', 'export const a = 1;\n');
-  repo.write('test/cart.test.js', "test('suma dos productos', () => {});\n");
+  repo.write('test/cart.test.js', TEST);
   repo.git('add', '-A');
   repo.git('commit', '-qm', 'código');
   assert.match(lastLine(repo.status()), /gate --base \w+ --cambio carrito --run»/);
-  assert.equal(repo.gate(lastLine(repo.status())), 0);
+  assert.equal(repo.gate(lastLine(repo.status())).status, 0);
 });
 
-test('dice qué tiene que mirar la persona y qué tareas quedan, aunque la compuerta pase', () => {
+const MANUAL = '#### Scenario: se ve bien (P1)\n- **WHEN** abre en el móvil\n- **THEN** se lee\n- **PRUEBA** manual: abrir el carrito en un teléfono\n';
+
+// Una rama con el trabajo hecho y con commit, sobre un proyecto con pruebas.
+function finished(options) {
   const repo = repository();
-  repo.git('checkout', '-qb', 'carrito');
-  repo.change('carrito', { scenarios: '#### Scenario: se ve bien (P1)\n- **WHEN** abre en el móvil\n- **THEN** se lee\n- **PRUEBA** manual: abrir el carrito en un teléfono\n' });
-  repo.write('src/cart/a.js', 'export const a = 1;\n');
-  repo.write('openspec/changes/carrito/tasks.md', '- [x] sumar\n- [ ] 1.2 textos del botón\n  - [ ] 1.3 revisar en móvil\n');
   repo.write('package.json', '{"scripts":{"test":"node -e 0"}}\n');
+  repo.commit();
+  repo.git('checkout', '-qb', 'carrito');
+  repo.change('carrito', options);
+  repo.write('src/cart/a.js', 'export const a = 1;\n');
+  repo.write('test/cart.test.js', TEST);
+  repo.commit();
+  return repo;
+}
+
+test('/goal termina con 0, y entonces nombra qué mirar y qué tareas quedan', () => {
+  const repo = finished({ scenarios: MANUAL });
+  repo.write('openspec/changes/carrito/tasks.md', '- [x] sumar\n- [ ] 1.2 textos del botón\n  - [ ] 1.3 revisar en móvil\n');
   const text = repo.status();
   assert.match(text, /Falta:\n- Falta que lo mire la persona: .*«se ve bien \(P1\)».*abrir el carrito en un teléfono\.?\n- 2 tarea\(s\) sin marcar en openspec\/changes\/carrito\/tasks\.md\. La siguiente: 1\.2 textos del botón\n/);
   assert.doesNotMatch(text, /Nada a la vista/);
-  // La meta termina, porque la compuerta pasa, pero no diciendo que está hecho.
-  assert.equal(repo.gate(lastLine(text)), 0);
-  assert.match(lastLine(text), /tu último mensaje nombra lo que yo tengo que mirar y las tareas sin marcar/);
+  assert.match(lastLine(text), /sale con 0 o con 3, .*Con 0, tu último mensaje nombra lo que tengo que mirar y las tareas sin marcar\./);
+  assert.equal(repo.gate(lastLine(text)).status, 0);
+});
+
+test('/goal sigue con 1, que es lo que arregla el agente', () => {
+  const repo = finished({ request: '- P1: «que sume»\n- P2: «que reste»' });
+  const goal = lastLine(repo.status());
+  assert.match(goal, /Con 1, corrige y repite\./);
+  const { out, status } = repo.gate(goal);
+  assert.equal(status, 1);
+  assert.match(out, /P2 no tiene ningún escenario/);
+});
+
+test('/goal se detiene con 2 y dice por qué', () => {
+  const repo = finished();
+  const goal = lastLine(repo.status());
+  assert.match(goal, /Con 2, para y di por qué\./);
+  repo.git('mv', 'openspec/changes/carrito', 'openspec/changes/cesta');
+  const { out, status } = repo.gate(goal);
+  assert.equal(status, 2);
+  assert.match(out, /No encuentro el cambio «carrito»/);
+});
+
+test('/goal termina con 3 si la persona cambió de idea, y muestra el antes y el después', () => {
+  const repo = finished();
+  const goal = lastLine(repo.status());
+  assert.match(goal, /Con 3, para y muéstrame lo que tengo que decidir, con el antes y el después\./);
+  repo.change('carrito', { request: '- P1: «que reste»' });
+  repo.commit(); // Su commit no lo decide: lo hizo el agente.
+  const { out, status } = repo.gate(goal);
+  assert.equal(status, 3);
+  const change = /decía P1: «que sume» y ahora dice P1: «que reste»/;
+  assert.match(out, change);
+  assert.match(repo.status('--sesion'), new RegExp(`Falta:\\n- Decide la persona: .*${change.source}`));
+});
+
+test('dice lo que la compuerta deja pasar pero la persona tiene que mirar', () => {
+  const repo = finished({ scope: '- `src/cart/**`\n- `src/pagos/**`' });
+  repo.write('src/pagos/cobro.js', 'export const a = 1;\n');
+  repo.write('test/cart.test.js', "test('suma dos productos', () => {});\n");
+  const text = repo.status();
+  assert.match(text, /- Falta que lo mire la persona: el alcance de «carrito» incluye src\/pagos\/cobro\.js/);
+  assert.match(text, /- Falta que lo mire la persona: .*no veo ninguna comprobación/);
+  assert.doesNotMatch(text, /Nada a la vista|PARA LA PERSONA/);
+});
+
+test('dice que la rama principal tiene un pedido que aquí falta', () => {
+  const repo = repository();
+  repo.change('carrito');
+  repo.commit();
+  repo.git('checkout', '-qb', 'carrito');
+  repo.write('src/cart/a.js', 'export const a = 1;\n');
+  repo.commit();
+  repo.git('checkout', '-q', 'main');
+  repo.change('carrito', { request: '- P1: «que sume»\n- P2: «que avise»' });
+  repo.commit();
+  repo.git('checkout', '-q', 'carrito');
+  repo.write('openspec/changes/carrito/tasks.md', '- [x] sumar\n');
+  assert.match(repo.status(), /- main tiene un pedido de «carrito» que tu rama no tiene: P2: «que avise» → trae main a tu rama/);
+});
+
+test('avisa si PEOS está en una subcarpeta que la compuerta no lee', () => {
+  const repo = repository();
+  repo.write('web/openspec/config.yaml', '');
+  assert.match(repo.status('--target', path.join(repo.root, 'web')), /\nAVISO PEOS está en web\/, dentro de un repositorio mayor/);
 });
 
 test('el pedido llega con los renglones de la persona y lo que no se ve no llega', () => {
@@ -203,7 +284,7 @@ test('con varios cambios abiertos muestra los que toca la rama', () => {
   assert.match(both, /^Cambios en vuelo: carrito, pagos/);
   assert.match(both, /carrito:\n- P1: «que sume»[\s\S]*pagos:\n- P1: «que cobre»/);
   assert.match(both, /carrito: P2 no tiene ningún escenario/);
-  assert.match(lastLine(both), /^\/goal «node \S+ gate --cambio carrito --cierre --run» sale con 0,/);
+  assert.match(lastLine(both), /^\/goal «node \S+ gate --cambio carrito --cierre --run» sale con 0 o con 3,/);
 });
 
 test('con varios cambios sin código todavía dice qué les falta a todos', () => {
@@ -215,7 +296,7 @@ test('con varios cambios sin código todavía dice qué les falta a todos', () =
   assert.match(text, /^Cambios en vuelo: carrito, pagos/);
   assert.match(text, /carrito: P2 no tiene ningún escenario/);
   assert.match(text, /pagos: P1 no tiene ningún escenario/);
-  assert.equal(repo.gate(lastLine(text)), 1, 'sin código todavía no está terminado');
+  assert.equal(repo.gate(lastLine(text)).status, 1, 'sin código todavía no está terminado');
 });
 
 test('si no se pudo comparar lo dice, sin mandar una opción que status no tiene', () => {
