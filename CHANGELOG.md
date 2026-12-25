@@ -114,6 +114,8 @@
   cambio ajeno al plan. Si se detiene por cualquier causa, vuelve a tu rama con tus archivos como estaban y basta con
   repetir el comando. Si tu rama tiene commits que no están en GitHub, se detiene antes, porque entrarían en el PR
   (#269). Consulta [qué hacer si falla](docs/RECOVERY.md#fallo-de---open-pr).
+- Las pruebas de la compuerta y del cierre se reparten por temas en `test/gate/` y `test/readiness/`, para que corran a la
+  vez y la suite tarde menos. Son las mismas (#278).
 
 ## 1.0.0 - 2026-09-23
 
