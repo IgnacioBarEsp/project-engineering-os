@@ -251,7 +251,9 @@ test('la configuración ya no exige una etapa y acepta la de 1.0.0', async (t) =
 
 test('upgrade retira las copias intactas de 1.0.0 y rollback devuelve los mismos bytes', async (t) => {
   const root = await legacyProject(t);
-  const before = await files(root);
+  // El registro de cada operación se queda, oculto a Git.
+  const visible = async () => Object.fromEntries(Object.entries(await files(root)).filter(([file]) => !file.includes('transactions/')));
+  const before = await visible();
   const upgraded = await runUpgrade({ apply: true, targetRoot: root });
   for (const copy of RETIRED_COPIES) assert.equal(await read(root, copy), null, copy);
   const agents = await read(root, 'AGENTS.md');
@@ -260,7 +262,7 @@ test('upgrade retira las copias intactas de 1.0.0 y rollback devuelve los mismos
   assert.equal(await read(root, 'CLAUDE.md'), '@AGENTS.md\n');
   assert.equal((await runUpgrade({ check: true, targetRoot: root })).status, 'IN_SYNC');
   await runRollback({ targetRoot: root, transactionId: upgraded.transaction.transactionId });
-  assert.deepEqual(await files(root), before);
+  assert.deepEqual(await visible(), before);
 });
 
 test('upgrade conserva las reglas propias y no toca su archivo', async (t) => {

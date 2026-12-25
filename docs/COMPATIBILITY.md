@@ -96,6 +96,15 @@ Fuentes de lectura de `AGENTS.md`, consultadas el 2026-12-24:
 Al aplicar se ponen al día, además, los comandos de OpenSpec de tus agentes. No están en ese plan: el check lo avisa y
 dice en qué carpetas. Si falta `npm ci`, quedan pendientes y la salida dice en qué paso hacerlo.
 
+Con npm y las herramientas en la raíz, `upgrade --apply` fija la versión en `package.json` y su lock, y termina pidiendo
+`npm ci`. Si van en [una carpeta aparte](ISOLATED_TOOLCHAIN.md#actualizar), o la raíz usa pnpm, yarn o bun, y falta
+alguna, se detiene antes de escribir y da el comando. Hasta que instales la versión nueva, `hooks`, `status` y `gate`
+fallan con el comando que falta y ningún commit se revisa: si ya habías ejecutado `hooks`, cada commit lo avisa;
+viniendo de 1.0.0, que no lo traía, pasa en silencio. Después de `rollback` hay que volver a instalar: también lo dice.
+
+Desde 0.1.x los pasos son los mismos. Si a tus agentes les faltan archivos de OpenSpec, la salida pide además
+`npm run openspec:init`.
+
 `upgrade` retira `OPENCODE.md`, `.opencode/project-os.md`, `.cursor/rules/project-os.mdc`,
 `.claude/rules/project-os.md` y `.github/instructions/project-os.instructions.md` si nadie los editó. Si
 alguno tiene cambios, se detiene sin escribir nada y lo nombra. Pasa tu texto a `.project-os/instructions.md`,
