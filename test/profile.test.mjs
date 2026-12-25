@@ -156,13 +156,13 @@ test('rollback dice que el perfil sigue declarado y con qué comando se resuelve
   const { transaction } = JSON.parse(cli(root, 'profile', 'enable', 'ui', '--json').out);
   const undone = cli(root, 'rollback', '--transaction', transaction);
   assert.equal(undone.code, 0, undone.out);
-  assert.match(undone.out, /ui[\s\S]*project-os profile enable ui[\s\S]*project-os profile disable ui/);
+  assert.match(undone.out, /perfil ui, .*`npx \S+ \S+ profile enable ui --target \S+`.*`npx \S+ \S+ profile disable ui --target \S+`/);
   assert.equal(cli(root, 'profile', 'disable', 'ui').code, 0);
   assert.equal(cli(root, 'sync', '--check').code, 0);
 
   await rm(path.join(root, '.claude/rules/project-os-universal.md'));
   const repaired = JSON.parse(cli(root, 'sync', '--json').out).transaction.transactionId;
-  assert.doesNotMatch(cli(root, 'rollback', '--transaction', repaired).out, /project-os profile/);
+  assert.doesNotMatch(cli(root, 'rollback', '--transaction', repaired).out, /decide el perfil/);
 });
 
 test('si sync no puede aplicar, profile enable no deja el perfil a medias', async (t) => {

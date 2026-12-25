@@ -1611,9 +1611,8 @@ test("opsx-adapt sigue tras un corte real anterior al journal, aunque ya hubiera
   const failures = pending.checks.filter((item) => item.status === "FAIL");
   assert.ok(failures.some((item) => item.id === "opsx.local-cli-references"));
   for (const { remediation } of failures) {
-    // El lanzador vale con las herramientas en la raíz o aparte; `project-os` suelto no está en el PATH.
-    const [, launcher] = remediation.match(/^Ejecuta `node (\S+) opsx-adapt --target \.`\.$/);
-    await access(path.join(target, launcher));
+    // Aquí PEOS no está instalado y el lanzador no arrancaría; `project-os` suelto no está en el PATH.
+    assert.equal(remediation, `Ejecuta \`npx --yes create-project-engineering-os@${CONSTRUCTOR_VERSION} opsx-adapt --target .\`.`);
   }
 
   // Una transacción incompleta real, entre carpetas sin journal más antiguas y más nuevas, no queda oculta.
@@ -1730,7 +1729,7 @@ test("upgrade es determinista, preserva deuda y admite rollback explícito", { t
   assertSuccessfulConstructor(applied, "upgrade --apply");
   assert.equal(appliedPayload.status, "APPLIED");
   assert.ok(appliedPayload.transaction.transactionId);
-  assert.match(appliedPayload.rollback, /project-os rollback/);
+  assert.equal(appliedPayload.rollback, `npx --yes create-project-engineering-os@${CONSTRUCTOR_VERSION} rollback --target . --transaction ${appliedPayload.transaction.transactionId}`);
   assert.equal(
     (await readJson(path.join(target, "package.json")))
       .devDependencies["create-project-engineering-os"],
@@ -1893,7 +1892,7 @@ test("upgrade no toca una semilla editada y dice al final qué quitarle", { time
   const text = (await run(process.execPath, [sourceCli, "upgrade", "--target", target, "--apply"], { cwd: target })).stdout.trim().split("\n").slice(-2);
   assert.equal(await readFile(path.join(target, "openspec/config.yaml"), "utf8"), edited);
   assert.match(text[0], /^Falta un paso: openspec\/config\.yaml .*línea 20 \(TLDR\.md, brownfield-baseline\.md, readiness metadata\); línea 21 \(Do not propose before [^)]*--issue <number>`\)\./);
-  assert.match(text[1], /^Falta un paso: .*`node "node_modules\/create-project-engineering-os\/bin\/project-os\.mjs" opsx-adapt --target \.`\.$/);
+  assert.match(text[1], /^Falta un paso: .*`npx --yes create-project-engineering-os@\S+ opsx-adapt --target \.`\.$/);
 
   // Al quitar esas reglas deja de avisar, aunque el resto siga siendo distinto.
   await writeRelative(target, "openspec/config.yaml", edited.split("\n").filter((line) => !/TLDR|Do not propose before/.test(line)).join("\n"));

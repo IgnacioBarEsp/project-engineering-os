@@ -44,11 +44,12 @@ function run(args, options = {}) {
 
 const cli = (root, ...args) => run([...args, '--target', root]);
 
-/** Ejecuta el «Para deshacer» tal como sale, desde la misma carpeta. */
-function undo(stdout) {
-  const [, command] = stdout.match(/^Para deshacer: npx --yes create-project-engineering-os@\S+ (rollback .+)$/m);
+/** Ejecuta una orden de las que se imprimen tal como sale, desde la misma carpeta. */
+function follow(pattern, text) {
+  const [, command] = text.match(pattern);
   return run(command.match(/"[^"]+"|\S+/g).map((word) => word.replace(/^"|"$/g, '')));
 }
+const undo = (stdout) => follow(/^Para deshacer: npx --yes create-project-engineering-os@\S+ (rollback .+)$/m, stdout);
 
 const git = (root, ...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd: root, encoding: 'utf8', windowsHide: true });
 
@@ -178,7 +179,7 @@ test('upgrade nombra todo lo que crea, cambia, borra y conserva en menos de 4 KB
   const applied = cli(root, 'upgrade', '--apply');
   assert.equal(applied.status, 0, applied.stderr);
   // Aquí no hay `npm ci` ni comandos de OpenSpec: quedan pendientes, y van antes de comprobar y del commit.
-  assert.match(applied.stdout, /\nPara deshacer: npx .*\nRevisa .*\nFalta: 1\) npm ci 2\) npm run openspec:init 3\) npm run project-os:opsx:adapt 4\) npm run project-os:check 5\) .* hooks, .* 6\) guarda todo con un commit\.\nFalta un paso: .*`node "node_modules\/create-project-engineering-os\/bin\/project-os\.mjs" opsx-adapt --target \.`\.\n$/);
+  assert.match(applied.stdout, /\nPara deshacer: npx .*\nRevisa .*\nFalta: 1\) npm ci 2\) npm run openspec:init 3\) npm run project-os:opsx:adapt 4\) npm run project-os:check 5\) .* hooks, .* 6\) guarda todo con un commit\.\nFalta un paso: .*`npx --yes create-project-engineering-os@\S+ opsx-adapt --target \S+`\.\n$/);
   assert.doesNotMatch(applied.stdout, /--diff|Para aplicarlo/);
   // También reescribe esos comandos, que no están en el plan: el check lo avisa.
   assert.ok(check.stdout.includes(`\nAdemás, \`--apply\` pone al día los comandos de OpenSpec de tus agentes: ${planned.plan.externalOwnership.generatedGlobs.join(', ')}.\n`));
@@ -211,7 +212,9 @@ test('un archivo gobernado que alguien editó sale con su nombre y con una forma
   // La revisión de cierre lee los nombres de esa salida.
   await put(root, 'openspec/changes/carrito/proposal.md', '## Pedido\n\n- P1: «Quiero un carrito»\n');
   const report = await runReadinessCheck({ change: 'carrito', phase: 'archive', runLocal: true, targetRoot: root });
-  assert.deepEqual(report.results.find(({ id }) => id === 'local.sync').evidence.salida, ['[DRIFT] sync', '+++ b/AGENTS.md']);
+  const { evidence, remediation } = report.results.find(({ id }) => id === 'local.sync');
+  assert.deepEqual(evidence.salida, ['[DRIFT] sync', '+++ b/AGENTS.md']);
+  assert.match(follow(/^Ejecuta `npx --yes \S+ (sync .+ --check --diff)` y corrige/, remediation).stdout, /^-mío$/m);
 
   await remove(root, 'AGENTS.md');
   assert.equal(cli(root, 'sync').status, 0);
@@ -234,7 +237,7 @@ test('si actualizar choca con un archivo retirado, seguir lo que dice la salida 
 test('bootstrap --adopt cuenta las líneas de lo tuyo que cambia y deja el contenido para --diff', TIMEOUT, async () => {
   const manifest = '{\n  "name": "web",\n  "private": true\n}\n';
   const root = await project('adoptado', { 'AGENTS.md': '# Mías\n', 'DECISIONES.md': '# D\n', 'package.json': manifest, 'README.md': '# Web\n' });
-  assert.match(cli(root, 'bootstrap', '--dry-run').stdout, /\nChoca .*[\s\S]*\nSi el proyecto ya existía, usa `bootstrap --adopt`/);
+  assert.match(cli(root, 'bootstrap', '--dry-run').stdout, /\nChoca .*[\s\S]*\nFalta un paso: si el proyecto ya existía, usa `npx --yes \S+ bootstrap --target \S+ --adopt`/);
   const planned = json(root, 'bootstrap', '--adopt', '--dry-run');
   const preview = cli(root, 'bootstrap', '--adopt', '--dry-run');
   assert.match(preview.stdout, /\nPara aplicarlo: repite sin `--dry-run`\.\n/);
@@ -299,7 +302,7 @@ async function assertAdviceAfterCut(kind) {
     const { stdout } = cli(root, ...look);
     assert.match(stdout, new RegExp(`\\nSe cortó \`${command.filter((word) => word !== '--adopt').join(' ')}\`\\. Si no editaste nada desde entonces, repítelo con las mismas opciones\\. `
       + 'Si editaste algo: guarda aparte lo tuyo, devuelve el archivo con `git restore` \\(o bórralo si es nuevo\\) y usa el «Para deshacer» de arriba\\.\\n'));
-    assert.doesNotMatch(stdout, /Para (?:aplicar|recuperar)lo|usa `bootstrap --adopt`/);
+    assert.doesNotMatch(stdout, /Para (?:aplicar|recuperar)lo|bootstrap --target \S+ --adopt/);
     for (const file of targets(json(root, ...look), 'conflict')) assert.ok(stdout.includes(`\n  ${file}: `), `${file} choca`);
     const own = ['Conserva, por ser de tu proyecto', 'Sin tocar'].flatMap((title) => listed(stdout, title));
     const done = listed(stdout, 'Ya hecho antes del corte');

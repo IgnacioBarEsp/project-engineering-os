@@ -9,6 +9,7 @@ import { isConfigured as debtConfigured } from './debt/store.mjs';
 import { changedFiles, findBase, openRepository, readBlobs, readFiles, splitNul } from './gate-git.mjs';
 import { clearUp, matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, readTasks, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
+import { order } from './order.mjs';
 import { redact } from './report.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
 
@@ -386,7 +387,7 @@ async function archiveReport({ change, root, runLocal, runner }) {
     const result = await runner(process.execPath, [RUNTIME_BIN, command, '--target', root, ...options], { cwd: root });
     results.push(result.status === 0
       ? pass(`local.${command}`, `${command} pasa.`)
-      : fail(`local.${command}`, `${command} falla.`, `Ejecuta project-os ${command} y corrige lo que indica.`, { salida: failingLines(result) }));
+      : fail(`local.${command}`, `${command} falla.`, `Ejecuta \`${order([command, ...options].join(' '), root)}\` y corrige lo que indica.`, { salida: failingLines(result) }));
   }
 
   // Las pruebas pueden tardar: solo corren si lo demás ya está bien.

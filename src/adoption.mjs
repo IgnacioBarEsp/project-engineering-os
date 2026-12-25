@@ -8,6 +8,7 @@ import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME, STATE_RELATIVE
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
 import { rewriteBareOpenSpecCommands } from './opsx-check.mjs';
+import { undoOrder } from './order.mjs';
 import { normalizeRelativePath, pathExists, resolveInside } from './paths.mjs';
 import { isGitSymlink } from './preflight.mjs';
 
@@ -424,13 +425,7 @@ export const REVIEW = 'Revisa con `git status` y `git diff`.';
 export const DIFF_HINT = 'El contenido de los cambios sale con `--diff` (con `npm run`, `-- --diff`).';
 export const REGISTRY = `También cambia ${STATE_RELATIVE_PATH}, el registro de PEOS.`;
 
-/** La orden sirve desde la misma carpeta donde se ejecutó este comando. */
-export function npxCommand(command, targetRoot = '.', version = CONSTRUCTOR_VERSION) {
-  const typed = resolve(targetRoot) === process.cwd() ? '.' : targetRoot.replaceAll(sep, '/');
-  return `npx --yes ${PACKAGE_NAME}@${version} ${command} --target ${/^[\w./:-]+$/.test(typed) ? typed : `"${typed}"`}`;
-}
-
-export const undoHint = (transactionId, targetRoot) => `Para deshacer: ${npxCommand('rollback', targetRoot)} --transaction ${transactionId}`;
+export const undoHint = (transactionId, targetRoot) => `Para deshacer: ${undoOrder(transactionId, targetRoot)}`;
 
 /** Sobre un corte no vale borrar ni adoptar: la transacción exige encontrar cada archivo como lo dejó. */
 export const cutAdvice = ({ command }) => `Se cortó \`${command === 'upgrade' ? 'upgrade --apply' : clean(command)}\`. `

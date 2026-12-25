@@ -530,7 +530,7 @@ test('upgrade conserva los hooks propios del proyecto y dice cómo sumarles lo q
   assert.match(peos(repo.root, 'upgrade', '--check').out, /adopt=2, .*conflict=0/);
   const applied = peos(repo.root, 'upgrade', '--apply');
   assert.equal(applied.code, 0, applied.out);
-  assert.match(applied.out, /Se conserva lo tuyo, sin cambios: \.agents\/hooks\.json, \.codex\/hooks\.json\. .*project-os\.mjs hooks/);
+  assert.match(applied.out, /Se conserva lo tuyo, sin cambios: \.agents\/hooks\.json, \.codex\/hooks\.json\.\n[\s\S]*Falta un paso: .* es de hooks, `npx --yes \S+ hooks --target \S+` /);
   for (const file of files) assert.equal(repo.read(file), mine);
   assert.equal(peos(repo.root, 'sync', '--check').code, 0);
   assert.equal(repo.hooks().code, 0);

@@ -1,4 +1,5 @@
 import { ConstructorError } from './errors.mjs';
+import { order } from './order.mjs';
 import {
   assertNoSymlinkEscape,
   readBoundedFile,
@@ -583,7 +584,7 @@ async function readLocalJson(root, relativePath, label) {
       'TOOL_CATALOG_INPUT_MISSING',
       `No se encontró ${label} en ${relativePath}.`,
       {
-        remediation: 'Ejecute bootstrap o sync para sembrar el catálogo, o indique una ruta local existente.',
+        remediation: `Ejecuta \`${order('sync', root)}\` para sembrar el catálogo o indica una ruta local existente.`,
         cause: error,
       },
     );

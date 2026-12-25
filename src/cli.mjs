@@ -12,7 +12,6 @@ import {
   supportedNodeRemediation,
   unsupportedNodeCause,
 } from './runtime-support.mjs';
-import { CLI } from '../blueprint/core/project-constructor/status-text.mjs';
 import {
   adoptionText,
   cutAdvice,
@@ -37,6 +36,7 @@ import {
   runRollback,
   runUpgrade,
 } from './commands.mjs';
+import { order } from './order.mjs';
 import { runReadinessCheck } from './readiness.mjs';
 import { freshnessText, runFreshness } from './freshness.mjs';
 import { gateError, gateText, runGate } from './gate.mjs';
@@ -391,7 +391,7 @@ function parseArguments(argv) {
     throw new ConstructorError(
       'CLI_TOOL_CATALOG_SCOPE',
       `--candidate no aplica a tool-catalog ${options.subcommand ?? 'list'}.`,
-      { remediation: 'Use tool-catalog evaluate --candidate <ruta> o quite la opción.' },
+      { remediation: `Quita la opción o ejecuta \`${order('tool-catalog evaluate --candidate <ruta>', options.targetRoot)}\`, donde <ruta> es el JSON de la herramienta.` },
     );
   }
 
@@ -405,10 +405,8 @@ function conflictLines(conflicts, { apply, cut, installed }) {
   return [
     `Choca (${conflicts.length}); no se escribe nada hasta resolverlo:`,
     ...conflicts.map(({ reason, target }) => `  ${target}: ${reason}`),
-    ...(cut ? [] : [installed
-      ? `Para recuperarlo: guarda aparte lo tuyo (las reglas van en \`.project-os/instructions.md\`), borra el archivo y ${apply}.${
-        overlay ? ' Después devuelve tu texto fuera del bloque de PEOS.' : ''}`
-      : 'Si el proyecto ya existía, usa `bootstrap --adopt`: agrega PEOS y conserva tus archivos.']),
+    ...(cut || !installed ? [] : [`Para recuperarlo: guarda aparte lo tuyo (las reglas van en \`.project-os/instructions.md\`), borra el archivo y ${apply}.${
+      overlay ? ' Después devuelve tu texto fuera del bloque de PEOS.' : ''}`]),
   ];
 }
 
@@ -482,7 +480,7 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
     if (plans) lines.push(undoHint(transactionId, targetRoot), REVIEW);
   }
   const kept = targets('adopt');
-  if (kept.length > 0) lines.push(`Se conserva lo tuyo, sin cambios: ${kept.join(', ')}. Si alguno es de hooks, \`${CLI} hooks\` le suma lo de PEOS.`);
+  if (kept.length > 0) lines.push(`Se conserva lo tuyo, sin cambios: ${kept.join(', ')}.`);
   if (result.pullRequest) lines.push(`Falta: revisar y fusionar ${result.pullRequest.url}`);
   else if (result.command === 'bootstrap' && result.mutationPerformed) lines.push(nextSteps('npm ci', 'npm run'));
   else if (result.command === 'upgrade' && result.mutationPerformed) {
@@ -499,9 +497,6 @@ function humanRollback(result) {
     `Transacción: ${result.transactionId}`,
     `Restauraciones: ${result.restored}`,
     ...(result.hooksReleased ? ['Git vuelve a usar .git/hooks: core.hooksPath apuntaba a una carpeta que ya no existe.'] : []),
-    ...result.pendingProfiles.map((id) => (
-      `Falta decidir el perfil ${id}: el rollback no cambia los perfiles declarados. Ejecuta project-os profile enable ${id} para aplicarlo o project-os profile disable ${id} para quitarlo.`
-    )),
     ...result.notices.map((notice) => `Falta un paso: ${notice}`),
     '',
   ].join('\n');

@@ -10,6 +10,7 @@ import { ConstructorError } from './errors.mjs';
 import { FULL_HISTORY } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
 import { readJsonFile } from './json.mjs';
+import { order } from './order.mjs';
 import {
   assertNoSymlinkEscape,
   normalizeRelativePath,
@@ -29,7 +30,7 @@ import { run } from '../blueprint/core/project-constructor/run.mjs';
 import { inspectLocalPackage, PINNED_OPENSPEC_VERSION, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 export const OPSX_CONTRACT_PATH = '.project-os/openspec-ownership.json';
-const ADAPT_RECOVERY = 'Ejecuta `node .project-constructor/project-os.mjs opsx-adapt --target .`.';
+const adaptRecovery = (targetRoot) => `Ejecuta \`${order('opsx-adapt', targetRoot)}\`.`;
 const LOCAL_OPEN_SPEC = 'node ./.project-constructor/openspec.mjs';
 const REQUIRED_WORKFLOWS = Object.freeze(['apply', 'archive', 'propose']);
 
@@ -295,7 +296,7 @@ async function checkManagedBlock(targetRoot, block, path) {
         'FAIL',
         'La ruta delimitada no es un archivo.',
         path,
-        ADAPT_RECOVERY,
+        adaptRecovery(targetRoot),
       );
     }
     text = normalizeLf(await readFile(absolute, 'utf8'));
@@ -306,7 +307,7 @@ async function checkManagedBlock(targetRoot, block, path) {
         block.required ? 'FAIL' : 'SKIP',
         block.required ? 'Falta un bloque OPSX requerido.' : 'El bloque opcional no existe.',
         path,
-        block.required ? ADAPT_RECOVERY : null,
+        block.required ? adaptRecovery(targetRoot) : null,
       );
     }
     throw error;
@@ -322,7 +323,7 @@ async function checkManagedBlock(targetRoot, block, path) {
       'FAIL',
       'La forma del bloque delimitado cambió.',
       `start=${startCount}, end=${endCount}`,
-      ADAPT_RECOVERY,
+      adaptRecovery(targetRoot),
       { path },
     );
   }
@@ -337,7 +338,7 @@ async function checkManagedBlock(targetRoot, block, path) {
       'FAIL',
       'El bloque delimitado difiere del hash estabilizado.',
       'SHA-256 distinto',
-      ADAPT_RECOVERY,
+      adaptRecovery(targetRoot),
       {
         actualHash,
         expectedHash,
@@ -447,7 +448,7 @@ async function checkOpsxTransactions(targetRoot) {
       'FAIL',
       'Hay transacciones OPSX incompletas o corruptas.',
       [...incomplete, ...corrupt].join(', '),
-      remediation ?? ADAPT_RECOVERY,
+      remediation ?? adaptRecovery(targetRoot),
       { corrupt, incomplete },
     );
 }
@@ -633,7 +634,7 @@ export async function runOpsxCheck({
       'FAIL',
       'Faltan superficies OPSX generadas por OpenSpec.',
       missingGlobs.join(', '),
-      `Ejecute \`${contract.initCommand}\` y vuelva a ejecutar opsx-adapt.`,
+      `Ejecute \`${contract.initCommand}\` y después \`${order('opsx-adapt', preflight.target)}\`.`,
     ));
   checks.push(await checkOpsxTransactions(preflight.target));
   checks.push(...await checkSpecPurposes(preflight.target));
@@ -699,7 +700,7 @@ export async function runOpsxCheck({
       'FAIL',
       'Hay archivos OPSX que invocan openspec sin el wrapper local.',
       bareFiles.join(', '),
-      ADAPT_RECOVERY,
+      adaptRecovery(preflight.target),
     ));
 
   if (contract.managedBlocks.length === 0) {

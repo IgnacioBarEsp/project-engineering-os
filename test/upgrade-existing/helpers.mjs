@@ -83,7 +83,7 @@ else { console.error('[FAIL] COMMAND_UNKNOWN: Comando desconocido: ' + command);
     const folder = path.join(registry, name, version);
     mkdirSync(path.join(folder, 'package/bin'), { recursive: true });
     writeFileSync(path.join(folder, 'package/package.json'), JSON.stringify({ name, version, bin: { [path.parse(bin).name]: bin } }));
-    writeFileSync(path.join(folder, 'package', bin), content);
+    writeFileSync(path.join(folder, 'package', bin), `#!/usr/bin/env node\n${content}`); // Sin esa línea, `npx` no lo corre.
     assert.equal(spawnSync('tar', ['-czf', 'package.tgz', 'package'], { cwd: folder }).status, 0);
     return { bin, name, tarball: readFileSync(path.join(folder, 'package.tgz')), version };
   });

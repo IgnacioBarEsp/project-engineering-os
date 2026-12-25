@@ -5,6 +5,7 @@ import { CLI } from '../blueprint/core/project-constructor/status-text.mjs';
 import { DEFAULT_BLUEPRINT_ROOT, STATE_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { openRepository } from './gate-git.mjs';
+import { order } from './order.mjs';
 import { matchesInstalledHash } from './state.mjs';
 
 // `project-os hooks`: activa el pre-commit y completa el hook de inicio de sesión. Es un comando aparte porque
@@ -14,7 +15,6 @@ const FOLDER = '.githooks';
 const RUNNER = '.project-constructor/project-os.mjs';
 const COMMIT = `${CLI} gate --staged`;
 const SESSION = `${RUNNER} session-start`;
-const SYNC = `ejecuta \`${CLI} sync --target .\``;
 // Configuración de otros gestores de hooks. Lo que generan no se edita y con core.hooksPath dejan de funcionar.
 const MANAGER = /^\.?(?:husky(?:rc.*)?|lefthook\..+|simple-git-hooks\..+|pre-commit-config\.yaml)$/;
 const MANAGER_IN_MANIFEST = /"(?:husky|simple-git-hooks)"\s*:\s*\{/;
@@ -99,7 +99,7 @@ function completeSession(root, managed, file, source) {
   // Un archivo que PEOS gestiona y nadie editó se completa con sync; escribirlo aquí lo volvería un conflicto.
   const { hash, owner } = managed[file] ?? {};
   const intact = current === null ? owner !== 'project' : owner === 'constructor' && matchesInstalledHash(Buffer.from(current), hash);
-  if (intact) return { done: false, text: `Sesión: falta el hook en ${file}; ${SYNC}.` };
+  if (intact) return { done: false, text: `Sesión: falta el hook en ${file}; ejecuta \`${order('sync', root)}\`.` };
   try {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), `${JSON.stringify(merge(current === null ? undefined : JSON.parse(current), JSON.parse(seed)), null, 2)}\n`);
@@ -115,7 +115,7 @@ export function runHooks({ targetRoot }) {
   const { root } = repository;
   if (read(root, RUNNER) === null) {
     throw new ConstructorError('HOOKS_RUNNER_MISSING', `Falta ${RUNNER}, que es lo que corren los hooks.`, {
-      remediation: 'Actualiza el proyecto: esta misma orden con `upgrade --target . --apply` en lugar de `hooks`. Después repite.',
+      remediation: `Actualiza el proyecto con \`${order('upgrade --apply', root)}\` y repite.`,
     });
   }
   const managed = JSON.parse(read(root, STATE_RELATIVE_PATH) ?? '{}').files ?? {};

@@ -33,8 +33,8 @@ function folder() {
     },
     // Corre lo que nombra la línea /goal, tal cual.
     gate: (command) => {
-      const [, args] = command.match(/node \.project-constructor\/project-os\.mjs (gate [^»]+)/);
-      const { status, stderr, stdout } = spawnSync(process.execPath, [cli, ...args.split(' '), '--target', root], { encoding: 'utf8', env });
+      const [, args] = command.match(/npx --yes create-project-engineering-os@\S+ (gate --target \. [^»]+)/);
+      const { status, stderr, stdout } = spawnSync(process.execPath, [cli, ...args.split(' ')], { cwd: root, encoding: 'utf8', env });
       return { out: `${stdout}${stderr}`, status };
     },
     git: (...args) => {
@@ -43,7 +43,7 @@ function folder() {
     },
     root,
     status: (...args) => {
-      const result = spawnSync(process.execPath, [cli, 'status', '--target', root, ...args], { encoding: 'utf8', env });
+      const result = spawnSync(process.execPath, [cli, 'status', ...args], { cwd: root, encoding: 'utf8', env });
       assert.equal(result.status, 0, `status siempre sale con 0: ${result.stderr}`);
       assert.equal(result.stderr, '');
       assert.ok(Buffer.byteLength(result.stdout) <= 2048, `${Buffer.byteLength(result.stdout)} bytes`);
@@ -76,7 +76,7 @@ test('con un cambio abierto dice pedido, alcance, qué falta y termina en /goal'
   assert.match(text, /src\/cart\/\*\*/);
   assert.match(text, /Falta:\n- carrito: P2 no tiene ningún escenario/);
   assert.match(text, /cita una prueba que no existe/);
-  assert.match(lastLine(text), /^\/goal «node \.project-constructor\/project-os\.mjs gate --cambio carrito --run» sale con 0 o con 3, /);
+  assert.match(lastLine(text), /^\/goal «npx \S+ \S+ gate --target \. --cambio carrito --run» sale con 0 o con 3, /);
   assert.match(lastLine(text), /Máximo 5 rondas\./);
   assert.doesNotMatch(text, /Haz commit antes/, 'en su rama la compuerta también ve lo que no tiene commit');
 });
@@ -103,7 +103,7 @@ function workOnMain({ remote }) {
   repo.change('carrito', { request: '- P1: «que sume»', scenarios: SCENARIO });
   commit();
   const done = repo.status();
-  assert.match(done, /Nada a la vista\. Confírmalo con: node .* gate --base \w+ --cambio carrito --run\. Haz commit antes/);
+  assert.match(done, /Nada a la vista\. Confírmalo con: npx .* gate --target \. --base \w+ --cambio carrito --run\. Haz commit antes/);
   return repo.gate(lastLine(done)).status;
 }
 
@@ -122,7 +122,7 @@ test('un cambio que llegó en el primer commit también se compara desde antes d
   repo.write('test/cart.test.js', TEST);
   repo.git('add', '-A');
   repo.git('commit', '-qm', 'código');
-  assert.match(lastLine(repo.status()), /gate --base \w+ --cambio carrito --run»/);
+  assert.match(lastLine(repo.status()), /gate --target \. --base \w+ --cambio carrito --run»/);
   assert.equal(repo.gate(lastLine(repo.status())).status, 0);
 });
 
@@ -292,7 +292,7 @@ test('con varios cambios abiertos muestra los que toca la rama', () => {
   const one = repo.status();
   assert.match(one, /^Cambio en vuelo: pagos .*Siguen abiertos, sin trabajo en esta rama: carrito\./);
   assert.doesNotMatch(one, /que sume/);
-  assert.match(lastLine(one), /gate --cambio pagos /);
+  assert.match(lastLine(one), /gate --target \. --cambio pagos /);
 
   repo.write('openspec/changes/carrito/tasks.md', '- [ ] sumar\n');
   repo.write('src/cart/a.js', 'export const a = 1;\n');
@@ -300,7 +300,7 @@ test('con varios cambios abiertos muestra los que toca la rama', () => {
   assert.match(both, /^Cambios en vuelo: carrito, pagos/);
   assert.match(both, /carrito:\n- P1: «que sume»[\s\S]*pagos:\n- P1: «que cobre»/);
   assert.match(both, /carrito: P2 no tiene ningún escenario/);
-  assert.match(lastLine(both), /^\/goal «node \S+ gate --cambio carrito --cierre --run» sale con 0 o con 3,/);
+  assert.match(lastLine(both), /^\/goal «npx \S+ \S+ gate --target \. --cambio carrito --cierre --run» sale con 0 o con 3,/);
 });
 
 test('con varios cambios sin código todavía dice qué les falta a todos', () => {
@@ -469,7 +469,7 @@ test('--sesion deja fuera lo que solo puede hacer la persona', () => {
   const text = repo.status('--sesion');
   assert.match(text, /«que sume»/);
   assert.doesNotMatch(text, /\/goal|la persona puede/);
-  assert.match(text, /\nAVISO El commit no se revisa en esta copia\..* hooks\n/, 'el agente lo dice mientras falte');
+  assert.match(text, /\nAVISO El commit no se revisa en esta copia\..* hooks --target \.\n/, 'el agente lo dice mientras falte');
   for (const [error, ...args] of [['CLI_SESSION_SCOPE', 'gate', '--sesion'], ['CLI_JSON_SCOPE', 'status', '--json'], ['CLI_JSON_SCOPE', 'hooks', '--json']]) {
     assert.match(spawnSync(process.execPath, [cli, ...args, '--target', repo.root], { encoding: 'utf8', env }).stderr, new RegExp(error));
   }

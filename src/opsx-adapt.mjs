@@ -9,6 +9,7 @@ import { OPSX_TRANSACTIONS_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
 import { stableStringify } from './json.mjs';
+import { order } from './order.mjs';
 import {
   assertNoSymlinkEscape,
   resolveInside,
@@ -132,7 +133,7 @@ export async function buildOpsxAdaptPlan(targetRoot, contract) {
           ...missingGlobs.map((glob) => `glob: ${glob}`),
           ...missingTargets.map((target) => `target: ${target}`),
         ],
-        remediation: `Ejecute \`${contract.commands.init}\` y vuelva a ejecutar opsx-adapt.`,
+        remediation: `Ejecute \`${contract.commands.init}\` y después \`${order('opsx-adapt', targetRoot)}\`.`,
       },
     );
   }

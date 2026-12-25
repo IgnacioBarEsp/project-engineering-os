@@ -7,8 +7,8 @@ import {
   pendingFiles, readBlobs, readFiles, runCommand, splitNul,
 } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
+import { order } from './order.mjs';
 import { BLOCKED_ADVICE } from '../blueprint/core/project-constructor/run.mjs';
-import { CLI } from '../blueprint/core/project-constructor/status-text.mjs';
 
 // La regla: el código que ningún pedido declarado cubre debe caber en `lineas` y no tocar zona sensible.
 // Todo se calcula del diff de git; nadie lo declara. docs/CLI_GUIDE.md dice lo que esto no puede ver.
@@ -849,7 +849,7 @@ async function review({ base: requested = null, changeId = null, closure = false
   const execution = run && !skip ? await runScripts(repository, policy.minutos, changes, files) : { findings: [], ran: [] };
   findings.push(
     ...when(control.length > 0, warn('GATE_CONTROL', `CONTROL MODIFICADO: ${list(control)}. Revísalo antes de fusionar.`, control[0])),
-    ...when(unseen, warn('GATE_COMMITTED_UNSEEN', `Estás en ${base.name}, sin remoto: solo miro lo que no tiene commit.${previous ? ` Para revisar el último commit: ${CLI} gate --base HEAD~1` : ''}`)),
+    ...when(unseen, warn('GATE_COMMITTED_UNSEEN', `Estás en ${base.name}, sin remoto: solo miro lo que no tiene commit.${previous ? ` Para revisar el último commit: ${order('gate --base HEAD~1', repository.root)}` : ''}`)),
     ...when(dirty.some((entry) => mode === 'base' || entry[1] !== ' '), warn('GATE_UNCOMMITTED', `Hay trabajo sin commit y esta revisión no lo mira${run ? ', aunque los comandos corrieron con él' : ''}.`)),
     ...when(skip, warn('GATE_RUN_SKIPPED', 'No cambió código: no corrí ningún comando.')),
     ...execution.findings,
