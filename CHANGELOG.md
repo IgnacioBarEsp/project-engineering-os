@@ -37,6 +37,13 @@
   lo decide la persona. Una línea que niega de otra forma, como ``- `src/legado/**`: no modificar``, no permite ni prohíbe:
   `readiness-check --phase propose --change <id>` pide reescribirla y la compuerta la cita. También avisa si la ruta
   prohibida no existe o si Git la ignora (#256). Consulta [las rutas prohibidas](docs/CLI_GUIDE.md#compuerta-de-cambios).
+- La compuerta no da por bueno lo que no comprobó (#264). `--run` corre también las pruebas de la subcarpeta que cambió, y
+  la que cita un cambio tiene que correr en su paquete: si ahí solo hay `test:unit` o un `test` vacío, falla y dice qué
+  línea falta; si no hay ningún comando de pruebas, vale el `test` de la raíz. La CI sembrada instala cada subcarpeta
+  con su propio lock. Lo que un cambio abierto dice que no se toca rige para todo trabajo desde que está escrito,
+  también en el commit, la CI y el cierre: se devuelve o, si la persona acepta, esa ruta se suma al alcance.
+  `gate.json` acepta `noSensible` para un archivo cuyo nombre engaña; quitar una zona sensible lo ve la persona.
+  `.prettierignore` ya no cuenta como código.
 - Nuevo comando `project-os status`: muestra en 2 KB qué se pidió y qué se decidió, como está escrito, y qué falta. Las
   decisiones van en el nuevo `DECISIONES.md`, donde el agente anota también las reglas dichas de pasada. Claude Code,
   Codex, Cursor, Copilot CLI y Antigravity lo reciben al empezar una sesión; Claude Code y Codex, también después de
@@ -107,6 +114,8 @@
   de PEOS; con un `rollback` cortado, `sync`, `upgrade` y `bootstrap` se detienen y dan el comando que lo termina, en vez
   de volver a aplicar lo que se revertía; y si `.claude/skills` es un enlace donde Windows no deja crear nada, la orden
   se detiene antes de escribir y da el comando que lo resuelve.
+- Las pruebas de la compuerta y del cierre se reparten por temas en `test/gate/` y `test/readiness/`, para que corran a la
+  vez y la suite tarde menos. Son las mismas (#278).
 
 ## 1.0.0 - 2026-09-23
 
