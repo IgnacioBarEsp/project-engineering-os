@@ -29,6 +29,7 @@ document other than the README may name a later version; without them, every com
 - **WHEN** «Unreleased» is empty and a documented command names another version, or the changelog lacks the current one
 - **THEN** `check:docs` fails with the file and the expected value
 - **PRUEBA** `test/public-guidance.test.mjs` :: al publicar, cada comando de los documentos nombra la versión que sale
+- **PRUEBA** `test/public-guidance.test.mjs` :: check:docs falla si se sube la versión y se olvida un documento o el registro
 - **PRUEBA** `test/public-guidance.test.mjs` :: check:docs mira todos los documentos salvo la evidencia fechada de Companion
 
 #### Scenario: A document describes a feature that is not published yet (P1)

@@ -628,13 +628,13 @@ export async function checkSeededIdentity(directory, expectedVersion) {
   // release cannot ship a repository whose first documented command fails.
   for (const [name, pinned] of Object.entries(declared)) {
     if (locked[name] !== pinned) {
-      failures.push(`blueprint lock range ${name}: ${locked[name] ?? 'missing'} != ${pinned}`);
+      failures.push(`blueprint/core/package-lock.json range ${name}: ${locked[name] ?? 'missing'} != ${pinned}`);
     }
     const entry = lock.packages?.[`node_modules/${name}`];
     if (!entry) {
       failures.push(`blueprint lock entry missing ${name}`);
     } else if (entry.version !== pinned) {
-      failures.push(`blueprint lock version ${name}: ${entry.version} != ${pinned}`);
+      failures.push(`blueprint/core/package-lock.json version ${name}: ${entry.version} != ${pinned}`);
     }
   }
   for (const name of Object.keys(locked)) {

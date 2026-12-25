@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { cp, readFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,4 +78,22 @@ test('check:docs mira todos los documentos salvo la evidencia fechada de Compani
     assert.ok(documents[file], file);
   }
   assert.equal(documents['docs/companion/EVIDENCE.md'], undefined);
+});
+
+test('check:docs falla si se sube la versión y se olvida un documento o el registro', async () => {
+  const fixture = await mkdtemp(path.join(tmpdir(), 'peos-forgotten-version-'));
+  try {
+    await mkdir(path.join(fixture, 'docs'));
+    for (const name of ['scripts', 'src', 'blueprint', 'README.md', 'CHANGELOG.md', 'docs/CLI_GUIDE.md']) {
+      await cp(path.join(root, name), path.join(fixture, name), { recursive: true });
+    }
+    const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+    await writeFile(path.join(fixture, 'package.json'), JSON.stringify({ ...manifest, version: '99.0.0' }));
+    const result = spawnSync(process.execPath, [path.join(fixture, 'scripts/check-docs.mjs')], { encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /CHANGELOG\.md: falta «## 99\.0\.0 - fecha»/);
+    assert.match(result.stderr, /docs\/CLI_GUIDE\.md: create-project-engineering-os@\S+ != 99\.0\.0/);
+  } finally {
+    await rm(fixture, { recursive: true, force: true });
+  }
 });

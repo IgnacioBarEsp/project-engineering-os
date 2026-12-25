@@ -409,7 +409,7 @@ test('blueprint identity rechaza el par sembrado desincronizado', async () => {
   await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
   assert.equal(
     (await checkSeededIdentity(core, version)).some((failure) => (
-      failure.startsWith('blueprint lock range create-project-engineering-os')
+      failure.startsWith('blueprint/core/package-lock.json range create-project-engineering-os')
     )),
     true,
   );
@@ -626,6 +626,8 @@ test('olvidar la versión en un lock o en el blueprint falla con el archivo y el
     `package-lock.json packages[""].version: ${CONSTRUCTOR_VERSION} != 99.0.0`,
     `blueprint/manifest.json constructorVersion: ${CONSTRUCTOR_VERSION} != 99.0.0`,
   ]);
+  await writeFile(manifestPath, JSON.stringify({ ...manifest, name: 'otro-paquete' }));
+  assert.ok((await checkPackageRoot(root)).includes('lock identity'));
 
   const seed = await checkSeededIdentity(path.join(packageRoot, 'blueprint', 'core'), '99.0.0');
   const tarball = (version) => (
