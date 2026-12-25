@@ -348,44 +348,66 @@ function activeSurfaces(created, { sharesDocs }) {
   ].filter(Boolean);
 }
 
-export const nextSteps = (install, run) => `Falta: 1) ${install} 2) ${run} openspec:init 3) ${run} project-os:opsx:adapt 4) ${run} project-os:check `
-  + `5) ${CLI} hooks, una vez por clon: revisa cada commit 6) guarda todo con un commit.`;
+export const nextSteps = (install, run, { init = true } = {}) => `Falta: ${[
+  install,
+  ...(init ? [`${run} openspec:init`, `${run} project-os:opsx:adapt`] : []),
+  `${run} project-os:check`,
+  `${CLI} hooks, una vez por clon: revisa cada commit`,
+  'guarda todo con un commit',
+].map((step, index) => `${index + 1}) ${step}`).join(' ')}.`;
 
-export function adoptionText({ adoption, dryRun = false, plan, transaction }) {
+export const REVIEW = 'Revisa con `git status` y `git diff`.';
+export const DIFF_HINT = 'El contenido de cada cambio sale con `--diff` (con `npm run`, `-- --diff`).';
+export const undoHint = (transactionId) => (
+  `Para deshacer: npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} rollback --target . --transaction ${transactionId}`);
+
+/** Todos los nombres, una carpeta por línea. */
+export function grouped(title, targets) {
+  const folders = Map.groupBy(targets, (target) => target.slice(0, target.lastIndexOf('/') + 1));
+  return targets.length === 0 ? [] : [
+    `${title} (${targets.length}):`,
+    ...[...folders].map(([folder, paths]) => `  ${folder && `${folder}: `}${paths.map((target) => target.slice(folder.length)).join(', ')}`),
+  ];
+}
+
+export function adoptionText({ adoption, dryRun = false, plan, transaction }, { diff = false } = {}) {
   const targets = (name) => plan.operations.filter((item) => item.operation === name).map((item) => item.target);
-  const created = targets('create').filter((target) => target !== '.prettierignore');
-  const folders = new Map();
-  for (const target of created) {
-    const folder = target.includes('/') ? `${target.split('/')[0]}/` : target;
-    folders.set(folder, (folders.get(folder) ?? 0) + 1);
-  }
+  const created = targets('create');
   const changed = plan.hasDrift || Boolean(transaction?.transactionId);
   const lines = [
     dryRun ? 'Plan para agregar PEOS. No se escribió nada.'
       : changed ? 'PEOS quedó agregado a tu proyecto.' : 'PEOS ya estaba agregado. No se escribió nada.',
   ];
-  if (created.length > 0) {
-    lines.push('', `Archivos nuevos (${created.length}): ${[...folders].map(([name, count]) => (
-      count > 1 ? `${name} ${count}` : name)).join(' · ')}`);
+  for (const list of [grouped('Archivos nuevos', created), grouped('Sin tocar', targets('adopt'))]) {
+    if (list.length > 0) lines.push('', ...list);
   }
-  if (targets('adopt').length > 0) lines.push('', `Sin tocar: ${targets('adopt').join(' · ')}`);
-  for (const item of plan.operations.filter(({ operation, target }) => (
-    ['conflict', 'update'].includes(operation) || (operation === 'create' && target === '.prettierignore')))) {
-    lines.push('', item.operation === 'conflict' ? `Conflicto en ${item.target}: ${item.reason}`
-      : !dryRun && item.diff.includes(ADOPTED_SECTION.start)
-        ? `${item.target}: tu texto queda igual; el bloque de PEOS va entre sus marcas (${item.diff.match(/^\+(?!\+\+)/gm).length} líneas).`
-        : item.diff);
+  const updates = plan.operations.filter(({ operation }) => operation === 'update');
+  if (diff) {
+    // De lo que crea, solo sorprende el .prettierignore: decide qué deja de formatear Prettier.
+    const shown = plan.operations.filter((item) => updates.includes(item) || (item.operation === 'create' && item.target === '.prettierignore'));
+    lines.push(...shown.flatMap((item) => ['', item.diff]));
+  } else if (updates.length > 0) {
+    lines.push('', `Cambian (${updates.length}):`, ...updates.map((item) => {
+      const [added, removed] = ['+', '-'].map((sign) => item.diff.split('\n').slice(2).filter((line) => line.startsWith(sign)).length);
+      return item.diff.includes(ADOPTED_SECTION.start)
+        ? `  ${item.target}: tu texto queda igual; el bloque de PEOS va entre sus marcas (${added} líneas).`
+        : `  ${item.target}: +${added} −${removed} líneas.`;
+    }), DIFF_HINT);
   }
+  for (const { reason, target } of plan.operations.filter(({ operation }) => operation === 'conflict')) {
+    lines.push('', `Conflicto en ${target}: ${reason}`);
+  }
+  if (dryRun && changed && targets('conflict').length === 0) lines.push('', 'Para aplicarlo: repite sin `--dry-run`.');
   const notes = [...adoption.notes, ...activeSurfaces(created, adoption)];
   if (changed && notes.length > 0) lines.push('', 'Avisos:', ...notes.map((note) => `- ${note}`));
   if (changed && !dryRun) {
     const run = `${adoption.manager} run`;
     lines.push(
       '',
-      'Revisa con `git status` y `git diff`.',
+      REVIEW,
       nextSteps(adoption.next, run),
       `Guía: ${DOCS}/EXISTING_PROJECTS.md`,
-      `Para deshacer: npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} rollback --target . --transaction ${transaction.transactionId}`,
+      undoHint(transaction.transactionId),
     );
   }
   return `${lines.join('\n')}\n`;

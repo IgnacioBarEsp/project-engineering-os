@@ -310,7 +310,7 @@ test('Prettier no reformatea lo de PEOS; ESLint y Biome reciben la línea exacta
   }
   assert.equal(ignored.includes('/AGENTS.md'), false, 'el texto propio se sigue formateando');
   assert.match(await read(root, 'AGENTS.md'), /<!-- prettier-ignore-start -->\n\n[\s\S]+\n\n<!-- prettier-ignore-end -->\n<!-- project-os:end -->\n$/);
-  assert.match(adoptionText({ adoption: preview.adoption, dryRun: true, plan: preview.plan }), /\+\/\.project-os\//, 'el diff se muestra antes');
+  assert.match(adoptionText({ adoption: preview.adoption, dryRun: true, plan: preview.plan }, { diff: true }), /\+\/\.project-os\//, 'el diff se muestra antes');
   assert.match(applied.adoption.notes.join('\n'), /En biome\.json, dentro de "files", deja: "includes": \["\*\*", .*"!AGENTS\.md".*"!docs\/engineering"/);
   assert.match(applied.adoption.notes.join('\n'), /agrega en eslint\.config\.js: globalIgnores\(\['\.project-\*'\]\)/);
   assert.equal(await read(root, 'biome.json'), '{}\n');
@@ -558,10 +558,10 @@ test('la CLI muestra plan, avisos y siguiente paso, y limita --adopt a bootstrap
   const shown = cli('bootstrap', '--target', root, '--adopt');
   assert.equal(shown.status, 0, shown.stderr);
   assert.match(shown.stdout, /^PEOS quedó agregado a tu proyecto\./);
-  assert.match(shown.stdout, /\+ {4}"@fission-ai\/openspec": /);
+  assert.match(shown.stdout, /\n {2}package\.json: \+\d+ −\d+ líneas\.\n/);
   assert.match(shown.stdout, new RegExp(`Se conserva tu script "${script}"`));
   assert.match(shown.stdout, /AGENTS\.md: tu texto queda igual; el bloque de PEOS va entre sus marcas \(\d+ líneas\)\./);
-  assert.equal(shown.stdout.includes(ADOPTED_SECTION.start), false, 'el bloque completo solo sale con --dry-run');
+  assert.equal(shown.stdout.includes(ADOPTED_SECTION.start), false, 'el bloque completo solo sale con --diff');
   for (const notice of [/workflow project-constructor/, /plantillas de PEOS/, /docs\/engineering\/\./, /Tu \.gitignore excluye archivos de PEOS en \.claude\/:/]) {
     assert.match(shown.stdout, notice);
   }

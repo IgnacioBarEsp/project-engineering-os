@@ -694,7 +694,7 @@ export async function collectDoctorReport({
       cause: parityHealthy
         ? "El plan read-only produjo cero drift y los hashes constructor-owned coinciden."
         : parityError ?? "Falta estado comprobable, el plan detectó drift o un hash administrado no coincide.",
-      remediation: "Ejecuta `npm run project-os:sync:check` para obtener el diff; resuelve fuentes o colisiones y después ejecuta sync explícitamente.",
+      remediation: "Ejecuta `npm run project-os:sync:check` para ver qué archivos cambiaron, y con `-- --diff` su contenido; resuelve fuentes o colisiones y después ejecuta sync explícitamente.",
       evidence: {
         checked: stateHashes.checked,
         mismatches: stateHashes.mismatches,
