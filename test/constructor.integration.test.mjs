@@ -1696,6 +1696,23 @@ test("upgrade renueva las semillas intactas de 1.0.0 que piden lo retirado y rol
   assertSuccessfulConstructor(await runInstalled(target, "opsx-check"), "opsx-check tras rollback");
 });
 
+test("upgrade reanudado también pone al día los comandos de OpenSpec", { timeout: 120_000 }, async () => {
+  const { asksFor, target } = await prepareFormerSeeds("upgrade-former-seeds-resume");
+  const planned = parseJson(await runInstalled(target, "upgrade", ["--check"]), "upgrade --check con semillas de 1.0.0").plan.operations
+    .filter(({ operation }) => !/^(?:noop|preserve)/.test(operation));
+  const contract = ".project-os/openspec-ownership.json";
+  const interrupted = await runInstalled(target, "upgrade", ["--apply", "--inject-failure-after", String(planned.length)]);
+  assert.equal(parseJson(interrupted, "upgrade interrumpido").code, "INJECTED_FAILURE");
+  assert.ok(!(await asksFor()).includes(contract), "el corte llega después de cambiar el contrato");
+  assert.ok((await asksFor()).includes(".claude/commands/opsx/propose.md"));
+
+  const resumed = await runInstalled(target, "upgrade", ["--apply"]);
+  assertSuccessfulConstructor(resumed, "upgrade reanudado con semillas de 1.0.0");
+  assert.equal(parseJson(resumed, "upgrade reanudado con semillas de 1.0.0").transaction.resumed, true);
+  assert.deepEqual(await asksFor(), []);
+  assertSuccessfulConstructor(await runInstalled(target, "opsx-check"), "opsx-check tras reanudar");
+});
+
 test("upgrade no toca una semilla editada y dice al final qué quitarle", { timeout: 120_000 }, async () => {
   const { target } = await prepareFormerSeeds("upgrade-edited-seeds");
   await append(target, "openspec/config.yaml", "# mío\n");
@@ -1703,11 +1720,11 @@ test("upgrade no toca una semilla editada y dice al final qué quitarle", { time
   const edited = await readFile(path.join(target, "openspec/config.yaml"), "utf8");
   const text = (await run(process.execPath, [sourceCli, "upgrade", "--target", target, "--apply"], { cwd: target })).stdout.trim().split("\n").slice(-2);
   assert.equal(await readFile(path.join(target, "openspec/config.yaml"), "utf8"), edited);
-  assert.match(text[0], /^Falta un paso: openspec\/config\.yaml .*línea 20 \(TLDR\.md, brownfield-baseline\.md, readiness metadata\)/);
+  assert.match(text[0], /^Falta un paso: openspec\/config\.yaml .*línea 20 \(TLDR\.md, brownfield-baseline\.md, readiness metadata\); línea 21 \(Do not propose before [^)]*--issue <number>`\)\./);
   assert.match(text[1], /^Falta un paso: .*«npx project-os opsx-adapt --target \.»\.$/);
 
-  // Al quitar esa regla deja de avisar, aunque el resto siga siendo distinto.
-  await writeRelative(target, "openspec/config.yaml", edited.split("\n").filter((line) => !line.includes("TLDR")).join("\n"));
+  // Al quitar esas reglas deja de avisar, aunque el resto siga siendo distinto.
+  await writeRelative(target, "openspec/config.yaml", edited.split("\n").filter((line) => !/TLDR|Do not propose before/.test(line)).join("\n"));
   assert.deepEqual(parseJson(await runInstalled(target, "upgrade", ["--check"]), "upgrade --check").notices, []);
 });
 

@@ -11,7 +11,7 @@ const SEEDS_1_0_0 = {
   [OPSX_CONTRACT_PATH]: '4ba61920e71d959a904eb95e78f999e8207b71a23ee25dc52a88c45709c9e42c',
   'openspec/config.yaml': '8d61b2b0455258aab84e83bca59a73aec7dd359c2ab7803ce264611ea8ff9a26',
 };
-const RETIRED = /TLDR\.md|brownfield-baseline\.md|readiness\.json|readiness metadata/g;
+const RETIRED = /TLDR\.md|brownfield-baseline\.md|readiness\.json|readiness metadata|Do not propose before `npm run sdd:ready:propose -- --issue <number>`/g;
 const ADAPT = '«npx project-os opsx-adapt --target .»';
 
 /** Las semillas intactas, para renovarlas, y qué quitar de las que el proyecto editó. */

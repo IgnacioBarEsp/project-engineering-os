@@ -8,6 +8,11 @@ When `openspec/config.yaml` or `.project-os/openspec-ownership.json` is identica
 - **THEN** no seed or managed block asks for a retired file, `sync --check` and `opsx-check` pass, and rollback restores the previous texts
 - **PRUEBA** `test/constructor.integration.test.mjs` :: upgrade renueva las semillas intactas de 1.0.0 que piden lo retirado y rollback las devuelve
 
+#### Scenario: The upgrade was interrupted (P3)
+- **WHEN** the upgrade stops after replacing the files and is run again
+- **THEN** it SHALL resume and also refresh the managed OpenSpec blocks
+- **PRUEBA** `test/constructor.integration.test.mjs` :: upgrade reanudado también pone al día los comandos de OpenSpec
+
 #### Scenario: A file was edited (P3)
 - **WHEN** the project changed one of them and it still asks for a retired file
 - **THEN** upgrade SHALL leave its bytes unchanged and end with the file, the line and what to remove

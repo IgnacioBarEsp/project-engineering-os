@@ -652,7 +652,8 @@ export async function runUpgrade({
     };
   }
   await assertPlanWritable(prepared.preflight.target, prepared.plan);
-  const opsxContract = await readOpsxContract(prepared.preflight.target);
+  // Al reanudar, el contrato pudo cambiar antes del corte: no sirve para saber si hay que adaptar.
+  const opsxContract = prepared.incompleteTransaction ? '' : await readOpsxContract(prepared.preflight.target);
   const transaction = await executePlan({
     command: 'upgrade',
     injectFailureAfter,
