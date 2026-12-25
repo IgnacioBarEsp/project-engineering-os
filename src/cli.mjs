@@ -53,6 +53,11 @@ import { readTransaction } from './transaction.mjs';
 // Los que planean cambios en los archivos del proyecto: dicen cuáles, y el contenido solo con --diff.
 const PLANNERS = ['bootstrap', 'sync', 'upgrade'];
 
+// Existieron hasta la 1.0.0. Un script viejo puede llamarlos: dice qué usar en vez de «comando desconocido».
+const RETIRED = new Map([
+  ['tracker', 'Crea o conecta el tablero en la página de su servicio. La deuda registrada se sigue enviando a GitHub con `npm run debt:sync`.'],
+]);
+
 const HELP = `project-os ${CONSTRUCTOR_VERSION}
 
 Uso:
@@ -71,7 +76,6 @@ Uso:
   project-os hooks [--target <ruta>]
   project-os rollback --target <ruta> --transaction <id> [--json]
   project-os github-plan [--target <ruta>] [--json]
-  project-os tracker <plan|apply|verify|rollback> [opciones]
   project-os onboarding-plan [--target <ruta>] [--answers <ruta>] [--state <ruta>] [--json]
   project-os tool-catalog list [--target <ruta>] [--json]
   project-os tool-catalog evaluate --candidate <ruta> [--target <ruta>] [--json]
@@ -173,6 +177,9 @@ function parseArguments(argv) {
     }
     if (!argument.startsWith('-') && command === null) {
       command = argument;
+      if (RETIRED.has(command)) {
+        throw new ConstructorError('CLI_COMMAND_RETIRED', `\`${command}\` ya no existe: se retiró en la 1.1.0.`, { remediation: RETIRED.get(command) });
+      }
       continue;
     }
     if (
@@ -546,10 +553,6 @@ export async function runCli(argv = process.argv.slice(2)) {
   let jsonRequested = argv.includes('--json');
   try {
     assertSupportedNode();
-    if (argv[0] === 'tracker') {
-      const { runTrackerCli } = await import('./tracker/cli.mjs');
-      return runTrackerCli(argv.slice(1));
-    }
     if (argv[0] === 'debt') {
       if (argv[1] === '--version' || argv[1] === '-v') {
         write(`${CONSTRUCTOR_VERSION}\n`);
