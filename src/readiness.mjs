@@ -20,7 +20,7 @@ const RUNTIME_BIN = fileURLToPath(new URL('../bin/project-os.mjs', import.meta.u
 const CHANGE_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const GATE_POLICY = '.project-os/gate.json';
 // Puede ser legítimo y lo decide la persona: sin commit detiene el cierre; con commit, avisa.
-const ASKS_PERSON = new Set(['GATE_FORBIDDEN', 'GATE_FORBIDDEN_LOST', 'GATE_REQUEST_CHANGED', 'GATE_REQUEST_DROPPED', 'GATE_SCRIPT_CHANGED', 'GATE_TEST_REDUCED']);
+const ASKS_PERSON = new Set(['GATE_FORBIDDEN_LOST', 'GATE_REQUEST_CHANGED', 'GATE_REQUEST_DROPPED', 'GATE_SCRIPT_CHANGED', 'GATE_SENSITIVE_REDUCED', 'GATE_TEST_REDUCED']);
 const LOCAL_CONTROLS = { sync: ['--check', '--diff'], 'opsx-check': [], doctor: [] };
 
 // Los issues anteriores a la 1.1 llevan un bloque JSON de 16 campos; de ahí salen los datos que no estén en un título.
@@ -267,7 +267,8 @@ function inspectWork(root, folder) {
       from: start ? `${start.slice(0, 7)}, lo que había antes de este cambio` : `${main.name} ${main.commit.slice(0, 7)}`,
       main: main.name,
       pending,
-      sensible: readPolicy(policyAt(start ?? main.tip)).policy.sensible,
+      // En la principal vale la de hoy, y lo que ya era sensible antes: quitarlo en el propio cambio no lo evita.
+      policy: start ? { ...readPolicy(policyAt(main.head)).policy, sensible: [start, main.head].flatMap((commit) => readPolicy(policyAt(commit)).policy.sensible) } : readPolicy(policyAt(main.tip)).policy,
       start,
     };
   } catch {
@@ -333,13 +334,13 @@ function reviewPurposes(root, documents) {
   });
 }
 
-function reviewDesign(design, scope, { files, sensible }) {
+function reviewDesign(design, scope, { files, policy }) {
   const sensitive = files.flatMap(({ file, previous }) => [file, previous ?? file])
-    .find((file) => sensitiveZone(file, sensible) && scope.some((item) => matchesScope(item, file)));
+    .find((file) => sensitiveZone(file, policy) && scope.some((item) => matchesScope(item, file)));
   // La plantilla de OpenSpec solo trae títulos, etiquetas en negrita y comentarios.
   const written = withoutComments(design ?? '').replace(/^#.*$|\*\*[^*\n]*\*\*/gm, '');
   if (!sensitive || hasText(written)) return pass('change.design', sensitive ? 'design.md está.' : 'El cambio no necesita design.md.');
-  return fail('change.design', `${sensitive} tiene que ver con ${sensitiveZone(sensitive, sensible)} y design.md falta o está sin rellenar.`, 'Escribe en design.md qué puede salir mal y cómo se deshace.');
+  return fail('change.design', `${sensitive} tiene que ver con ${sensitiveZone(sensitive, policy)} y design.md falta o está sin rellenar.`, 'Escribe en design.md qué puede salir mal y cómo se deshace.');
 }
 
 /** Un hallazgo de la compuerta como resultado del cierre. */
@@ -404,7 +405,7 @@ async function archiveReport({ change, root, runLocal, runner }) {
 
   // Las pruebas pueden tardar: solo corren si lo demás ya está bien.
   const run = results.every(({ status }) => status !== 'FAIL');
-  const gate = await runGate({ base: work?.start ?? null, changeId: change, run, targetRoot: root });
+  const gate = await runGate({ base: work?.start ?? null, changeId: change, policy: work?.start ? work.policy : null, run, targetRoot: root });
   const findings = [...gate.fallas, ...gate.avisos].map((finding) => reviewFinding(finding, { pending: work?.pending ?? [], root }));
   results.push(...findings);
   if (run && findings.every(({ status }) => status !== 'FAIL')) {
