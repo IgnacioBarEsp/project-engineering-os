@@ -118,7 +118,8 @@ respecto de la guía de 1.0.0, y para reconocerla necesita que quede al menos la
 archivo entero. Puedes borrar de ese archivo el texto original cuando quieras.
 
 También retira los esquemas, los ejemplos y la guía de readiness. `.project-os/readiness-policy.json` se queda,
-pero ya no se lee. Si lo borras, ejecuta después `project-os sync --target .`; sin eso, `sync --check` falla.
+pero ya no se lee. Si lo borras, ejecuta después `node .project-constructor/project-os.mjs sync --target .`;
+sin eso, `sync --check` falla.
 
 `openspec/config.yaml` y `.project-os/openspec-ownership.json` pedían `TLDR.md`, `brownfield-baseline.md` y
 `readiness.json`, que ya no hacen falta. Si no los editaste, `upgrade` los renueva junto con los comandos de
@@ -151,8 +152,8 @@ no ha decidido.
 
 ## Antigravity
 
-No soportado. Google documenta IDE, CLI y SDK, y sus superficies muestran `AGENTS.md`, `SKILL.md` y MCP, lo
-que lo vuelve un candidato real. Entrará a la matriz solo cuando cumpla el mismo contrato que el resto:
+Soporte parcial: lee `AGENTS.md` y recibe el pedido al empezar una conversación, mediante `.agents/hooks.json`. No está
+en la matriz de capacidades. Entrará a la matriz solo cuando cumpla el mismo contrato que el resto:
 renderer con destino declarado, fuente oficial fechada, versión mínima, fixture, fallback y degradación por
 cada una de las seis capacidades. Parecerse a otra superficie no promueve una celda.
 

@@ -15,8 +15,12 @@ estado registrado, sigue el orden estándar y decláralo.
 1. Lee AGENTS.md y clasifica Git root, working tree, conflictos y trabajo activo.
 2. Comprueba Git, npm, la versión exacta de create-project-engineering-os y Node
    `^22.22.0 || ^24.18.0 || ^26.13.0`; recomienda Node 24 LTS.
-3. Ejecuta `npm run project-os:bootstrap`; revisa colisiones y transaction ID.
-4. Ejecuta `npm ci`.
+3. Este repositorio ya tiene PEOS. Instala sus herramientas con `npm ci`; recién adoptado, con `npm install`; con
+   pnpm, yarn o bun, con `npm ci --ignore-scripts --prefix .project-os/toolchain`. En otro que ya tenga archivos
+   propios y no tenga PEOS, guárdalos en un commit con mi permiso, salvo `.env` y claves, que van en `.gitignore`,
+   y ejecuta `npx --yes create-project-engineering-os@<VERSION> bootstrap --adopt --dry-run`; si apruebo el plan, repite
+   sin `--dry-run` y sigue los pasos que imprime. `--adopt` existe desde la 1.1.0.
+4. Ejecuta `npm run project-os:bootstrap`; revisa colisiones y transaction ID.
 5. Genera OPSX solo con:
    `npm run openspec:init`
    y después `npm run project-os:opsx:adapt`.

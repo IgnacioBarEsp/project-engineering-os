@@ -3,9 +3,8 @@
 Empieza con la carpeta que ya tienes, aunque aún esté vacía. Companion te ayuda a preparar el contexto
 y una forma de continuar con tu IA. No necesitas conocer los términos del sistema para dar el primer paso.
 
-**Descarga disponible:** [Companion 0.1.0 para Windows x64](https://github.com/IgnacioBarEsp/project-engineering-os/releases/tag/companion-v0.1.0).
-Las mejoras de navegación y guía descritas como «código actual» aún esperan un instalador nuevo.
-[Estado y versiones](PROJECT_STATUS.md).
+**Descarga Companion para Windows x64** desde la primera fila de [estado y versiones](PROJECT_STATUS.md), que enlaza
+la versión publicada.
 
 ## 1. Instala y abre Companion
 
@@ -33,17 +32,16 @@ Acepta el plan que revisaste. Al terminar, comprueba por separado los archivos p
 leído y las herramientas aplicables. Si falta una etapa, sigue su explicación; una carpeta de configuración
 por sí sola no demuestra que la herramienta esté funcionando.
 
-Si cambias archivos después, vuelve a comprobar. En el código actual, la lista muestra cuándo se hizo la
-última comprobación y qué dejó de coincidir; esa mejora es posterior a la descarga 0.1.0.
+Si cambias archivos después, vuelve a comprobar. La lista muestra cuándo se hizo la última comprobación y qué
+dejó de coincidir.
 
 ## 5. Continúa con tu IA
 
 Revisa las instrucciones o el texto con fuentes antes de copiarlo. Un agente con acceso a archivos y un
 chat web trabajan de forma distinta: abrir la página del chat no adjunta la carpeta.
 
-El código actual detecta destinos de escritorio compatibles y ofrece la apertura según lo que realmente
-admiten. Si no se puede adjuntar la carpeta, lo explica. La [guía técnica del Companion](companion/DESKTOP.md)
-y el [estado de entrega](PROJECT_STATUS.md) distinguen ese código de la release publicada.
+Companion detecta destinos de escritorio compatibles y ofrece la apertura según lo que realmente admiten. Si no se
+puede adjuntar la carpeta, lo explica. La [guía técnica del Companion](companion/DESKTOP.md) tiene el detalle.
 
 ## Si algo no sale como esperabas
 
