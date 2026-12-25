@@ -12,6 +12,8 @@ test('doctor diferencia upstream explícito de consumidor sin ocultar obligacion
   const options={target:root,runner:healthyRunner(),parityChecker:healthyParity,env:{}};
   const consumer=await collectDoctorReport(options);
   assert.equal(consumer.results.find(r=>r.id==='release.identity').status,'FAIL');
+  const [,script]=consumer.results.find(r=>r.id==='harness.parity').remediation.match(/`npm run (\S+)`/);
+  assert.ok(JSON.parse(await readFile(new URL('../blueprint/core/package.json',import.meta.url),'utf8')).scripts[script]);
   const pkg=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
   pkg.name='create-project-engineering-os';await json(root,'package.json',pkg);
   await json(root,'.project-os/repository-governance.json',{repositoryKind:'upstream'});
