@@ -301,9 +301,10 @@ const through = (result) => preload(`const { mkdir, realpath, writeFile } = fs;
   fs.mkdir = wrap(mkdir); fs.writeFile = wrap(writeFile);`);
 const blockedSystem = through("throw Object.assign(new Error('EEXIST'), { code: 'EEXIST' });");
 const openSystem = through('return original(path.join(parent, path.basename(target)), ...rest);');
-const copyInstead = (root, output) => (
-  execFileSync(process.execPath, ['-e', output.match(/`node -e "([^"]+)"`/)[1]], { cwd: root, windowsHide: true })
-);
+const copyInstead = (root, output) => {
+  const [, command] = output.match(/`node -e "([^"]+)"`/) ?? assert.fail(`No imprimió el comando:\n${output}`);
+  execFileSync(process.execPath, ['-e', command], { cwd: root, windowsHide: true });
+};
 async function assertWorksOrRefuses(t, node, refuses) {
   const root = await project(t, linked, link);
   const before = await snapshot(root);
@@ -365,9 +366,11 @@ test('un enlace donde no hay nada que escribir no detiene la orden', TIMEOUT, as
 test('el comando que cambia el enlace por una copia no lo quita si algo no se puede copiar', TIMEOUT, async (t) => {
   const root = await project(t, linked, link);
   await symlink(path.join(root, 'no-existe'), path.join(root, 'mis-skills/rota'), 'junction');
+  // Fuera de Windows, Git ve ese enlace: sin guardarlo, la adopción pide un commit antes de mirar la carpeta.
+  save(root);
   const before = await snapshot(root);
   const { output } = cli(root, ['bootstrap', '--adopt'], blockedSystem);
-  assert.throws(() => copyInstead(root, output));
+  assert.throws(() => copyInstead(root, output), { status: 1 });
   assert.deepEqual(await snapshot(root), before);
   await rm(path.join(root, 'mis-skills/rota'));
   copyInstead(root, output);
