@@ -412,7 +412,7 @@ function activeSurfaces(created, { sharesDocs }) {
 }
 
 export const nextSteps = (install, run, { init = true, adapt = init } = {}) => `Falta: ${[
-  ...(install ? [install] : []),
+  ...[install ?? []].flat(),
   ...(init ? [`${run} openspec:init`] : []),
   ...(adapt ? [`${run} project-os:opsx:adapt`] : []),
   `${run} project-os:check`,

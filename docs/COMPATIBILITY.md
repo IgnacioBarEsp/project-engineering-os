@@ -124,6 +124,22 @@ pero ya no se lee. Si lo borras, ejecuta después `project-os sync --target .`; 
 `readiness.json`, que ya no hacen falta. Si no los editaste, `upgrade` los renueva junto con los comandos de
 OpenSpec de tus agentes. Si los editaste, no los toca: al final dice qué líneas quitar. `rollback` lo devuelve todo.
 
+### Avisos de seguridad al actualizar
+
+OpenSpec 1.6.0 usa `cross-spawn` y `zod`, y las versiones que instalaba PEOS 1.0.0 tienen avisos de seguridad: `npm audit`
+da 1 alto y 2 críticos. Un proyecto nuevo recibe las corregidas, y con `upgrade --apply` el tuyo también. No hay que
+ejecutar `npm audit fix`, y PEOS no consulta ningún servicio de avisos: las versiones vienen dentro del paquete.
+
+- **Con npm**, `upgrade` cambia esas dos entradas en `package-lock.json` y agrega a `package.json` un `overrides` que solo
+  vale dentro de OpenSpec. Lo hace donde estén las herramientas: en la raíz o en su carpeta aparte. Las instala el
+  `npm ci` que pide al final. Si otro paquete instalado, como ESLint, comparte la copia y la acepta, también usa la nueva.
+- **Lo que tú fijaste no cambia.** Si tu `package.json` pide una de las dos, conservas la tuya y OpenSpec recibe su propia
+  copia. Si la nombras en `overrides`, tampoco se toca. En los dos casos la salida dice cuál queda y cómo corregirla.
+- **Con pnpm, yarn o bun** en la raíz, PEOS no edita su configuración. Si OpenSpec tiene instalada una versión con avisos,
+  la salida trae las líneas que faltan y el archivo donde van. Si ya tienes ese bloque, suma solo las líneas de dentro.
+
+`rollback` devuelve los dos archivos. Después, el comando que imprime reinstala lo de antes, con sus avisos.
+
 La skill se instala **dos veces, no cinco**: `.claude/skills/project-os/SKILL.md` para Claude Code y
 `.agents/skills/project-os/SKILL.md` para Codex, Cursor, Copilot y OpenCode, que documentan esa ubicación
 compartida. Instalar una copia por proveedor duplicaría el mismo contenido en agentes que leen varias rutas.

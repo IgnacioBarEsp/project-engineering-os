@@ -481,6 +481,9 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
     lines.push(`Transacción: ${transactionId}`);
     if (plans) lines.push(undoHint(transactionId, targetRoot), REVIEW);
   }
+  if (result.secured?.length > 0 && result.status !== 'IN_SYNC') {
+    lines.push(`Por seguridad, OpenSpec pasa a usar ${result.secured.map(({ found, name, version }) => `${name} ${version} (antes ${found})`).join(' y ')}.`);
+  }
   const kept = targets('adopt');
   if (kept.length > 0) lines.push(`Se conserva lo tuyo, sin cambios: ${kept.join(', ')}. Si alguno es de hooks, \`${CLI} hooks\` le suma lo de PEOS.`);
   if (result.pullRequest) lines.push(`Falta: revisar y fusionar ${result.pullRequest.url}`);
