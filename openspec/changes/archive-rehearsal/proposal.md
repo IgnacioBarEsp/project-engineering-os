@@ -12,7 +12,7 @@ Refs [#260](https://github.com/IgnacioBarEsp/project-engineering-os/issues/260),
 
 ## Alcance
 
-- `src/readiness.mjs`, `test/readiness.test.mjs`
+- `src/readiness.mjs`, `src/gate.mjs`, `test/readiness.test.mjs`
 - `blueprint/core/docs/engineering/SDD_WORKFLOW.md`, `blueprint/core/openspec/config.yaml`, `docs/CLI_GUIDE.md`, `CHANGELOG.md`
 
 ## What Changes
@@ -20,7 +20,8 @@ Refs [#260](https://github.com/IgnacioBarEsp/project-engineering-os/issues/260),
 - Al cerrar, después de `validate --strict`, el OpenSpec fijado calcula el archivo sin escribirlo. Si lo rechaza, el cierre falla antes de correr las pruebas.
 - Cuando la causa es un título cambiado, dice qué hacer.
 - La regla que lee el agente (`openspec/config.yaml` sembrado) pide el pedido solo en los escenarios nuevos.
-- Si la causa puede ser que alguien ya sincronizó las specs, avisa y no falla.
+- Si este trabajo ya cambió todas las specs publicadas que toca el cambio, el rechazo es un aviso: puede que ya estén sincronizadas.
+- Un requisito retirado que nombra su pedido, como pide la guía, ya no hace fallar el cierre por no tener WHEN ni THEN. El consejo nuevo lleva justo ahí.
 
 ## Qué no
 

@@ -279,7 +279,7 @@ function reviewTasks(tasks) {
 
 // OpenSpec estricto exige SHALL y un escenario, pero acepta el escenario vacío.
 function reviewScenarios(documents) {
-  const incomplete = readScenarios(documents).filter(({ body }) => !body.includes('**WHEN**') || !body.includes('**THEN**'))
+  const incomplete = readScenarios(documents).filter(({ body, retired }) => !retired && !(body.includes('**WHEN**') && body.includes('**THEN**')))
     .map(({ title }) => `«${title}»`);
   return incomplete.length > 0
     ? fail('change.scenarios', `Sin WHEN o THEN: ${incomplete.join(', ')}.`, 'Escribe qué pasa y qué se espera.')
@@ -290,7 +290,7 @@ function reviewScenarios(documents) {
 const REHEARSAL = `const { applySpecs } = await import(process.argv[1]);
 await applySpecs(process.cwd(), process.argv[2], { dryRun: true, silent: true }).catch(({ message }) => { console.error(message); process.exitCode = 1; });`;
 
-async function reviewOpenSpec(change, { root, runner }) {
+async function reviewOpenSpec(change, { documents, root, runner, work }) {
   let binary;
   try {
     binary = resolvePinnedOpenSpec(root);
@@ -303,13 +303,14 @@ async function reviewOpenSpec(change, { root, runner }) {
   const archive = await runner(process.execPath, ['--input-type=module', '-e', REHEARSAL, specs, change], { cwd: root });
   if (archive.status === 0) return pass('change.openspec', 'OpenSpec estricto acepta el cambio y podrá archivarlo.');
   const salida = lastLines(archive);
-  // Lo mismo pasa si alguien ya llevó las specs del cambio a openspec/specs.
-  if (/(?:ADDED|REMOVED|RENAMED) failed/.test(salida.join('\n'))) {
-    return warn('change.synced', `OpenSpec no podrá archivar el cambio tal como está: ${salida.join(' ')}`, 'Si ya sincronizaste sus specs, archiva con --skip-specs. Si no, corrige lo que indica.');
+  // Si este trabajo ya llevó todas sus specs a openspec/specs, el rechazo es normal: no queda nada que aplicar.
+  const published = documents.flatMap(({ file }) => file.match(/\/specs\/[^/]+\/spec\.md$/)?.map((end) => `openspec${end}`) ?? []);
+  if (published.every((spec) => work?.files.some(({ file }) => file === spec))) {
+    return warn('change.synced', `OpenSpec no podrá archivar el cambio tal como está: ${salida.join(' ')}`, 'Cambiaste sus specs publicadas. Si ya dicen lo mismo que el cambio, archiva con --skip-specs. Si no, corrige lo que indica.');
   }
   return fail('change.openspec', 'OpenSpec no podrá archivar el cambio.', /not present in the modified block/.test(salida.join('\n'))
     ? 'Copia esos escenarios con el mismo título que en openspec/specs, sin (P1), y pon el pedido en un escenario nuevo. Si alguno ya no vale, quita el requisito en «## REMOVED Requirements» y agrega otro con otro nombre.'
-    : 'Corrige lo que indica y repite.', { salida });
+    : 'Corrige lo que indica y repite. Si sincronizaste solo una parte de sus specs, termina de sincronizarlas.', { salida });
 }
 
 function reviewDesign(design, scope, { files, sensible }) {
@@ -355,7 +356,7 @@ async function archiveReport({ change, root, runLocal, runner }) {
   const documents = readDocuments(root, folder);
   const work = inspectWork(root, folder);
   const results = [
-    reviewTasks(readText(root, `${folder}/tasks.md`)), reviewScenarios(documents), await reviewOpenSpec(change, { root, runner }),
+    reviewTasks(readText(root, `${folder}/tasks.md`)), reviewScenarios(documents), await reviewOpenSpec(change, { documents, root, runner, work }),
     ...reviewSecrets('change.secrets', documents),
   ];
   if (work) {

@@ -490,14 +490,28 @@ test('no aprueba lo que OpenSpec no puede archivar, y dice cómo arreglarlo', as
   assert.match(readFileSync(path.join(web.root, 'openspec/specs/cart/spec.md'), 'utf8'), /Two products\n[\s\S]*Two equal products \(P1\)/);
 });
 
-test('unas specs ya sincronizadas dan un aviso y no impiden cerrar', async () => {
-  const web = finished();
-  web.write('openspec/specs/cart/spec.md', PUBLISHED);
-  const synced = await web.close();
-  assert.deepEqual(failures(synced), []);
-  assert.match(find(synced, 'change.synced').cause, /already exists/);
-  assert.match(find(synced, 'change.synced').remediation, /--skip-specs/);
-  assert.match(find(synced, 'gate.closure').cause, /corrió test/);
+test('solo perdona el rechazo de OpenSpec si este trabajo ya sincronizó todas sus specs', async () => {
+  const web = finished({ 'openspec/specs/cart/spec.md': PUBLISHED });
+  const repeated = await web.close();
+  expectFail(repeated, 'change.openspec');
+  assert.match(find(repeated, 'change.openspec').evidence.salida.join('\n'), /already exists/);
+  web.write(`${CHANGE}/specs/cart/spec.md`, '## REMOVED Requirements\n\n### Requirement: Totall\n**Reason**: P1\n**Migration**: nada\n');
+  expectFail(await web.close(), 'change.openspec');
+
+  const synced = finished();
+  synced.write('openspec/specs/cart/spec.md', PUBLISHED.replace('Two products', 'Two products (P1)'));
+  const whole = await synced.close();
+  assert.deepEqual(failures(whole), []);
+  assert.match(find(whole, 'change.synced').remediation, /--skip-specs/);
+  assert.match(find(whole, 'gate.closure').cause, /corrió test/);
+  synced.write(`${CHANGE}/specs/zeta/spec.md`, SPEC);
+  expectFail(await synced.close(), 'change.openspec');
+});
+
+test('retirar un requisito que nombra el pedido no pide un escenario', async () => {
+  const web = finished({ 'openspec/specs/cart/spec.md': PUBLISHED });
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('Requirement: Total', 'Requirement: Cart total').replace(' (P1)', '').replace('## ADDED', '## REMOVED Requirements\n\n### Requirement: Total\n**Reason**: P1\n**Migration**: el total del carrito\n\n## ADDED'));
+  assert.deepEqual(failures(await web.close()), []);
 });
 
 test('un cambio de solo documentos se cierra y lo que mira una persona queda a la vista', async () => {
