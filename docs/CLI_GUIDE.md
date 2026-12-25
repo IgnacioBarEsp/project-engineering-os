@@ -194,8 +194,8 @@ Si en tu copia falta `node` o PEOS no está instalado, el commit pasa con un avi
 
 La CI sembrada, `.github/workflows/project-os-gate.yml`, corre `gate --run` en todo PR y en cada push a la rama
 principal. Con `--cierre`, que exige terminar, solo en un PR listo para revisar. Un push forzado no tiene con qué
-compararse: avisa y no se revisa. Instala con `npm ci` si hay `package-lock.json` y, si PEOS tiene sus herramientas en otra
-carpeta, también ahí. Si usas pnpm, yarn o bun, agrega el paso que instala tus dependencias. El archivo es tuyo: suma
+compararse: avisa y no se revisa. Instala con npm, pnpm o yarn, según tu lock, y también donde PEOS tenga sus
+herramientas. Si usas bun, agrega los pasos que lo preparan e instalan tus dependencias. El archivo es tuyo: suma
 también los servicios o variables que necesiten tus pruebas. Para que un fallo impida fusionar, marca «Compuerta» como
 check obligatorio en la protección de la rama; eso solo lo puedes hacer tú en GitHub.
 

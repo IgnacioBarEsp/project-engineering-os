@@ -9,6 +9,7 @@ import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { runBootstrapOrSync } from '../src/commands.mjs';
+import { stableStringify } from '../src/json.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const workspace = mkdtempSync(path.join(tmpdir(), 'project-os-hooks-'));
@@ -308,6 +309,17 @@ test('hooks suma el inicio de sesión a un archivo propio sin perder nada', () =
   assert.equal(repo.read('.claude/settings.json'), text, 'repetirlo no lo agrega dos veces');
 });
 
+test('los hooks se siembran y se escriben en el orden de claves con que PEOS reconoce lo suyo', () => {
+  const repo = project();
+  for (const [file, source] of [['.claude/settings.json', 'claude/settings.json'], ['.codex/hooks.json', 'claude/settings.json'], ['.agents/hooks.json', 'antigravity/hooks.json']]) {
+    const text = readFileSync(path.join(packageRoot, 'blueprint/core/harness', source), 'utf8');
+    assert.equal(text, stableStringify(JSON.parse(text)), source);
+    repo.write(file, '{}\n');
+    repo.hooks();
+    assert.equal(repo.read(file), text, file);
+  }
+});
+
 test('un archivo gestionado e intacto se completa con sync, no a mano', () => {
   const repo = project();
   repo.write('.claude/settings.json', '{}\n');
@@ -388,10 +400,10 @@ test('el paso de la CI frena un PR a medias y deja pasar su borrador', () => {
   assert.match(forced.stdout, /^::warning title=Compuerta::.*no se revisó/);
 });
 
-test('la CI instala en la raíz solo si hay package-lock.json y además donde estén las herramientas', () => {
+test('la CI instala con el gestor que diga el lock y además donde estén las herramientas', () => {
   const repo = project({ installed: false });
-  // Un `npm` que solo cuenta con qué lo llamaron.
-  const fake = `npm() { echo "npm $*"; }\n`;
+  // Unos gestores que solo cuentan con qué los llamaron.
+  const fake = ['npm', 'corepack', 'pnpm', 'yarn'].map((name) => `${name}() { echo "${name} $*"; }\n`).join('');
   const install = () => {
     const result = spawnSync(SHELL, ['-e', '-c', fake + steps(repo.read(WORKFLOW)).Instalar], { cwd: repo.root, encoding: 'utf8', env });
     assert.equal(result.status, 0, result.stderr);
@@ -399,9 +411,13 @@ test('la CI instala en la raíz solo si hay package-lock.json y además donde es
   };
   rmSync(path.join(repo.root, 'package-lock.json'), { force: true });
   assert.equal(install(), '');
+  repo.write('yarn.lock', '');
+  assert.equal(install(), 'corepack enable\nyarn install\n');
+  repo.write('pnpm-lock.yaml', '');
+  assert.equal(install(), 'corepack enable\npnpm install --frozen-lockfile\n');
   repo.write('package-lock.json', '{}\n');
   assert.equal(install(), 'npm ci\n');
   repo.write('.project-constructor/config.json', JSON.stringify({ ...repo.json('.project-constructor/config.json'), toolchainRoot: '.project-os/toolchain' }));
-  rmSync(path.join(repo.root, 'package-lock.json'));
+  for (const lock of ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock']) rmSync(path.join(repo.root, lock));
   assert.equal(install(), 'npm ci --ignore-scripts --prefix .project-os/toolchain\n');
 });

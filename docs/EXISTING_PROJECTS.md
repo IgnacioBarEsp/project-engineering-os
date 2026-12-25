@@ -28,8 +28,10 @@ completo sin escribir nada, agrega `--dry-run`.
 Escribe fuera del bloque marcado: lo de dentro se regenera. Las reglas propias también pueden ir en
 `.project-os/instructions.md`.
 
-**En GitHub empiezan a actuar tres cosas:**
+**En GitHub empiezan a actuar cuatro cosas:**
 
+- El workflow `Compuerta` corre tus pruebas y tu build en cada PR y en cada push a la rama principal. Con bun, agrégale
+  los pasos que lo preparan.
 - El workflow `project-constructor` corre en los PR que toquen archivos de PEOS o `package.json`. Con pnpm,
   yarn o bun no se agrega.
 - Los issues y PR nuevos usan las plantillas de PEOS, y GitHub deja de ofrecer issues en blanco.
@@ -45,7 +47,8 @@ npm run project-os:check
 ```
 
 `npm install` actualiza tu lock; desde ahí `npm ci` funciona. Revisa con `git status` y `git diff`, y guarda
-todo con un commit. Si PEOS avisa que tu `.gitignore` excluye alguna de sus carpetas, quita esa regla: sin
+todo con un commit. Para que cada commit pase por la compuerta y tu agente reciba el pedido al empezar, ejecuta una
+vez por clon `node .project-constructor/project-os.mjs hooks`. Si PEOS avisa que tu `.gitignore` excluye alguna de sus carpetas, quita esa regla: sin
 esos archivos, otra copia del proyecto falla.
 
 ## Con pnpm, yarn o bun
@@ -68,8 +71,9 @@ No hace falta cambiar `pnpm-workspace.yaml`. Si Yarn usa Plug'n'Play (hay un `.p
 pnpIgnorePatterns: ["./.project-os/**"]
 ```
 
-Todavía hay dos límites, porque PEOS espera `package-lock.json` en la raíz: `project-os upgrade` falla y el
-workflow `project-constructor` no se agrega. Con bun solo se probó la detección.
+Todavía hay tres límites. PEOS espera `package-lock.json` en la raíz: `project-os upgrade` falla y el workflow
+`project-constructor` no se agrega. La compuerta corre tus comandos con `npm run`, y con Plug'n'Play no los encuentra.
+Con bun solo se probó la detección.
 
 Si agregaste PEOS antes sin esa carpeta, prepárala según [herramientas separadas](ISOLATED_TOOLCHAIN.md).
 

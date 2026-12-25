@@ -14,7 +14,7 @@
 ## Límites
 
 - Quien usa `--no-verify` o edita el workflow se salta ese control. La compuerta avisa si el workflow o el pre-commit cambian.
-- El primer push de una rama principal y un push forzado no se revisan: no tienen con qué compararse. Con pnpm, yarn o bun, la persona agrega al workflow el paso que instala sus dependencias. El texto llega al agente; que lo cumpla lo miden el commit y la CI.
+- El primer push de una rama principal y un push forzado no se revisan: no tienen con qué compararse. Con bun, la persona agrega al workflow los pasos que lo preparan. El texto llega al agente; que lo cumpla lo miden el commit y la CI.
 
 ## Rollback
 
