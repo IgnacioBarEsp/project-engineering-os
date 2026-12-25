@@ -8,6 +8,7 @@ Refs [#236](https://github.com/IgnacioBarEsp/project-engineering-os/issues/236),
 
 - P1: «14 de 14 en Windows y Linux», con la prueba en el repositorio y en la CI, contra el paquete empaquetado
 - P2: «`upgrade` de 1.0.0 a 1.1.0 en un proyecto con cambios propios»
+- P3: «`upgrade --check` no da `DRIFT` solo por haber ejecutado `npm install`» (descartado: pasa a #263, que ya arregla esa orden)
 
 ## Alcance
 
@@ -29,7 +30,7 @@ Refs [#236](https://github.com/IgnacioBarEsp/project-engineering-os/issues/236),
 
 ## Qué no
 
-- «`upgrade --check` no da `DRIFT` solo por haber ejecutado `npm install`»: ese arreglo es de #263. Cuando entre, el punto 3a suma esa orden.
+- Arreglar `upgrade --check` tras `npm install` (P3): es de #263. Cuando entre, el punto 3a suma esa orden.
 - La comparación con agentes en frío y el proyecto web real, que también pide #236.
 - Subir la versión o publicar en npm.
 - La app Companion.
