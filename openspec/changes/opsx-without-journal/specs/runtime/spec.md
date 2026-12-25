@@ -7,6 +7,7 @@ backups. With an unreadable journal, both SHALL name the folder to move and the 
 #### Scenario: The process dies before the journal is saved
 - **WHEN** `opsx-adapt` runs again
 - **THEN** it completes and `opsx-check` passes
+- **AND** an incomplete transaction next to that folder is still recovered
 
 #### Scenario: The journal is unreadable
 - **WHEN** `opsx-adapt` runs

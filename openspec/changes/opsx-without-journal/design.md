@@ -4,6 +4,8 @@
 
 **Mover la carpeta y repetir basta.** `opsx-adapt` calcula sus cambios sobre lo que haya en disco y cada archivo se escribe entero. Tras un corte a mitad, el resultado es el mismo que sin corte.
 
+**Una sola regla.** `opsx-adapt` y `opsx-check` leen el journal con la misma función. El consejo no promete las copias: se llaman por hash y sin journal no se sabe de qué archivo son.
+
 ## Rollback
 
 Revertir el commit. Vuelve el bloqueo; no hay datos que migrar.

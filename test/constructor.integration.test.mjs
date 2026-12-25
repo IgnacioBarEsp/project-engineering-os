@@ -1610,9 +1610,17 @@ test("opsx-adapt sigue tras un corte real anterior al journal, aunque ya hubiera
 
   const pending = parseJson(await runInstalled(target, "opsx-check"), "opsx-check tras el corte");
   assert.equal(pending.checks.find((item) => item.id === "opsx.transactions").status, "PASS");
+
+  // Una transacción incompleta real, entre carpetas sin journal más antiguas y más nuevas, no queda oculta.
+  await cutOpsxAdapt(target, "journal.json", 2);
+  const [incomplete] = (await readdir(transactionRoot)).filter((folder) => !folders.includes(folder));
+  await mkdir(path.join(transactionRoot, "9999999999999-vacia"));
+  assert.equal(await transactionAdvice(target), "Ejecute `npm run project-os:opsx:adapt`.");
   const retry = await runInstalled(target, "opsx-adapt");
   assertSuccessfulConstructor(retry, "opsx-adapt tras el corte");
-  assert.equal(parseJson(retry, "opsx-adapt tras el corte").status, "APPLIED");
+  const retried = parseJson(retry, "opsx-adapt tras el corte");
+  assert.equal(retried.status, "APPLIED");
+  assert.deepEqual(retried.recoveredTransactions, [incomplete]);
   assertSuccessfulConstructor(await runInstalled(target, "opsx-check"), "opsx-check tras repetir");
   assert.deepEqual((await readdir(transactionRoot)).filter((folder) => folders.includes(folder)), folders);
 });
@@ -1628,7 +1636,8 @@ test("seguir el consejo ante un journal OPSX ilegible deja opsx-check en PASS", 
   let remediation;
   for (const broken of [
     '{"id":"',
-    JSON.stringify({ command: "opsx-adapt", id: transactionId, schemaVersion: "1.0.0", status: "applying" }),
+    "null",
+    JSON.stringify({ command: "opsx-adapt", id: transactionId, schemaVersion: "1.0.0", status: "completed" }),
   ]) {
     await writeRelative(target, `${relativeRoot}/${transactionId}/journal.json`, broken);
     const stopped = await runInstalled(target, "opsx-adapt");

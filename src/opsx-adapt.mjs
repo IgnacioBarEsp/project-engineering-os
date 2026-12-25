@@ -16,17 +16,16 @@ import {
 import { preflightTarget } from './preflight.mjs';
 import { atomicWrite } from './transaction.mjs';
 import {
-  brokenOpsxJournalAdvice,
+  ACTIVE_STATUSES,
   checkLocalOpenSpec,
   desiredBlockText,
   findOpsxGeneratedFiles,
   loadOpsxContract,
+  readOpsxJournal,
   rewriteBareOpenSpecCommands,
 } from './opsx-check.mjs';
 
 const TRANSACTION_ROOT = OPSX_TRANSACTIONS_RELATIVE_PATH;
-const ACTIVE_STATUSES = new Set(['applying', 'failed', 'rolling-back']);
-const TERMINAL_STATUSES = new Set(['completed', 'rolled-back']);
 
 function transactionRelative(transactionId, suffix) {
   return `${TRANSACTION_ROOT}/${transactionId}/${suffix}`;
@@ -194,43 +193,6 @@ async function writeJournal(targetRoot, journal) {
   );
 }
 
-async function readJournal(targetRoot, transactionId) {
-  const relative = transactionRelative(transactionId, 'journal.json');
-  let journal;
-  try {
-    journal = JSON.parse(await readFile(resolveInside(targetRoot, relative), 'utf8'));
-  } catch (error) {
-    // Sin journal no cambió ningún archivo: antes de guardarlo solo se escriben copias en backups.
-    if (error?.code === 'ENOENT') return null;
-    throw new ConstructorError(
-      'OPSX_TRANSACTION_CORRUPT',
-      `No se puede leer ${relative}.`,
-      {
-        cause: error,
-        details: [error.message],
-        remediation: brokenOpsxJournalAdvice([relative]),
-      },
-    );
-  }
-  if (
-    journal?.schemaVersion !== '1.0.0'
-    || journal.id !== transactionId
-    || journal.command !== 'opsx-adapt'
-    || !Array.isArray(journal.operations)
-    || (
-      !ACTIVE_STATUSES.has(journal.status)
-      && !TERMINAL_STATUSES.has(journal.status)
-    )
-  ) {
-    throw new ConstructorError(
-      'OPSX_TRANSACTION_CORRUPT',
-      `${relative} no cumple el contrato de journal OPSX.`,
-      { remediation: brokenOpsxJournalAdvice([relative]) },
-    );
-  }
-  return journal;
-}
-
 async function rollbackJournal(targetRoot, journal) {
   const restore = [];
   for (const operation of [...journal.operations].reverse()) {
@@ -287,7 +249,7 @@ async function recoverIncompleteTransactions(targetRoot) {
   for (const entry of entries
     .filter((candidate) => candidate.isDirectory())
     .sort((left, right) => right.name.localeCompare(left.name))) {
-    const journal = await readJournal(targetRoot, entry.name);
+    const journal = await readOpsxJournal(targetRoot, entry.name);
     if (ACTIVE_STATUSES.has(journal?.status)) {
       await rollbackJournal(targetRoot, journal);
       recovered.push(journal.id);

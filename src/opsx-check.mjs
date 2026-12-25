@@ -30,10 +30,44 @@ const ADAPT_RECOVERY = 'Ejecute `npm run project-os:opsx:adapt`.';
 const LOCAL_OPEN_SPEC = 'node ./.project-constructor/openspec.mjs';
 const REQUIRED_WORKFLOWS = Object.freeze(['apply', 'archive', 'propose']);
 
-// Apartar la carpeta basta: opsx-adapt recalcula sus cambios sobre los archivos que encuentre.
-export function brokenOpsxJournalAdvice(journals) {
-  const folders = journals.map((journal) => journal.replace('/journal.json', '')).join(', ');
-  return `Mueva ${folders} fuera de ${OPSX_TRANSACTIONS_RELATIVE_PATH} y ejecute \`npm run project-os:opsx:adapt\`. Si necesita los archivos anteriores, hay copias en su carpeta backups.`;
+export const ACTIVE_STATUSES = new Set(['applying', 'failed', 'rolling-back']);
+const TERMINAL_STATUSES = new Set(['completed', 'rolled-back']);
+
+// opsx-adapt y opsx-check leen el journal con esta misma función. Devuelve null si no existe: antes de guardarlo
+// solo se escriben copias, así que esa transacción no cambió ningún archivo del proyecto.
+export async function readOpsxJournal(targetRoot, transactionId) {
+  const folder = `${OPSX_TRANSACTIONS_RELATIVE_PATH}/${transactionId}`;
+  const relative = `${folder}/journal.json`;
+  // Mover la carpeta basta: opsx-adapt recalcula sus cambios sobre los archivos que encuentre.
+  const remediation = `Mueva ${folder} fuera de ${OPSX_TRANSACTIONS_RELATIVE_PATH} y ejecute \`npm run project-os:opsx:adapt\`.`;
+  let journal;
+  try {
+    journal = JSON.parse(await readFile(resolveInside(targetRoot, relative), 'utf8'));
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw new ConstructorError('OPSX_TRANSACTION_CORRUPT', `No se puede leer ${relative}.`, {
+      cause: error,
+      details: [error.message],
+      remediation,
+    });
+  }
+  if (
+    journal?.schemaVersion !== '1.0.0'
+    || journal.id !== transactionId
+    || journal.command !== 'opsx-adapt'
+    || !Array.isArray(journal.operations)
+    || (
+      !ACTIVE_STATUSES.has(journal.status)
+      && !TERMINAL_STATUSES.has(journal.status)
+    )
+  ) {
+    throw new ConstructorError(
+      'OPSX_TRANSACTION_CORRUPT',
+      `${relative} no cumple el contrato de journal OPSX.`,
+      { remediation },
+    );
+  }
+  return journal;
 }
 
 function check(id, status, summary, cause, remediation = null, evidence = {}) {
@@ -381,28 +415,16 @@ async function checkOpsxTransactions(targetRoot) {
 
   const incomplete = [];
   const corrupt = [];
+  let remediation;
   for (const entry of entries
     .filter((candidate) => candidate.isDirectory())
     .sort((left, right) => left.name.localeCompare(right.name))) {
-    const relative = `${relativeRoot}/${entry.name}/journal.json`;
-    const journal = await readJsonFile(
-      resolveInside(targetRoot, relative),
-      { label: relative, optional: true },
-    ).catch(() => false);
-    // Sin journal no cambió ningún archivo: antes de guardarlo solo se escriben copias en backups.
-    if (journal === null) continue;
-    if (
-      !journal
-      || journal.schemaVersion !== '1.0.0'
-      || journal.id !== entry.name
-      || journal.command !== 'opsx-adapt'
-      || !Array.isArray(journal.operations)
-    ) {
-      corrupt.push(relative);
-    } else if (['applying', 'failed', 'rolling-back'].includes(journal.status)) {
-      incomplete.push(journal.id);
-    } else if (!['completed', 'rolled-back'].includes(journal.status)) {
-      corrupt.push(relative);
+    try {
+      const journal = await readOpsxJournal(targetRoot, entry.name);
+      if (ACTIVE_STATUSES.has(journal?.status)) incomplete.push(journal.id);
+    } catch (error) {
+      corrupt.push(`${relativeRoot}/${entry.name}/journal.json`);
+      remediation ??= error.remediation;
     }
   }
   return incomplete.length === 0 && corrupt.length === 0
@@ -419,7 +441,7 @@ async function checkOpsxTransactions(targetRoot) {
       'FAIL',
       'Hay transacciones OPSX incompletas o corruptas.',
       [...incomplete, ...corrupt].join(', '),
-      corrupt.length > 0 ? brokenOpsxJournalAdvice(corrupt) : ADAPT_RECOVERY,
+      remediation ?? ADAPT_RECOVERY,
       { corrupt, incomplete },
     );
 }

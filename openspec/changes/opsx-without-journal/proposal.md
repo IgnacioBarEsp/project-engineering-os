@@ -16,10 +16,6 @@ Refs [#251](https://github.com/IgnacioBarEsp/project-engineering-os/issues/251),
 
 ## Capabilities
 
-### New Capabilities
-
-Ninguna.
-
 ### Modified Capabilities
 
 - `runtime`: qué pasa después de un corte de `opsx-adapt`.
