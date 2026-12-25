@@ -142,7 +142,7 @@ function readLast(root, commits, limit) {
     const left = section(blocks, 'no').map((block) => ({ ...block, titles: [title, ...block.titles] }));
     return {
       file: `${folder}/${last}/proposal.md`,
-      texto: [...(request.length > 0 ? request : [say('No dice qué se pidió.')]), ...left].map((block, rank) => ({ ...block, rank })),
+      texto: [...(request.length > 0 ? request : [say('No dice qué se pidió.')]), ...left],
     };
   } catch {
     return { texto: [] }; // Nada archivado, o no se puede leer: no impide seguir.

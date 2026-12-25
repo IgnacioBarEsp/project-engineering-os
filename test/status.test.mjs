@@ -533,7 +533,8 @@ test('contesta qué se terminó y qué no se hará, con un cambio abierto o sin 
   archived(repo, '2026-01-25-telefono', form, 2000);
   archived(repo, '2026-01-25-vista', '## Pedido\n- P1: «de antes»\n', 1000);
   repo.write('openspec/changes/archive/2026-01-26-vacio/notas.md', 'x\n');
-  repo.write('openspec/changes/archive/otra/proposal.md', '## Pedido\n- P1: «sin fecha»\n');
+  // Ni una carpeta sin fecha, aunque JavaScript la entienda como tal, ni un nombre que no puede ser de un cambio.
+  for (const name of ['otra', 'march-2026-otra', '2026-01-28-Otra Cosa']) archived(repo, name, '## Pedido\n- P1: «ajeno»\n');
   const last = 'Lo último terminado (openspec/changes/archive/2026-01-25-telefono/proposal.md):\n- P1: «que pida teléfono»\nQué no se hizo:\n- No se comprueba si es de verdad:\n  - ni con un SMS\n';
   assert.equal(repo.status(), `No hay ningún cambio abierto.\n${last}`);
 
