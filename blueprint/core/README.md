@@ -28,6 +28,9 @@ npm ci
 npm run project-os:sync:check
 npm run project-os:doctor
 npm run debt:check
+node .project-constructor/project-os.mjs hooks
 ```
+
+The last command is needed once per clone. From then on every commit is checked for code nobody asked for.
 
 The doctor diagnoses. It never installs, repairs, authenticates, updates, reindexes, or starts services.

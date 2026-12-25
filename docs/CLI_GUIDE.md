@@ -21,6 +21,9 @@ npm run project-os:check
 npm run project-os:doctor
 ```
 
+Desde la 1.1.0, ejecuta además `node .project-constructor/project-os.mjs hooks` una vez por clon para que cada commit se
+revise: consulta [estado y hooks](#estado-y-hooks).
+
 El bootstrap prepara el método de ingeniería; la elección de producto y tecnología viene después.
 Los wrappers `openspec:*` usan telemetría apagada por defecto, salvo una elección explícita mediante
 `OPENSPEC_TELEMETRY`. No cambian tu configuración global. Una invocación directa de OpenSpec tiene el
@@ -64,6 +67,7 @@ project-os freshness --target . --json
 project-os onboarding-plan --target . --json
 project-os readiness-check --phase propose --change mi-change --target .
 project-os readiness-check --phase archive --change mi-change --target .
+project-os status --target .
 project-os gate --target .
 project-os debt check --root .
 project-os upgrade --target . --check
@@ -126,7 +130,7 @@ cambio de configuración invalida el recibo aunque su fecha siga vigente.
 
 `project-os gate` compara tu trabajo con la rama principal. Falla si el código que ningún cambio de
 `openspec/changes` cubre pasa de 80 líneas cambiadas, o si está en un archivo sensible. La documentación, las
-pruebas y las imágenes no cuentan. No escribe nada y nadie la ejecuta por ti.
+pruebas y las imágenes no cuentan. No escribe nada. La ejecutan el pre-commit, si lo activas, y la CI.
 
 | Opción | Qué hace |
 | --- | --- |
@@ -174,6 +178,63 @@ PEOS está en una subcarpeta de uno mayor, no ve sus cambios y lo avisa.
 o código que hace otra cosa. Si un pedido se marca como descartado o una prueba como manual, en el commit y en
 la CI solo avisa. Por eso no reemplaza la revisión.
 
+## Estado y hooks
+
+`project-os status` dice en 2 KB como máximo qué cambio está en vuelo, qué se pidió, qué falta y qué se decidió o
+rechazó. Siempre sale con `0`.
+
+- **`## Pedido`, `## Alcance` y `DECISIONES.md` salen como están escritos**, con sus sublistas, títulos y código. Solo se
+  quitan los comentarios `<!-- -->` y los caracteres que no se ven.
+- **Si no cabe**, acorta los pedidos largos y después deja fuera bloques enteros, nunca media sublista. Dice cuánto falta y
+  qué archivo leer. Las reglas de `DECISIONES.md` son lo último que cede: solo si pasan de 700 letras pierden antes las
+  más viejas de cada lista.
+- **«Falta»** junta lo que pide la compuerta, lo que solo puede mirar una persona y las tareas sin marcar de `tasks.md`.
+
+Termina con una línea `/goal` que puedes pegar para que tu agente repita. Para cuando la compuerta sale con `0`, y te
+nombra lo que tienes que mirar, o con `3`, y te muestra qué tienes que decidir, con el antes y el después. Con `1` corrige y
+sigue; con `2` se detiene y dice por qué. Si trabajas directo en la rama principal, esa línea solo cuenta lo que ya tiene
+commit.
+
+En tu proyecto, corre cualquier comando de esta guía con `node .project-constructor/project-os.mjs <comando>`: encuentra
+PEOS también si sus herramientas están en otra carpeta.
+
+El agente recibe solo ese texto, sin la línea `/goal`, si admite un hook de inicio de sesión:
+
+| Agente | Archivo sembrado | Cuándo llega | Límite del agente | Fuente |
+| --- | --- | --- | --- | --- |
+| Claude Code | `.claude/settings.json` | Al empezar, reanudar, limpiar y compactar | 10 000 caracteres | [hooks](https://code.claude.com/docs/en/hooks) |
+| Codex | `.codex/hooks.json` | Al empezar, reanudar, limpiar y compactar. Apruébalo una vez con `/hooks` | Unos 2500 tokens | [hooks](https://learn.chatgpt.com/docs/hooks) |
+| Cursor | Lee el de Claude Code | Al empezar una conversación | No publicado | [hooks de terceros](https://docs.grok.com/build/agents-window/reference/third-party-hooks) |
+| Copilot CLI | Lee el de Claude Code | Al empezar y reanudar | 10 MiB | [hooks](https://docs.github.com/en/copilot/reference/hooks-reference) |
+| Antigravity | `.agents/hooks.json` | Al empezar una conversación | No publicado | [hooks](https://antigravity.google/docs/hooks) |
+| OpenCode | Ninguno: solo admite plugins con código | Lo pide `AGENTS.md` | — | [plugins](https://opencode.ai/docs/plugins) |
+
+Leído en la documentación oficial el 24 de diciembre de 2026. Solo Claude Code y Codex avisan después de compactar;
+en los demás, y en Copilot en la nube, `AGENTS.md` pide ejecutar `status`. Si PEOS no está instalado, falla o tarda
+más de 8 segundos, el hook muestra lo mismo menos lo que falta, y dice por qué no pudo calcularlo. Nunca detiene al agente.
+Antigravity no dice desde qué carpeta corre sus hooks: el comando pasa por Git, que lo lleva a la raíz, y fuera de un
+proyecto con PEOS no escribe nada. Para apagarlo en tu copia: `git config project-os.sesion false`.
+
+`project-os hooks` hace dos cosas en tu copia, una sola vez por clon:
+
+- Activa `.githooks/pre-commit`, que corre `gate --staged`. Para ello cambia `core.hooksPath`. Si ya usas otros hooks, como
+  husky o lefthook, no los toca: muestra la línea que tienes que agregar a tu pre-commit y sale con `1`. Para quitarlo:
+  `git config --unset core.hooksPath`; `rollback` lo hace solo.
+- Si alguno de los tres archivos de la tabla es tuyo y no tiene el hook de sesión, se lo suma y conserva lo demás. Si no
+  puede leerlo, muestra qué agregar.
+
+Mientras falte, `status` y el aviso de sesión lo recuerdan en una línea. Si borras `.githooks/pre-commit`, dejan de hacerlo.
+
+El commit se detiene solo si la compuerta lo rechaza. Si no pudo revisarlo, pasa con un aviso que dice qué arreglar y lo
+revisa la CI: falta `node`, PEOS no está instalado o es una versión anterior, o no se sabe cuál es tu rama principal.
+
+La CI sembrada, `.github/workflows/project-os-gate.yml`, corre `gate --run` en todo PR y en cada push a la rama
+principal. Con `--cierre`, que exige terminar, solo en un PR listo para revisar. Un push forzado no tiene con qué
+compararse: avisa y no se revisa. Instala con npm, pnpm o yarn, según tu lock, y también donde PEOS tenga sus
+herramientas. Si usas bun, agrega los pasos que lo preparan e instalan tus dependencias. El archivo es tuyo: suma
+también los servicios o variables que necesiten tus pruebas. Para que un fallo impida fusionar, marca «Compuerta» como
+check obligatorio en la protección de la rama; eso solo lo puedes hacer tú en GitHub.
+
 ## Resultados y códigos de salida
 
 `sync --check` distingue tres resultados:
@@ -189,7 +250,7 @@ La salida `--json` incluye `plan.stateChanges`, una lista con `field`, `saved` y
 campo de estado cambiado. La salida humana nombra los mismos campos y valores; no deja un `state=update`
 sin explicar qué cambió.
 
-Los códigos de salida del CLI, salvo los de `gate`, son:
+Los códigos de salida del CLI, salvo los de `gate` y `hooks`, son:
 
 | Código | Significado |
 | --- | --- |

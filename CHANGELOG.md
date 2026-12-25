@@ -24,12 +24,21 @@
   `"overrides": { "cross-spawn": "7.1.2" }` a su `package.json` y ejecuta `npm install`.
 - Nuevo comando `project-os gate`: falla si el código que ningún cambio cubre pasa de 80 líneas cambiadas o
   está en un archivo con nombre sensible, como `auth`, `db` o `pagos`, y con `--cierre` si un pedido no llega a
-  una prueba (#241). Todavía no se ejecuta solo; consulta
+  una prueba (#241). Consulta
   [qué revisa y qué no puede ver](docs/CLI_GUIDE.md#compuerta-de-cambios). Los proyectos nuevos reciben
   `.project-os/gate.json` y las reglas que piden `## Pedido` y `## Alcance`. En uno existente `upgrade` agrega
   `gate.json`. Si editaste tu `openspec/config.yaml`, no lo cambia: copia allí, desde
   [la semilla](blueprint/core/openspec/config.yaml), las dos reglas de `proposal` que nombran `## Pedido` y
   `## Alcance` y las dos de `specs` que nombran `(P1)` y `**PRUEBA**`.
+- Nuevo comando `project-os status`: muestra en 2 KB qué se pidió y qué se decidió, como está escrito, y qué falta. Las
+  decisiones van en el nuevo `DECISIONES.md`, donde el agente anota también las reglas dichas de pasada. Claude Code,
+  Codex, Cursor, Copilot CLI y Antigravity lo reciben al empezar una sesión; Claude Code y Codex, también después de
+  compactar (#233).
+- La CI sembrada corre la compuerta en todo PR y en cada push a la rama principal, y `project-os hooks` la activa en
+  cada commit. Si ya usas otros hooks, como husky o lefthook, no los reemplaza: dice qué línea agregar. Consulta
+  [estado y hooks](docs/CLI_GUIDE.md#estado-y-hooks).
+- `upgrade` ya no se detiene si tu proyecto tiene un archivo propio donde PEOS estrena una semilla: conserva el tuyo y lo
+  dice (#233).
 - **BREAKING:** `readiness-check` deja de aceptar lo que alguien declara como evidencia (#231). Antes de proponer
   pide cuatro datos (pedido, alcance, criterios y qué no), en un issue o en `proposal.md` con `--change`, sin
   GitHub. Al cerrar corre `project-os gate --cambio <id> --run` y revisa OpenSpec, tareas y deuda

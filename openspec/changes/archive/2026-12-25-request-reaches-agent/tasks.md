@@ -1,0 +1,3 @@
+- [x] 1.1 `status`, el ejecutor local, los hooks de sesión, `DECISIONES.md`, `project-os hooks`, el pre-commit y el workflow.
+- [x] 1.2 Cada prueba falla al quitar lo que prueba; punto 2b de la aceptación; tiempos en Windows; suite completa, comprobaciones del repositorio, los dos fixtures y actualización desde 1.0.0.
+- [x] 1.3 Dos revisiones adversariales en contexto limpio, con sus hallazgos resueltos; la última tanda la comprobó quien integra, con el paquete instalado en proyectos reales.

@@ -1,1 +1,15 @@
-{}
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "git -c \"alias.peos=!test ! -f .project-constructor/project-os.mjs || node .project-constructor/project-os.mjs session-start\" peos",
+            "timeout": 15,
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  }
+}
