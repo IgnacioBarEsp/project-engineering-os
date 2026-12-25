@@ -20,6 +20,8 @@ const RETIRED = [
   '.opencode/project-os.md', '.project-constructor/schema/readiness.schema.json', 'OPENCODE.md',
   'docs/engineering/READINESS_GATES.md', 'docs/engineering/templates/readiness.example.json',
 ];
+// También la retira, pero es del proyecto: se queda.
+const ORPHAN = '.project-os/readiness-policy.json';
 
 let base;
 before(async () => { base = await mkdtemp(path.join(tmpdir(), 'peos-salida-')); });
@@ -86,6 +88,8 @@ async function former(name) {
   };
   for (const file of own.slice(8)) await install(file, 'versión anterior\n');
   for (const file of RETIRED) await install(file, 'retirado\n');
+  await install(ORPHAN, '{}\n');
+  state.files[ORPHAN].owner = 'project';
   for (const file of own.slice(0, 8)) {
     await remove(root, file);
     delete state.files[file];
@@ -138,10 +142,13 @@ test('upgrade nombra todo lo que crea, cambia, borra y conserva en menos de 4 KB
   const check = cli(root, 'upgrade', '--check');
   assert.equal(check.status, 1);
   assert.match(check.stdout, /\nPara aplicarlo: repite con `--apply`\.\n$/);
+  assert.deepEqual(targets(planned, 'orphan-preserve'), [ORPHAN]);
   const applied = cli(root, 'upgrade', '--apply');
   assert.equal(applied.status, 0, applied.stderr);
   assert.match(applied.stdout, /\nPara deshacer: npx .*\nRevisa .*\nFalta: 1\) npm ci 2\) npm run project-os:check 3\) .* hooks, .* 4\) guarda todo con un commit\.\n/);
+  const count = (kind) => targets(planned, kind).length;
   for (const { stdout } of [check, applied]) {
+    assert.ok(stdout.includes(`\nPlan: create=8, adopt=0, update=${count('update')}, delete=${RETIRED.length}, conflict=0, state=update`));
     assert.ok(Buffer.byteLength(stdout) < LIMIT, `${Buffer.byteLength(stdout)} bytes`);
     assert.equal(listed(stdout, 'Crea').length, 8);
     assert.deepEqual(listed(stdout, 'Crea'), targets(planned, 'create'));
@@ -223,8 +230,11 @@ test('un corte dice cómo deshacerlo, y un PR ya abierto no pide otro commit', T
   assert.match(stdout, /\nPara aplicarlo: repite el comando que se cortó\.\n$/);
   assert.equal(cli(root, 'rollback', '--transaction', transaction).status, 0);
 
-  const applied = { command: 'upgrade', mode: 'apply', mutationPerformed: true, status: 'APPLIED' };
+  // Los comandos de OpenSpec se renuevan después de la transacción: el resumen no los cuenta y la salida sí.
+  const plan = { operations: [{ operation: 'update', target: '.claude/commands/opsx/apply.md' }], summary: { updates: 0 } };
+  const applied = { command: 'upgrade', mode: 'apply', mutationPerformed: true, plan, status: 'APPLIED' };
   const text = humanPlan({ ...applied, pullRequest: { created: true, url: 'https://example.test/pull/1' } });
   assert.match(text, /\nFalta: revisar y fusionar https:\/\/example\.test\/pull\/1\n$/);
-  assert.doesNotMatch(text, /commit/);
+  assert.match(text, / update=1, [\s\S]*\nCambia \(1\):\n {2}\.claude\/commands\/opsx\/: apply\.md\n/);
+  assert.doesNotMatch(text, /un commit/);
 });
