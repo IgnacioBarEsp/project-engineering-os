@@ -7,7 +7,7 @@ import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME, STATE_RELATIVE
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
 import { normalizeRelativePath, pathExists, resolveInside } from './paths.mjs';
-import { gitIgnoredTargets, isGitSymlink } from './preflight.mjs';
+import { isGitSymlink } from './preflight.mjs';
 
 const MAX_CONSENT_BYTES = 64 * 1024;
 const MAX_CONSENT_ENTRIES = 256;
@@ -150,8 +150,9 @@ export async function toolchainRecovery(targetRoot, location) {
 const OPENSPEC_FILES = [
   '.claude/commands/opsx/*.md', '.cursor/commands/opsx-*.md', '.github/prompts/opsx-*.prompt.md', '.opencode/commands/opsx-*.md',
   ...['.claude', '.codex', '.cursor', '.github', '.opencode'].map((folder) => `${folder}/skills/openspec-*/SKILL.md`),
-  ...['command', 'commands', 'prompts', 'workflows'].map((folder) => `.*/${folder}/openspec-*`),
-  '.*/command/opsx-*', '.*/commands/openspec/**', '.junie/commands/opsx-*', '.cospec/openspec/commands/**', 'openspec/AGENTS.md',
+  ...['command', 'commands', 'prompts', 'workflows'].map((folder) => `.*/${folder}/openspec-*.md`),
+  '.continue/prompts/openspec-*.prompt', '.qwen/commands/openspec-*.toml', '.opencode/command/opsx-*.md', '.junie/commands/opsx-*.md',
+  '.*/commands/openspec/**', '.cospec/openspec/commands/**', 'openspec/AGENTS.md',
 ];
 const OPENSPEC_MARKED = ['AGENTS', 'CLAUDE', 'CLINE', 'CODEBUDDY', 'COSTRICT', 'IFLOW', 'QODER', 'QWEN'].map((name) => `${name}.md`);
 const SESSION_HOOKS = ['.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json'];
@@ -171,9 +172,12 @@ async function announceSteps(targetRoot, lock) {
     }
   }
   if (found.length + marked.length === 0) return [];
-  const ignored = gitIgnoredTargets(targetRoot, [...found.map(({ target }) => target), ...marked]);
-  const kept = [...new Set(found.filter(({ target }) => !ignored.includes(target)).map(({ pattern }) => (/\*/.test(pattern) ? `"${pattern}"` : pattern)))];
-  const commit = run('git', ['-C', targetRoot, 'rev-parse', '--short', '--verify', '-q', 'HEAD']).stdout.trim() || 'HEAD';
+  // Con `--glob-pathspecs`, `*` no cruza carpetas: la orden no devuelve nada que no se haya nombrado.
+  const git = (...args) => run('git', ['-C', targetRoot, '--glob-pathspecs', ...args]).stdout;
+  const saved = git('ls-files', '-z', '--', ...new Set([...marked, ...found.map(({ pattern }) => pattern)])).split('\0');
+  const unsaved = [...found.map(({ target }) => target), ...marked].filter((target) => !saved.includes(target));
+  const kept = [...new Set(found.filter(({ target }) => saved.includes(target)).map(({ pattern }) => (/\*/.test(pattern) ? `"${pattern}"` : pattern)))];
+  const commit = git('rev-parse', '--short', '--verify', '-q', 'HEAD').trim() || 'HEAD';
   const openspec = found.filter((item) => item.openspec).map(({ target }) => clean(target).replace(/\/SKILL\.md$/, '')).sort();
   return [
     'Los pasos de abajo cambian archivos tuyos, y `rollback` no los devuelve:',
@@ -181,8 +185,8 @@ async function announceSteps(targetRoot, lock) {
     ...(hooks.length > 0 ? [`- hooks suma el aviso de sesión a ${hooks.join(', ')}.`] : []),
     ...(marked.length > 0 ? [`- openspec:init quita el bloque OPENSPEC de ${marked.join(', ')}. Queda en \`git show ${commit}:<archivo>\`.`] : []),
     ...grouped('- openspec:init y project-os:opsx:adapt reescriben o borran', openspec),
-    ...(ignored.length > 0 ? [`Git no guarda ${ignored.map(clean).join(', ')}: cópialos antes de seguir.`] : []),
-    ...(kept.length > 0 ? [`Para devolverlos: \`git restore --source=${commit} -- ${kept.join(' ')}\`.`] : []),
+    ...(unsaved.length > 0 ? [`Git no guarda ${unsaved.map(clean).join(', ')}: cópialos antes de seguir.`] : []),
+    ...(kept.length > 0 ? [`Para devolverlos: \`git --glob-pathspecs restore --source=${commit} -- ${kept.join(' ')}\`.`] : []),
   ];
 }
 

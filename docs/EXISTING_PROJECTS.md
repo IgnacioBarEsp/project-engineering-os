@@ -53,8 +53,8 @@ node .project-constructor/project-os.mjs hooks
 
 **Si ya usabas OpenSpec**, `openspec:init` y `project-os:opsx:adapt` reescriben tus comandos y skills de OpenSpec, y borran
 los de una versión vieja. Son archivos generados: si los editaste, pierdes esos cambios. El comando los nombra antes y
-da la orden `git restore --source=…` que los devuelve. Si prefieres los tuyos, salta esos dos pasos o usa esa orden:
-`project-os:check` fallará en los comandos de OpenSpec, porque les falta lo que agrega PEOS.
+da la orden de Git que los devuelve; quítale las rutas que no quieras devolver. Si prefieres los tuyos, salta esos dos
+pasos o usa esa orden: `project-os:check` fallará en los comandos de OpenSpec, porque les falta lo que agrega PEOS.
 
 Las specs que ya tenías sin `## Purpose` salen en un solo aviso de `project-os:check` y no lo hacen fallar. Las que
 publiques después [sí lo necesitan](SPEC_PURPOSE.md).
@@ -115,7 +115,7 @@ quedó al adoptar y repite. Si PEOS hizo otra operación después, el mensaje di
 rollback se corta, repite el mismo comando. Hay más casos en [recuperación](RECOVERY.md).
 
 Si ya habías instalado, ejecuta `npm install` otra vez para limpiar el lock. `rollback` no retira lo que se
-generó después. Si ya usabas OpenSpec, usa primero la orden `git restore` que imprimió la adopción: devuelve tus
+generó después. Si ya usabas OpenSpec, usa primero la orden de Git que imprimió la adopción: devuelve tus
 archivos. De estas rutas, borra solo lo que no tenías antes de PEOS; `git status` lo marca como nuevo si aún no
 hiciste un commit:
 

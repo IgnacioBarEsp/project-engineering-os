@@ -65,7 +65,7 @@
   `.project-os/toolchain/`; ahí `upgrade` todavía falla y no se agrega el workflow `project-constructor`,
   porque esperan `package-lock.json` en la raíz (#234). Consulta la [guía](docs/EXISTING_PROJECTS.md).
 - Antes de los pasos que faltan, `bootstrap --adopt` nombra cada archivo tuyo que van a reescribir o borrar, como tus
-  comandos de OpenSpec, y da el `git restore` que los devuelve. También avisa si `CLAUDE.md` repite `AGENTS.md` (#265).
+  comandos de OpenSpec, y da la orden de Git que los devuelve. También avisa si `CLAUDE.md` repite `AGENTS.md` (#265).
 - Las specs que ya estaban sin `## Purpose` antes de adoptar PEOS son un solo aviso de `opsx-check`, no un fallo cada
   una. Las nuevas siguen fallando. En un clon superficial fallan todas, y dice cómo traer la historia (#265).
 - En `DECISIONES.md`, «Vigentes» es la última sección: lo que se agrega al final del archivo ya no llega al agente como

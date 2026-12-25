@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
@@ -95,6 +95,7 @@ test('los pasos que imprime la adopción no cambian nada tuyo que no haya nombra
     ...everyOpenSpecFile().map((file) => [file, `mío: ${file}\n`]),
     ...LEGACY_CONFIG_FILES.map((file) => [file, marked]),
     ...['.agents/hooks.json', '.claude/settings.json', '.codex/hooks.json'].map((file) => [file, '{"mio":true}\n']),
+    ['.claude/commands/opsx/sub/mio.md', 'mío\n'], ['.github/workflows/openspec-revisar.yml', 'mío\n'],
     ['.claude/skills/mia/SKILL.md', 'mía\n'], ['.cursor/commands/mio.md', 'mío\n'], ['openspec/project.md', 'mío\n'],
     ['package-lock.json', '{}\n'], ['package.json', '{"name":"web"}\n'],
   ]);
@@ -120,13 +121,15 @@ test('los pasos que imprime la adopción no cambian nada tuyo que no haya nombra
   assert.deepEqual(changed.filter((file) => !names.includes(file)), [], 'nada cambió sin avisar');
   assert.deepEqual(names.filter((file) => !changed.includes(file)), [], 'no nombra lo que queda igual');
 
-  // Seguir la orden tal como sale, también con todo guardado en un commit.
+  // Seguir la orden tal como sale, también con todo guardado en un commit y otro archivo cambiado después.
+  repo.write('.claude/commands/opsx/sub/mio.md', 'cambiado\n');
   repo.write('.gitignore', `${repo.read('.gitignore')}node_modules/\n`);
   repo.commit('pasos');
-  const [, command] = shown.match(/^Para devolverlos: `(git restore .+)`\.$/m);
+  const [, command] = shown.match(/^Para devolverlos: `(git --glob-pathspecs restore .+)`\.$/m);
   const restored = launch(repo.root, command, [], { shell: true });
   assert.equal(restored.status, 0, restored.out);
   for (const file of changed.filter((name) => !LEGACY_CONFIG_FILES.includes(name))) assert.equal(repo.read(file), mine[file], file);
+  assert.equal(repo.read('.claude/commands/opsx/sub/mio.md'), 'cambiado\n', 'no devuelve lo que no nombró');
   assert.match(repo.read('AGENTS.md'), /project-os:start/, 'no se lleva el bloque de PEOS');
   assert.ok(existsSync(path.join(repo.root, '.claude/skills/project-os/SKILL.md')));
   // Lo que se quita de un archivo compartido se puede mirar.
@@ -141,8 +144,8 @@ test('si Git no guarda uno de esos archivos, pide copiarlo antes', TIMEOUT, () =
   });
   const shown = adopt(repo);
   assert.match(shown, /\nGit no guarda package-lock\.json, \.codex\/hooks\.json, \.claude\/commands\/opsx\/apply\.md: cópialos antes de seguir\.\n/);
-  const [, command] = shown.match(/^Para devolverlos: `(git restore .+)`\.$/m);
-  assert.match(command, /^git restore --source=\w+ -- "\.cursor\/commands\/opsx-\*\.md"$/);
+  const [, command] = shown.match(/^Para devolverlos: `(git --glob-pathspecs restore .+)`\.$/m);
+  assert.match(command, /^git --glob-pathspecs restore --source=\w+ -- "\.cursor\/commands\/opsx-\*\.md"$/);
   repo.write('.cursor/commands/opsx-apply.md', 'otro\n');
   assert.equal(launch(repo.root, command, [], { shell: true }).status, 0);
   assert.equal(repo.read('.cursor/commands/opsx-apply.md'), 'mío\n');
@@ -156,7 +159,27 @@ test('si Git no guarda uno de esos archivos, pide copiarlo antes', TIMEOUT, () =
   // Sin ningún commit, el plan no puede nombrar uno: aplicar exige hacerlo y entonces sí lo nombra.
   const unborn = project({ '.claude/commands/opsx/apply.md': 'mío\n', 'package.json': '{"name":"web"}\n' });
   unborn.git('update-ref', '-d', 'HEAD');
-  assert.match(adopt(unborn, '--dry-run'), /\nPara devolverlos: `git restore --source=HEAD -- "/);
+  assert.match(adopt(unborn, '--dry-run'), /\nPara devolverlos: `git --glob-pathspecs restore --source=HEAD -- "/);
+});
+
+test('una carpeta enlazada no estropea la orden que devuelve tus archivos', TIMEOUT, (t) => {
+  const repo = project({ '.cursor/commands/opsx-apply.md': 'mío\n', 'mis-skills/openspec-propose/SKILL.md': 'mío\n', 'package.json': '{"name":"web"}\n' });
+  mkdirSync(path.join(repo.root, '.claude'));
+  try {
+    symlinkSync('../mis-skills', path.join(repo.root, '.claude/skills'), 'dir');
+  } catch (error) {
+    if (error.code === 'EPERM') return t.skip('Windows no deja crear enlaces a esta cuenta');
+    throw error;
+  }
+  repo.git('config', 'core.symlinks', 'true');
+  repo.commit('enlace');
+  const shown = adopt(repo, '--dry-run');
+  assert.match(shown, /\nGit no guarda \.claude\/skills\/openspec-propose\/SKILL\.md: cópialos antes de seguir\.\n/);
+  const [, command] = shown.match(/^Para devolverlos: `(git --glob-pathspecs restore .+)`\.$/m);
+  repo.write('.cursor/commands/opsx-apply.md', 'otro\n');
+  const restored = launch(repo.root, command, [], { shell: true });
+  assert.equal(restored.status, 0, restored.out);
+  assert.equal(repo.read('.cursor/commands/opsx-apply.md'), 'mío\n');
 });
 
 test('sin archivos tuyos en juego no dice nada de más', TIMEOUT, () => {
