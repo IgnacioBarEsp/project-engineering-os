@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { closeSync, existsSync, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
@@ -55,9 +56,11 @@ function readJson(root, relative, maxBytes = 16 * 1024 * 1024) {
   } finally { closeSync(fd); }
 }
 
+const isControl = (character) => character < ' ' || ['\x7f', '\u2028', '\u2029'].includes(character);
+
 export function validateToolchainRoot(value) {
   if (typeof value !== 'string' || value.length > 2048 || value.length === 0
-    || /[\\:\x00-\x1f\x7f\u2028\u2029]/.test(value)
+    || /[\\:]/.test(value) || [...value].some(isControl)
     || value.split('/').some(segment => !segment || segment === '.' || segment === '..'
       || ['.git', '.project-constructor'].includes(segment.toLowerCase()) || /[. ]$/.test(segment))) {
     fail('TOOLCHAIN_LOCATION_INVALID', 'toolchainRoot debe ser una subcarpeta relativa normalizada, fuera de metadatos reservados.');

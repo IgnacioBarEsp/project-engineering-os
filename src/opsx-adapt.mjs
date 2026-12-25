@@ -5,6 +5,7 @@ import {
   readdir,
 } from 'node:fs/promises';
 
+import { OPSX_TRANSACTIONS_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
 import { stableStringify } from './json.mjs';
@@ -22,7 +23,7 @@ import {
   rewriteBareOpenSpecCommands,
 } from './opsx-check.mjs';
 
-const TRANSACTION_ROOT = '.project-constructor/opsx-transactions';
+const TRANSACTION_ROOT = OPSX_TRANSACTIONS_RELATIVE_PATH;
 const ACTIVE_STATUSES = new Set(['applying', 'failed', 'rolling-back']);
 const TERMINAL_STATUSES = new Set(['completed', 'rolled-back']);
 

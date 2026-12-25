@@ -1114,7 +1114,7 @@ test("rollback rechaza una edición humana sin aplicar una restauración parcial
 
   assert.equal(response.exitCode, 2);
   assert.equal(payload.code, "ROLLBACK_CONFLICT");
-  assert.match(payload.cause, /antes de modificar archivos/i);
+  assert.match(payload.cause, /No se tocó nada/i);
   assert.deepEqual(await exactSnapshot(target), beforeRollback);
   assert.equal(await exists(path.join(target, "CLAUDE.md")), true);
   assert.equal(await exists(path.join(target, stateRelative)), true);

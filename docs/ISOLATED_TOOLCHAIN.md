@@ -4,6 +4,9 @@ Un proyecto puede conservar su `package.json`, lockfile y dependencias mientras 
 de ingeniería en otra subcarpeta. El soporte se incorpora en 0.5.0; requiere actualizar el wrapper y su
 resolver mediante el constructor. No está disponible en 0.4.0.
 
+`bootstrap --adopt` prepara esta carpeta por su cuenta en un [proyecto existente](EXISTING_PROJECTS.md) con
+pnpm, yarn o bun. Los pasos de abajo son para hacerlo a mano.
+
 ## Selección explícita
 
 En el archivo existente `.project-constructor/config.json`, conserva sus demás propiedades y añade:
@@ -61,5 +64,6 @@ y la instalación en esa ubicación, o selecciona explícitamente otra ubicació
 Para volver al modo tradicional, elimina solamente `toolchainRoot` de la configuración, después de
 comprobar que las versiones exactas están instaladas en la raíz. El cambio de selección no mueve,
 sobrescribe ni elimina ninguna carpeta. [Sync y rollback](RECOVERY.md) mantienen sus reglas de ownership;
-la configuración y los entornos pertenecen al consumidor. [Adoptar semillas](EXISTING_PROJECTS.md) conserva
-los archivos existentes, pero no añade dependencias ni demuestra que las herramientas estén activas.
+la configuración y los entornos pertenecen al consumidor. Adoptar con
+[una lista de hashes](EXISTING_PROJECTS.md) conserva los archivos existentes, pero no añade dependencias ni
+demuestra que las herramientas estén activas. `upgrade` todavía no actualiza esta carpeta.
