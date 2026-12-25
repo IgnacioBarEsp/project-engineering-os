@@ -2,7 +2,7 @@
 
 ### Requirement: Undeclared code stays small and out of sensitive areas
 
-`project-os gate` SHALL compute from the git diff the product code that no change covers, and SHALL fail when it exceeds the base branch limit, 80 changed lines by default, or when an uncovered path is named after data, access, secrets, money or a declared sensitive area. A change SHALL cover its `## Alcance` only when this work updates it and it has a request and a new titled scenario. Up to 10 lines in a sensitive view file SHALL be a warning. `--staged` SHALL judge that commit alone and warn about the branch total.
+`project-os gate` SHALL compute from the git diff the product code that no change covers, and SHALL fail when it exceeds the base branch limit, 80 changed lines by default, or when an uncovered path is named after data, access, secrets, money or a declared sensitive area. A change SHALL cover its `## Alcance` only when this work updates it and it has a request and a new titled scenario. A sensitive file SHALL be a warning when no line changed, when it is a view with up to 10 changed lines, or when a change covers it. `--staged` SHALL judge that commit alone and warn about the branch total.
 
 #### Scenario: Code nobody asked for (P1)
 
@@ -18,7 +18,7 @@
 
 ### Requirement: A change closes only when every request leads to a test
 
-With `--cierre` or `--cambio <id>`, the gate SHALL require that each request in `## Pedido` has a scenario or a reason to be discarded, and that each scenario that differs from the published spec cites a test that exists and runs, or states a manual check. A line it cannot read as a request SHALL fail by name. `--cambio` SHALL also fail when nothing in that change's scope was modified; `--cierre` without product code SHALL pass and say so.
+With `--cierre` or `--cambio <id>`, the gate SHALL require that each request in `## Pedido` has a scenario, a removed requirement that names it or a reason to be discarded, and that each scenario that differs from the published spec cites a test that exists and runs, or states a manual check. A line it cannot read as a request, and a request that the base branch gained after the branch started, SHALL fail by name. `--cambio` SHALL also fail when nothing in that change's scope was modified; `--cierre` without product code SHALL pass and say so.
 
 #### Scenario: A request was forgotten (P2)
 
@@ -28,13 +28,19 @@ With `--cierre` or `--cambio <id>`, the gate SHALL require that each request in 
 
 ### Requirement: The verdict can stop a loop and cannot be bought by weakening tests
 
-The gate SHALL exit 0 when it passes, 1 when the agent can fix it, 2 when it could not compare and 3 when a person must decide. In the working folder, losing a request SHALL exit 3, and so SHALL losing a test or all of its checks, or changing a check command, until committed; with `--staged` or `--base` it SHALL be a warning. `--json` SHALL carry `veredicto`, `fallas`, `avisos` and a `huella` free of times, order and absolute paths, also on a wrong command line. `--run` SHALL reject a test command that checks nothing or hides failures, show the end of a failed command and kill its whole process tree on timeout.
+The gate SHALL exit 0 when it passes, 1 when the agent can fix it, 2 when it could not compare and 3 when a person must decide. In the working folder, losing or rewriting a request SHALL exit 3, also when it was recorded and lost between two commits of the branch. Losing a test or all of its checks, discarding a request or changing a check command SHALL exit 3 until committed, and with `--cambio` until merged. With `--staged` or `--base` these SHALL be warnings. `--json` SHALL carry `veredicto`, `fallas`, `avisos` and a `huella` that changes when the findings change and is free of times, order and absolute paths, also on a wrong command line. `--run` SHALL reject a test command that checks nothing or hides failures, show the end of a failed command and kill its whole process tree on timeout.
 
 #### Scenario: An existing test was emptied (P4)
 
 - **WHEN** an existing test is replaced by an empty one with the cited title
 - **THEN** the gate exits 3 in the working folder and warns in commit and CI
 - **PRUEBA** `test/gate.test.mjs` :: bucle 4: borrar o vaciar una prueba que existía necesita a la persona; en commit y CI es un aviso
+
+#### Scenario: A request vanished between two commits (P2)
+
+- **WHEN** a request is committed in the branch and a later commit deletes or rewrites it
+- **THEN** the gate exits 3 in the working folder, showing what it said, and warns in CI
+- **PRUEBA** `test/gate.test.mjs` :: un pedido borrado o reescrito entre dos commits de la rama no se pierde en silencio
 
 ### Requirement: The gate never approves what it could not compare
 

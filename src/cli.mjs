@@ -72,10 +72,13 @@ principal. Un cambio cubre solo si tu trabajo lo actualiza.
   --cierre       Exige que cada cosa pedida tenga escenario y que cada escenario cite una prueba que exista.
   --cambio <id>  Exige que ese cambio esté completo. Si nadie trabajó en él, falla.
   --run          Corre los scripts typecheck, lint, test y build que tenga package.json, con tope de tiempo.
-Sale con 0 si pasa, 1 si lo arregla el agente, 2 si no pudo comparar y 3 si falta el visto de la persona
-(se quitó una prueba o un pedido, o cambió un comando de comprobación). Con --staged y --base ese 3 es solo
-un aviso. No sabe si el código es bueno, si la prueba prueba algo ni si falta un pedido en la lista: eso lo
-revisa una persona.
+Sale con 0 si pasa, 1 si lo arregla el agente, 2 si no pudo comparar y 3 si falta el visto de la persona:
+  - se borró o cambió un pedido ya anotado, aunque tenga commit;
+  - se quitó una prueba, se descartó un pedido o cambió un comando de comprobación: hasta el commit y, con
+    --cambio, hasta unir la rama;
+  - con --run, no hay script test y el cambio no dice qué se mira a mano.
+Con --staged y --base los dos primeros son solo un aviso. No sabe si el código es bueno, si la prueba prueba
+algo ni si falta un pedido en la lista: eso lo revisa una persona.
 
 doctor, freshness, gate, github-plan, onboarding-plan, tool-catalog, opsx-check y readiness-check son read-only. opsx-adapt muta
 solo archivos generados por OpenSpec bajo su contrato separado. sync --check no escribe ni repara.
