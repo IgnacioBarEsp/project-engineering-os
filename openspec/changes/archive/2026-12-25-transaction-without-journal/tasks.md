@@ -1,0 +1,3 @@
+- [x] 1.1 Ignorar la carpeta sin journal ni respaldos en los comandos y en `doctor`.
+- [x] 1.2 Decir qué carpeta y qué hacer cuando la orden sí se detiene.
+- [x] 1.3 Probar con un corte real y con journal a medias y respaldos sueltos.

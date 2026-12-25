@@ -37,6 +37,9 @@
   porque esperan `package-lock.json` en la raíz (#234). Consulta la [guía](docs/EXISTING_PROJECTS.md).
 - `rollback` ya no se detiene porque Git convirtió los fines de línea o ya devolvió el original, termina aunque
   se haya cortado y conserva las carpetas vacías que ya tenías. Sin `--transaction`, dice el id de la última. `doctor` deja de recomendar `npm ci` en proyectos con otro gestor (#234).
+- Si el proceso se corta antes de guardar el journal, `sync`, `upgrade` y `profile enable` siguen funcionando.
+  Con un journal ilegible, o respaldos sin journal, se detienen y dicen cómo seguir; `rollback` y `doctor`
+  también (#247).
 - `project-os profile enable ui` activa el perfil web con un comando y `profile disable ui` lo revierte. Antes
   había que editar dos JSON a mano y `doctor` quedaba en `FAIL` (#235).
 - Con un perfil técnico activo, `doctor` ya no falla de forma permanente: con `ui` avisa qué comando falta
