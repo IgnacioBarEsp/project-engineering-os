@@ -35,10 +35,12 @@ const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 async function packageFixture(name) {
   const root = await mkdtemp(path.join(tmpdir(), `project-os-${name}-`));
   await mkdir(path.join(root, 'config'));
+  await mkdir(path.join(root, 'blueprint'));
   await mkdir(path.join(root, 'apps', 'companion'), { recursive: true });
   for (const relative of [
     'package.json',
     'package-lock.json',
+    'blueprint/manifest.json',
     'LICENSE',
     'MANAGED_FILES_NOTICE.md',
     'THIRD_PARTY_NOTICES.md',
@@ -409,7 +411,7 @@ test('blueprint identity rechaza el par sembrado desincronizado', async () => {
   await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
   assert.equal(
     (await checkSeededIdentity(core, version)).some((failure) => (
-      failure.startsWith('blueprint lock range create-project-engineering-os')
+      failure.startsWith('blueprint/core/package-lock.json range create-project-engineering-os')
     )),
     true,
   );
@@ -643,6 +645,29 @@ test('release validation rejects prereleases before creating a GitHub Release', 
     () => assertStableReleaseVersion('1.2.3-rc.1'),
     /solo admite versiones estables/,
   );
+});
+
+test('olvidar la versión en un lock o en el blueprint falla con el archivo y el valor esperado', async () => {
+  const root = await packageFixture('package-forgotten-version');
+  const manifestPath = path.join(root, 'package.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  assert.deepEqual(await checkPackageRoot(root), []);
+  await writeFile(manifestPath, `${JSON.stringify({ ...manifest, version: '99.0.0' }, null, 2)}\n`);
+  assert.deepEqual(await checkPackageRoot(root), [
+    `package-lock.json version: ${CONSTRUCTOR_VERSION} != 99.0.0`,
+    `package-lock.json packages[""].version: ${CONSTRUCTOR_VERSION} != 99.0.0`,
+    `blueprint/manifest.json constructorVersion: ${CONSTRUCTOR_VERSION} != 99.0.0`,
+  ]);
+  await writeFile(manifestPath, JSON.stringify({ ...manifest, name: 'otro-paquete' }));
+  assert.ok((await checkPackageRoot(root)).includes('lock identity'));
+
+  const seed = await checkSeededIdentity(path.join(packageRoot, 'blueprint', 'core'), '99.0.0');
+  const tarball = (version) => (
+    `https://registry.npmjs.org/create-project-engineering-os/-/create-project-engineering-os-${version}.tgz`);
+  assert.deepEqual(seed, [
+    `blueprint/core/package.json create-project-engineering-os: ${CONSTRUCTOR_VERSION} != 99.0.0`,
+    `blueprint/core/package-lock.json resolved: ${tarball(CONSTRUCTOR_VERSION)} != ${tarball('99.0.0')}`,
+  ]);
 });
 
 test('release pack acepta solo estados LF coherentes con índice y worktree', () => {
