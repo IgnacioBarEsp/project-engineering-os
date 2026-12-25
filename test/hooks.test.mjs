@@ -479,7 +479,7 @@ test('un archivo gestionado e intacto se completa con sync, no a mano', () => {
   const state = repo.json('.project-constructor/state.json');
   state.files['.claude/settings.json'].hash = 'ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356';
   repo.write('.project-constructor/state.json', JSON.stringify(state));
-  assert.match(repo.hooks().out, /falta el hook en \.claude\/settings\.json; ejecuta `node \.project-constructor\/project-os\.mjs sync --target \.`/);
+  assert.match(repo.hooks().out, /falta el hook en \.claude\/settings\.json; ejecuta `node \S+\/\.project-constructor\/project-os\.mjs sync`/);
   assert.equal(repo.read('.claude/settings.json'), '{}\n');
 });
 
@@ -495,7 +495,7 @@ test('sin PEOS en el proyecto, hooks no toca nada', () => {
 
 test('status recuerda que el commit no se revisa hasta que se activa', () => {
   const repo = project();
-  const notice = /\nAVISO El commit no se revisa.*node \.project-constructor\/project-os\.mjs hooks\n/;
+  const notice = /\nAVISO El commit no se revisa.*node (?:\S+\/)?\.project-constructor\/project-os\.mjs hooks\n/;
   assert.match(peos(repo.root, 'status').out, notice);
   assert.match(session(repo), notice);
   repo.hooks();
@@ -530,7 +530,7 @@ test('upgrade conserva los hooks propios del proyecto y dice cómo sumarles lo q
   assert.match(peos(repo.root, 'upgrade', '--check').out, /adopt=2, .*conflict=0/);
   const applied = peos(repo.root, 'upgrade', '--apply');
   assert.equal(applied.code, 0, applied.out);
-  assert.match(applied.out, /Se conserva lo tuyo, sin cambios: \.agents\/hooks\.json, \.codex\/hooks\.json\.\n[\s\S]*Falta un paso: .* es de hooks, `npx --yes \S+ hooks --target \S+` /);
+  assert.match(applied.out, /Se conserva lo tuyo, sin cambios: \.agents\/hooks\.json, \.codex\/hooks\.json\.\n[\s\S]*Falta un paso: .* es de hooks, `node \S+project-os\.mjs"? hooks` /);
   for (const file of files) assert.equal(repo.read(file), mine);
   assert.equal(peos(repo.root, 'sync', '--check').code, 0);
   assert.equal(repo.hooks().code, 0);

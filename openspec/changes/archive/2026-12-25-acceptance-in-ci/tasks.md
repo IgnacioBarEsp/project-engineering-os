@@ -1,0 +1,4 @@
+- [x] 1.1 La prueba de aceptación, contra el tarball, y su trabajo en la CI.
+- [x] 1.2 Actualización desde la 1.0.0 publicada, con cambios del dueño y `rollback`.
+- [x] 1.3 Un sabotaje por punto, suite completa y comprobaciones del repositorio.
+- [x] 1.4 Revisión en contexto limpio y corrección de sus hallazgos.

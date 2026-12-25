@@ -28,7 +28,7 @@ const BARE = new RegExp([
 // Nombran algo; no mandan ejecutar nada.
 const MENTIONS = [
   /`project-os debt \$\{[^}]+\}: /, // El título del informe de deuda.
-  /generado por project-os upgrade/,
+  /Lo generó PEOS con \\`upgrade/, // El texto del PR.
   /`project-os status (?:terminó|tardó)/,
   /const decision = `project-os profile enable/, // Un dato de profiles.json, igual en todos los proyectos.
 ];

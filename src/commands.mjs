@@ -365,6 +365,7 @@ async function preparePlan({
   const preflight = await preflightTarget(targetRoot, {
     writable: !readOnly,
   });
+  const incompleteTransaction = await findIncompleteTransaction(preflight.target);
   const loaded = await loadBlueprintAndConfiguration({
     blueprintRoot,
     targetRoot: preflight.target,
@@ -408,7 +409,6 @@ async function preparePlan({
     upgradeTargets = upgrade.targets;
     notices = upgrade.notices;
   }
-  const incompleteTransaction = await findIncompleteTransaction(preflight.target);
   if (adoption?.pinned && adoption.manager === 'npm' && !previousState) {
     throw new ConstructorError('ADOPTION_VERSION_PINNED', `Tu package.json fija PEOS ${adoption.pinned} y hace falta ${CONSTRUCTOR_VERSION}.`, {
       remediation: `Ejecuta \`${inspectTools(location, CONSTRUCTOR_VERSION).command}\`, guarda el cambio con un commit y repite el comando. No se escribió nada.`,
@@ -628,6 +628,7 @@ export async function runUpgrade({
   injectFailureAfter = null,
   openPr = false,
   targetRoot = process.cwd(),
+  toolsRoot = targetRoot, // Al abrir un PR se actualiza una copia, que no tiene nada instalado.
 }) {
   if (openPr && (!apply || check)) {
     throw new ConstructorError(
@@ -650,13 +651,14 @@ export async function runUpgrade({
   if (openPr) {
     const { runUpgradePullRequest } = await import('./git-upgrade-pr.mjs');
     return runUpgradePullRequest({
-      applyUpgrade: () => runUpgrade({
+      applyUpgrade: (copy) => runUpgrade({
         apply: true,
         blueprintRoot,
         check: false,
         injectFailureAfter,
         openPr: false,
-        targetRoot,
+        targetRoot: copy,
+        toolsRoot: resolve(targetRoot),
       }),
       runner: commandRunner,
       targetRoot: resolve(targetRoot),
@@ -705,7 +707,7 @@ export async function runUpgrade({
     resumeJournal: prepared.incompleteTransaction,
     targetRoot: prepared.preflight.target,
   });
-  const opsx = await followOpsxContract(opsxContract, prepared.preflight.target);
+  const opsx = await followOpsxContract(opsxContract, prepared.preflight.target, toolsRoot);
   await hideTransactions(prepared.preflight.target); // El .gitignore que sembró 1.0.0 no cubre las de OpenSpec.
   const root = productRoot(resolveLocalToolchain(prepared.preflight.target));
   const { command: install, declared, ready } = inspectTools(root, CONSTRUCTOR_VERSION, root.projectRoot);

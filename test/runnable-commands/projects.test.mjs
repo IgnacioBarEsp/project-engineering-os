@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { NEW, OLD, PEOS, TOOLS, execute, former, git, json, launcher, peos, project, save, snapshot, workspace, write } from '../upgrade-existing/helpers.mjs';
+import { SHELLS, paste as pasteIn } from '../open-pr/shells.mjs';
 import { NODE, NPX, orders, paste, printed } from './helpers.mjs';
 
 const TIMEOUT = { timeout: 300_000 };
@@ -103,4 +104,21 @@ test('la orden corre desde la carpeta donde salió, aunque el proyecto esté en 
   assert.equal(synced.rollback, `${NPX} rollback --target "${target}" --transaction ${last(root)}`);
   await paste(outside, synced.rollback, 0);
   assert.deepEqual(snapshot(root), before);
+});
+
+test('las dos formas corren pegadas en bash y en PowerShell', TIMEOUT, async () => {
+  const root = await project({ version: NEW });
+  write(root, '.project-os/instructions.md', '# Mías\n\n- Nada de anuncios.\n');
+  const before = snapshot(root);
+  const outside = path.join(workspace, 'otra más');
+  write(outside, 'nota.txt', 'x\n');
+  for (const form of ['node "', 'npx --yes ']) {
+    if (form.startsWith('npx')) rmSync(path.join(root, 'node_modules'), { recursive: true });
+    for (const shell of SHELLS) {
+      const { rollback } = JSON.parse((await peos(outside, 'sync', '--target', `../${path.basename(root)}`, '--json')).out);
+      assert.ok(rollback.startsWith(form), rollback);
+      const { output } = await pasteIn({ root: outside }, rollback, { real: true, shell });
+      assert.deepEqual(snapshot(root), before, `${shell}: ${rollback}\n${output}`);
+    }
+  }
 });

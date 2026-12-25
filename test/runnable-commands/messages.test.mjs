@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { NEW, git, json, peos, project, save, snapshot, workspace, write } from '../upgrade-existing/helpers.mjs';
-import { NODE, NPX, paste, printed, restore } from './helpers.mjs';
+import { NODE, NPX, orders, paste, printed, restore } from './helpers.mjs';
 
 const TIMEOUT = { timeout: 300_000 };
 const CONFIG = '.project-constructor/config.json';
@@ -102,7 +102,7 @@ test('deuda, compuerta, OpenSpec y hooks dan órdenes que PEOS acepta, iguales e
   // Sin el lanzador, que es lo que corren los hooks.
   rmSync(path.join(root, '.project-constructor/project-os.mjs'));
   const upgrade = `${NPX} upgrade --target . --apply`;
-  assert.deepEqual((await says(['hooks'])).found, [upgrade]);
+  assert.deepEqual(orders((await peos(root, 'hooks')).out), [upgrade], '`hooks` no tiene --json');
   await paste(root, upgrade, 0);
   assert.notEqual((await peos(root, 'hooks')).code, 2);
 });

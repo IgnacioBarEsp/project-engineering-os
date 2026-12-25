@@ -93,7 +93,7 @@ test('con las herramientas aparte, los avisos sobre una semilla editada nombran 
   const applied = await peos(root, 'upgrade', '--apply');
   assert.equal(applied.code, 0, applied.out);
   assert.doesNotMatch(applied.out, /npx project-os/);
-  const [, command] = /Después ejecuta `(npx [^`]+ opsx-adapt --target \.)`/.exec(applied.out);
+  const [, command] = /Después ejecuta `(node \.project-constructor\/project-os\.mjs opsx-adapt)`/.exec(applied.out);
   assert.doesNotMatch((await execute(root, command, [], { shell: true })).out, /Cannot find module/);
   const [, template] = new RegExp(`está en ${TOOLS}/node_modules/${PEOS}/(\\S+\\.json)\\.`).exec(applied.out);
   assert.ok(existsSync(path.join(packageRoot, template)), template);
