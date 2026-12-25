@@ -3,9 +3,19 @@ import {
   readFile,
 } from 'node:fs/promises';
 
-import { deterministicDiff } from './diff.mjs';
-import { assertAdoptionPath, normalizeAdoptionConsent, verifyAdoptionGuards } from './adoption.mjs';
+import { deterministicDiff, exactDiff } from './diff.mjs';
+import {
+  ADOPTED_SECTION,
+  adoptProjectFile,
+  appendManagedBlock,
+  assertAdoptionPath,
+  normalizeAdoptionConsent,
+  protectFromFormatters,
+  verifyAdoptionGuards,
+} from './adoption.mjs';
+import { WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
+import { assertWritableFile } from './preflight.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
 import { sortJson } from './json.mjs';
 import {
@@ -63,11 +73,11 @@ function managedBlockFromSource(entry) {
   return `${start}\n${body}${end}`;
 }
 
-function locateManagedBlock(content, entry) {
-  const text = normalizeLf(content.toString('utf8'));
+// Trabaja sobre bytes: lo que la persona escribió fuera del bloque no se decodifica ni cambia de fin de línea.
+function replaceManagedBlock(content, entry) {
   const { start, end } = entry.managedSection;
-  const startCount = countOccurrences(text, start);
-  const endCount = countOccurrences(text, end);
+  const startCount = countOccurrences(content, start);
+  const endCount = countOccurrences(content, end);
 
   if (startCount !== 1 || endCount !== 1) {
     return {
@@ -75,33 +85,22 @@ function locateManagedBlock(content, entry) {
     };
   }
 
-  const startIndex = text.indexOf(start);
-  const endIndex = text.indexOf(end, startIndex + start.length);
+  const startIndex = content.indexOf(start);
+  const endIndex = content.indexOf(end);
   if (endIndex < startIndex) {
     return { error: 'el delimitador final aparece antes del inicial' };
   }
 
-  const afterEnd = endIndex + end.length;
-  return {
-    block: text.slice(startIndex, afterEnd),
-    endIndex: afterEnd,
-    startIndex,
-    text,
-  };
-}
-
-function replaceManagedBlock(content, entry) {
-  const located = locateManagedBlock(content, entry);
-  if (located.error) {
-    return located;
-  }
+  const afterEnd = endIndex + Buffer.byteLength(end);
+  const current = content.subarray(startIndex, afterEnd).toString('utf8');
   const desiredBlock = managedBlockFromSource(entry);
   return {
-    after: Buffer.from(
-      `${located.text.slice(0, located.startIndex)}${desiredBlock}${located.text.slice(located.endIndex)}`,
-      'utf8',
-    ),
-    currentBlockHash: sha256(Buffer.from(located.block, 'utf8')),
+    after: Buffer.concat([
+      content.subarray(0, startIndex),
+      Buffer.from(current.includes('\r\n') ? desiredBlock.replaceAll('\n', '\r\n') : desiredBlock, 'utf8'),
+      content.subarray(afterEnd),
+    ]),
+    currentBlockHash: sha256(Buffer.from(normalizeLf(current), 'utf8')),
     desiredBlockHash: sha256(Buffer.from(desiredBlock, 'utf8')),
   };
 }
@@ -281,9 +280,11 @@ async function planConstructorEntry({
 }
 
 async function planProjectEntry({
+  adoption,
   adoptionConsent,
   current,
   entry,
+  previousState,
   resumeJournal,
   stateRecord,
 }) {
@@ -291,6 +292,23 @@ async function planProjectEntry({
   const resumeOperation = resumeOperationFor(resumeJournal, entry.target);
   if (adoptionConsent?.has(entry.target) && current.hash !== adoptionConsent.get(entry.target)) {
     throw new ConstructorError('ADOPTION_INPUT_CHANGED', `${entry.target} cambió durante la planificación de su adopción.`);
+  }
+
+  // Adoptar no siembra ni registra el lock ni el README que faltan: son del proyecto. Que `npm install` o la
+  // persona los creen después no es deriva.
+  if (
+    ['README.md', 'package-lock.json'].includes(entry.target) && !stateRecord && !adoptionConsent?.has(entry.target)
+    && (previousState || (!current.exists
+      && (adoption || (entry.target === 'package-lock.json' && adoptionConsent?.has('package.json')))))
+  ) {
+    return makeItem({
+      after: current.content,
+      before: current.content,
+      entry,
+      operation: current.exists ? 'preserve' : 'preserve-missing',
+      reason: 'lo crea y lo mantiene el proyecto',
+      stateRecord: null,
+    });
   }
 
   if (!current.exists) {
@@ -484,8 +502,133 @@ async function planExternalEntry({ current, entry }) {
   });
 }
 
-async function planActiveEntry(context) {
-  const current = await readTargetFile(context.targetRoot, context.entry.target);
+// Una adopción previa decide quién manda en una ruta que el blueprint declara constructor.
+function adoptedEntry(entry, stateRecord) {
+  if (entry.owner !== 'constructor') return entry;
+  if (stateRecord?.owner === 'human-overlay') {
+    return {
+      ...entry,
+      content: Buffer.from(`<!-- prettier-ignore-start -->\n\n${entry.content.toString('utf8').trimEnd()}\n\n<!-- prettier-ignore-end -->\n`, 'utf8'),
+      managedSection: ADOPTED_SECTION,
+      owner: 'human-overlay',
+    };
+  }
+  return stateRecord?.owner === 'project' && stateRecord.adopted === true
+    ? { ...entry, owner: 'project' }
+    : entry;
+}
+
+// `null` deja la entrada al planificador normal.
+async function planAdoption({
+  adoption,
+  current,
+  entry,
+  resumeJournal,
+  targetRoot,
+}) {
+  if (!['constructor', 'project'].includes(entry.owner)) return null;
+  const desiredHash = sha256(entry.content);
+  if (
+    !current.exists
+    || isResumeApplied(resumeOperationFor(resumeJournal, entry.target), current.hash, desiredHash)
+  ) return null;
+  await assertAdoptionPath(targetRoot, entry.target);
+
+  const item = (after, owned, extra, reason) => {
+    const changed = !after.equals(current.content);
+    return {
+      ...makeItem({
+        after,
+        before: current.content,
+        entry: owned,
+        operation: changed ? 'update' : 'adopt',
+        reason,
+        stateRecord: recordFor(owned, sha256(after), extra),
+      }),
+      diff: changed ? exactDiff({ after, before: current.content, target: entry.target }) : null,
+    };
+  };
+
+  if (entry.owner === 'constructor') {
+    if (matchesInstalledHash(current.content, desiredHash)) {
+      return makeItem({
+        after: current.content,
+        before: current.content,
+        entry,
+        operation: 'noop',
+        reason: 'el archivo del proyecto ya es igual al de PEOS',
+        stateRecord: recordFor(entry, desiredHash),
+      });
+    }
+    if (entry.target.endsWith('.md') && !entry.content.toString('utf8').startsWith('---')) {
+      const overlay = adoptedEntry(entry, { owner: 'human-overlay' });
+      const block = managedBlockFromSource(overlay);
+      const marked = current.content.includes(ADOPTED_SECTION.start) || current.content.includes(ADOPTED_SECTION.end);
+      const replacement = marked ? replaceManagedBlock(current.content, overlay) : null;
+      if (replacement?.error) return conflictItem(entry, current, replacement.error);
+      return item(
+        replacement?.after ?? appendManagedBlock(entry.target, current.content, block),
+        overlay,
+        { managedHash: sha256(Buffer.from(block, 'utf8')) },
+        'tu texto queda igual; PEOS solo mantiene el bloque entre sus marcas',
+      );
+    }
+    adoption.notes.push(`Se conserva tu ${entry.target}; PEOS no lo gestiona.`);
+  }
+  return item(
+    entry.owner === 'project'
+      ? adoptProjectFile(entry.target, current.content, entry.content, adoption)
+      : current.content,
+    { ...entry, owner: 'project' },
+    { adopted: true, seeded: false },
+    'el archivo sigue siendo del proyecto',
+  );
+}
+
+// Archivos que solo existen al adoptar. El estado no los registra: después son del proyecto.
+async function planAdoptedFile(targetRoot, target, desired) {
+  const current = await readTargetFile(targetRoot, target);
+  if (current.exists) await assertAdoptionPath(targetRoot, target);
+  const before = current.content ?? Buffer.alloc(0);
+  const after = typeof desired === 'function' ? desired(before) : current.content ?? desired;
+  const operation = !current.exists ? 'create' : after.equals(before) ? 'noop' : 'update';
+  return {
+    ...makeItem({
+      after,
+      before: current.content,
+      entry: { owner: 'project', source: null, target },
+      operation,
+      reason: 'lo agrega la adopción y queda a cargo del proyecto',
+      stateRecord: null,
+    }),
+    diff: operation === 'noop' ? null : exactDiff({ after, before, target }),
+  };
+}
+
+async function planActiveEntry(planContext) {
+  const { adoption, stateRecord, targetRoot } = planContext;
+  const context = { ...planContext, entry: adoptedEntry(planContext.entry, stateRecord) };
+  const current = await readTargetFile(targetRoot, context.entry.target);
+  // Con las herramientas en su propia carpeta, el `npm ci` del workflow falla en la raíz.
+  if (
+    context.entry.target === WORKFLOW_RELATIVE_PATH && planContext.isolated
+    && !stateRecord && !current.exists && (adoption || planContext.previousState)
+  ) {
+    return makeItem({
+      after: null,
+      before: null,
+      entry: context.entry,
+      operation: 'preserve-missing',
+      reason: 'espera package-lock.json en la raíz',
+      stateRecord: null,
+    });
+  }
+  // Un proyecto adoptado con la lista de hashes no recibió scripts: --adopt completa su package.json.
+  const completes = context.entry.target === 'package.json' && stateRecord?.adopted === true;
+  if (adoption && (!stateRecord || completes)) {
+    const adopted = await planAdoption({ ...context, current });
+    if (adopted && (!completes || adopted.material)) return adopted;
+  }
   switch (context.entry.owner) {
     case 'constructor':
       return planConstructorEntry({ ...context, current });
@@ -582,6 +725,7 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
 }
 
 export async function buildPlan({
+  adoption = null,
   adoptProjectSeeds = [],
   blueprint,
   configuration = null,
@@ -609,8 +753,10 @@ export async function buildPlan({
   for (const entry of blueprint.entries) {
     activeTargets.add(entry.target);
     const item = await planActiveEntry({
+      adoption,
       adoptionConsent,
       entry,
+      isolated: Boolean(configuration?.toolchainRoot),
       previousState,
       resumeJournal,
       stateRecord: previousState?.files?.[entry.target] ?? null,
@@ -627,6 +773,13 @@ export async function buildPlan({
         previousState.files[target],
         resumeJournal,
       ));
+    }
+  }
+
+  if (adoption && !previousState) {
+    protectFromFormatters(adoption, items);
+    for (const [target, desired] of Object.entries(adoption.files)) {
+      items.push(await planAdoptedFile(targetRoot, target, desired));
     }
   }
 
@@ -688,6 +841,7 @@ export async function buildPlan({
   const migrations = [...stateMigrations, ...contentMigrations];
 
   return {
+    adoption,
     adoptionCandidates,
     adoptionGuards,
     blueprintHash: blueprint.blueprintHash,
@@ -761,8 +915,9 @@ export async function assertPlanWritable(targetRoot, plan) {
       'El preflight detectó colisiones; no se escribió ningún destino.',
       {
         details: plan.conflicts.map((item) => `${item.target}: ${item.reason}`),
-        remediation:
-          'Preserve el archivo como overlay, cambie el destino o resuelva/adopte explícitamente su ownership.',
+        remediation: plan.adoptionCandidates.length > 0
+          ? 'Para agregar PEOS a un proyecto que ya existe, ejecuta bootstrap con --adopt.'
+          : 'Preserve el archivo como overlay, cambie el destino o resuelva/adopte explícitamente su ownership.',
       },
     );
   }
@@ -770,6 +925,7 @@ export async function assertPlanWritable(targetRoot, plan) {
   for (const item of plan.materialItems) {
     await assertNoSymlinkEscape(targetRoot, item.target);
     const absolute = resolveInside(targetRoot, item.target);
+    if (item.operation === 'update') await assertWritableFile(absolute, item.target);
     if (item.operation === 'create' && await pathExists(absolute)) {
       throw new ConstructorError(
         'PLAN_CHANGED_AFTER_PREFLIGHT',

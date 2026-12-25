@@ -6,8 +6,10 @@ import {
   CONSTRUCTOR_VERSION,
   DEFAULT_BLUEPRINT_ROOT,
   EXIT_CODES,
+  OPSX_TRANSACTIONS_RELATIVE_PATH,
   PACKAGE_NAME,
   STATE_RELATIVE_PATH,
+  TRANSACTIONS_RELATIVE_PATH,
 } from './constants.mjs';
 import { exactPackageEntry, loadBlueprint } from './blueprint.mjs';
 import { ConstructorError } from './errors.mjs';
@@ -22,8 +24,14 @@ import {
   buildPlan,
   publicPlan,
 } from './plan.mjs';
+import { DOCS, isolateToolchain, startAdoption } from './adoption.mjs';
 import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
-import { preflightTarget } from './preflight.mjs';
+import {
+  assertCleanForAdoption,
+  assertFoldersAvailable,
+  gitIgnoredTargets,
+  preflightTarget,
+} from './preflight.mjs';
 import { resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 import {
   readInstalledStateWithMigrations,
@@ -31,6 +39,7 @@ import {
 } from './state.mjs';
 import { followOpsxContract, readOpsxContract, reviewSupersededSeeds } from './superseded-seeds.mjs';
 import {
+  atomicWrite,
   executePlan,
   findIncompleteTransaction,
   rollbackTransaction,
@@ -196,7 +205,9 @@ async function materializeUpgradeIdentity({
         `upgrade requiere ${target}.`,
         {
           cause: error,
-          remediation: `Restaura ${target} antes de reintentar; no se generará desde datos incompletos.`,
+          remediation: resolveLocalToolchain(targetRoot).isolated
+            ? 'upgrade todavía no actualiza herramientas instaladas en una carpeta separada (toolchainRoot).'
+            : `Restaura ${target} antes de reintentar; no se generará desde datos incompletos.`,
         },
       );
     }
@@ -280,7 +291,12 @@ async function materializeUpgradeIdentity({
   const previousRecords = {};
   const projectRecords = {};
   for (const target of targets) {
-    if (!state.files?.[target]) {
+    const projectEntry = blueprint.entries.find((entry) => entry.target === target);
+    // Un lock creado después de adoptar no tiene registro: upgrade va a escribirlo y desde aquí lo tiene.
+    const record = state.files?.[target] ?? (target === 'package-lock.json' && projectEntry
+      ? { adopted: true, id: projectEntry.id, seeded: false }
+      : null);
+    if (!record) {
       throw new ConstructorError(
         'UPGRADE_IDENTITY_OWNER_MISSING',
         `${target} no tiene ownership registrado.`,
@@ -289,8 +305,7 @@ async function materializeUpgradeIdentity({
         },
       );
     }
-    previousRecords[target] = structuredClone(state.files[target]);
-    const projectEntry = blueprint.entries.find((entry) => entry.target === target);
+    previousRecords[target] = structuredClone(record);
     if (!projectEntry) {
       throw new ConstructorError(
         'UPGRADE_IDENTITY_BLUEPRINT_MISSING',
@@ -305,7 +320,7 @@ async function materializeUpgradeIdentity({
       sourceHash: projectEntry.sourceHash,
     };
     state.files[target] = {
-      ...state.files[target],
+      ...record,
       hash: sha256(current[target].raw),
       owner: 'constructor',
     };
@@ -320,6 +335,7 @@ async function materializeUpgradeIdentity({
 }
 
 async function preparePlan({
+  adopt = false,
   adoptProjectSeeds = [],
   blueprintRoot,
   readOnly,
@@ -329,13 +345,13 @@ async function preparePlan({
   const preflight = await preflightTarget(targetRoot, {
     writable: !readOnly,
   });
-  const {
-    baseBlueprint,
-    configuration,
-  } = await loadBlueprintAndConfiguration({
+  const loaded = await loadBlueprintAndConfiguration({
     blueprintRoot,
     targetRoot: preflight.target,
   });
+  const { baseBlueprint } = loaded;
+  let { configuration } = loaded;
+  await assertFoldersAvailable(preflight.target, baseBlueprint.entries.map(({ target }) => target));
   let blueprint = await materializeHarnessBlueprint({
     baseBlueprint,
     targetRoot: preflight.target,
@@ -362,7 +378,19 @@ async function preparePlan({
     notices = upgrade.notices;
   }
   const incompleteTransaction = await findIncompleteTransaction(preflight.target);
+  const adoption = adopt ? await startAdoption(preflight.target) : null;
+  if (adoption) {
+    adoption.generatedGlobs = externalOwnership?.generatedGlobs ?? [];
+    if (!previousState && adoption.manager !== 'npm') {
+      const isolated = isolateToolchain(adoption, blueprint.entries, configuration);
+      blueprint = { ...blueprint, entries: isolated.entries };
+      configuration = isolated.configuration;
+    }
+    adoption.toolchainRoot = configuration?.toolchainRoot ?? null;
+    if (adoption.toolchainRoot) adoption.next = `npm ci --ignore-scripts --prefix ${adoption.toolchainRoot}`;
+  }
   const plan = await buildPlan({
+    adoption,
     adoptProjectSeeds,
     blueprint,
     configuration,
@@ -399,6 +427,17 @@ async function preparePlan({
     );
   }
 
+  if (adoption) {
+    const ignored = gitIgnoredTargets(preflight.target, [
+      STATE_RELATIVE_PATH,
+      ...plan.materialItems.filter((item) => item.operation === 'create').map((item) => item.target),
+    ]);
+    if (ignored.length > 0) {
+      const roots = [...new Set(ignored.map((target) => target.replace(/\/.*/, '/')))].sort();
+      adoption.notes.push(`Tu .gitignore excluye archivos de PEOS en ${roots.join(', ')}: no llegarán a GitHub ni a otra copia del proyecto. Quita esa regla para guardarlos.`);
+    }
+  }
+
   return {
     baseBlueprint,
     blueprint,
@@ -415,6 +454,7 @@ async function preparePlan({
 }
 
 export async function runBootstrapOrSync({
+  adopt = false,
   adoptProjectSeeds = [],
   blueprintRoot = DEFAULT_BLUEPRINT_ROOT,
   check = false,
@@ -435,6 +475,7 @@ export async function runBootstrapOrSync({
   }
 
   const prepared = await preparePlan({
+    adopt,
     adoptProjectSeeds,
     blueprintRoot: resolve(blueprintRoot),
     readOnly: check || dryRun,
@@ -442,6 +483,37 @@ export async function runBootstrapOrSync({
   });
   const planView = publicPlan(prepared.plan, prepared.externalOwnership);
   const incomplete = prepared.incompleteTransaction?.id ?? null;
+
+  const { hasDrift: pending, materialItems, provenanceOnlyStateChange, proposedState } = prepared.plan;
+  if (adopt && prepared.previousState && incomplete === null) {
+    const completes = materialItems.length === 1 && materialItems[0].target === 'package.json'
+      && proposedState.packageVersion === prepared.previousState.packageVersion
+      && proposedState.blueprintHash === prepared.previousState.blueprintHash;
+    if (pending && !completes && !provenanceOnlyStateChange) {
+      throw new ConstructorError('ADOPTION_ALREADY_INSTALLED', 'Este proyecto ya tiene PEOS; para actualizarlo usa `upgrade`.', {
+        details: materialItems.map((item) => item.target),
+        remediation: 'Si solo cambiaste las fuentes de .project-os/, usa `sync`. No se escribió nada.',
+      });
+    }
+    const { manager, toolchainRoot } = prepared.plan.adoption;
+    if (completes && manager !== 'npm' && !toolchainRoot) {
+      throw new ConstructorError('ADOPTION_TOOLCHAIN_REQUIRED', `Este proyecto ya tiene PEOS y usa ${manager}: sus herramientas van en una carpeta aparte.`, {
+        remediation: `Prepárala según ${DOCS}/ISOLATED_TOOLCHAIN.md, guarda los cambios y repite el comando. No se escribió nada.`,
+      });
+    }
+    if (!completes) {
+      return {
+        adoption: prepared.plan.adoption,
+        command,
+        exitCode: EXIT_CODES.success,
+        incompleteTransaction: null,
+        mode: dryRun ? 'dry-run' : 'apply',
+        mutationPerformed: false,
+        plan: { ...planView, hasDrift: false },
+        status: 'IN_SYNC',
+      };
+    }
+  }
 
   if (check || dryRun) {
     const provenanceMismatch = (
@@ -460,6 +532,7 @@ export async function runBootstrapOrSync({
       }
       : { ...planView, hasDrift };
     return {
+      ...(adopt ? { adoption: prepared.plan.adoption } : {}),
       command,
       dryRun: true,
       exitCode: check && hasDrift ? EXIT_CODES.drift : EXIT_CODES.success,
@@ -471,7 +544,16 @@ export async function runBootstrapOrSync({
     };
   }
 
+  if (adopt && pending && incomplete === null) {
+    assertCleanForAdoption(prepared.preflight);
+  }
   await assertPlanWritable(prepared.preflight.target, prepared.plan);
+  if (adopt && pending) {
+    // El registro se ignora a sí mismo: ni un commit ni un rollback lo dejan a la vista de Git.
+    for (const folder of [TRANSACTIONS_RELATIVE_PATH, OPSX_TRANSACTIONS_RELATIVE_PATH]) {
+      await atomicWrite(resolveInside(prepared.preflight.target, `${folder}/.gitignore`), Buffer.from('*\n'));
+    }
+  }
   const transaction = await executePlan({
     command,
     injectFailureAfter,
@@ -482,6 +564,7 @@ export async function runBootstrapOrSync({
   const isInSync = transaction.transactionId === null;
 
   return {
+    ...(adopt ? { adoption: prepared.plan.adoption } : {}),
     command,
     exitCode: EXIT_CODES.success,
     incompleteTransaction: null,
@@ -600,16 +683,16 @@ export async function runRollback({
   targetRoot = process.cwd(),
   transactionId,
 }) {
-  if (!transactionId) {
-    throw new ConstructorError(
-      'ROLLBACK_TRANSACTION_REQUIRED',
-      'rollback requiere --transaction <id>.',
-    );
-  }
-
   const preflight = await preflightTarget(resolve(targetRoot), {
     writable: true,
   });
+  if (!transactionId) {
+    const last = (await findIncompleteTransaction(preflight.target))?.id
+      ?? (await readJsonFile(resolveInside(preflight.target, STATE_RELATIVE_PATH), { optional: true }).catch(() => null))?.lastTransaction;
+    throw new ConstructorError('ROLLBACK_TRANSACTION_REQUIRED', 'rollback requiere --transaction <id>.', {
+      remediation: last ? `La última es: --transaction ${last}` : 'No hay ninguna operación de PEOS que revertir aquí.',
+    });
+  }
   const opsxContract = await readOpsxContract(preflight.target);
   const result = await rollbackTransaction({
     targetRoot: preflight.target,

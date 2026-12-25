@@ -32,14 +32,22 @@
   `## Alcance` y las dos de `specs` que nombran `(P1)` y `**PRUEBA**`.
 - **BREAKING:** `readiness-check` deja de aceptar lo que alguien declara como evidencia (#231). Antes de proponer
   pide cuatro datos (pedido, alcance, criterios y qué no), en un issue o en `proposal.md` con `--change`, sin
-  GitHub. Al cerrar corre `project-os gate --cierre --cambio <id> --run` y revisa OpenSpec, tareas y deuda grave. Ya no pide
-  `TLDR.md`, `brownfield-baseline.md`, `readiness.json` ni un assessment vacío, y `design.md` solo si, según el
-  nombre de la ruta, el cambio toca datos, acceso o dinero. Con `--base` cierra lo que ya está en la rama principal.
-  Falla si algún texto del cambio o del issue contiene una clave. En `--json`, `WARN` reemplaza a `EXCEPTION`.
+  GitHub. Al cerrar corre `project-os gate --cierre --cambio <id> --run` y revisa OpenSpec, tareas y deuda
+  grave. Ya no pide `TLDR.md`, `brownfield-baseline.md`, `readiness.json` ni un assessment vacío, y `design.md`
+  solo si, según el nombre de la ruta, el cambio toca datos, acceso o dinero. Con `--base` cierra lo que ya está
+  en la rama principal. Falla si algún texto del cambio o del issue contiene una clave. En `--json`, `WARN`
+  reemplaza a `EXCEPTION`.
 - Un cambio abierto con el formato anterior se cierra al añadir `## Pedido` y `## Alcance` a `proposal.md`, y a
   cada escenario su pedido y una línea `PRUEBA`. Los issues con los 16 campos siguen sirviendo. `upgrade`
   renueva `openspec/config.yaml` y `.project-os/openspec-ownership.json` si no los editaste. Consulta
   [qué queda de tu proyecto 1.0.0](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100).
+- `bootstrap --adopt` agrega PEOS a una web existente en un paso: suma a `package.json` lo que falta, conserva
+  tu lock y el texto de tu `AGENTS.md`, y muestra cómo deshacerlo. Un proyecto con su propio `package.json`
+  ya no recibe un `package-lock.json` ajeno por ninguna vía. Con pnpm, yarn o bun instala las herramientas en
+  `.project-os/toolchain/`; ahí `upgrade` todavía falla y no se agrega el workflow `project-constructor`,
+  porque esperan `package-lock.json` en la raíz (#234). Consulta la [guía](docs/EXISTING_PROJECTS.md).
+- `rollback` ya no se detiene porque Git convirtió los fines de línea o ya devolvió el original, termina aunque
+  se haya cortado y conserva las carpetas vacías que ya tenías. Sin `--transaction`, dice el id de la última. `doctor` deja de recomendar `npm ci` en proyectos con otro gestor (#234).
 - `project-os profile enable ui` activa el perfil web con un comando y `profile disable ui` lo revierte. Antes
   había que editar dos JSON a mano y `doctor` quedaba en `FAIL` (#235).
 - Con un perfil técnico activo, `doctor` ya no falla de forma permanente: con `ui` avisa qué comando falta
