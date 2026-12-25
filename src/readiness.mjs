@@ -195,7 +195,7 @@ async function proposeReport({ change, issue, root, runner }) {
   // Con las specs ya escritas, sus escenarios son los criterios: no hace falta repetirlos.
   if (change && !hasText(facts.criterios)) facts.criterios = readScenarios(documents).map(({ body }) => body).join('\n');
   // En un cambio, además, tienen la forma que la compuerta exigirá al cerrar.
-  const { requests, scope } = parseProposal(text);
+  const { doubtful, requests, scope } = parseProposal(text);
   const complete = {
     alcance: scope.some((item) => !namesNoFolder(item)), pedido: requests.some(({ dropped, words }) => !dropped && words !== ''),
   };
@@ -203,6 +203,11 @@ async function proposeReport({ change, issue, root, runner }) {
     results.push(hasText(facts[id]) && (!change || (complete[id] ?? true))
       ? pass(`entry.${id}`, 'Está.')
       : fail(`entry.${id}`, `Falta «${id.replace('que-no', 'qué no')}»${change ? ' con el formato de proposal.md' : ''}.`, `Escribe ${ask}`));
+  }
+
+  // Todavía no hay código: reescribir la línea no cuesta. Después, la compuerta solo avisa.
+  for (const { line, paths } of change ? doubtful : []) {
+    results.push(fail('entry.alcance-dudoso', `No sé si permites o prohíbes ${paths.join(', ')}. La línea: ${line}`, 'Escribe «- No tocar: ruta» o deja solo la ruta. Los motivos van en otra sección.'));
   }
 
   // Lo que va entre comillas invertidas es código, no una plantilla; una clave lo es en cualquier parte.

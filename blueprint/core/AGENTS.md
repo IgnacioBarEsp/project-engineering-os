@@ -18,7 +18,7 @@ Abre solo si hace falta: [flujo completo](docs/engineering/SDD_WORKFLOW.md), [qu
 2. **Cambio.** Un ajuste de hasta 80 líneas que no toque datos, acceso ni dinero se hace directamente. Para todo lo demás, abre un cambio antes de programar.
    - Si el pedido está en un issue de GitHub, primero `npm run sdd:ready:propose -- --issue <n>`.
    - Ábrelo con `node .project-constructor/openspec.mjs new change <id>`; no uses una OpenSpec global.
-   - En `proposal.md`, `## Pedido` con una línea por pedido (`- P1: «…»`), `## Alcance` con las rutas que vas a tocar, entre comillas invertidas, y las prohibidas (``- No tocar: `ruta` ``), `## Criterios` y `## Qué no`. Si no hay issue, compruébalo con `npm run sdd:ready:propose -- --change <id>`.
+   - En `proposal.md`, `## Pedido` con una línea por pedido (`- P1: «…»`), `## Alcance` solo con las rutas que vas a tocar, entre comillas invertidas, y las prohibidas (``- No tocar: `ruta` ``; los motivos, en otra sección), `## Criterios` y `## Qué no`. Si no hay issue, compruébalo con `npm run sdd:ready:propose -- --change <id>`.
    - En `specs/`, al menos un escenario por pedido, con su id en el título. Cada requisito lleva `SHALL` y cada escenario `**WHEN**` y `**THEN**`, también en español.
    - Si toca datos, acceso o dinero, `design.md` con qué puede salir mal y cómo se deshace.
    - Enseña pedido y alcance, y espera un «sí». Basta uno por cambio.

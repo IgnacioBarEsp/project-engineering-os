@@ -105,6 +105,17 @@ test('un repositorio sin remoto propone con --change', async () => {
   expectFail(await web.propose({ change: '../fuera', runner }), 'readiness.arguments');
 });
 
+test('una línea de alcance que no se entiende se corrige antes de programar', async () => {
+  const web = project();
+  const write = (line) => web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- `src/cart`\n', `- \`src/cart\`\n${line}\n`));
+  write('- `src/pagos`: no modificar');
+  const unclear = await web.propose({ change: 'carrito' });
+  expectFail(unclear, 'entry.alcance-dudoso');
+  assert.match(find(unclear, 'entry.alcance-dudoso').cause, /src\/pagos.*La línea: - `src\/pagos`: no modificar/);
+  write('- No tocar: `src/pagos`');
+  expectPass(await web.propose({ change: 'carrito' }));
+});
+
 test('faltar uno de los cuatro datos impide proponer, y basta con los cuatro', async () => {
   const web = project();
   expectPass(await web.propose({ issue: 7, runner: github(FACTS) }));

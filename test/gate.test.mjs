@@ -1080,7 +1080,6 @@ test('el alcance acepta las formas naturales, no amplía lo excluido y dice qué
     ['## Alcance\n- app/(shop)/[id]/page.tsx', ['app/(shop)/[id]/page.tsx']],
     ['## Alcance\n- `src/no-tocar/**`, `src/sin/a.ts`', ['src/no-tocar/**', 'src/sin/a.ts']],
     ['## Alcance\n- src/auth/log-out', ['src/auth/log-out']],
-    ['## Alcance\n- `src/cart/**` sin tocar `src/auth/**`', ['src/cart/**']],
     ['## Alcance\n- `src/cart`\n- Fuera: `src/auth`', ['src/cart']],
     ['## Alcance\n- `src/cart`\n- Fuera:\n  - `src/auth`', ['src/cart']],
     ['## Alcance\n- `src/cart`\n### Fuera de alcance\n- src/auth', ['src/cart']],
@@ -1097,43 +1096,62 @@ test('el alcance acepta las formas naturales, no amplía lo excluido y dice qué
   expect(await repo.gate(), 'PASA', /no veo ninguna ruta en «## Alcance»/);
 });
 
-test('una ruta prohibida se reconoce en las formas naturales, y lo dudoso se avisa en vez de adivinarse', () => {
-  const A = '`src/a/**`';
-  const B = '`src/b/**`';
-  const read = (text) => {
-    const { forbidden, scope, unreadScope } = parseProposal(`## Alcance\n${text}\n`);
-    return [scope.join(' '), forbidden.map(({ path: file }) => file).join(' '), unreadScope];
-  };
+// Cada fila: texto, lo que permite, lo que prohíbe y lo que queda en duda.
+function assertScope(rows) {
+  for (const [text, scope, forbidden = '', doubtful = ''] of rows) {
+    const read = parseProposal(`## Alcance\n${text}\n`);
+    const paths = [read.scope, read.forbidden.map(({ path: file }) => file), read.doubtful.flatMap((item) => item.paths)];
+    assert.deepEqual(paths.map((names) => names.join(' ')), [scope, forbidden, doubtful], text);
+  }
+}
+
+test('una línea prohíbe solo si empieza por la orden, con cualquier signo delante', () => {
+  const [A, B] = ['`src/a/**`', '`src/b/**`'];
   const [a, b] = ['src/a/**', 'src/b/**'];
-  for (const [text, scope, forbidden, unread = []] of [
-    // Prohíbe.
-    [`- No tocar: ${B}`, '', b], [`- **No tocar:** ${B}`, '', b], [`- No se toca ${B}`, '', b], ['- No tocar src/b/**.', '', b],
-    [`- No se debe tocar nada de ${B}, ni ${A}`, '', `${b} ${a}`], [`- No modificar los precios (${B})`, '', b], [`- Prohibido: ${B}`, '', b],
-    [`- Nunca tocar ${B}`, '', b], [`- Do not touch ${B}`, '', b], [`- Don't touch ${B}`, '', b], [`- Out of scope: ${B}`, '', b],
-    [`- Fuera: ${B}; ${A}`, '', `${b} ${a}`], [`- Fuera de este cambio: ${B}`, '', b], [`- Quedan fuera ${B} y ${A}`, '', `${b} ${a}`],
-    [`- ${A}, sin tocar ${B}`, a, b], [`- ${A} sin ${B}`, a, b], [`- ${A}, salvo ${B}`, a, b], [`- ${A} menos ${B}`, a, b], [`- ${A} (excepto ${B})`, a, b],
-    // La orden va detrás de la ruta.
-    [`- ${B}: no tocar`, '', b], [`- ${B} — no se toca, lo lleva mi hermano`, '', b], [`- ${B} queda fuera.`, '', b], [`- ${A} y ${B}: no tocar`, '', `${a} ${b}`],
-    [`- ${A} y ${B} (no tocar)`, a, b], [`- ${B}. No se toca.`, '', b], [`- ${A} sin src/b/**`, a, b], ['- No `package.json`', '', 'package.json'], [`- Fuera de alcance ${B}`, '', b],
-    // Un título prohíbe lo que cuelga de él, y solo eso.
-    [`No tocar:\n- ${B}\n- ${A}`, '', `${b} ${a}`], [`- No tocar\n  - ${B}\n- ${A}`, a, b, ['- No tocar']], [`### Qué no\n- ${B}`, '', b],
-    [`- Fuera:\n  - ${B}\n- ${A}`, '', b, [`- ${A}`]], [`### No tocar\n- ${B}\n### Pantallas\n- ${A}`, '', b, ['### Pantallas', `- ${A}`]],
-    [`### No tocar\n#### Legado\n- ${B}`, '', b], [`### No tocar\n### Pantallas\n- ${A}`, '', '', ['### Pantallas', `- ${A}`]], [`No tocar:\n- ${B}\n\nLo demás va en ${A}`, '', b, [`Lo demás va en ${A}`]],
-    [`- ${A}, salvo:\n  - ${B}\n- \`test\``, `${a} test`, b], [`- No tocar:\n- ${B}`, '', b],
-    // Lo permitido dentro de lo prohibido.
-    [`- No tocar ${B} salvo ${A}`, a, b], [`- ${A}, pero sí ${B}`, `${a} ${b}`, ''], [`### Fuera\n- ${B}, excepto ${A}\n- \`c/d\``, a, `${b} c/d`], [`- No tocar ${B}, pero sí ${A}`, a, b],
-    // No prohíbe: la duda se avisa, o se ignora si la línea ya da una ruta, como antes.
-    [`- No solo ${B}`, '', '', [`- No solo ${B}`]], [`- No solo tocar ${B}`, '', '', [`- No solo tocar ${B}`]], [`- Ni ${B} ni ${A} cambian`, '', '', [`- Ni ${B} ni ${A} cambian`]],
-    [`- ${A}, el total no cambiará en ${B}`, a, ''], [`- ${A}, no hay ningún change en ${B}`, a, ''], [`- Do not edit ${B}`, '', b], [`- No tocar ${B}; el trabajo va en ${A}`, '', b], [`- Queda fuera el panel\n- ${A}`, '', '', ['- Queda fuera el panel', `- ${A}`]], [`- No tocar nada fuera de ${A}`, '', '', [`- No tocar nada fuera de ${A}`]],
-    [`- Fuera de ${A}, nada`, '', '', [`- Fuera de ${A}, nada`]], [`- Nada fuera de estas rutas:\n  - ${A}`, '', '', ['- Nada fuera de estas rutas:', `- ${A}`]],
-    [`- No tocar más que ${A}`, '', '', [`- No tocar más que ${A}`]], [`- ${A}, que hoy no funciona con ${B}`, a, ''],
-    [`- ${A}: el total no cambia; se mueve a ${B}`, a, ''], [`- No tocar ${B}. El trabajo va en ${A}`, '', b], [`- No tocar ${B}, solo ${A}`, '', b],
-    [`- ${A}, no existe ${B} ni \`src/c\``, a, ''], [`- ${A}. No\n  se toca nada más.`, a, '', ['se toca nada más.']], [`- Tocar ${A}. No tocar nada más.`, a, ''],
-    [`- ${A}, no tocar nada más`, a, ''], [`- Solo ${A}; el resto no se toca.`, a, ''], [`- ${A}, salvo que haga falta ${B}`, a, ''],
-    [`### Sin cambios de datos\n- ${A}`, '', '', ['### Sin cambios de datos', `- ${A}`]], ['- `node_modules/x`, `src/no-tocar/fuera.ts`', 'node_modules/x src/no-tocar/fuera.ts', ''],
-    // Sin ruta sigue como estaba.
-    [`- ${A}\n- No tocar los precios`, a, '', ['- No tocar los precios']], ['- No tocar node_modules', '', '', ['- No tocar node_modules']],
-  ]) assert.deepEqual(read(text), [scope, forbidden, unread], text);
+  assertScope([
+    ...[
+      '- No tocar: X', '- NO TOCAR X', '- **No tocar:** X', '- ¡No tocar X!', '- ⚠️ No tocar: X', '- [no tocar] X', '- «No tocar»: X', '2. No tocar: X', '- [ ] No tocar: X', '- [x] No tocar: X', '- No tocar → X',
+      '- No se toca X', '- No se tocan: X', '- Prohibido: X', '- Prohibidas: X', '- Rutas prohibidas: X', '- Fuera: X', '- Fuera de alcance: X', '- Fuera del alcance X',
+      '- Do not touch X', '- Don’t touch X', '- Forbidden: X', '- Out of scope: X', 'No tocar:\n  X', '| No tocar | X |', '- No tocar X, porque lo usa otra tienda', '- No tocar: X (es de mi hermano, no mío)',
+    ].map((text) => [text.replace('X', B), '', b]),
+    ['- No tocar: src/b/**.', '', b], ['- No tocar “src/b/**”', '', b], ['- No tocar: src\\b\\**', '', 'src\\b\\**'], ['- No tocar: .env', '', '.env'], ['- ¡No tocar src/b/**!', '', b], [`- No tocar: ${A} / ${B}`, '', `${a} ${b}`], ['- No tocar: src/a/**, src/b/**. Es de otro equipo', '', `${a} ${b}`],
+    [`- No tocar: ${A}, ${B} y \`c/d\``, '', `${a} ${b} c/d`], [`- No tocar ${A} ni ${B}, que son de otro`, '', `${a} ${b}`],
+    // Lo que viene después de otras palabras, o a lo que se le añade algo, no se adivina.
+    [`- No tocar ${B}, trabaja en ${A}`, '', b, a], [`- No tocar: ${B}, ${A} sí`, '', b, a], [`- No tocar src/b/**. src/a/** es lo mío`, '', b, a], [`- No tocar ${B} (salvo ${A})`, '', b, a], [`- No tocar ${B}, ${A} (sí)`, '', b, a], [`No tocar: ${B}\n${A}`, '', b, a], [`No tocar: ${B}\n\n${A}`, a, b], [`- No tocar: ${B}\n  - ${A} para el pie`, '', b, a],
+    // Un título prohíbe lo que cuelga de él, y una línea que ya trae su ruta no dice nada de las siguientes.
+    [`### No tocar\n- ${B}\n- El panel: \`c/d\`\n### Pantallas\n- ${A}`, a, `${b} c/d`], [`**No tocar**\n\n- ${B}\n\nSe toca:\n- ${A}`, a, b], [`- No tocar:\n  - ${B}\n- ${A}`, a, b],
+    [`Se toca:\n- ${A}\nNo se toca:\n- ${B}`, a, b], [`No tocar: ${B}\n\n- ${A}\n- \`c/d\``, `${a} c/d`, b], [`- No tocar: ${B}\n- ${A}`, a, b],
+    [`### No tocar\n${B}\n- \`c/d\``, '', `${b} c/d`], [`### No tocar\n- ${B}: es de\nmi hermano\n\n### Se toca\n- ${A}`, a, b],
+  ]);
+});
+
+test('lo que niega o exceptúa de otra forma queda en duda: ni permite ni prohíbe', () => {
+  const [A, B] = ['`src/a/**`', '`src/b/**`'];
+  const [a, b] = ['src/a/**', 'src/b/**'];
+  assertScope([
+    ...[
+      '- X: no modificar', '- X no', '- X (no se toca)', '- Nunca toques X', '- Que nadie toque X', '- Nada de X', '- Ningún archivo de X', '- Evitar X', '- Excluido: X', '- Intocable: X', '- Dejar intacto X',
+      '- X: solo lectura', '- X queda fuera', '- Leave X alone', '- You can’t change X', '- Avoid X', '- Read-only: X', '- 🚫 X', '- !X', '- ~~X~~', '- ~~No tocar~~: X', '- X está bloqueado', '- X\nno tocar', '- No tocar la carpeta X', '- Fuera de Santiago: X',
+      '- No tocar nada fuera de X', '- No solo X', '- X\n  no se toca', '- X\n  - no tocar', '- X\n\n  - el viejo\n  - no tocar', '| X | no tocar |', '- No-tocar: X', '- El botón no responde al tocar en X', '- X (no existe todavía)',
+    ].map((text) => [text.replace('X', B), '', '', b]),
+    [`- ${A}, pero no\n  ${B}`, '', '', `${a} ${b}`], [`> ${A}, menos\n> ${B}`, '', '', `${a} ${b}`], [`- ${A} sin ${B}`, '', '', `${a} ${b}`],
+    // Un título que no es la orden, o que se queda sin lista, tampoco se adivina.
+    [`### Qué no se toca\n- ${B}`, '', '', b], [`Lo que no se toca\n- ${B}`, '', '', b], [`**No:**\n- ${B}\n\n**Sí:**\n- ${A}`, a, '', b], [`- No tocar:\n- ${B}\n- ${A}`, '', '', `${b} ${a}`], [`- No tocar\n- ${B}`, '', '', b], [`- Lo que no se toca:\n- ${B}\n- Se toca:\n- ${A}`, a, '', b],
+    [`- ${A}, salvo:\n  - ${B}\n- \`c/d\``, 'c/d', '', `${a} ${b}`], [`Todo ${A}, menos:\n- ${B}`, '', '', `${a} ${b}`], [`- No tocar ${B}:\n  - \`src/b/x\``, '', b, 'src/b/x'],
+    [`### No tocar\nSe toca:\n- ${A}`, '', '', a], [`No tocar\n- ${B}\nSí tocar\n- ${A}`, '', '', `${b} ${a}`], [`No tocar:\n- ${B}\n\nLo demás va en ${A}`, '', b, a], [`### No tocar\n- ${B}\n- ${A} sí`, '', b, a],
+    [`No tocar:\n\nLo de mi hermano:\n- ${B}`, '', '', b], [`No tocar:\n- ${A}\n\nY lo de mi hermano\n\n- ${B}`, '', a, b], [`No tocar ${A}:\n- ${B}`, '', a, b],
+    [`### No tocar\n- ${A}\n#### Panel\n- ${B}`, '', a, b], [`### No tocar\n#### Panel\n- ${A}\n#### Pie\n- ${B}`, '', '', `${a} ${b}`],
+  ]);
+  const words = 'no|ni|sin|nunca|jamás|tampoco|nadie|nada|ningún|menos|fuera|aparte|salvo|salvando|quitando|excepto|igual|ojo|cuidado|lectura|solo leer|como está|prohibidísimo|excluye|evita|intocable|intacto|respeta|conserva|consérvalo'
+    + '|protege|congela|bloquea|mantén|mantener|evítalo|déjalo|jamas|ningun|mantiene|ignora|omite|salta|deja|not|never|nothing|none|cannot|dont|don’t|without|unless|but|out|off|avoid|leave|keep|skip|as is|read-only|readonly|forbids|untouched|frozen|protected|⛔|❌|✗|✘|✖|🔒|🛑|🙅|⚠️';
+  assertScope(words.split('|').map((word) => [`- Esto ${word} ${B}`, '', '', b]));
+  const { doubtful, unreadScope } = parseProposal(`## Alcance\n### No tocar\n- ${'x'.repeat(900)} sin ${B}`);
+  assert.deepEqual([doubtful[0].line.length, unreadScope], [200, []]);
+  // Lo demás permite, sin estorbar.
+  assertScope([
+    [`- Solo ${A}`, a], [`- Solo ${A}, nada más`, a], [`- Exclusivamente ${A}`, a], [`- Las notas del casino, ${A}`, a], [`- El total: ${A} y\n  ${B}`, `${a} ${b}`], ['- `src/no-tocar/**`, src/sin/a.ts, `src/fuera.ts`', 'src/no-tocar/** src/sin/a.ts src/fuera.ts'],
+    [`- No tocar los precios\n- ${A}`, a], [`Este cambio no toca los precios.\n\n- ${A}`, a], [`### Carrito\n#### Total\n- ${A}`, a],
+  ]);
 });
 
 test('tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar, borrar y mover', async () => {
@@ -1179,12 +1197,31 @@ test('tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar
     expect(await repo.gate(loop), 'FALTA_PERSONA', asks);
     expect(await repo.gate({ base: 'main' }), 'PASA', warns);
   }
-  // Instalar dependencias no es tocar una carpeta prohibida.
-  const installed = start();
-  installed.limit('- No tocar: `node_modules/**`');
-  installed.write('.git/info/exclude', 'node_modules/\n');
-  installed.write('node_modules/zod/index.js', 'x\n');
-  clean(await installed.gate(loop));
+  // Lo que no puede vigilar lo dice: una ruta que no existe o que Git ignora. Instalar dependencias no es tocarla.
+  const blind = start();
+  blind.limit('- No tocar: `node_modules/**`, `.env`, `viejo.ts`, `./viejo.ts`, `src/legado/**`');
+  blind.write('.git/info/exclude', '.env\n');
+  blind.write('.env', 'CLAVE=1\n');
+  blind.write('node_modules/zod/index.js', 'x\n');
+  const unseen = await blind.gate(loop);
+  expect(unseen, 'PASA', /web: prohíbes node_modules\/\*\*, pero Git lo ignora/, /web: prohíbes \.env, pero Git lo ignora/, /web: prohíbes viejo\.ts, pero ningún archivo coincide/);
+  assert.equal(unseen.avisos.length, 3, unseen.text);
+  const away = start();
+  away.limit('- No tocar: `../fuera/**`, `src/nuevo/**`');
+  away.write('src/nuevo/a.ts', lines(5));
+  const far = await away.gate();
+  expect(far, 'FALTA_PERSONA', /web: prohíbes \.\.\/fuera\/\*\*, pero ningún archivo coincide/);
+  assert.equal(far.avisos.length, 1, far.text);
+  // El título de la lista se cita con la línea.
+  const titled = start();
+  titled.limit('\n### No tocar\n\n- `src/legado/**`');
+  titled.write('src/legado/viejo.ts', lines(11));
+  expect(await titled.gate(), 'FALTA_PERSONA', /cambió: src\/legado\/viejo\.ts\. La línea: ### No tocar › - `src\/legado\/\*\*`/);
+  // Lo dudoso no cubre ni frena, y se avisa.
+  const doubt = start();
+  doubt.limit('- `docs/**`: no tocar');
+  doubt.write('docs/guia.md', 'x\n');
+  expect(await doubt.gate(loop), 'PASA', /AVISO web: no sé si permites o prohíbes docs\/\*\*: escribe «- No tocar: ruta» o deja solo la ruta\. La línea: - `docs\/\*\*`: no tocar/);
   // Devolverlo lo resuelve, y el commit que lo devuelve no se avisa.
   const undone = start();
   undone.write('src/legado/viejo.ts', lines(11));
@@ -1204,7 +1241,7 @@ test('tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar
 
   // Gana la ruta más específica, y en un empate la prohibición.
   const inner = start();
-  inner.limit(`${line} salvo \`src/legado/nuevo/**\``);
+  inner.limit(`${line}\n- \`src/legado/nuevo/**\``);
   inner.write('src/legado/nuevo/x.js', 'x\n');
   clean(await inner.gate(loop));
   inner.limit(`- \`src/legado\`\n${line}`);
@@ -1212,11 +1249,33 @@ test('tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar
   inner.limit('- No tocar: `src/**/*.js`, `**/*.md`');
   expect(await inner.gate(loop), 'FALTA_PERSONA', /src\/legado\/nuevo\/x\.js/);
   assert.doesNotMatch((await inner.gate(loop)).text, /proposal\.md/, 'el propio cambio siempre se puede escribir');
-  // Otro cambio que lo pide no frena, pero se dice. Uno que nadie toca aquí no prohíbe nada.
-  const other = start();
-  other.change('legado', ['src/legado/**'], { request: '- P1: «arregla lo viejo»' });
-  other.write('src/legado/viejo.ts', lines(11));
-  expect(await other.gate(), 'PASA', /AVISO PARA LA PERSONA: «web» dice que esto no se toca, y cambió: src\/legado\/viejo\.ts/);
+  // Otro cambio que ya la pedía en la rama principal no frena, pero se dice. Uno inventado aquí no la abre.
+  for (const [asked, status] of [['src/legado/**', 'PASA'], ['src/legado/otro.ts', 'FALTA_PERSONA'], ['src/pie/**', 'FALTA_PERSONA']]) {
+    const other = start();
+    const declare = (scope) => other.change('legado', scope, { request: '- P1: «arregla lo viejo»' });
+    declare([asked]);
+    other.commit();
+    other.git('branch', '-f', 'main');
+    declare(['src/legado/**']);
+    other.write('openspec/changes/legado/tasks.md', '- [x] 1.1 a\n');
+    other.write('openspec/changes/web/tasks.md', '- [x] 1.1 a\n');
+    other.write('src/legado/otro.ts', lines(11));
+    other.write('src/legado/viejo.ts', lines(11));
+    expect(await other.gate(), status, /PERSONA:? «web» dice que esto no se toca, y cambió: src\/legado\/otro\.ts, src\/legado\/viejo\.ts/);
+  }
+  // Ni él mismo: si permite y prohíbe la misma ruta, gana la prohibición.
+  const tie = start();
+  tie.limit('- `src/legado/**`\n- No tocar: `src/legado/**`');
+  tie.commit();
+  tie.git('branch', '-f', 'main');
+  tie.write('openspec/changes/web/tasks.md', '- [x] 1.1 a\n');
+  tie.write('src/legado/viejo.ts', lines(11));
+  expect(await tie.gate(), 'FALTA_PERSONA', /«web» dice que esto no se toca/);
+  const invented = start();
+  invented.change('legado', ['src/legado/**'], { request: '- P1: «arregla lo viejo»' });
+  invented.write('src/legado/viejo.ts', lines(11));
+  expect(await invented.gate(), 'FALTA_PERSONA', /«web» dice que esto no se toca/);
+  // Uno que nadie toca aquí no prohíbe nada.
   const idle = start();
   idle.commit();
   idle.git('branch', '-f', 'main');
@@ -1227,6 +1286,9 @@ test('tocar una ruta que el alcance prohíbe lo decide la persona: crear, editar
 test('quitar o aflojar un límite del alcance se nota como un pedido borrado', async () => {
   const start = (first = '- No tocar: `src/legado/**`') => {
     const repo = repository();
+    repo.write('src/legado/viejo.ts', 'x\n');
+    repo.commit();
+    repo.git('branch', '-f', 'main');
     const limit = (text, id = 'web') => {
       repo.change(id, ['src/**']);
       repo.write(`openspec/changes/${id}/proposal.md`, repo.read(`openspec/changes/${id}/proposal.md`).replace('- `src/**`\n', `- \`src/**\`\n${text}\n`));
@@ -1237,7 +1299,7 @@ test('quitar o aflojar un límite del alcance se nota como un pedido borrado', a
   };
   const lost = /«web» ya no prohíbe src\/legado\/\*\*\. Antes decía: - No tocar: `src\/legado\/\*\*`/;
   for (const [text, message] of [
-    ['', lost], ['- No tocar: `src/legado/viejo/**`', lost],
+    ['', lost], ['- No tocar: `src/legado/viejo/**`', lost], ['- No tocar: `src/legado/*`', lost], ['- `src/legado/**`: no tocar', lost],
     ['- No tocar: `src/legado/**`\n- `src/legado/a.js`', /«web» ahora permite src\/legado\/a\.js\. Antes decía: - No tocar: `src\/legado\/\*\*`/],
   ]) {
     const repo = start();
@@ -1251,9 +1313,9 @@ test('quitar o aflojar un límite del alcance se nota como un pedido borrado', a
     clean(await repo.gate());
   }
   // Una excepción que ya estaba no es nueva.
-  clean(await start('- No tocar: `src/legado/**` salvo `src/legado/nuevo/**`').gate());
+  clean(await start('- No tocar: `src/legado/**`\n- `src/legado/nuevo/**`').gate());
   // Decirlo de otra forma, ampliarlo, archivarlo o cambiarle el nombre no lo afloja.
-  for (const text of ['### Fuera\n- src/legado', '- No tocar: `src/legado`, `src/pagos`', '- Fuera: `src/leg*/**`']) {
+  for (const text of ['### Fuera\n- src/legado', '- No tocar: `src/legado/**`, `src/components`', '- No tocar: `src/legado`, `src/components`', '- Fuera: `src/leg*/**`']) {
     const repo = start();
     repo.limit(text);
     clean(await repo.gate());
@@ -1687,7 +1749,7 @@ test('un archivo enorme o hostil no cuelga la lectura', () => {
     const { system, user } = process.cpuUsage(before);
     return (system + user) / 1000;
   }));
-  for (const unit of ['\n', ' ', '<!--', '```\n', '`', '(', '.', '*', 'P1: a; ', '«', 'no ', "test('", 'test(', "'", '/', '@a ', 'descartado:(', '=/[', '${`', 'no tocar `a`, ', '`a` fuera, ', 'fuera de ']) {
+  for (const unit of ['\n', ' ', '<!--', '```\n', '`', '(', '.', '*', 'P1: a; ', '«', 'no ', "test('", 'test(', "'", '/', '@a ', 'descartado:(', '=/[', '${`', 'no tocar `a`, ', 'no,', '- No tocar:\n', 'y `a` ', 'No tocar: a/b, ']) {
     for (const [name, read] of Object.entries(readers)) {
       const [small, large] = [100_000, 400_000].map((size) => cost(read, unit.repeat(size / unit.length)));
       assert.ok(large < 300 || large < small * 9, `${name} con ${JSON.stringify(unit)}: ${small} ms y ${large} ms`);
@@ -1796,6 +1858,7 @@ test('la propuesta y la spec se leen con la forma que pide la semilla', () => {
       { dropped: null, id: 'P1', text: 'P1: «sumar» detalle', words: 'sumar detalle' },
       { dropped: 'no hace falta', id: 'P2', text: 'P2 (descartado: no hace falta): «otro»', words: 'otro' },
     ],
+    doubtful: [],
     scope: ['src/a/**', 'src/b.ts', 'src/c'],
     unread: [],
     unreadScope: [],

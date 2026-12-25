@@ -158,10 +158,19 @@ título, y si tu trabajo actualizó algo en su carpeta. Un cambio viejo que nadi
 copiar un requisito ya publicado, solo piden prueba los escenarios nuevos o distintos. Si un cambio solo quita
 algo, nombra el pedido (`P1`) bajo el requisito de `## REMOVED Requirements`.
 
-**Rutas prohibidas.** Escribe en `## Alcance` una línea como ``- No tocar: `src/legado/**` ``. También vale «Fuera:», «salvo»
-o «no tocar» detrás de la ruta. Cuenta crear, editar, borrar y mover, y el mensaje cita la línea. Gana la ruta más
-específica: ``No tocar `src/legado/**` salvo `src/legado/nuevo/**` ``. Sin una ruta («no tocar los precios»), o si la frase es
-dudosa, solo avisa de que esa línea no cuenta. No lee `## Qué no` ni `DECISIONES.md`.
+**Rutas prohibidas.** En `## Alcance` van rutas. Para prohibir una: ``- No tocar: `src/legado/**` ``. Cuenta crear, editar,
+borrar y mover, y el mensaje cita la línea.
+
+- Prohíbe la línea que empieza por «No tocar», «No se toca», «Prohibido», «Rutas prohibidas», «Fuera», «Fuera de alcance»,
+  «Do not touch», «Don't touch», «Forbidden» u «Out of scope». Un título con solo esas palabras prohíbe su lista.
+- Gana la ruta más específica. Para abrir una parte, ponla en su propia línea: ``- `src/legado/nuevo/**` ``.
+- Si una línea con ruta niega o exceptúa de otra forma, como ``- `src/a/**` sin `src/b/**` ``, no permite ni prohíbe.
+  `readiness-check --phase propose --change <id>` la rechaza y la compuerta avisa. Escribe los motivos en otra sección.
+- Avisa si la ruta prohibida no coincide con ningún archivo o si Git la ignora, como `.env`: ahí no puede vigilar.
+  No lee `## Qué no` ni `DECISIONES.md`.
+- Otro cambio que ya pedía esa ruta en la rama principal la abre, con un aviso. Uno creado en tu rama no.
+
+No entiende una frase sin negación: ``- `src/legado/**` es de mi hermano `` permite esa carpeta.
 
 **Qué es sensible.** Se decide por palabras del nombre del archivo, no por lo que hace: `auth`, `login`,
 `password`, `db`, `sql`, `pagos`, `factura`, `.env` y similares. Los estilos, las traducciones y `.env.example`
