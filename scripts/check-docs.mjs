@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { CONSTRUCTOR_VERSION, PACKAGE_NAME } from '../src/constants.mjs';
 import { inspectSpecPurposes, specPurposeRecovery } from '../src/spec-purpose.mjs';
+import { documentedVersionFailures, versionedDocuments } from './documented-versions.mjs';
 import { inspectPublicGuidance } from './public-guidance.mjs';
 import { inspectScreenshotProvenance } from './screenshot-provenance.mjs';
 import {
@@ -42,12 +43,10 @@ for (const command of [
 }
 
 // Una versión anterior citada como comando ejecutable envejece en silencio: el lector la copiaría creyendo
-// que instala lo que el README describe.
-for (const [, version] of readme.matchAll(/npx --yes create-project-engineering-os@(\d+\.\d+\.\d+)/g)) {
-  if (version !== CONSTRUCTOR_VERSION) {
-    failures.push(`stale command version ${version}`);
-  }
-}
+// que instala lo que el documento describe.
+failures.push(...documentedVersionFailures(
+  await versionedDocuments(root), CONSTRUCTOR_VERSION, await readFile(path.join(root, 'CHANGELOG.md'), 'utf8'),
+));
 for (const required of [
   'docs/USER_GUIDE.md',
   'docs/RECOVERY.md',
