@@ -111,9 +111,10 @@
   Si no puede revertir, no cambia nada y dice qué carpeta mover antes de repetir la orden. `opsx-check` y
   `doctor` ya no recomiendan `project-constructor`, que no existe (#251).
 - `upgrade --apply --open-pr` vuelve a abrir el PR desde 1.0.0: confundía una carpeta nueva, como `.githooks/`, con un
-  cambio ajeno al plan. Si se detiene por cualquier causa, vuelve a tu rama con tus archivos como estaban y basta con
-  repetir el comando. Si tu rama tiene commits que no están en GitHub, se detiene antes, porque entrarían en el PR
-  (#269). Consulta [qué hacer si falla](docs/RECOVERY.md#fallo-de---open-pr).
+  cambio ajeno al plan. Ahora lo prepara en una copia temporal, a partir de lo que hay en GitHub: tu carpeta, tus ramas y
+  tu trabajo a medias no cambian, termine bien o mal, y basta con repetir el comando. Si tu proyecto necesita pasos a
+  mano (pnpm, yarn, bun o herramientas aparte), da los comandos (#269). Consulta
+  [qué hacer si falla](docs/RECOVERY.md#fallo-de---open-pr).
 - Las pruebas de la compuerta y del cierre se reparten por temas en `test/gate/` y `test/readiness/`, para que corran a la
   vez y la suite tarde menos. Son las mismas (#278).
 

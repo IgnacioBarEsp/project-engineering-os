@@ -606,13 +606,13 @@ export async function runUpgrade({
   if (openPr) {
     const { runUpgradePullRequest } = await import('./git-upgrade-pr.mjs');
     return runUpgradePullRequest({
-      applyUpgrade: () => runUpgrade({
+      applyUpgrade: (copy) => runUpgrade({
         apply: true,
         blueprintRoot,
         check: false,
         injectFailureAfter,
         openPr: false,
-        targetRoot,
+        targetRoot: copy,
       }),
       runner: commandRunner,
       targetRoot: resolve(targetRoot),

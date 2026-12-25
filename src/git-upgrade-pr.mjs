@@ -1,295 +1,230 @@
 import { existsSync } from 'node:fs';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 
-import { undoHint } from './adoption.mjs';
-import { runRollback } from './commands.mjs';
-import {
-  CONSTRUCTOR_VERSION,
-  OPSX_TRANSACTIONS_RELATIVE_PATH,
-  STATE_RELATIVE_PATH,
-} from './constants.mjs';
+import { startAdoption } from './adoption.mjs';
+import { CONSTRUCTOR_VERSION, PACKAGE_NAME, STATE_RELATIVE_PATH } from './constants.mjs';
 import { asConstructorError, ConstructorError } from './errors.mjs';
-import { resolveInside } from './paths.mjs';
-import { atomicWrite, findIncompleteTransaction } from './transaction.mjs';
+import { runGate } from './gate.mjs';
+import { runOpsxAdapt } from './opsx-adapt.mjs';
+import { gitIgnoredTargets, preflightTarget } from './preflight.mjs';
+import { OPSX_PENDING } from './superseded-seeds.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
+import { PINNED_OPENSPEC_VERSION, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
+// El PR se prepara en una copia aparte (`git worktree`), en la carpeta temporal del sistema y a partir de GitHub.
+// En la carpeta de la persona no se escribe nada: si algo falla no hay qué deshacer, solo se borra la copia.
+
+const BRANCH = `chore/project-os-v${CONSTRUCTOR_VERSION}`;
+const TITLE = `chore(project-os): upgrade to v${CONSTRUCTOR_VERSION}`;
+// El commit lleva escrito el hash de su contenido: así se reconoce la rama de esta orden si nadie la tocó.
+const SEAL = 'Project-OS-Tree';
+const BY_HAND = 'UPGRADE_PR_BY_HAND';
+const INTERRUPTED = 'UPGRADE_PR_INTERRUPTED';
 const RETRY = 'Corrige esa causa y repite el comando.';
+const SIGNALS = ['SIGHUP', 'SIGINT', 'SIGTERM'];
+// Git las pone al correr un hook o un alias y mandan más que la carpeta: con ellas se escribiría en otro repositorio.
+const INHERITED = ['GIT_COMMON_DIR', 'GIT_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_OPTIONAL_LOCKS', 'GIT_PREFIX', 'GIT_WORK_TREE'];
 
-function runChecked(
-  runner,
-  executable,
-  args,
-  {
-    cwd,
-    code,
-    message,
-    remediation,
-    trim = true,
-  },
-) {
-  const result = runner(executable, args, { cwd });
-  if (result.error?.code === 'ENOENT') {
-    throw new ConstructorError(`${code}_NOT_FOUND`, `${executable} no está disponible en PATH.`, {
-      cause: result.error,
-      remediation,
-    });
-  }
-  if (result.status !== 0) {
-    throw new ConstructorError(code, message, {
-      details: (result.stderr || result.stdout || '').trim(),
-      remediation,
-    });
-  }
-  return trim ? result.stdout.trim() : result.stdout;
+const lines = (text) => text.split('\n').filter(Boolean);
+const stop = (code, message, details = [], remediation = null) => new ConstructorError(code, message, { details, remediation });
+
+const recipe = (base, tools = null) => [
+  'Para hacerlo a mano, guarda antes tu trabajo con un commit y ejecuta en tu carpeta:',
+  `  git fetch origin ${base}`,
+  `  git switch --no-track -c ${BRANCH} FETCH_HEAD`,
+  ...(tools ? [`  ${tools}`] : []),
+  `  npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} upgrade --target . --apply`,
+  '  git add --all',
+  `  git commit -m "${TITLE}"`,
+  `  git push -u origin ${BRANCH}`,
+  `  gh pr create --base ${base} --head ${BRANCH} --fill`,
+].join('\n');
+
+// Con npm en la raíz basta escribir su lock. Lo demás hay que instalarlo con su gestor, y la copia no tiene nada instalado.
+async function toolsCommand(copy) {
+  const { isolated, relative } = resolveLocalToolchain(copy);
+  const { manager } = await startAdoption(copy);
+  if (!isolated && manager === 'npm') return null;
+  const install = isolated ? `npm install -D -E --ignore-scripts --prefix "${relative}"` : `${manager} add -D -E`;
+  return `${install} ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} @fission-ai/openspec@${PINNED_OPENSPEC_VERSION}`;
 }
 
-// Un nombre por archivo, también dentro de carpetas nuevas, tal como se llama.
-function changedFiles(runner, cwd, untracked) {
-  return runChecked(runner, 'git', ['status', '--porcelain', '-z', '--no-renames', `--untracked-files=${untracked}`], {
-    cwd,
-    code: 'UPGRADE_PR_GIT_STATUS_FAILED',
-    message: 'No se pudo comprobar qué archivos cambiaron.',
-    remediation: 'Comprueba `git status` y repite el comando.',
-    trim: false,
-  }).split('\0').filter(Boolean).map((entry) => entry.slice(3));
-}
-
-function parseExistingPullRequest(raw) {
-  let values;
+// Adaptar los comandos de OpenSpec exige tenerlo instalado: se comprueba en la carpeta de la persona, sin escribir en ella.
+async function adaptOpenSpec({ notices: all, plan }, copy, targetRoot) {
+  const notices = all.filter((notice) => !notice.startsWith(OPSX_PENDING));
+  if (notices.length === all.length) return { notices, operations: plan.operations };
   try {
-    values = JSON.parse(raw || '[]');
+    const adapted = await runOpsxAdapt({ targetRoot: copy, toolsRoot: targetRoot });
+    return { notices, operations: [...plan.operations, ...adapted.plan.operations] };
   } catch (error) {
-    throw new ConstructorError(
-      'UPGRADE_PR_QUERY_INVALID',
-      'GitHub CLI devolvió una respuesta de PR no válida.',
-      {
-        cause: error,
-        details: error.message,
-        remediation: 'Comprueba `gh pr list` y repite el comando.',
-      },
-    );
+    const later = `Con el PR ya fusionado: ${error.remediation} Después ejecuta \`npm run project-os:opsx:adapt\` y guárdalo con un commit.`;
+    return { notices: [...notices, `${OPSX_PENDING} ${error.message} ${later}`], operations: plan.operations };
   }
-  return Array.isArray(values) ? values[0] ?? null : null;
 }
 
-export async function runUpgradePullRequest({
-  applyUpgrade,
-  runner = run,
-  targetRoot,
-}) {
-  const pending = changedFiles(runner, targetRoot, 'normal');
-  if (pending.length > 0) {
-    throw new ConstructorError(
-      'UPGRADE_PR_WORKTREE_DIRTY',
-      '--open-pr exige un working tree limpio.',
-      {
-        details: pending,
-        remediation: 'Conserva, commitea o aparta tus cambios antes de reintentar.',
-      },
-    );
-  }
+/** `state` cuenta lo que quien llama necesita al terminar: la copia por borrar, qué se publicó y cómo seguir a mano. */
+async function openPullRequest({ applyUpgrade, state, step, targetRoot }) {
+  // Con `sparse-checkout`, la copia tiene que traer igual todos los archivos.
+  const git = (args, [code, message]) => step('git', ['-c', 'core.sparseCheckout=false', ...args], code, message, { cwd: state.copy });
 
-  runChecked(runner, 'gh', ['auth', 'status'], {
-    cwd: targetRoot,
-    code: 'UPGRADE_PR_GH_AUTH_REQUIRED',
-    message: 'GitHub CLI no tiene una sesión autenticada utilizable.',
+  await step('gh', ['auth', 'status'], 'UPGRADE_PR_GH_AUTH_REQUIRED', 'GitHub CLI no tiene una sesión autenticada utilizable.', {
+    missing: 'Instálalo desde https://cli.github.com, ejecuta `gh auth login` y repite el comando.',
     remediation: 'Ejecuta `gh auth login`, verifica `gh auth status` y reintenta.',
   });
-  const baseBranch = runChecked(
-    runner,
+  await preflightTarget(targetRoot, { writable: false });
+  const base = await step(
     'gh',
     ['repo', 'view', '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'],
-    {
-      cwd: targetRoot,
-      code: 'UPGRADE_PR_REPOSITORY_UNAVAILABLE',
-      message: 'No se pudo resolver la rama por defecto del remoto.',
-      remediation: 'Verifica el remoto y `gh repo view` antes de reintentar.',
-    },
+    'UPGRADE_PR_REPOSITORY_UNAVAILABLE',
+    'No se pudo resolver la rama por defecto del remoto.',
+    { remediation: 'Verifica el remoto y `gh repo view` antes de reintentar.' },
   );
-  if (!baseBranch) {
-    throw new ConstructorError(
-      'UPGRADE_PR_BASE_MISSING',
-      'GitHub no informó una rama por defecto.',
-      {
-        remediation: 'Configura la rama por defecto del repositorio y reintenta.',
-      },
-    );
+  if (!base) throw stop('UPGRADE_PR_BASE_MISSING', 'GitHub no informó una rama por defecto.', [], 'Configura la rama por defecto del repositorio y reintenta.');
+
+  const COPY = ['UPGRADE_PR_COPY_FAILED', 'Git no pudo preparar la copia temporal del proyecto.'];
+  const FETCH = ['UPGRADE_PR_FETCH_FAILED', `No se pudo traer ${base} desde GitHub.`];
+  state.copy = await realpath(await mkdtemp(path.join(tmpdir(), 'project-os-copia-')));
+  await step('git', ['worktree', 'add', '--quiet', '--detach', '--no-checkout', state.copy], ...COPY);
+  // Desde la copia y sin `refmap`, traer no cambia el FETCH_HEAD ni las ramas remotas que ve la persona.
+  const refs = [base, BRANCH].map((name) => `refs/heads/${name}`);
+  const heads = Object.fromEntries(lines(await git(['ls-remote', 'origin', ...refs], FETCH)).map((line) => line.split('\t').reverse()));
+  const [start, tip] = refs.map((ref) => heads[ref]);
+  if (!start) throw stop(FETCH[0], `El remoto origin no tiene la rama ${base}.`, [], 'Comprueba con `git remote -v` que origin sea este proyecto y repite.');
+  await git(['fetch', '--quiet', '--no-tags', '--refmap=', 'origin', ...Object.keys(heads)], FETCH);
+  await git(['reset', '--quiet', '--hard', start], COPY);
+
+  const tools = await toolsCommand(state.copy);
+  state.help = recipe(base, tools);
+  if (tools) throw stop(BY_HAND, 'Este proyecto necesita instalar la versión nueva de PEOS antes de actualizar, y eso se hace en tu carpeta.');
+  const gated = existsSync(path.join(state.copy, '.project-os/gate.json'));
+  const applied = await applyUpgrade(state.copy);
+  const { notices, operations } = await adaptOpenSpec(applied, state.copy, targetRoot);
+  const planned = operations.filter(({ operation }) => ['create', 'delete', 'update'].includes(operation)).map(({ target }) => target);
+  const ignored = gitIgnoredTargets(state.copy, planned);
+  if (ignored.length > 0) throw stop(BY_HAND, 'Tu .gitignore excluye archivos que esta versión cambia: el PR no los llevaría y los tuyos quedarían viejos.', ignored);
+
+  // Sin mirar mayúsculas: en Windows, Git da el nombre que ya tenía la carpeta, `Docs/` y no `docs/`.
+  const STAGE = ['UPGRADE_PR_STAGE_FAILED', 'No se pudieron preparar los archivos de la actualización.'];
+  const known = new Set([...planned, STATE_RELATIVE_PATH].map((name) => name.toLowerCase()));
+  const changed = (await git(['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'], STAGE))
+    .split('\0').map((entry) => entry.slice(3)).filter((name) => known.has(name.toLowerCase()));
+  if (changed.length > 0) await git(['add', '--all', '--', ...changed], STAGE);
+  state.help = '';
+  if (!await git(['diff', '--cached', '--name-only'], STAGE)) {
+    throw stop('UPGRADE_PR_NOTHING_TO_PUBLISH', `La versión ${CONSTRUCTOR_VERSION} ya está en ${base} de GitHub.`, [], 'No falta nada.');
   }
 
-  const git = (...args) => runner('git', args, { cwd: targetRoot }).stdout.trim();
-  const currentBranch = () => git('branch', '--show-current') || git('rev-parse', 'HEAD');
-  const branch = `chore/project-os-v${CONSTRUCTOR_VERSION}`;
-  const start = currentBranch();
-  const ahead = Number(git('rev-list', '--count', `refs/remotes/origin/${baseBranch}..HEAD`));
-  if (ahead > 0 && start !== branch) {
-    throw new ConstructorError('UPGRADE_PR_BRANCH_AHEAD', `${start} tiene ${ahead} commit(s) que no están en ${baseBranch} de GitHub y entrarían en el PR.`, {
-      remediation: `${start === baseBranch ? 'Súbelos con `git push`' : `Cambia de rama con \`git switch ${baseBranch}\``} y repite el comando. No se escribió nada.`,
-    });
+  const QUERY = ['UPGRADE_PR_QUERY_FAILED', 'No se pudo comprobar si el PR ya existe.'];
+  let existing = null;
+  let commits = [];
+  if (tip) {
+    const answer = await step('gh', ['pr', 'list', '--head', BRANCH, '--state', 'open', '--json', 'number,url', '--limit', '1'], ...QUERY);
+    try {
+      existing = JSON.parse(answer)[0] ?? null;
+    } catch (error) {
+      throw stop(...QUERY, `GitHub CLI respondió algo que no se entiende: ${error.message}`);
+    }
+    const format = `--format=%T%x09%(trailers:key=${SEAL},valueonly,separator=)%x09%h %s`;
+    commits = lines(await git(['log', '--no-merges', '--no-show-signature', format, `${start}..${tip}`], QUERY)).map((line) => line.split('\t'));
   }
-  const existingTip = git('for-each-ref', '--format=%(objectname)', `refs/heads/${branch}`);
-  const tip = existingTip || git('rev-parse', 'HEAD');
-  // El .gitignore que sembró 1.0.0 no cubre este registro: sin esto entraría en el PR.
-  if (existsSync(resolveInside(targetRoot, STATE_RELATIVE_PATH))) {
-    await atomicWrite(resolveInside(targetRoot, `${OPSX_TRANSACTIONS_RELATIVE_PATH}/.gitignore`), '*\n');
+  const foreign = commits.filter(([tree, seal]) => tree !== seal).map(([, , name]) => name);
+  if (foreign.length > 0) {
+    throw stop('UPGRADE_PR_BRANCH_FOREIGN', `La rama ${BRANCH} ya está en GitHub y tiene commits que no hizo esta orden. No la toqué.`, foreign, existing
+      ? `Sigue en su PR: ${existing.url}`
+      : `Míralos en GitHub. Si son de la actualización, abre su PR con \`gh pr create --base ${base} --head ${BRANCH} --fill\`. Si son de otro trabajo, cámbiale el nombre a la rama en GitHub y repite el comando.`);
   }
 
-  let applied;
-  let pushed = false;
+  if (commits.length === 0) {
+    const COMMIT = ['UPGRADE_PR_COMMIT_FAILED', 'Git no aceptó el commit de la actualización.'];
+    state.help = recipe(base);
+    const seal = await git(['write-tree'], COMMIT);
+    await git(['commit', '--quiet', '-m', TITLE, '-m', `${SEAL}: ${seal}`], COMMIT);
+    const altered = lines(await git(['diff', '--name-only', seal, 'HEAD'], COMMIT));
+    if (altered.length > 0) throw stop(BY_HAND, 'Un hook de tu proyecto cambió archivos al hacer el commit: el PR ya no sería solo la actualización.', altered);
+    // El hook de PEOS busca el PEOS instalado, no lo encuentra en la copia y deja pasar: la compuerta la corre esta orden, igual que la CI.
+    const { fallas, veredicto } = gated ? await runGate({ base: start, targetRoot: state.copy }) : {};
+    if (['FALLA', 'FALTA_PERSONA'].includes(veredicto)) {
+      throw stop('UPGRADE_PR_GATE_REJECTED', 'La compuerta de tu proyecto no acepta esta actualización.', fallas.map(({ accion, texto }) => `${texto} Qué hacer: ${accion}`));
+    }
+    const hooks = await git(['rev-parse', '--git-path', 'hooks'], COMMIT);
+    if (!existsSync(path.resolve(state.copy, hooks)) && existsSync(path.resolve(targetRoot, hooks))) {
+      notices.push(`mira la CI del PR. Tus hooks de ${hooks} no están en ${base} de GitHub y no revisaron este commit.`);
+    }
+    state.outcome = 'Si la rama alcanzó a subir, al repetir se sigue desde ella.';
+    await git(['push', '--quiet', '--no-follow-tags', 'origin', `HEAD:refs/heads/${BRANCH}`], ['UPGRADE_PR_PUSH_FAILED', 'No se pudo subir la rama de la actualización.']);
+    state.help = '';
+  }
+  state.outcome = `La rama ${BRANCH} ya está en GitHub: al repetir se abre su PR.`;
+  const body = `Actualiza ${PACKAGE_NAME} a ${CONSTRUCTOR_VERSION}.\n\nLo generó \`project-os upgrade --apply --open-pr\` y contiene solo los archivos de la actualización.`;
+  const url = existing?.url ?? await step(
+    'gh',
+    ['pr', 'create', '--base', base, '--head', BRANCH, '--title', TITLE, '--body', body],
+    'UPGRADE_PR_CREATE_FAILED',
+    `GitHub no pudo abrir el PR de la rama ${BRANCH}.`,
+  );
+  return {
+    ...applied,
+    baseBranch: base,
+    branch: BRANCH,
+    mutationPerformed: !existing,
+    notices,
+    plan: { ...applied.plan, operations },
+    pullRequest: { created: !existing, ...existing, url },
+    rollback: null,
+    transaction: null,
+  };
+}
+
+export async function runUpgradePullRequest({ applyUpgrade, runner = run, targetRoot }) {
+  const inherited = Object.fromEntries(INHERITED.filter((name) => name in process.env).map((name) => [name, process.env[name]]));
+  for (const name of INHERITED) delete process.env[name];
+  process.env.GIT_OPTIONAL_LOCKS = '0'; // Mirar el estado de la carpeta tampoco reescribe su índice.
+  // Con Ctrl+C termina el paso en curso y se borra la copia, en vez de morir a mitad.
+  let interrupted = false;
+  const interrupt = () => { interrupted = true; };
+  for (const signal of SIGNALS) process.on(signal, interrupt);
+  const state = { copy: null, help: '', outcome: 'No se publicó nada.' };
+
+  const step = async (executable, args, code, message, { cwd = targetRoot, missing = null, remediation = null } = {}) => {
+    await nextTurn();
+    if (interrupted) throw stop(INTERRUPTED, 'Cortaste el comando.', [], 'Para seguir, repítelo.');
+    const { error, status, stderr, stdout } = runner(executable, args, { cwd });
+    if (error?.code === 'ENOENT') throw stop(`${code}_NOT_FOUND`, `${executable} no está disponible en PATH.`, [], missing);
+    if (status !== 0) throw stop(code, message, (stderr || stdout || error?.message || '').trim(), remediation);
+    return stdout.trimEnd();
+  };
+
+  const discard = async () => {
+    if (!state.copy) return '';
+    try {
+      // Node quita un enlace sin entrar en él; Git, en Windows, puede vaciar la carpeta a la que apunta.
+      await rm(state.copy, { force: true, maxRetries: 5, recursive: true, retryDelay: 100 });
+    } catch {
+      return `Otro programa está usando la copia temporal: cuando termine, bórrala con \`git worktree remove --force "${state.copy}"\`.`;
+    }
+    runner('git', ['worktree', 'remove', '--force', state.copy], { cwd: targetRoot });
+    return '';
+  };
+
   try {
-    runChecked(runner, 'git', existingTip ? ['switch', branch] : ['switch', '-c', branch], {
-      cwd: targetRoot,
-      code: 'UPGRADE_PR_BRANCH_FAILED',
-      message: `No se pudo crear o reutilizar ${branch}.`,
-      remediation: RETRY,
-    });
-    applied = await applyUpgrade();
-    const allowedPaths = new Set(
-      applied.plan.operations
-        .filter((operation) => ['create', 'delete', 'update'].includes(operation.operation))
-        .map((operation) => operation.target),
-    );
-    if (applied.plan.summary.stateUpdate) {
-      allowedPaths.add(STATE_RELATIVE_PATH);
-    }
-    const changed = changedFiles(runner, targetRoot, 'all');
-    const unexpected = changed.filter((relative) => !allowedPaths.has(relative));
-    if (unexpected.length > 0) {
-      throw new ConstructorError(
-        'UPGRADE_PR_SCOPE_VIOLATION',
-        'Mientras se actualizaba cambiaron archivos que no son del plan.',
-        {
-          details: unexpected,
-          remediation: 'Guárdalos o apártalos y repite el comando.',
-        },
-      );
-    }
-
-    if (changed.length > 0) {
-      runChecked(runner, 'git', ['add', '--', ...changed], {
-        cwd: targetRoot,
-        code: 'UPGRADE_PR_STAGE_FAILED',
-        message: 'No se pudieron preparar los archivos exactos del upgrade.',
-        remediation: RETRY,
-      });
-      runChecked(
-        runner,
-        'git',
-        ['commit', '-m', `chore(project-os): upgrade to v${CONSTRUCTOR_VERSION}`],
-        {
-          cwd: targetRoot,
-          code: 'UPGRADE_PR_COMMIT_FAILED',
-          message: 'No se pudo crear el commit acotado de upgrade.',
-          remediation: RETRY,
-        },
-      );
-      runChecked(runner, 'git', ['push', '--set-upstream', 'origin', branch], {
-        cwd: targetRoot,
-        code: 'UPGRADE_PR_PUSH_FAILED',
-        message: 'No se pudo publicar la rama de upgrade.',
-        remediation: RETRY,
-      });
-      pushed = true;
-    }
-
-    const existing = parseExistingPullRequest(runChecked(
-      runner,
-      'gh',
-      [
-        'pr',
-        'list',
-        '--head',
-        branch,
-        '--state',
-        'open',
-        '--json',
-        'number,url',
-        '--limit',
-        '1',
-      ],
-      {
-        cwd: targetRoot,
-        code: 'UPGRADE_PR_QUERY_FAILED',
-        message: 'No se pudo comprobar si el PR ya existe.',
-        remediation: RETRY,
-      },
-    ));
-    if (existing) {
-      return {
-        ...applied,
-        pullRequest: {
-          created: false,
-          ...existing,
-        },
-        branch,
-        baseBranch,
-      };
-    }
-    if (changed.length === 0 && !existingTip) {
-      throw new ConstructorError(
-        'UPGRADE_PR_NOTHING_TO_PUBLISH',
-        'La release ya está aplicada: no hay cambios que publicar.',
-        { remediation: 'No falta nada.' },
-      );
-    }
-
-    const url = runChecked(
-      runner,
-      'gh',
-      [
-        'pr',
-        'create',
-        '--base',
-        baseBranch,
-        '--head',
-        branch,
-        '--title',
-        `chore(project-os): upgrade to v${CONSTRUCTOR_VERSION}`,
-        '--body',
-        [
-          `Actualiza create-project-engineering-os a ${CONSTRUCTOR_VERSION}.`,
-          '',
-          'El cambio fue generado por project-os upgrade con transacción y rollback explícitos.',
-        ].join('\n'),
-      ],
-      {
-        cwd: targetRoot,
-        code: 'UPGRADE_PR_CREATE_FAILED',
-        message: `GitHub no pudo abrir el PR de la rama ${branch}.`,
-        remediation: `Si dice que no hay commits nuevos, la actualización ya está en ${baseBranch} y no falta nada. Si no, repite el comando para abrirlo.`,
-      },
-    );
-    return {
-      ...applied,
-      pullRequest: {
-        created: true,
-        url,
-      },
-      branch,
-      baseBranch,
-    };
+    const result = await openPullRequest({ applyUpgrade, state, step, targetRoot });
+    const left = await discard();
+    return left ? { ...result, notices: [...result.notices, left] } : result;
   } catch (cause) {
     const error = asConstructorError(cause);
-    let problem = '';
-    if (currentBranch() === branch && !pushed) {
-      // Sin commit devuelve los archivos la transacción; con commit, Git. `--keep` no pisa lo que alguien editó.
-      git('reset', '--quiet', '--keep', tip);
-      const cut = await findIncompleteTransaction(targetRoot).catch(() => null);
-      if (cut || error !== cause) error.remediation = RETRY;
-      const transactionId = applied?.transaction.transactionId ?? cut?.id;
-      if (transactionId) {
-        await runRollback({ targetRoot, transactionId }).catch((failure) => {
-          problem = `\nNo se pudo deshacer: ${[failure.message, ...failure.details ?? [], failure.remediation].join(' ')}\n${undoHint(transactionId, targetRoot)}\n`;
-        });
-      }
-    }
-    if (!problem) {
-      git('checkout', '--quiet', start, '--');
-      if (!pushed && !existingTip) git('branch', '--quiet', '-D', branch);
-    }
-    const [now, left] = [currentBranch(), git('status', '--porcelain', '--untracked-files=all')];
-    error.remediation = `${error.remediation ?? RETRY} ${now === start && !left
-      ? `Sigues en ${start}${pushed && start === branch ? ', con la actualización ya publicada' : ' y tus archivos están como antes'}.`
-      : `Estás en ${now}${left && ', con cambios sin guardar: míralos con `git status`'}. ${problem}${
-        now === start ? '' : `Vuelve con \`git checkout ${start}\`.`}`}`.trim();
+    // Un consejo sobre la copia no sirve: su carpeta y su transacción se borran aquí.
+    const stale = error !== cause || /--transaction /.test(error.remediation) || (state.copy && error.remediation?.includes(path.basename(state.copy)));
+    const advice = (stale ? null : error.remediation) ?? (error.code === BY_HAND ? '' : RETRY);
+    error.details = error.details.filter((detail) => detail && !detail.startsWith('transaction='));
+    error.remediation = [advice, `Tu carpeta no cambió. ${state.outcome}`, await discard()].filter(Boolean).join(' ')
+      + (state.help && error.code !== INTERRUPTED ? `\n${state.help}` : '');
     throw error;
+  } finally {
+    for (const signal of SIGNALS) process.off(signal, interrupt);
+    delete process.env.GIT_OPTIONAL_LOCKS;
+    Object.assign(process.env, inherited);
   }
 }

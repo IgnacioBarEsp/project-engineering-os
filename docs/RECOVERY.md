@@ -46,13 +46,13 @@ una restauración parcial. Conserva esa edición, revisa el journal y decide man
 
 ## Fallo de `--open-pr`
 
-Si se detiene, deshace lo que escribió, vuelve a la rama donde estabas y borra la que creó. Corrige la causa que
-dice la salida y repite el mismo comando. Si la rama ya se había publicado, se conserva y al repetir se abre su PR.
-Si alguien editó un archivo mientras tanto, no lo pisa: la salida dice en qué rama quedaste y los comandos que
-faltan. El CLI nunca hace merge.
+El PR se prepara en una copia temporal, a partir de lo que hay en GitHub. Tu carpeta, tus ramas y tus commits no cambian,
+así que no hay nada que deshacer. Corrige la causa que dice la salida y repite el mismo comando: si la rama ya se había
+publicado, sigue desde ella y abre su PR. Si esa rama tiene commits que no hizo la orden, no la toca y los nombra. Cuando
+el proyecto necesita pasos en tu carpeta, la salida da los comandos exactos. El CLI nunca hace merge.
 
-Si el proceso se cerró a la fuerza, no pudo deshacer nada. Mira en qué rama estás con `git branch --show-current`,
-[cancela la transacción](#cancelar-la-transacción) y vuelve a la tuya con `git switch <tu rama>`.
+Si el proceso se cerró a la fuerza, puede quedar la copia. Búscala con `git worktree list`: su nombre empieza por
+`project-os-copia-`. Bórrala con `git worktree remove --force "<ruta>"`; no contiene trabajo tuyo.
 
 Nunca borres el registro de deuda para reanudar un plan, no elimines journals como reparación y no uses
 `git reset --hard`.
