@@ -385,7 +385,7 @@ async function preparePlan({
   const adoption = adopt ? await startAdoption(preflight.target) : null;
   const location = resolveLocalToolchain(preflight.target);
   assertNewest({
-    command: upgradeIdentity ? ['upgrade', readOnly ? '--check' : '--apply'] : adopt ? ['bootstrap', '--adopt'] : ['sync', ...(readOnly ? ['--check'] : [])],
+    command: upgradeIdentity ? ['upgrade', readOnly ? '--check' : '--apply'] : adopt ? ['bootstrap', '--adopt', ...(readOnly ? ['--dry-run'] : [])] : ['sync', ...(readOnly ? ['--check'] : [])],
     location,
     targetRoot,
     used: [previousState?.packageVersion, ...[location, productRoot(location)].flatMap((place) => {
@@ -697,7 +697,7 @@ export async function runUpgrade({
   const opsx = await followOpsxContract(opsxContract, prepared.preflight.target);
   await hideTransactions(prepared.preflight.target); // El .gitignore que sembró 1.0.0 no cubre las de OpenSpec.
   const root = productRoot(resolveLocalToolchain(prepared.preflight.target));
-  const { command: install, declared, ready } = inspectTools(root, CONSTRUCTOR_VERSION);
+  const { command: install, declared, ready } = inspectTools(root, CONSTRUCTOR_VERSION, root.projectRoot);
   return {
     command: 'upgrade',
     exitCode: EXIT_CODES.success,

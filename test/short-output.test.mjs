@@ -177,8 +177,8 @@ test('upgrade nombra todo lo que crea, cambia, borra y conserva en menos de 4 KB
   assert.deepEqual(targets(planned, 'orphan-preserve'), [ORPHAN]);
   const applied = cli(root, 'upgrade', '--apply');
   assert.equal(applied.status, 0, applied.stderr);
-  // Aquí no hay `npm ci`: los comandos de OpenSpec quedan pendientes, y van antes de comprobar y del commit.
-  assert.match(applied.stdout, /\nPara deshacer: npx .*\nRevisa .*\nFalta: 1\) npm ci 2\) npm run project-os:opsx:adapt 3\) npm run project-os:check 4\) .* hooks, .* 5\) guarda todo con un commit\.\nFalta un paso: .*«npx project-os opsx-adapt --target \.»\.\n$/);
+  // Aquí no hay `npm ci` ni comandos de OpenSpec: quedan pendientes, y van antes de comprobar y del commit.
+  assert.match(applied.stdout, /\nPara deshacer: npx .*\nRevisa .*\nFalta: 1\) npm ci 2\) npm run openspec:init 3\) npm run project-os:opsx:adapt 4\) npm run project-os:check 5\) .* hooks, .* 6\) guarda todo con un commit\.\nFalta un paso: .*`node "node_modules\/create-project-engineering-os\/bin\/project-os\.mjs" opsx-adapt --target \.`\.\n$/);
   assert.doesNotMatch(applied.stdout, /--diff|Para aplicarlo/);
   // También reescribe esos comandos, que no están en el plan: el check lo avisa.
   assert.ok(check.stdout.includes(`\nAdemás, \`--apply\` pone al día los comandos de OpenSpec de tus agentes: ${planned.plan.externalOwnership.generatedGlobs.join(', ')}.\n`));
@@ -370,7 +370,7 @@ test('un nombre con saltos de línea o colores no finge otra línea', TIMEOUT, a
 test('un PR ya abierto no pide otro commit', () => {
   // Los comandos de OpenSpec se renuevan después de la transacción: el resumen no los cuenta y la salida sí.
   const plan = { operations: [{ operation: 'update', target: '.claude/commands/opsx/apply.md' }], summary: { updates: 0 } };
-  const applied = { command: 'upgrade', mode: 'apply', mutationPerformed: true, next: { install: 'npm ci', run: 'npm run' }, plan, status: 'APPLIED' };
+  const applied = { command: 'upgrade', mode: 'apply', mutationPerformed: true, next: { init: false, install: 'npm ci', run: 'npm run' }, plan, status: 'APPLIED' };
   const text = humanPlan({ ...applied, pullRequest: { created: true, url: 'https://example.test/pull/1' } });
   assert.match(text, /\nFalta: revisar y fusionar https:\/\/example\.test\/pull\/1\n$/);
   assert.match(text, / update=1, [\s\S]*\nCambia \(1\):\n {2}\.claude\/commands\/opsx\/: apply\.md\n/);

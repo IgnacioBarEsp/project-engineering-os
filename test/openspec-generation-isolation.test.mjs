@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {existsSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -39,7 +39,8 @@ test('init/update isolate host settings and clean only their temporary output', 
         assert.notEqual(options.env.CODEX_HOME,environment.CODEX_HOME);
         temporary=path.dirname(options.env.CODEX_HOME);
         assert.ok(existsSync(temporary));
-        assert.equal(existsSync(path.join(options.env.XDG_CONFIG_HOME,'openspec/config.json')),false);
+        // Nada del dueño: solo que un proyecto de 0.1.x, que tiene comandos pero no skills, reciba ambos.
+        assert.deepEqual(JSON.parse(readFileSync(path.join(options.env.XDG_CONFIG_HOME,'openspec/config.json'),'utf8')),{delivery:'both'});
         assert.equal(options.env.OPENSPEC_TELEMETRY,'1');
         return {status:0};
       }}),0);

@@ -123,7 +123,7 @@ function parseManifest(content) {
 
 // Cómo restaurar las herramientas locales con el gestor de paquetes del proyecto.
 export function toolchainRecovery(targetRoot) {
-  try { return `Ejecuta \`${inspectTools(resolveLocalToolchain(targetRoot)).command}\`.`; } catch (error) { return error.remediation; }
+  try { return `Ejecuta \`${inspectTools(resolveLocalToolchain(targetRoot)).command}\`.`; } catch (error) { return error.remediation ?? error.message; }
 }
 
 export async function startAdoption(targetRoot) {

@@ -4,3 +4,4 @@
 - [x] 1.4 Guía, compatibilidad, carpeta aparte, proyectos existentes y changelog.
 - [x] 1.5 Los tres casos de punta a punta, siguiendo solo la salida, y 54 mutaciones.
 - [x] 1.6 Suite completa, controles y paquete.
+- [x] 1.7 Corregir la revisión de la PR: una prueba por punto, mutaciones y los casos desde 0.1.3 y 0.1.6 publicadas.

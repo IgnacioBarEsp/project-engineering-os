@@ -19,8 +19,8 @@ En el archivo existente `.project-constructor/config.json`, conserva sus demás 
 
 El fragmento muestra solamente la propiedad nueva; no reemplaza la configuración completa. La ruta usa
 `/`, es relativa a la carpeta del proyecto y no puede estar vacía, contener `.` o `..`, apuntar a
-metadatos reservados ni atravesar enlaces simbólicos. La configuración admite hasta 64 KiB. Los
-manifiestos y metadatos de paquetes se leen como objetos JSON regulares de hasta 16 MiB cada uno.
+metadatos reservados, atravesar enlaces simbólicos ni llevar `"`, `$`, `%`, `!` o acentos graves. La configuración
+admite hasta 64 KiB. Los manifiestos y metadatos de paquetes se leen como objetos JSON regulares de hasta 16 MiB cada uno.
 
 Seleccionar una carpeta no instala nada. Prepárala con su propio `package.json` y `package-lock.json`,
 fijando exactamente `@fission-ai/openspec` a `1.6.0` y `create-project-engineering-os` a la misma release
@@ -70,11 +70,24 @@ demuestra que las herramientas estén activas.
 
 ## Actualizar
 
-PEOS no instala nada por su cuenta. Si esta carpeta tiene una versión anterior, `upgrade` se detiene antes de escribir
-con `TOOLCHAIN_OUTDATED` y da el comando que la pone al día, con tu carpeta y la versión exacta:
+PEOS no instala nada por su cuenta. Si a esta carpeta le falta PEOS u OpenSpec, o tiene otra versión, `upgrade` se
+detiene antes de escribir con `TOOLCHAIN_OUTDATED` y da el comando que la pone al día, con tu carpeta y solo lo que falta:
 
 ```sh
 npm install -D -E --ignore-scripts --prefix ".project-os/toolchain" create-project-engineering-os@<versión>
 ```
 
-Ejecútalo y repite `upgrade`. Tu `package.json` y tu lock solo cambian si también declaran PEOS.
+Ejecútalo y repite `upgrade`. Tu `package.json` y tu lock solo cambian si también declaran PEOS o conservan un script
+de 0.1.x.
+
+Si no usas una carpeta aparte y la raíz es de pnpm, yarn o bun, pasa lo mismo con el comando de ese gestor, por ejemplo
+`pnpm add -D -E create-project-engineering-os@<versión>`. PEOS comprueba lo que declara `package.json` y lo instalado
+en `node_modules`; ese lock no lo lee.
+
+Hay tres límites:
+
+- Con `package-lock=false` o `lockfile-version=1` en `.npmrc`, npm no guarda el lock que PEOS necesita y el comando se
+  repite: quita esa línea.
+- pnpm 9 pide `-w` para instalar en la raíz de un espacio de trabajo: agrégalo al comando. pnpm 11 no lo necesita.
+- pnpm 11 termina con error hasta que decidas sobre el script de instalación de OpenSpec. PEOS no lo necesita: en
+  `pnpm-workspace.yaml`, dentro de `allowBuilds`, deja `'@fission-ai/openspec': false`.

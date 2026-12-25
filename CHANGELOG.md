@@ -68,7 +68,8 @@
   (#263). Con las herramientas en una carpeta aparte, `upgrade` sembraba comandos que la versión instalada no conocía y
   terminaba en verde; `bootstrap --adopt` conservaba una versión vieja fijada. `sync --check` ya no aprueba un proyecto
   con herramientas más viejas, `^x.y.z` de la misma versión no choca, `upgrade` no reordena `package.json` ni su lock,
-  `rollback` dice qué reinstalar, y `doctor` avisa, sin fallar, por un recibo de CI de otro workflow.
+  `rollback` dice qué reinstalar, y `doctor` avisa, sin fallar, por un recibo de CI de otro workflow. Vale desde 0.1.x,
+  con pnpm, yarn o bun en la raíz y con un lock dañado; un comando más viejo que el proyecto ya no lo baja de versión.
 - `rollback` ya no se detiene porque Git convirtió los fines de línea o ya devolvió el original, termina aunque
   se haya cortado y conserva las carpetas vacías que ya tenías. Sin `--transaction`, dice el id de la última. `doctor` deja de recomendar `npm ci` en proyectos con otro gestor (#234).
 - `gate`, `doctor` y `sync --check` dan el mismo resultado dentro del entorno cerrado de Codex en Windows que

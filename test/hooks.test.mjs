@@ -141,7 +141,7 @@ test('cada agente recibe el texto en su formato', () => {
 test('con PEOS ausente, roto o colgado el hook sale con 0 y copia el pedido', () => {
   const repo = project({ installed: false });
   const expected = (reason) => new RegExp(`^No pude calcular qué falta: ${reason}[\\s\\S]*con sus palabras:\\n- P1: «que recuerde el carrito»[\\s\\S]*src/cart`);
-  assert.match(session(repo), expected('PEOS no está instalado.*npm install'));
+  assert.match(session(repo), expected('PEOS no está instalado.*npm ci'));
 
   const binary = `${INSTALLED}/bin/project-os.mjs`;
   repo.write(binary, 'process.stderr.write("[FAIL] CLI_COMMAND_UNKNOWN: Comando desconocido: status.\\n"); process.exitCode = 2;\n');
@@ -256,7 +256,7 @@ test('un commit que la compuerta no puede evaluar pasa y dice qué arreglar', ()
   repo.write('src/cart/a.js', code(2));
   const old = repo.git('commit', '-qam', 'dos');
   assert.equal(old.code, 0, old.out);
-  assert.match(old.out, /^AVISO Este commit no se revisó; lo hará la CI\. PEOS 0\.5\.0 está instalado y este proyecto usa \S+; ejecuta `npm install`\.\n$/);
+  assert.match(old.out, /^AVISO Este commit no se revisó; lo hará la CI\. PEOS 0\.5\.0 está instalado y este proyecto usa \S+; ejecuta `npm ci`\.\n$/);
 
   // Con la versión que toca, lo que diga la herramienta.
   repo.write(`${INSTALLED}/package.json`, JSON.stringify({ version: repo.json('.project-constructor/state.json').packageVersion }));

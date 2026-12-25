@@ -26,7 +26,7 @@ import { readInstalledState } from './state.mjs';
 import { inspectLocalPackage, PINNED_OPENSPEC_VERSION, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 export const OPSX_CONTRACT_PATH = '.project-os/openspec-ownership.json';
-const ADAPT_RECOVERY = 'Ejecuta `node .project-constructor/project-os.mjs opsx-adapt --target .`.';
+const ADAPT_RECOVERY = 'Ejecute `project-os opsx-adapt --target .` (con los scripts de PEOS, `npm run project-os:opsx:adapt`).';
 const LOCAL_OPEN_SPEC = 'node ./.project-constructor/openspec.mjs';
 const REQUIRED_WORKFLOWS = Object.freeze(['apply', 'archive', 'propose']);
 

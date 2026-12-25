@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 
 export const PINNED_OPENSPEC_VERSION = '1.6.0';
 const CONFIG = '.project-constructor/config.json';
@@ -116,8 +117,8 @@ const VERSION = /^\d[\w.+-]*$/;
 export const pinsVersion = (range, version) => range === version || range === `^${version}` || range === `~${version}`;
 export const isOlder = (version, other) => VERSION.test(version) && VERSION.test(other) && version.localeCompare(other, 'en', { numeric: true }) < 0;
 
-/** Qué herramientas hay y el comando que deja todas las que PEOS fija; por defecto, para la versión que sembró este proyecto. */
-export function inspectTools(location, expected = attempt(() => readJson(location.projectRoot, STATE).packageVersion)) {
+/** Qué herramientas hay y el comando que deja todas las que PEOS fija, escrito para ejecutarse en `from`. */
+export function inspectTools(location, expected = attempt(() => readJson(location.projectRoot, STATE).packageVersion), from = process.cwd()) {
   const version = VERSION.test(expected) ? expected : null;
   const { manifest } = inspectLocalToolchain(location);
   const installed = attempt(() => JSON.parse(readFileSync(path.join(location.directory, 'node_modules', PEOS, 'package.json'), 'utf8')).version);
@@ -129,7 +130,7 @@ export function inspectTools(location, expected = attempt(() => readJson(locatio
   // `npm install` cambiaría el lock, y con él ya no se podría revertir.
   const verb = loose.length > 0 ? `${manager === 'npm' ? 'install' : 'add'} -D -E`
     : manager === 'npm' && existsSync(path.join(location.directory, 'package-lock.json')) ? 'ci' : 'install';
-  const folder = path.relative(realpathSync(process.cwd()), location.directory).replaceAll('\\', '/');
+  const folder = path.relative(realpathSync(from), location.directory).replaceAll('\\', '/');
   const option = { npm: '--prefix', pnpm: '--dir' }[manager] ?? '--cwd';
   return {
     command: [manager, verb, ...(isolated ? ['--ignore-scripts'] : []), ...(folder ? [`${option} "${folder}"`] : []), ...loose].join(' '),
@@ -157,7 +158,8 @@ export function inspectLocalPackage(location, packageName, expectedVersion) {
   if (!(packageName === PEOS ? pinsVersion(declared, expectedVersion) : declared === expectedVersion)) reasons.push(`manifest=${declared ?? '<missing>'}`);
   // El lock de pnpm, yarn o bun no se lee: ahí valen el manifiesto y lo instalado.
   if (location.manager === 'npm' && locked !== expectedVersion) reasons.push(`lockfile=${locked ?? '<missing>'}`);
-  const pinned = reasons.length === 0;
+  // Un lock de npm 6 se entiende, pero upgrade no puede fijar nada en él: instalar lo renueva.
+  const pinned = reasons.length === 0 && (location.manager !== 'npm' || Boolean(lockfile.packages));
   if (installed?.name !== packageName || installed?.version !== expectedVersion) reasons.push(`installed=${installed?.name ?? '<missing>'}@${installed?.version ?? '<missing>'}`);
   const entryPresent = existsSync(binary) && lstatSync(realpathSync(binary)).isFile();
   if (!entryPresent) reasons.push('expected package entry missing');

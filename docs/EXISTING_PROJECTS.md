@@ -73,8 +73,8 @@ pnpIgnorePatterns: ["./.project-os/**"]
 ```
 
 Para [actualizar](ISOLATED_TOOLCHAIN.md#actualizar) hay un paso más. Todavía hay tres límites. El workflow
-`project-constructor` espera `package-lock.json` en la raíz y no se agrega. La compuerta corre tus comandos con `npm run`, y con Plug'n'Play no los encuentra.
-Con bun solo se probó la detección.
+`project-constructor` espera `package-lock.json` en la raíz y no se agrega. La compuerta corre tus comandos con
+`npm run`, y con Plug'n'Play no los encuentra. Con bun solo se probó la detección.
 
 Si agregaste PEOS antes sin esa carpeta, prepárala según [herramientas separadas](ISOLATED_TOOLCHAIN.md).
 
@@ -117,6 +117,7 @@ generó después. Puedes borrar:
 | `ADOPTION_REPO_DIRTY` | Haz commit de los archivos que nombra. Un `.env` va en `.gitignore`, no en un commit |
 | `ADOPTION_ALREADY_INSTALLED` | Ya tienes PEOS: usa `upgrade`, o `sync` si cambiaste `.project-os/` |
 | `ADOPTION_VERSION_PINNED` | Tu `package.json` fija otra versión de PEOS: ejecuta el `npm install` que indica, haz commit y repite |
+| `CLI_OUTDATED` | Ejecutaste un PEOS más viejo que el de tu proyecto: usa el comando que indica |
 | `ADOPTION_TOOLCHAIN_REQUIRED` | Prepara las [herramientas separadas](ISOLATED_TOOLCHAIN.md) y repite |
 | `ADOPTION_PACKAGE_INVALID` | Corrige el JSON de `package.json` y guárdalo en UTF-8 sin BOM |
 | `ADOPTION_LINK_UNSAFE`, `SYMLINK_ESCAPE`, `TARGET_COLLISION_NOT_FILE` | Reemplaza el enlace por un archivo normal, o quítalo con el `git rm` que indica |

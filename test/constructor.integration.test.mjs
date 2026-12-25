@@ -1895,7 +1895,7 @@ test("upgrade no toca una semilla editada y dice al final qué quitarle", { time
   const text = (await run(process.execPath, [sourceCli, "upgrade", "--target", target, "--apply"], { cwd: target })).stdout.trim().split("\n").slice(-2);
   assert.equal(await readFile(path.join(target, "openspec/config.yaml"), "utf8"), edited);
   assert.match(text[0], /^Falta un paso: openspec\/config\.yaml .*línea 20 \(TLDR\.md, brownfield-baseline\.md, readiness metadata\); línea 21 \(Do not propose before [^)]*--issue <number>`\)\./);
-  assert.match(text[1], /^Falta un paso: .*«npx project-os opsx-adapt --target \.»\.$/);
+  assert.match(text[1], /^Falta un paso: .*`node "node_modules\/create-project-engineering-os\/bin\/project-os\.mjs" opsx-adapt --target \.`\.$/);
 
   // Al quitar esas reglas deja de avisar, aunque el resto siga siendo distinto.
   await writeRelative(target, "openspec/config.yaml", edited.split("\n").filter((line) => !/TLDR|Do not propose before/.test(line)).join("\n"));
@@ -1937,7 +1937,7 @@ test("upgrade rechaza colisiones y estados futuros antes de escribir", { timeout
   await setInstalledRelease(collisionTarget, "0.0.9");
   const packagePath = path.join(collisionTarget, "package.json");
   const manifest = await readJson(packagePath);
-  manifest.devDependencies["create-project-engineering-os"] = "9.9.9";
+  manifest.devDependencies["create-project-engineering-os"] = "0.4.0";
   await writeFile(packagePath, `${JSON.stringify(manifest, null, 2)}\n`);
   const beforeCollision = await exactSnapshot(collisionTarget);
 
