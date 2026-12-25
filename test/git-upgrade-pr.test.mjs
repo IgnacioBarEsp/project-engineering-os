@@ -7,14 +7,13 @@ import { humanPlan } from '../src/cli.mjs';
 import { runUpgrade } from '../src/commands.mjs';
 import { STATE_RELATIVE_PATH } from '../src/constants.mjs';
 import { runUpgradePullRequest } from '../src/git-upgrade-pr.mjs';
-import { BRANCH, TIMEOUT, URL_PR, caught, failed, git, opsxTargets, photo, project, put, untouched } from './open-pr/helpers.mjs';
+import { BRANCH, TIMEOUT, URL_PR, caught, failed, git, opsxTargets, photo, project, untouched } from './open-pr/helpers.mjs';
 
 const planned = async (root) => [
   STATE_RELATIVE_PATH,
   ...(await runUpgrade({ check: true, targetRoot: root })).plan.operations
     .filter(({ operation }) => ['create', 'delete', 'update'].includes(operation)).map(({ target }) => target),
 ];
-const hook = (root, name, text) => put(root, `.git/hooks/${name}`, `#!/bin/sh\n${text}\n`, { mode: 0o755 });
 
 test('--open-pr falla antes de mutar cuando gh no está autenticado', async () => {
   for (const [result, code, advice] of [
@@ -32,6 +31,7 @@ test('--open-pr falla antes de mutar cuando gh no está autenticado', async () =
     assert.match(error.remediation, / Tu carpeta no cambió\. No se publicó nada\.$/);
   }
 });
+
 
 test('--open-pr abre el PR solo con los archivos del plan, también los de carpetas nuevas', TIMEOUT, async () => {
   const world = await project();
@@ -58,14 +58,16 @@ test('--open-pr abre el PR solo con los archivos del plan, también los de carpe
   await untouched(world, was);
 });
 
+
 test('sin OpenSpec instalado abre el PR y dice qué hacer después de fusionarlo', TIMEOUT, async () => {
   const world = await project();
   await rm(path.join(world.root, 'node_modules'), { recursive: true });
   const { notices } = await world.upgrade();
   assert.equal(world.published().includes('.claude/commands/opsx/apply.md'), false);
-  assert.match(notices.join('\n'), /siguen como antes: OpenSpec .* Con el PR ya fusionado: .*npm ci.* Después ejecuta `npm run project-os:opsx:adapt` y guárdalo con un commit\.$/);
+  assert.match(notices.join('\n'), /^con el PR ya fusionado, sigue esto\. Los comandos de OpenSpec .*`npm ci.* Después ejecuta `node "node_modules\/[\w-]+\/bin\/project-os\.mjs" opsx-adapt --target \.`\.$/);
   assert.doesNotMatch(notices.join('\n'), /project-os-copia-/);
 });
+
 
 test('una carpeta con otras mayúsculas no impide abrir el PR', TIMEOUT, async () => {
   const world = await project(async (root) => {
@@ -77,47 +79,4 @@ test('una carpeta con otras mayúsculas no impide abrir el PR', TIMEOUT, async (
   assert.ok(plan.some((file) => file.startsWith('docs/')) || git(world.root, 'config', 'core.ignorecase') === 'true');
   await world.upgrade();
   assert.deepEqual(lower(world.published()), lower([...plan, ...await opsxTargets(world.root)]));
-});
-
-test('la compuerta del proyecto revisa el commit de la copia, donde su hook no puede', TIMEOUT, async () => {
-  const change = (scope) => `## Why\nx\n\n## Pedido\n- P1: «algo»\n\n## Alcance\n- \`app/**\`\n${scope}\n## What Changes\n- x\n`;
-  const world = await project((root) => put(root, 'openspec/changes/otro/proposal.md', change('- No tocar: `.claude/commands/**`\n')));
-  const was = await photo(world.root);
-  const error = await caught(world.upgrade());
-  assert.equal(error.code, 'UPGRADE_PR_GATE_REJECTED');
-  assert.match(error.details.join('\n'), /\.claude\/commands.*Qué hacer: /);
-  assert.equal(world.pushes(), 0);
-  await untouched(world, was);
-
-  // Sin esa prohibición en GitHub, el mismo comando pasa.
-  await put(world.root, 'openspec/changes/otro/proposal.md', change(''));
-  git(world.root, 'commit', '-qam', 'sin prohibición');
-  git(world.root, 'push', '-q', 'origin', 'main');
-  assert.equal((await world.upgrade()).pullRequest.created, true);
-});
-
-test('los hooks del proyecto corren en la copia, y se dice cuando no están en GitHub', TIMEOUT, async () => {
-  const world = await project();
-  const was = async () => photo(world.root);
-  for (const [name, text, code, detail] of [
-    ['pre-commit', 'echo "el hook dice no" >&2; exit 1', 'UPGRADE_PR_COMMIT_FAILED', 'el hook dice no'],
-    ['pre-commit', 'echo x > extra.txt; git add extra.txt', 'UPGRADE_PR_BY_HAND', 'extra.txt'],
-    ['pre-push', 'echo "aún no" >&2; exit 1', 'UPGRADE_PR_PUSH_FAILED', 'aún no'],
-  ]) {
-    await hook(world.root, name, text);
-    const before = await was();
-    const error = await caught(world.upgrade());
-    assert.equal(error.code, code);
-    assert.match(error.details[0], new RegExp(`^${detail}`));
-    assert.match(error.remediation, /\nPara hacerlo a mano, .*\n {2}git fetch origin main\n/);
-    assert.deepEqual([await was(), world.remoteBranches()], [before, ['main']]);
-    await rm(path.join(world.root, '.git/hooks', name));
-  }
-
-  // Como husky: los hooks viven en una carpeta que Git ignora.
-  git(world.root, 'config', 'core.hooksPath', '.husky/_');
-  await put(world.root, '.husky/_/.gitignore', '*\n');
-  const { notices, pullRequest } = await world.upgrade();
-  assert.equal(pullRequest.created, true);
-  assert.match(notices.join('\n'), /^mira la CI del PR\. Tus hooks de \.husky\/_ no están en main de GitHub/);
 });

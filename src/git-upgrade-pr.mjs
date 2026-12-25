@@ -1,18 +1,16 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 
-import { startAdoption } from './adoption.mjs';
 import { CONSTRUCTOR_VERSION, PACKAGE_NAME, STATE_RELATIVE_PATH } from './constants.mjs';
 import { asConstructorError, ConstructorError } from './errors.mjs';
 import { runGate } from './gate.mjs';
-import { runOpsxAdapt } from './opsx-adapt.mjs';
 import { gitIgnoredTargets, preflightTarget } from './preflight.mjs';
 import { OPSX_PENDING } from './superseded-seeds.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
-import { PINNED_OPENSPEC_VERSION, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { inspectTools, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 // El PR se prepara en una copia aparte (`git worktree`), en la carpeta temporal del sistema y a partir de GitHub.
 // En la carpeta de la persona no se escribe nada: si algo falla no hay qué deshacer, solo se borra la copia.
@@ -31,6 +29,8 @@ const INHERITED = ['GIT_COMMON_DIR', 'GIT_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DI
 const lines = (text) => text.split('\n').filter(Boolean);
 const stop = (code, message, details = [], remediation = null) => new ConstructorError(code, message, { details, remediation });
 
+const upToDate = (base) => stop('UPGRADE_PR_NOTHING_TO_PUBLISH', `La versión ${CONSTRUCTOR_VERSION} ya está en ${base} de GitHub.`, [], 'No falta nada.');
+
 const recipe = (base, tools = null) => [
   'Para hacerlo a mano, guarda antes tu trabajo con un commit y ejecuta en tu carpeta:',
   `  git fetch origin ${base}`,
@@ -43,25 +43,32 @@ const recipe = (base, tools = null) => [
   `  gh pr create --base ${base} --head ${BRANCH} --fill`,
 ].join('\n');
 
-// Con npm en la raíz basta escribir su lock. Lo demás hay que instalarlo con su gestor, y la copia no tiene nada instalado.
-async function toolsCommand(copy) {
-  const { isolated, relative } = resolveLocalToolchain(copy);
-  const { manager } = await startAdoption(copy);
-  if (!isolated && manager === 'npm') return null;
-  const install = isolated ? `npm install -D -E --ignore-scripts --prefix "${relative}"` : `${manager} add -D -E`;
-  return `${install} ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} @fission-ai/openspec@${PINNED_OPENSPEC_VERSION}`;
-}
-
-// Adaptar los comandos de OpenSpec exige tenerlo instalado: se comprueba en la carpeta de la persona, sin escribir en ella.
-async function adaptOpenSpec({ notices: all, plan }, copy, targetRoot) {
-  const notices = all.filter((notice) => !notice.startsWith(OPSX_PENDING));
-  if (notices.length === all.length) return { notices, operations: plan.operations };
+// `upgrade` habla de la copia, que no tiene nada instalado y se borra: aquí se dice qué hacer en la carpeta de la persona.
+const NEEDS_TOOLS = {
+  TOOLCHAIN_OUTDATED: 'Este proyecto necesita instalar la versión nueva de PEOS antes de actualizar, y eso se hace en tu carpeta.',
+  UPGRADE_DEPENDENCY_COLLISION: null,
+  UPGRADE_LOCKFILE_UNUSABLE: null,
+};
+async function upgradeCopy({ applyUpgrade, base, state }) {
+  const installed = path.join(state.copy, STATE_RELATIVE_PATH);
+  if (!existsSync(installed)) {
+    throw stop('UPGRADE_PR_BASE_WITHOUT_PEOS', `La rama ${base} de GitHub aún no tiene PEOS.`, [], 'Si ya lo tienes en tu carpeta, súbelo a esa rama y repite el comando.');
+  }
+  state.help = recipe(base);
   try {
-    const adapted = await runOpsxAdapt({ targetRoot: copy, toolsRoot: targetRoot });
-    return { notices, operations: [...plan.operations, ...adapted.plan.operations] };
+    return await applyUpgrade(state.copy);
   } catch (error) {
-    const later = `Con el PR ya fusionado: ${error.remediation} Después ejecuta \`npm run project-os:opsx:adapt\` y guárdalo con un commit.`;
-    return { notices: [...notices, `${OPSX_PENDING} ${error.message} ${later}`], operations: plan.operations };
+    if (error.code in NEEDS_TOOLS) {
+      state.help = '';
+      if (JSON.parse(readFileSync(installed, 'utf8')).packageVersion === CONSTRUCTOR_VERSION) throw upToDate(base);
+      state.help = recipe(base, inspectTools(resolveLocalToolchain(state.copy), CONSTRUCTOR_VERSION, state.copy).command);
+      throw stop(BY_HAND, NEEDS_TOOLS[error.code] ?? error.message);
+    }
+    if (error.code === 'CLI_OUTDATED') {
+      state.help = '';
+      error.remediation = error.remediation.replace(/--target .+ --apply`/, '--target . --apply --open-pr`');
+    }
+    throw error;
   }
 }
 
@@ -96,13 +103,10 @@ async function openPullRequest({ applyUpgrade, state, step, targetRoot }) {
   await git(['fetch', '--quiet', '--no-tags', '--refmap=', 'origin', ...Object.keys(heads)], FETCH);
   await git(['reset', '--quiet', '--hard', start], COPY);
 
-  const tools = await toolsCommand(state.copy);
-  state.help = recipe(base, tools);
-  if (tools) throw stop(BY_HAND, 'Este proyecto necesita instalar la versión nueva de PEOS antes de actualizar, y eso se hace en tu carpeta.');
   const gated = existsSync(path.join(state.copy, '.project-os/gate.json'));
-  const applied = await applyUpgrade(state.copy);
-  const { notices, operations } = await adaptOpenSpec(applied, state.copy, targetRoot);
-  const planned = operations.filter(({ operation }) => ['create', 'delete', 'update'].includes(operation)).map(({ target }) => target);
+  const applied = await upgradeCopy({ applyUpgrade, base, state });
+  const notices = applied.notices.map((notice) => (notice.startsWith(OPSX_PENDING) ? `con el PR ya fusionado, sigue esto. ${notice}` : notice));
+  const planned = applied.plan.operations.filter(({ operation }) => ['create', 'delete', 'update'].includes(operation)).map(({ target }) => target);
   const ignored = gitIgnoredTargets(state.copy, planned);
   if (ignored.length > 0) throw stop(BY_HAND, 'Tu .gitignore excluye archivos que esta versión cambia: el PR no los llevaría y los tuyos quedarían viejos.', ignored);
 
@@ -113,9 +117,7 @@ async function openPullRequest({ applyUpgrade, state, step, targetRoot }) {
     .split('\0').map((entry) => entry.slice(3)).filter((name) => known.has(name.toLowerCase()));
   if (changed.length > 0) await git(['add', '--all', '--', ...changed], STAGE);
   state.help = '';
-  if (!await git(['diff', '--cached', '--name-only'], STAGE)) {
-    throw stop('UPGRADE_PR_NOTHING_TO_PUBLISH', `La versión ${CONSTRUCTOR_VERSION} ya está en ${base} de GitHub.`, [], 'No falta nada.');
-  }
+  if (!await git(['diff', '--cached', '--name-only'], STAGE)) throw upToDate(base);
 
   const QUERY = ['UPGRADE_PR_QUERY_FAILED', 'No se pudo comprobar si el PR ya existe.'];
   let existing = null;
@@ -170,8 +172,8 @@ async function openPullRequest({ applyUpgrade, state, step, targetRoot }) {
     baseBranch: base,
     branch: BRANCH,
     mutationPerformed: !existing,
+    next: null,
     notices,
-    plan: { ...applied.plan, operations },
     pullRequest: { created: !existing, ...existing, url },
     rollback: null,
     transaction: null,

@@ -617,6 +617,7 @@ export async function runUpgrade({
   injectFailureAfter = null,
   openPr = false,
   targetRoot = process.cwd(),
+  toolsRoot = targetRoot, // Al abrir un PR se actualiza una copia, que no tiene nada instalado.
 }) {
   if (openPr && (!apply || check)) {
     throw new ConstructorError(
@@ -646,6 +647,7 @@ export async function runUpgrade({
         injectFailureAfter,
         openPr: false,
         targetRoot: copy,
+        toolsRoot: resolve(targetRoot),
       }),
       runner: commandRunner,
       targetRoot: resolve(targetRoot),
@@ -694,7 +696,7 @@ export async function runUpgrade({
     resumeJournal: prepared.incompleteTransaction,
     targetRoot: prepared.preflight.target,
   });
-  const opsx = await followOpsxContract(opsxContract, prepared.preflight.target);
+  const opsx = await followOpsxContract(opsxContract, prepared.preflight.target, toolsRoot);
   await hideTransactions(prepared.preflight.target); // El .gitignore que sembró 1.0.0 no cubre las de OpenSpec.
   const root = productRoot(resolveLocalToolchain(prepared.preflight.target));
   const { command: install, declared, ready } = inspectTools(root, CONSTRUCTOR_VERSION, root.projectRoot);

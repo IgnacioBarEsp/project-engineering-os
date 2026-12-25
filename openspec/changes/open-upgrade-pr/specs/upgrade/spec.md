@@ -40,19 +40,19 @@ protected branch. When it cannot finish by itself it SHALL stop before publishin
 
 - **WHEN** the upgrade branch is already on the remote
 - **THEN** it continues from it if its content is what this command wrote; otherwise it stops, names the commits and leaves it untouched
-- **PRUEBA** `test/open-pr/github-state.test.mjs` :: la rama de esta orden se reconoce desde otra computadora, aunque main avance o le unan main, y deja de serlo si la editan
-- **PRUEBA** `test/open-pr/github-state.test.mjs` :: una rama con commits ajenos no se toca: los nombra y dice cómo seguir
+- **PRUEBA** `test/open-pr/remote-branch.test.mjs` :: la rama de esta orden se reconoce desde otra computadora, aunque main avance o le unan main, y deja de serlo si la editan
+- **PRUEBA** `test/open-pr/remote-branch.test.mjs` :: una rama con commits ajenos no se toca: los nombra y dice cómo seguir
 
 #### Scenario: The project gate rejects the upgrade (P1)
 
 - **WHEN** the gate or a hook of the project rejects the commit
 - **THEN** nothing is published and the message gives the reason
-- **PRUEBA** `test/git-upgrade-pr.test.mjs` :: la compuerta del proyecto revisa el commit de la copia, donde su hook no puede
-- **PRUEBA** `test/git-upgrade-pr.test.mjs` :: los hooks del proyecto corren en la copia, y se dice cuando no están en GitHub
+- **PRUEBA** `test/open-pr/checks.test.mjs` :: la compuerta del proyecto revisa el commit de la copia, donde su hook no puede
+- **PRUEBA** `test/open-pr/checks.test.mjs` :: los hooks del proyecto corren en la copia, y se dice cuando no están en GitHub
 
 #### Scenario: The upgrade needs steps in the folder (P1)
 
 - **WHEN** the project uses another package manager or separate tools, or Git ignores files of the plan
 - **THEN** it stops before publishing and prints the commands that finish the work by hand
-- **PRUEBA** `test/open-pr/person-folder.test.mjs` :: con otro gestor o las herramientas aparte se detiene antes de actualizar y da el comando del gestor
-- **PRUEBA** `test/open-pr/person-folder.test.mjs` :: si .gitignore excluye archivos de PEOS se detiene, y los comandos que imprime terminan el trabajo
+- **PRUEBA** `test/open-pr/by-hand.test.mjs` :: si hay que instalar herramientas se detiene antes de actualizar y da el comando exacto
+- **PRUEBA** `test/open-pr/by-hand.test.mjs` :: si .gitignore excluye archivos de PEOS se detiene, y los comandos que imprime terminan el trabajo

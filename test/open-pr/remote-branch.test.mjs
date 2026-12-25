@@ -3,8 +3,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { run } from '../../blueprint/core/project-constructor/run.mjs';
-import { runUpgrade } from '../../src/commands.mjs';
-import { BRANCH, HAND, TIMEOUT, URL_PR, caught, commit, git, open, photo, project, put, untouched } from './helpers.mjs';
+import { BRANCH, TIMEOUT, URL_PR, caught, commit, git, open, photo, project, put, untouched } from './helpers.mjs';
 
 /** Otra computadora con el mismo repositorio. */
 function clone({ remote, root }) {
@@ -69,27 +68,4 @@ test('una rama con commits ajenos no se toca: los nombra y dice cómo seguir', T
   world.pr = null;
   assert.equal((await world.upgrade()).pullRequest.created, true);
   assert.match(git(world.remote, 'log', '--format=%s', `main..${BRANCH}`), /^chore\(project-os\): upgrade to v[\d.]+$/);
-});
-
-test('un archivo que choca detiene --open-pr con su consejo; si ya está al día, lo dice', TIMEOUT, async () => {
-  const world = await project();
-  const { root } = world;
-  await put(root, 'CLAUDE.md', 'editado por la persona\n');
-  commit(root, 'edición');
-  git(root, 'push', '-q', 'origin', 'main');
-  const was = await photo(root);
-  const alone = await caught(runUpgrade({ apply: true, targetRoot: root }));
-  const error = await caught(world.upgrade());
-  assert.deepEqual([error.code, error.details], ['PLAN_CONFLICT', alone.details]);
-  assert.ok(error.remediation.startsWith(`${alone.remediation} Tu carpeta no cambió.`));
-  assert.match(error.remediation, HAND);
-  await untouched(world, was);
-
-  await put(root, 'CLAUDE.md', 'versión anterior\n');
-  await runUpgrade({ apply: true, targetRoot: root });
-  git(root, 'add', '-A', '--', '.', ':!.project-constructor/*transactions');
-  git(root, 'commit', '-qm', 'actualizado');
-  git(root, 'push', '-q', 'origin', 'main');
-  const current = await caught(world.upgrade());
-  assert.deepEqual([current.code, current.remediation, world.pushes()], ['UPGRADE_PR_NOTHING_TO_PUBLISH', 'No falta nada. Tu carpeta no cambió. No se publicó nada.', 0]);
 });

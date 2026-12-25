@@ -58,6 +58,13 @@ before(async () => {
     const hash = createHash('sha256').update(text).digest('hex');
     state.files[file] = { ...state.files[file] ?? { ...state.files['CLAUDE.md'], id: file }, hash, sourceHash: hash };
   };
+  for (const file of ['package.json', 'package-lock.json']) {
+    await put(root, file, (await read(root, file)).replaceAll(new RegExp(`("create-project-engineering-os": )"${CONSTRUCTOR_VERSION}"`, 'g'), '$1"0.9.0"'));
+  }
+  const lock = JSON.parse(await read(root, 'package-lock.json'));
+  lock.packages['node_modules/create-project-engineering-os'].version = '0.9.0';
+  await put(root, 'package-lock.json', JSON.stringify(lock));
+  state.packageVersion = '0.9.0';
   await install('CLAUDE.md', 'versión anterior\n');
   await install('OPENCODE.md', 'retirado\n');
   await install(OPSX, await readFile(new URL('../fixtures/seeds-1.0.0/openspec-ownership.json', import.meta.url), 'utf8'));

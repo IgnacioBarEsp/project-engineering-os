@@ -1,14 +1,10 @@
 import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
-import { rename } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { runUpgrade } from '../../src/commands.mjs';
 import { CONSTRUCTOR_VERSION } from '../../src/constants.mjs';
 import { BRANCH, TIMEOUT, caught, commit, failed, git, photo, project, put, read, untouched } from './helpers.mjs';
-
-const commands = (error) => error.remediation.split('Para hacerlo a mano, ')[1].split('\n').slice(1).map((line) => line.trim());
 
 test('con trabajo a medias en la carpeta, el PR sale igual y nada de eso cambia ni se publica', TIMEOUT, async () => {
   const world = await project();
@@ -81,55 +77,4 @@ test('con sparse-checkout el PR lleva también lo que esa carpeta no muestra', T
   await world.upgrade();
   assert.ok(world.published().some((file) => file.startsWith('.githooks/')) && world.published().includes('CLAUDE.md'));
   await untouched(world, was);
-});
-
-test('si .gitignore excluye archivos de PEOS se detiene, y los comandos que imprime terminan el trabajo', TIMEOUT, async () => {
-  const world = await project(async (root) => {
-    await put(root, '.gitignore', 'node_modules/\n.env\n.project-constructor/*transactions/\nCLAUDE.md\n');
-    git(root, 'rm', '-q', '--cached', 'CLAUDE.md');
-  });
-  const { root } = world;
-  const was = await photo(root);
-  const error = await caught(world.upgrade());
-  assert.deepEqual([error.code, error.details], ['UPGRADE_PR_BY_HAND', ['CLAUDE.md']]);
-  assert.match(error.remediation, /^Tu carpeta no cambió\. No se publicó nada\.\nPara hacerlo a mano, guarda antes tu trabajo/);
-  assert.deepEqual([world.pushes(), world.remoteBranches()], [0, ['main']]);
-  await untouched(world, was);
-
-  for (const command of commands(error)) {
-    if (command.startsWith('git ')) git(root, ...command.slice(4).match(/"[^"]+"|\S+/g).map((word) => word.replaceAll('"', '')));
-    else if (command.startsWith('npx ')) {
-      assert.equal(command, `npx --yes create-project-engineering-os@${CONSTRUCTOR_VERSION} upgrade --target . --apply`);
-      await runUpgrade({ apply: true, targetRoot: root });
-    } else assert.equal(command, `gh pr create --base main --head ${BRANCH} --fill`);
-  }
-  assert.ok(world.published().includes('.githooks/pre-commit'));
-  assert.notEqual(await read(root, 'CLAUDE.md'), 'versión anterior\n', 'la copia ignorada también queda al día');
-  assert.equal((await runUpgrade({ check: true, targetRoot: root })).status, 'IN_SYNC');
-});
-
-test('con otro gestor o las herramientas aparte se detiene antes de actualizar y da el comando del gestor', TIMEOUT, async () => {
-  const packages = `create-project-engineering-os@${CONSTRUCTOR_VERSION} @fission-ai/openspec@1.6.0`;
-  const world = await project();
-  const { root } = world;
-  for (const [install, prepare] of [
-    [`pnpm add -D -E ${packages}`, () => rename(path.join(root, 'package-lock.json'), path.join(root, 'pnpm-lock.yaml'))],
-    [`npm install -D -E --ignore-scripts --prefix ".project-os/toolchain" ${packages}`, async () => {
-      const config = JSON.parse(await read(root, '.project-constructor/config.json'));
-      await put(root, '.project-constructor/config.json', JSON.stringify({ ...config, toolchainRoot: '.project-os/toolchain' }));
-    }],
-  ]) {
-    await prepare();
-    commit(root, 'otras herramientas');
-    git(root, 'push', '-q', 'origin', 'main');
-    const was = await photo(root);
-    const error = await caught(world.upgrade());
-    assert.equal(error.code, 'UPGRADE_PR_BY_HAND');
-    // Después de cambiar de rama y antes de actualizar.
-    assert.deepEqual(commands(error).slice(1, 4), [
-      `git switch --no-track -c ${BRANCH} FETCH_HEAD`, install, `npx --yes create-project-engineering-os@${CONSTRUCTOR_VERSION} upgrade --target . --apply`,
-    ]);
-    await untouched(world, was);
-  }
-  assert.deepEqual([world.pushes(), world.remoteBranches()], [0, ['main']]);
 });
