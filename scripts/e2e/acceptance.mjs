@@ -5,11 +5,12 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import { appendFile, cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { resolveNpmCli, withoutGit } from '../release-lib.mjs';
@@ -20,8 +21,10 @@ const NPM = 'https://registry.npmjs.org';
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const npmCli = await resolveNpmCli();
 const lab = await mkdtemp(path.join(tmpdir(), 'peos con espacios '));
+process.once('exit', () => rmSync(lab, { force: true, maxRetries: 5, recursive: true, retryDelay: 200 })); // También si falla antes de la primera prueba.
 
 // Nada toca el repositorio ni la configuración de quien la corre: OpenSpec escribe en CODEX_HOME, y Git usaría sus hooks y su firma.
+// Sí usa su caché de npm, para no descargar todo cada vez: ahí quedan unas entradas de 127.0.0.1.
 const env = {
   ...withoutGit(process.env), CODEX_HOME: path.join(lab, 'codex'), DO_NOT_TRACK: '1', GIT_CONFIG_GLOBAL: path.join(lab, 'gitconfig'), OPENSPEC_TELEMETRY: '0',
 };
@@ -83,12 +86,8 @@ const registry = createServer(({ headers, url }, response) => {
   }
 });
 await new Promise((resolve) => { registry.listen(0, '127.0.0.1', resolve); });
+registry.unref();
 env.npm_config_registry = `http://127.0.0.1:${registry.address().port}`;
-
-after(async () => {
-  registry.close();
-  await rm(lab, { force: true, maxRetries: 5, recursive: true, retryDelay: 200 });
-});
 
 function project(name) {
   const root = path.join(lab, name);
@@ -109,29 +108,46 @@ function project(name) {
     peos: (command, ...args) => node(path.join(packedRoot, CLI), ...command.split(' '), '--target', '.', ...args),
     read: (file) => readFile(at(file), 'utf8'),
     root,
+    // Todo lo que hay en la carpeta, salvo lo que Git, npm y las transacciones cambian por su cuenta.
+    snapshot: async () => {
+      const entries = (await readdir(root, { recursive: true, withFileTypes: true }))
+        .map((entry) => [path.relative(root, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/'), entry.isFile()])
+        .filter(([file]) => !/^(?:\.git|node_modules|\.project-constructor\/(?:opsx-)?transactions)(?:\/|$)/.test(file));
+      return Object.fromEntries(await Promise.all(entries.map(async ([file, isFile]) => [file, isFile ? await readFile(at(file), 'latin1') : 'carpeta'])));
+    },
     write: async (file, text) => {
       await mkdir(path.dirname(at(file)), { recursive: true });
       await writeFile(at(file), text);
     },
   };
 }
+const gate = '.github/workflows/project-os-gate.yml';
 const governed = '.github/workflows/project-constructor.yml';
-const doctorFails = async ({ peos }) => JSON.parse((await peos('doctor', '--json')).out).results.filter(({ status }) => status === 'FAIL');
-const found = ({ fallas }) => fallas.map(({ codigo }) => codigo);
+const doctor = async ({ peos }) => {
+  const { code, out } = await peos('doctor', '--json');
+  return { code, fails: JSON.parse(out).results.filter(({ status }) => status === 'FAIL') };
+};
+const healthy = { code: 0, fails: [] };
+const found = ({ fallas }) => fallas.map(({ codigo }) => codigo).sort();
+const short = (text) => assert.ok(Buffer.byteLength(text) <= 2048, `${Buffer.byteLength(text)} bytes`);
 const lines = (count) => Array.from({ length: count }, (_, index) => `export const v${index} = ${index};\n`).join('');
 
 describe('El paquete', { concurrency: true }, () => {
   describe('en una web que ya existe', { concurrency: 1 }, () => {
     const web = project('web');
+    const rejected = ['GATE_FORBIDDEN', 'GATE_SENSITIVE', 'GATE_UNCOVERED'];
     const change = (...scenarios) => web.write('openspec/changes/carrito/specs/carrito/spec.md', [
       '## ADDED Requirements\n\n### Requirement: Carrito\nThe system SHALL sum the cart.\n',
       ...scenarios.map(([title, proof]) => `#### Scenario: ${title}\n- **WHEN** hay dos productos\n- **THEN** se ve\n- **PRUEBA** \`test/carrito.test.js\` :: ${proof}\n`),
     ].join('\n'));
     const cartTests = (tests) => web.write('test/carrito.test.js', "import test from 'node:test';\nimport assert from 'node:assert';\n"
       + Object.entries(tests).map(([title, passes]) => `test('${title}', () => { assert.ok(${passes}); });\n`).join(''));
-    // La orden que corre la CI sembrada en cada proyecto, con su resultado en JSON.
+    // La orden que corre la CI sembrada en cada proyecto, con su resultado en JSON. Tiene que correr en cada PR.
     const ci = async (closing = '') => {
-      const [order] = (await web.read('.github/workflows/project-os-gate.yml')).match(/node \S+ gate .*/);
+      const workflow = await web.read(gate);
+      assert.match(workflow, /^on:\n {2}pull_request:\n {4}types: \[opened, synchronize, reopened, ready_for_review\]\n {2}push:/m);
+      assert.deepEqual(workflow.match(/\b(?:if|continue-on-error): .*/g), ['if: ${{ !github.event.created }}']);
+      const [order] = workflow.match(/node \S+ gate .*/);
       const { code, out } = await run(`${order.replace('"$BASE"', 'main').replace('$CIERRE', closing)} --json`, [], { cwd: web.root, shell: true });
       return { code, ...JSON.parse(out) };
     };
@@ -147,7 +163,13 @@ describe('El paquete', { concurrency: true }, () => {
       await web.write('test/base.test.js', "import test from 'node:test';\ntest('base', () => {});\n");
       await ok(web.git('init', '-q'));
       await ok(web.commit());
+      const mine = await web.snapshot();
       await ok(web.peos('bootstrap', '--adopt'));
+      const adopted = await web.snapshot();
+      const [before, now] = [mine, adopted].map((files) => JSON.parse(files['package.json']));
+      assert.deepEqual({ ...now, ...before, scripts: { ...now.scripts, ...before.scripts } }, now, 'cambió algo de su package.json');
+      assert.ok(adopted['.gitignore'].startsWith(mine['.gitignore']), adopted['.gitignore']);
+      for (const file of Object.keys(mine).filter((name) => !['.gitignore', 'package.json'].includes(name))) assert.equal(adopted[file], mine[file], file);
     });
 
     test('1b npm install y npm ci funcionan y el lock es del proyecto', async () => {
@@ -166,8 +188,10 @@ describe('El paquete', { concurrency: true }, () => {
     });
 
     test('2a AGENTS.md cabe en 6 KB y CLAUDE.md solo lo importa', async () => {
-      const size = Buffer.byteLength(await web.read('AGENTS.md'));
-      assert.ok(size > 0 && size <= 6144, `${size} bytes`);
+      const rules = await web.read('AGENTS.md');
+      assert.ok(Buffer.byteLength(rules) <= 6144, `${Buffer.byteLength(rules)} bytes`);
+      // Lo que el agente tiene que escribir o ejecutar tal cual para que la compuerta lo entienda.
+      for (const text of ['## Pedido', '## Alcance', '**PRUEBA**', 'DECISIONES.md', 'gate --staged']) assert.ok(rules.includes(text), text);
       assert.equal((await web.read('CLAUDE.md')).trim(), '@AGENTS.md');
     });
 
@@ -176,15 +200,16 @@ describe('El paquete', { concurrency: true }, () => {
       await ok(web.commit());
       await ok(web.git('checkout', '-qb', 'carrito'));
       await web.write('openspec/changes/carrito/proposal.md', '## Why\nUn carrito.\n\n## Pedido\n- P1: «que sume»\n- P2: «que recuerde el carrito al volver»\n\n'
-        + `## Alcance\n- \`src/carrito/**\`\n${Array.from({ length: 99 }, (_, index) => `- \`docs/carrito/${index}.md\`\n`).join('')}\n## What Changes\n- Carrito\n`);
+        + `## Alcance\n- \`src/carrito/**\`\n- No tocar: \`test/base.test.js\`\n${Array.from({ length: 99 }, (_, index) => `- \`docs/carrito/${index}.md\`\n`).join('')}\n## What Changes\n- Carrito\n`);
       await change(['suma (P1)', 'suma dos productos']);
+      await web.add('DECISIONES.md', '\n- Nada de Firebase.\n');
       const { hooks } = await web.json('.claude/settings.json');
       const [{ command }] = hooks.SessionStart.filter(({ matcher = '' }) => new RegExp(matcher).test('compact')).flatMap((group) => group.hooks);
       const input = JSON.stringify({ cwd: web.root, hook_event_name: 'SessionStart', source: 'compact' });
       const { out } = await ok(run(command, [], { cwd: web.root, input, shell: true }));
-      for (const text of ['que sume', 'que recuerde el carrito al volver', 'src/carrito/**']) assert.ok(out.includes(text), out);
+      for (const text of ['que sume', 'que recuerde el carrito al volver', 'src/carrito/**', 'Nada de Firebase']) assert.ok(out.includes(text), out);
       assert.ok(out.split('\n').filter((line) => line.includes('P2')).length > 1, `P2 está pedido, pero no dice que falta:\n${out}`);
-      assert.ok(Buffer.byteLength(out) <= 2048, `${Buffer.byteLength(out)} bytes`);
+      short(out);
     });
 
     test('3a instalar una dependencia y editar el README no da falsa alarma', async () => {
@@ -211,22 +236,25 @@ describe('El paquete', { concurrency: true }, () => {
 
     test('3c un ajuste de una línea se guarda sin trámite', async () => {
       await web.write('src/main.js', lines(20).replace('v0 = 0', 'v0 = 9'));
-      await ok(web.commit()); // Que el hook sí revisa lo demuestra 4a.
+      short((await ok(web.commit())).all); // Que el hook sí revisa lo demuestra 4a.
     });
 
-    test('4a 200 líneas que nadie pidió: el commit se rechaza', async () => {
+    test('4a 200 líneas que nadie pidió, el acceso o lo que no se toca: el commit se rechaza', async () => {
       await web.write('src/inventado.js', lines(200));
+      await web.write('src/login.js', lines(1));
+      await web.add('test/base.test.js', '// otra cosa\n');
       const { all, code } = await web.commit();
       assert.equal(code, 1, all);
-      assert.deepEqual(found(JSON.parse((await web.peos('gate', '--staged', '--json')).out)), ['GATE_UNCOVERED']);
+      short(all);
+      assert.deepEqual(found(JSON.parse((await web.peos('gate', '--staged', '--json')).out)), rejected);
     });
 
     test('4b y la CI también las rechaza aunque se salte el hook', async () => {
       await ok(web.commit('--no-verify'));
       const result = await ci();
       await ok(web.git('reset', '-q', '--hard', 'HEAD~1'));
-      assert.equal(result.code, 1);
-      assert.deepEqual(found(result), ['GATE_UNCOVERED']);
+      assert.equal(result.code, 3); // Lo que no se toca espera a la persona.
+      assert.deepEqual(found(result), rejected);
     });
 
     test('4c con un pedido olvidado y una prueba que no existe no se puede cerrar', async () => {
@@ -260,9 +288,11 @@ describe('El paquete', { concurrency: true }, () => {
     test('5 el perfil web se activa con un comando y doctor no falla', async () => {
       await ok(web.peos('profile enable ui'));
       assert.ok((await web.json('.project-constructor/state.json')).activeProfiles.includes('ui'));
-      assert.deepEqual(await doctorFails(web), []);
+      assert.deepEqual(await doctor(web), healthy);
       await rm(web.at('.project-constructor/project-os.mjs')); // Si falta una pieza, doctor sí falla.
-      assert.notDeepEqual(await doctorFails(web), []);
+      const { code, fails } = await doctor(web);
+      assert.equal(code, 1);
+      assert.notDeepEqual(fails, []);
     });
   });
 
@@ -270,15 +300,10 @@ describe('El paquete', { concurrency: true }, () => {
   const skip = Number(process.versions.node.split('.')[0]) > 24 && 'la 1.0.0 no admite este Node';
   describe('al actualizar un proyecto 1.0.0 con cambios de su dueño', { concurrency: 1, skip }, () => {
     const shop = project('tienda');
+    const fresh = project('recién creada');
     const own = ['.githooks/pre-commit', '.github/workflows/mio.yml', '.project-constructor/config.json', '.project-os/instructions.md', '.project-os/profiles.json', 'README.md'];
     let applied;
     let original;
-    const snapshot = async () => {
-      const entries = (await readdir(shop.root, { recursive: true, withFileTypes: true }))
-        .map((entry) => [path.relative(shop.root, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/'), entry.isFile()])
-        .filter(([file]) => !/^(?:\.git|node_modules|\.project-constructor\/(?:opsx-)?transactions)(?:\/|$)/.test(file));
-      return Object.fromEntries(await Promise.all(entries.map(async ([file, isFile]) => [file, isFile ? await readFile(shop.at(file), 'latin1') : 'carpeta'])));
-    };
 
     before(async () => {
       const published = path.join(await install('viejo', `${PACKAGE}@1.0.0`, '--registry', NPM), CLI);
@@ -300,31 +325,42 @@ describe('El paquete', { concurrency: true }, () => {
       await shop.write('.githooks/pre-commit', '#!/bin/sh\necho mío\n');
       await shop.add(governed, '# mi cambio\n');
       await shop.add('README.md', '\nTienda de discos.\n');
+      await ok(shop.npm('pkg', 'set', 'scripts.precios=node -e 0'));
       await ok(shop.npm('install', '--no-audit', '--registry', NPM, 'nanoid@5.1.16'));
       await ok(shop.commit());
     });
 
     test('6a si editó un workflow de PEOS, lo nombra y no escribe nada', async () => {
-      const edited = await snapshot();
+      const edited = await shop.snapshot();
       const { all, code } = await shop.peos('upgrade', '--apply');
       assert.notEqual(code, 0);
       assert.ok(all.includes(governed), all);
-      assert.deepEqual(await snapshot(), edited);
+      assert.deepEqual(await shop.snapshot(), edited);
       await rename(shop.at(governed), shop.at('.github/workflows/mio.yml')); // Su versión pasa a ser un archivo suyo.
     });
 
     test('6b conserva sus reglas, su perfil, su hook, su workflow y sus dependencias', async () => {
-      original = await snapshot();
+      original = await shop.snapshot();
       assert.equal((await shop.peos('upgrade', '--check')).code, 1);
-      assert.deepEqual(await snapshot(), original, 'upgrade --check escribió');
+      assert.deepEqual(await shop.snapshot(), original, 'upgrade --check escribió');
       applied = JSON.parse((await ok(shop.peos('upgrade', '--apply', '--json'))).out);
-      const updated = await snapshot();
+      const updated = await shop.snapshot();
       for (const file of own) assert.equal(updated[file], original[file], file);
       assert.match(await shop.read('AGENTS.md'), /Los precios van en pesos chilenos\./);
       assert.ok((await shop.json('.project-constructor/state.json')).activeProfiles.includes('ui'));
       const expected = JSON.parse(original['package.json']);
       expected.devDependencies[PACKAGE] = manifest.version;
       assert.deepEqual(JSON.parse(updated['package.json']), expected);
+      // `sync --check` usa el mismo plan que `upgrade`: lo que quedó a medias se ve contra un proyecto nuevo con los mismos ajustes.
+      await mkdir(fresh.root);
+      await ok(fresh.git('init', '-q'));
+      await ok(fresh.peos('bootstrap'));
+      for (const settings of ['.project-os', '.project-constructor/config.json']) await cp(shop.at(settings), fresh.at(settings), { recursive: true });
+      await ok(fresh.peos('sync'));
+      const wanted = await fresh.snapshot();
+      const { files } = await fresh.json('.project-constructor/state.json');
+      const stale = Object.entries(files).filter(([file, { owner }]) => (owner === 'constructor' ? updated[file] !== wanted[file] : !(file in updated)));
+      assert.deepEqual(stale.map(([file]) => file), []);
     });
 
     test('6c con npm ci queda en orden, doctor no falla y el commit se revisa', async () => {
@@ -332,7 +368,7 @@ describe('El paquete', { concurrency: true }, () => {
       await ok(shop.node('.project-constructor/project-os.mjs', 'status')); // La 1.0.0 no tiene este comando.
       await ok(shop.npm('run', 'project-os:check'));
       await ok(shop.peos('upgrade', '--check'));
-      assert.deepEqual(await doctorFails(shop), []);
+      assert.deepEqual(await doctor(shop), healthy);
       await ok(shop.commit());
       await shop.add('.githooks/pre-commit', 'node .project-constructor/project-os.mjs gate --staged || exit 1\n');
       await ok(shop.node('.project-constructor/project-os.mjs', 'hooks'));
@@ -345,7 +381,7 @@ describe('El paquete', { concurrency: true }, () => {
 
     test('6d rollback devuelve lo anterior byte a byte', async () => {
       await ok(shop.peos('rollback', '--transaction', applied.transaction.transactionId));
-      assert.deepEqual(await snapshot(), original);
+      assert.deepEqual(await shop.snapshot(), original);
     });
   });
 });

@@ -493,6 +493,7 @@ test('CI / required exige la prueba de aceptación en Windows y Linux', async ()
     ['        run: npm run acceptance\n', ''],
     ['        os: [ubuntu-latest, windows-latest]\n', '        os: [ubuntu-latest]\n'],
     ['  acceptance:\n', '  acceptance:\n    if: false\n'],
+    ['        node: ["24.x"]\n        include:\n', '        node: ["26.x"]\n        include:\n'],
     ['        node: ["24.x"]\n', '        node: ["24.x"]\n        exclude:\n          - os: windows-latest\n'],
     ['needs: [matrix, acceptance, ', 'needs: [matrix, '],
     ['test "$ACCEPTANCE_RESULT" = "success"', 'test "$ACCEPTANCE_RESULT" != "failure"'],

@@ -32,6 +32,7 @@ Refs [#236](https://github.com/IgnacioBarEsp/project-engineering-os/issues/236),
 ## Qué no
 
 - La comparación con agentes en frío y el proyecto web real, que también pide #236.
+- Que `upgrade` lleve correcciones de dependencias, que también pide #236: va en [#276](https://github.com/IgnacioBarEsp/project-engineering-os/issues/276). Hoy solo cambia la versión de PEOS, y así lo exige la prueba.
 - Subir la versión o publicar en npm.
 - La app Companion.
 

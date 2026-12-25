@@ -10,6 +10,7 @@ export function checkPinnedClient(content, expectedJobs) {
 export function checkAcceptanceJob(content, script) {
   const job = content.match(/^  acceptance:\r?\n(?:(?: {4}.*)?\r?\n)+/m)?.[0] ?? '';
   return /^        os: \[ubuntu-latest, windows-latest\]\r?$/m.test(job)
+    && /^        node: \["24\.x"\]\r?$/m.test(job) // Con un Node más nuevo no se prueba la actualización: la 1.0.0 no lo admite.
     && /^        run: npm run acceptance\r?$/m.test(job)
     && !/^ +(?:if|exclude):/m.test(job)
     && /^node --test [^|&;]*\.\/scripts\/e2e\/acceptance\.mjs$/.test(script)
