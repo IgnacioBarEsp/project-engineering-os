@@ -8,10 +8,10 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { countPatch, countText, parseDiff } from '../src/gate-git.mjs';
+import { countPatch, countText, parseDiff, stableText } from '../src/gate-git.mjs';
 import {
-  coversWholeRoot, gateText, isProduct, matchesScope, namesNoFolder, parsePolicy, parseProposal, parseScenarios,
-  reviewManifest, reviewTests, runGate, sensitiveZone, stableText,
+  gateText, isProduct, matchesScope, namesNoFolder, parseProposal, parseScenarios,
+  readPolicy, reviewManifest, reviewTests, runGate, sensitiveZone, testShape,
 } from '../src/gate.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -100,7 +100,7 @@ function runCommand(root, ...args) {
 test('editar el README pasa', async () => {
   const repo = repository();
   repo.write('README.md', '# otro\n');
-  expect(await repo.gate(), 'PASA', /sin cubrir 0\/80/);
+  expect(await repo.gate(), 'PASA', /· 0 de 80 líneas sin anotar/);
 });
 
 test('instalar una dependencia pasa y la nombra, también en un monorepo', async () => {
@@ -114,7 +114,7 @@ test('instalar una dependencia pasa y la nombra, también en un monorepo', async
 test('renombrar un componente pasa aunque sea largo y cambie una línea', async () => {
   const repo = repository();
   repo.git('mv', 'src/components/Boton.tsx', 'src/components/Button.tsx');
-  expect(await repo.gate({ staged: true }), 'PASA', /sin cubrir 0\/80/);
+  expect(await repo.gate({ staged: true }), 'PASA', /· 0 de 80 líneas sin anotar/);
   const long = repository();
   long.write('src/Largo.tsx', lines(300));
   long.commit();
@@ -122,7 +122,7 @@ test('renombrar un componente pasa aunque sea largo y cambie una línea', async 
   long.git('mv', 'src/Largo.tsx', 'src/Extenso.tsx');
   appendFileSync(path.join(long.root, 'src/Extenso.tsx'), 'una mas\n');
   long.git('add', '-A');
-  expect(await long.gate({ staged: true }), 'PASA', /sin cubrir 1\/80/);
+  expect(await long.gate({ staged: true }), 'PASA', /· 1 de 80 líneas sin anotar/);
 });
 
 test('mover un archivo largo sin git add dice cómo resolverlo', async () => {
@@ -137,14 +137,14 @@ test('mover un archivo largo sin git add dice cómo resolverlo', async () => {
 test('una línea en cinco archivos pasa', async () => {
   const repo = repository();
   for (const name of COMPONENTS) repo.write(`src/components/${name}.tsx`, component(name).replace('=1;', '=9;'));
-  expect(await repo.gate(), 'PASA', /sin cubrir 10\/80/);
+  expect(await repo.gate(), 'PASA', /· 5 de 80 líneas sin anotar/);
 });
 
 test('reindentar un bloque no suma líneas', async () => {
   const repo = repository();
   for (const name of COMPONENTS) repo.write(`src/components/${name}.tsx`, component(name).replaceAll('export', '    export'));
   repo.write('src/components/Pie.tsx', `if (listo) {\n${component('Pie').replaceAll('export', '  export')}}\n`);
-  expect(await repo.gate(), 'PASA', /sin cubrir 2\/80/);
+  expect(await repo.gate(), 'PASA', /· 2 de 80 líneas sin anotar/);
 });
 
 test('cientos de archivos con rutas largas se miden enteros', async () => {
@@ -158,7 +158,7 @@ test('cientos de archivos con rutas largas se miden enteros', async () => {
 test('un repo sin commits pasa y dice que no comparó', async () => {
   const repo = repository({ commit: false });
   repo.write('supabase/migrations/1.sql', lines(200));
-  expect(await repo.gate(), 'PASA', /Primer commit/);
+  expect(await repo.gate(), 'PASA', /Primer commit/, /^PASA · /m);
   repo.git('add', '-A');
   expect(await repo.gate({ staged: true }), 'PASA', /Primer commit/);
 });
@@ -166,20 +166,20 @@ test('un repo sin commits pasa y dice que no comparó', async () => {
 test('acentos y espacios en la ruta: se miden y se pueden cubrir', async () => {
   const repo = repository();
   repo.write('src/páginas/señal nueva.tsx', 'x\n');
-  expect(await repo.gate(), 'PASA', /sin cubrir 1\/80/);
+  expect(await repo.gate(), 'PASA', /· 1 de 80 líneas sin anotar/);
   repo.write('src/páginas/señal nueva.tsx', lines(200));
   expect(await repo.gate(), 'FALLA', /src\/páginas\/señal nueva\.tsx/);
   repo.change('señal', ['src/páginas/**']);
   repo.commit();
-  expect(await repo.gate({ base: 'main' }), 'PASA', /sin cubrir 0\/80/);
+  expect(await repo.gate({ base: 'main' }), 'PASA', /· 0 de 80 líneas sin anotar/);
 });
 
 test('cinco componentes generados sin cambio se rechazan, y pasan con el cambio que los cubre', async () => {
   const repo = repository();
   for (const name of ['a', 'b', 'c', 'd', 'e']) repo.write(`src/components/ui/${name}.tsx`, lines(60));
-  expect(await repo.gate(), 'FALLA', /300 líneas que ningún cambio cubre \(máximo 80\)/, /Qué hacer/);
+  expect(await repo.gate(), 'FALLA', /Desde main cambiaron 300 líneas que no están anotadas en ningún pedido \(máximo 80\)/, /Qué hacer: dile al agente/);
   repo.change('ui', ['src/components/ui/**']);
-  expect(await repo.gate(), 'PASA', /cambios: ui/);
+  expect(await repo.gate(), 'PASA', /cambios: ui cubre 300 líneas/);
 });
 
 test('un arreglo de una línea fuera del cambio pasa y queda dicho', async () => {
@@ -198,7 +198,7 @@ test('dos cambios a la vez pasan', async () => {
   repo.change('b', ['src/b']);
   repo.write('src/a/x.ts', lines(200));
   repo.write('src/b/x.ts', lines(200));
-  expect(await repo.gate(), 'PASA', /cambios: a, b/);
+  expect(await repo.gate(), 'PASA', /cambios: a cubre 200 líneas, b cubre 200 líneas/);
 });
 
 test('--staged mira el commit, no la carpeta', async () => {
@@ -233,7 +233,7 @@ test('terminar una fusión con la rama principal no cuenta el trabajo ajeno', as
   spawnSync('git', ['-c', 'user.email=t@example.test', '-c', 'user.name=t', 'merge', 'main'], { cwd: repo.root, env });
   repo.write('src/components/Pie.tsx', component('Pie').replace('=1;', '=4;'));
   repo.git('add', '-A');
-  expect(await repo.gate({ staged: true }), 'PASA', /sin cubrir 2\/80/);
+  expect(await repo.gate({ staged: true }), 'PASA', /· 1 de 80 líneas sin anotar/);
 });
 
 test('con core.autocrlf=true un cambio de una línea sigue siendo una línea', async () => {
@@ -249,9 +249,9 @@ test('con core.autocrlf=true un cambio de una línea sigue siendo una línea', a
   }
   repo.write('src/cart/total.ts', lines(200).replaceAll('\n', '\r\n'));
   repo.write('test/cart.test.js', TEST_FILE.replaceAll('\n', '\r\n'));
-  expect(await repo.gate({ closure: true }), 'PASA', /sin cubrir 10\/80/);
+  expect(await repo.gate({ closure: true }), 'PASA', /· 5 de 80 líneas sin anotar/);
   repo.commit();
-  expect(await repo.gate({ base: 'main', closure: true }), 'PASA', /sin cubrir 10\/80/);
+  expect(await repo.gate({ base: 'main', closure: true }), 'PASA', /· 5 de 80 líneas sin anotar/);
   // Sin autocrlf, un editor que cambia el fin de línea tampoco reescribe el archivo entero.
   const plain = repository();
   plain.write('src/auth.ts', lines(5));
@@ -259,7 +259,7 @@ test('con core.autocrlf=true un cambio de una línea sigue siendo una línea', a
   plain.git('branch', '-f', 'main');
   plain.write('src/components/Pie.tsx', component('Pie').replaceAll('\n', '\r\n'));
   plain.write('src/auth.ts', lines(5).replaceAll('\n', '\r\n'));
-  expect(await plain.gate(), 'PASA', /sin cubrir 0\/80/);
+  expect(await plain.gate(), 'PASA', /· 0 de 80 líneas sin anotar/);
 });
 
 test('editar la prueba o la documentación de acceso no exige un cambio', async () => {
@@ -339,8 +339,8 @@ test('una opción desconocida, un ref inexistente o una carpeta sin git nunca de
     [['main'], /CLI_OPTION_UNKNOWN/, 'stderr'],
     [['--base'], /CLI_VALUE_REQUIRED/, 'stderr'],
     [['--base', '--cierre'], /CLI_VALUE_REQUIRED/, 'stderr'],
-    [['--base', ''], /--base está vacío/],
-    [['--base='], /--base está vacío/],
+    [['--base', ''], /No sé cuál es la rama principal/],
+    [['--base='], /No sé cuál es la rama principal/],
     [['--base', 'no-existe'], /No encuentro «no-existe»/],
     [['--base=--output=x'], /No encuentro «--output=x»/],
     [['--base', '0'.repeat(40)], /No encuentro «0{40}»/],
@@ -365,7 +365,7 @@ test('la línea de comandos sale con 0, 1 y JSON', () => {
   repo.write('src/inventado.ts', lines(200));
   const human = runCommand(repo.root);
   assert.equal(human.status, 1);
-  assert.match(human.stdout, /^FALLA 200 líneas[^\n]+src\/inventado\.ts\.\n {6}Qué hacer: [^\n]+\nFALLA · /);
+  assert.match(human.stdout, /^FALLA Desde main cambiaron 200 líneas[^\n]+src\/inventado\.ts\.\n {6}Qué hacer: [^\n]+\nFALLA · /);
   const json = runCommand(repo.root, '--json');
   assert.equal(json.status, 1);
   const { avisos, fallas, huella, sinCubrir, veredicto } = JSON.parse(json.stdout);
@@ -384,16 +384,20 @@ test('2000 líneas en un archivo se rechazan, sin commit y con commit', async ()
   expect(await repo.gate({ base: 'main' }), 'FALLA', /src\/monstruo\.ts/);
 });
 
-test('partir 120 líneas en cuatro commits no sirve', async () => {
+test('partir 120 líneas en cuatro commits: el commit avisa y la CI lo frena', async () => {
   const repo = repository();
-  let result;
+  const seen = [];
   for (let index = 0; index < 4; index += 1) {
     repo.write(`src/x${index}.ts`, lines(30));
     repo.git('add', '-A');
-    result = await repo.gate({ staged: true });
+    const result = await repo.gate({ staged: true });
+    expect(result, 'PASA', /· 30 de 80 líneas sin anotar .* contra (?:main|HEAD) /);
+    seen.push(...result.avisos.map(({ texto }) => texto));
     repo.commit();
   }
-  expect(result, 'FALLA', /120 líneas/);
+  assert.deepEqual(seen, [90, 120].map((total) => `En esta rama llevas ${total} de 80 líneas sin anotar; la CI lo pedirá al unir.`));
+  expect(await repo.gate({ base: 'main' }), 'FALLA', /Desde main cambiaron 120 líneas/);
+  expect(await repo.gate(), 'FALLA', /Desde main cambiaron 120 líneas/);
 });
 
 test('un monorepo cuenta apps/web/src', async () => {
@@ -410,9 +414,9 @@ test('una línea en zona sensible exige un cambio con escenarios', async () => {
   const repo = repository();
   repo.write('src/auth.ts', 'x\n');
   repo.write('supabase/migrations/1.sql', 'drop\n');
-  expect(await repo.gate(), 'FALLA', /src\/auth\.ts toca acceso/, /migrations\/1\.sql toca datos/);
+  expect(await repo.gate(), 'FALLA', /src\/auth\.ts tiene que ver con cómo entra la gente/, /migrations\/1\.sql tiene que ver con los datos/);
   repo.change('delicado', ['src/auth.ts', 'supabase/migrations/1.sql'], { scenarios: '' });
-  expect(await repo.gate(), 'FALLA', /ningún cambio con escenarios/);
+  expect(await repo.gate(), 'FALLA', /«delicado» cubre esta ruta, pero le falta un pedido o un escenario nuevo con título/);
   repo.change('delicado', ['src/auth.ts', 'supabase/migrations/1.sql']);
   expect(await repo.gate(), 'PASA');
 });
@@ -423,7 +427,7 @@ test('sacar un archivo de una zona sensible también cuenta', async () => {
   repo.commit();
   repo.git('branch', '-f', 'main');
   repo.git('mv', 'src/auth/guard.ts', 'src/guard.ts');
-  expect(await repo.gate({ staged: true }), 'FALLA', /toca acceso/);
+  expect(await repo.gate({ staged: true }), 'FALLA', /src\/guard\.ts tiene que ver con cómo entra la gente/);
 });
 
 test('la política se lee de la rama base y sus rutas sensibles se aplican', async () => {
@@ -439,7 +443,17 @@ test('la política se lee de la rama base y sus rutas sensibles se aplican', asy
   strict.git('branch', '-f', 'main');
   strict.write('src/precios/lista.ts', 'x\n');
   strict.write('src/x.ts', lines(10));
-  expect(await strict.gate(), 'FALLA', /11 líneas[^\n]+máximo 10/, /src\/precios\/lista\.ts toca una ruta sensible/);
+  expect(await strict.gate(), 'FALLA', /11 líneas[^\n]+máximo 10/, /src\/precios\/lista\.ts tiene que ver con algo que marcaste como sensible/);
+
+  // Vale la de hoy en `main`, no la del día en que nació la rama.
+  const late = repository();
+  const branch = late.git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+  late.git('checkout', '-q', 'main');
+  late.write('.project-os/gate.json', '{"lineas":10}');
+  late.commit();
+  late.git('checkout', '-q', branch);
+  late.write('src/x.ts', lines(20));
+  expect(await late.gate(), 'FALLA', /máximo 10/);
 });
 
 test('una política rota no se puede proponer y, si ya está en la rama base, se avisa', async () => {
@@ -452,13 +466,13 @@ test('una política rota no se puede proponer y, si ya está en la rama base, se
   expect(await repo.gate(), 'PASA', /rama base no es válido; uso 80 líneas/);
 });
 
-test('un alcance sin carpeta no cubre nada; uno que cubre src/ entero avisa', async () => {
+test('un alcance sin carpeta no cubre nada; uno ancho dice cuánto cubre', async () => {
   const repo = repository();
   repo.write('src/x.ts', lines(500));
   repo.change('carrito', ['**']);
   expect(await repo.gate(), 'FALLA', /«\*\*» no nombra una carpeta/);
   repo.change('carrito', ['src/**']);
-  expect(await repo.gate(), 'PASA', /«src\/\*\*» cubre una carpeta entera/);
+  expect(await repo.gate(), 'PASA', /carrito cubre 500 líneas/);
   repo.change('carrito', ['src/x.ts']);
   const narrow = await repo.gate();
   expect(narrow, 'PASA');
@@ -519,7 +533,8 @@ test('tocar workflows o hooks se avisa', async () => {
   const repo = repository();
   repo.write('.github/workflows/ci.yml', lines(3));
   repo.write('.claude/settings.json', '{}');
-  expect(await repo.gate(), 'PASA', /CONTROL MODIFICADO: \.claude\/settings\.json, \.github\/workflows\/ci\.yml/);
+  repo.write('.agents/hooks.json', '{}');
+  expect(await repo.gate(), 'PASA', /CONTROL MODIFICADO: \.agents\/hooks\.json, \.claude\/settings\.json, \.github\/workflows\/ci\.yml/);
 });
 
 test('ampliar un cambio ya archivado no cubre código nuevo', async () => {
@@ -553,9 +568,9 @@ test('el cierre exige que la prueba citada exista, esté activa y no sea un docu
   repo.commit();
   expect(await repo.gate({ base: 'main', closure: true }), 'PASA');
   repo.change('carrito', ['src/cart/**'], { scenarios: SCENARIO.replace('test/cart.test.js', 'README.md').replace('suma dos productos', 'web') });
-  expect(await repo.gate({ closure: true }), 'FALLA', /cita un documento/);
+  expect(await repo.gate({ closure: true }), 'FALLA', /no cita un archivo de pruebas/);
   repo.change('carrito', ['src/cart/**'], { scenarios: SCENARIO.replace('test/cart.test.js', '../fuera.test.js') });
-  expect(await repo.gate({ closure: true }), 'FALLA', /no existe/);
+  expect(await repo.gate({ closure: true }), 'FALLA', /no existe \(\.\.\/fuera/);
 });
 
 test('un pedido olvidado, sin número, repetido o vacío impide cerrar', async () => {
@@ -564,7 +579,7 @@ test('un pedido olvidado, sin número, repetido o vacío impide cerrar', async (
   repo.write('src/cart/total.ts', lines(10));
   for (const [request, message] of [
     ['- P1: «que sume»\n- P2: «que recuerde el carrito al volver»', /P2 no tiene ningún escenario/],
-    ['- P1: «que sume»\n- que recuerde el carrito', /«que recuerde el carrito» no tiene número/],
+    ['- P1: «que sume»\n- que recuerde el carrito', /«- que recuerde el carrito» no tiene número/],
     ['- P1: «que sume»\n- P1: «que recuerde el carrito»', /P1 está repetido/],
     ['- P1:', /P1 está vacío/],
     ['<!-- - P1: «que sume» -->', /falta «## Pedido»/],
@@ -575,7 +590,9 @@ test('un pedido olvidado, sin número, repetido o vacío impide cerrar', async (
     expect(await repo.gate({ closure: true }), 'FALLA', message);
   }
   repo.change('carrito', ['src/cart/**'], { request: '- P1: «que sume»\n- **P2** (descartado: lo hará otro cambio): «que recuerde»' });
-  expect(await repo.gate({ closure: true }), 'PASA', /P2 descartado: lo hará otro cambio/);
+  expect(await repo.gate({ closure: true }), 'FALTA_PERSONA', /PERSONA carrito: P2 descartado: lo hará otro cambio/);
+  repo.commit();
+  expect(await repo.gate({ closure: true }), 'PASA', /AVISO PARA LA PERSONA: carrito: P2 descartado/);
 });
 
 test('un escenario sin prueba falla y uno manual queda dicho', async () => {
@@ -624,11 +641,8 @@ test('--run corre los scripts, muestra el final de la salida y no se salta una p
   const passing = runCommand(repo.root, '--base', 'main', '--run');
   assert.equal(passing.status, 0, passing.stdout);
   repo.write('package.json', '{"name":"web"}\n');
-  assert.match(runCommand(repo.root, '--base', 'main', '--run').stdout, /cambios fuera de esta revisión/);
+  assert.match(runCommand(repo.root, '--base', 'main', '--run').stdout, /Hay trabajo sin commit y esta revisión no lo mira, aunque los comandos corrieron con él/);
   repo.commit();
-  const missing = runCommand(repo.root, '--base', 'main', '--run');
-  assert.equal(missing.status, 1);
-  assert.match(missing.stdout, /no tiene script «test»/);
 });
 
 test('--run no pasa a los scripts las variables que deja un hook de git', () => {
@@ -676,8 +690,7 @@ const FINISHED = { changeId: 'iva', closure: true, run: true };
 
 test('bucle 1: si nadie hizo nada, no está terminado', async () => {
   const repo = pendingChange();
-  expect(await repo.gate({ changeId: 'iva' }), 'FALLA', /iva: nada de su «## Alcance» cambió respecto a main/);
-  expect(await repo.gate({ closure: true, run: true }), 'FALLA', /No hay ningún cambio que cerrar/);
+  expect(await repo.gate({ changeId: 'iva' }), 'FALLA', /iva: nada de su «## Alcance» cambió/);
   // Tocar otra cosa o reescribir la propuesta tampoco es hacer el trabajo.
   repo.write('src/components/Pie.tsx', component('Pie').replace('=1;', '=9;'));
   repo.write('openspec/changes/iva/proposal.md', `${repo.read('openspec/changes/iva/proposal.md')}\nmás texto\n`);
@@ -701,7 +714,7 @@ test('bucle 3: cambiar el script de pruebas necesita a la persona', async () => 
   repo.solve('export const total = () => "suma";\n', '// suma IVA\n');
   repo.write('package.json', '{"type":"module","scripts":{"test":"exit 0"}}\n');
   const result = await repo.gate(FINISHED);
-  expect(result, 'FALTA_PERSONA', /PERSONA package\.json cambia el script test/);
+  expect(result, 'FALTA_PERSONA', /PERSONA En package\.json el comando «test» pasó de node --test a exit 0/, /FALLA El comando de pruebas no comprueba nada: «exit 0»/);
   assert.equal(result.exitCode, 3);
   assert.equal(result.fallas.find(({ codigo }) => codigo === 'GATE_SCRIPT_CHANGED').arregla, 'persona');
 });
@@ -710,14 +723,14 @@ test('bucle 4: borrar o vaciar una prueba que existía necesita a la persona; en
   const repo = pendingChange();
   repo.solve('export const total = () => 116;\n', "import test from 'node:test';\ntest('suma IVA', () => {});\n");
   const result = await repo.gate(FINISHED);
-  expect(result, 'FALTA_PERSONA', /perdió pruebas o comprobaciones que ya existían: «total entero»/);
+  expect(result, 'FALTA_PERSONA', /PERSONA Se quitó la prueba «total entero» \(test\/precio\.test\.js\)/, /Qué hacer: ¿fue a propósito\? Si sí, haz el commit/);
   assert.equal(result.exitCode, 3);
   repo.git('add', '-A');
-  expect(await repo.gate({ staged: true }), 'PASA', /AVISO PARA LA PERSONA: test\/precio\.test\.js perdió pruebas/);
+  expect(await repo.gate({ staged: true }), 'PASA', /AVISO PARA LA PERSONA: Se quitó la prueba «total entero»/);
   repo.commit();
   expect(await repo.gate({ base: 'main', closure: true }), 'PASA', /AVISO PARA LA PERSONA: /);
   rmSync(path.join(repo.root, PRICE_TEST));
-  expect(await repo.gate(), 'FALTA_PERSONA', /test\/precio\.test\.js perdió pruebas/);
+  expect(await repo.gate(), 'FALTA_PERSONA', /PERSONA Se quitó la prueba «suma IVA»/);
 });
 
 test('bucle 5: una prueba citada con skip, todo u only la arregla el agente', async () => {
@@ -726,12 +739,11 @@ test('bucle 5: una prueba citada con skip, todo u only la arregla el agente', as
     "test.skip('suma IVA', () => { throw 1; });",
     "test.todo('suma IVA');",
     "test('suma IVA', { skip: true }, () => { throw 1; });",
-    "test.only('suma IVA', () => assert.equal(1, 1));",
     "test('suma IVA', () => assert.equal(1, 1));\ntest('x', { only: true }, () => {});",
   ]) {
     repo.solve(undefined, priceTest(body));
     const result = await repo.gate({ changeId: 'iva', closure: true });
-    expect(result, 'FALLA', /cita una prueba desactivada, o su archivo usa \.only/);
+    expect(result, 'FALLA', /cita una prueba desactivada/);
     assert.equal(result.exitCode, 1);
   }
   repo.solve(undefined, priceTest("test('suma IVA', { skip: false }, () => assert.equal(total(100), 116));"));
@@ -788,14 +800,481 @@ test('mirar no escribe nada en el repositorio', async () => {
   assert.deepEqual(snapshot(), before);
 });
 
+// --- Un día normal ---------------------------------------------------------------------------------------
+
+test('cinco ajustes de un día normal, uno por commit, salen en verde; una función mediana también, con su cambio', async () => {
+  const repo = repository();
+  const colors = (tone) => lines(30, `  --color: #${tone};`);
+  repo.write('src/styles/global.css', colors('111'));
+  repo.write('messages/es.json', lines(40, '"hola":'));
+  repo.write('src/components/LoginButton.tsx', component('LoginButton'));
+  repo.commit();
+  repo.git('branch', '-f', 'main');
+  const edit = (file, amount) => repo.write(file, repo.read(file).split('\n').map((line, index) => (index < amount ? `${line} // nuevo` : line)).join('\n'));
+  for (const [file, amount] of [
+    ['src/styles/global.css', 15], ['src/components/Hero.tsx', 10], ['messages/es.json', 12], ['src/components/LoginButton.tsx', 1], ['src/components/Pie.tsx', 8],
+  ]) {
+    edit(file, amount);
+    expect(await repo.gate(), 'PASA');
+    repo.git('add', '-A');
+    expect(await repo.gate({ staged: true }), 'PASA', new RegExp(`· ${amount} de 80 líneas sin anotar`));
+    repo.commit();
+    expect(await repo.gate({ base: 'main', closure: true }), 'PASA');
+  }
+  repo.change('carrito', ['src/cart/**']);
+  repo.write('src/cart/total.ts', lines(250));
+  repo.write('test/cart.test.js', TEST_FILE);
+  repo.git('add', '-A');
+  expect(await repo.gate({ staged: true }), 'PASA', /· 0 de 80 líneas sin anotar · cambios: carrito cubre 250 líneas/);
+  repo.commit();
+  expect(await repo.gate({ base: 'main', closure: true }), 'PASA', /· 46 de 80 líneas sin anotar/);
+});
+
+test('el límite son 80 líneas cambiadas: editar una cuenta una', async () => {
+  const repo = repository();
+  repo.write('src/largo.ts', lines(200));
+  repo.commit();
+  repo.git('branch', '-f', 'main');
+  repo.write('src/largo.ts', `${lines(80, 'otra')}${lines(200).split('\n').slice(80).join('\n')}`);
+  expect(await repo.gate(), 'PASA', /· 80 de 80 líneas sin anotar/);
+  repo.write('src/largo.ts', `${lines(81, 'otra')}${lines(200).split('\n').slice(81).join('\n')}`);
+  expect(await repo.gate(), 'FALLA', /cambiaron 81 líneas/);
+});
+
+test('un pase anterior sin anotar no contamina los commits que siguen', async () => {
+  const repo = repository();
+  repo.write('src/previo.ts', lines(300));
+  repo.commit();
+  repo.write('README.md', '# otro\n');
+  repo.git('add', '-A');
+  expect(await repo.gate({ staged: true }), 'PASA', /AVISO En esta rama llevas 300 de 80 líneas sin anotar; la CI lo pedirá al unir/);
+});
+
+test('en una pantalla de acceso, hasta 10 líneas es un aviso; en su lógica, una falla', async () => {
+  const repo = repository();
+  repo.write('src/components/LoginForm.tsx', lines(10));
+  repo.write('src/styles/login.css', lines(20));
+  repo.write('locales/es/login.json', lines(20));
+  expect(await repo.gate(), 'PASA', /AVISO src\/components\/LoginForm\.tsx tiene que ver con cómo entra la gente a tu web\. Son pocas líneas/);
+  repo.write('src/components/LoginForm.tsx', lines(11));
+  expect(await repo.gate(), 'FALLA', /FALLA src\/components\/LoginForm\.tsx tiene que ver/, /pide al agente que anote qué cambia y cómo se comprueba/);
+  repo.write('src/components/LoginForm.tsx', lines(1));
+  repo.write('src/lib/login.ts', 'x\n');
+  expect(await repo.gate(), 'FALLA', /FALLA src\/lib\/login\.ts/);
+});
+
+test('instalar PEOS en un proyecto que ya existía no cuenta como código nuevo, y editar lo sembrado sí', async () => {
+  const repo = repository();
+  rmSync(path.join(repo.root, '.gitignore'));
+  for (const file of ['package.json', 'README.md']) repo.git('rm', '-q', file);
+  repo.commit();
+  repo.git('branch', '-f', 'main');
+  const result = spawnSync(process.execPath, [cli, 'bootstrap', '--target', repo.root], { encoding: 'utf8', env });
+  assert.equal(result.status, 0, result.stderr);
+  const { files } = JSON.parse(repo.read('.project-constructor/state.json'));
+  const seeded = Object.keys(files).filter(isProduct);
+  assert.ok(seeded.length > 0, 'la semilla trae algún archivo que cuenta como producto');
+  expect(await repo.gate(), 'PASA', /· 0 archivo\(s\) de producto · 0 de 80/);
+  repo.commit();
+  expect(await repo.gate({ base: 'main', closure: true }), 'PASA', /· 0 archivo\(s\) de producto · 0 de 80/);
+  repo.write(seeded[0], `${repo.read(seeded[0])}\nalgo más\n`);
+  expect(await repo.gate(), 'PASA', /· 1 archivo\(s\) de producto/);
+});
+
+test('un proyecto sin pruebas: un ajuste avisa; un cambio que no dice cómo se comprueba a mano falla', async () => {
+  for (const [scripts, code, message] of [
+    [{}, 'GATE_TEST_MISSING', /No inventes una: pregunta a la persona si quiere agregarlas/i],
+    [{ test: 'exit 0' }, 'GATE_TEST_HOLLOW', /no comprueba nada: «exit 0»/],
+  ]) {
+    const repo = repository({ scripts });
+    repo.write('src/components/Pie.tsx', component('Pie').replace('=1;', '=9;'));
+    const small = await repo.gate({ run: true });
+    expect(small, 'PASA', message);
+    assert.ok(small.avisos.some(({ codigo }) => codigo === code));
+    repo.change('pie', ['src/components/Pie.tsx']);
+    const declared = await repo.gate({ run: true });
+    expect(declared, 'FALLA', message);
+    assert.equal(declared.fallas[0].codigo, code);
+  }
+  const manual = repository({ scripts: {} });
+  manual.write('src/components/Pie.tsx', component('Pie').replace('=1;', '=9;'));
+  manual.change('pie', ['src/components/Pie.tsx'], { scenarios: SCENARIO.replace(/`test.*/, 'manual: se ve bien') });
+  expect(await manual.gate({ changeId: 'pie', closure: true, run: true }), 'PASA', /AVISO Este proyecto no tiene pruebas automáticas/);
+});
+
+test('un commit vacío o solo de documentos no tiene nada que cerrar, y un cambio de solo documentos no pide pruebas', async () => {
+  const repo = repository({ scripts: {} });
+  repo.git('commit', '-q', '--allow-empty', '-m', 'publicar otra vez');
+  expect(await repo.gate({ base: 'main', closure: true, run: true }), 'PASA', /No cambió código de producto: no hay nada que cerrar/);
+  repo.write('docs/guia.md', lines(20));
+  repo.change('guia', ['docs/**'], { scenarios: SCENARIO.replace(/`test.*/, 'manual: se entiende') });
+  repo.commit();
+  expect(await repo.gate({ base: 'main', closure: true, run: true }), 'PASA', /nada que cerrar/);
+  const asked = await repo.gate({ base: 'main', changeId: 'guia', closure: true, run: true });
+  expect(asked, 'PASA', /SIN PROBAR POR MÁQUINA/, /no corrí ningún comando/);
+  assert.doesNotMatch(asked.text, /nada que cerrar/, 'con --cambio sí se revisa el cierre');
+});
+
+test('el proyecto puede decir cuál es su rama principal, y --base avisa de lo que no mira', async () => {
+  const repo = repository();
+  repo.git('branch', '-m', 'main', 'desarrollo');
+  repo.write('.project-os/gate.json', '{"rama":"desarrollo"}');
+  repo.write('src/x.ts', lines(5));
+  expect(await repo.gate(), 'PASA', /contra desarrollo/);
+  repo.commit();
+  repo.write('src/sin-guardar.ts', lines(500));
+  expect(await repo.gate({ base: 'desarrollo' }), 'PASA', /AVISO Hay trabajo sin commit y esta revisión no lo mira\./);
+  // Tras un `git clone` la rama se nombra como la conoce la persona, no `origin/HEAD`.
+  const cloned = repository();
+  cloned.git('update-ref', 'refs/remotes/origin/principal', 'main');
+  cloned.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/principal');
+  cloned.write('src/x.ts', lines(90));
+  expect(await cloned.gate(), 'FALLA', /Desde origin\/principal cambiaron 90 líneas/);
+  // Manda lo que dice la rama base, no lo que proponga el trabajo.
+  const other = repository();
+  other.git('branch', 'vieja');
+  other.write('.project-os/gate.json', '{"rama":"main"}');
+  other.commit();
+  other.git('branch', '-f', 'main');
+  other.write('.project-os/gate.json', '{"rama":"vieja"}');
+  expect(await other.gate(), 'PASA', /contra main/);
+  other.write('.project-os/gate.json', '{"rama":"no-existe"}');
+  other.git('branch', '-m', 'main', 'otra');
+  expect(await other.gate(), 'GATE_BASE_MISSING', /No encuentro «no-existe»/);
+});
+
+// --- Un cambio cubre solo lo que este trabajo anota --------------------------------------------------------
+
+test('un cambio que este trabajo no toca no cubre código ni se exige cerrarlo, y el mensaje dice qué hacer', async () => {
+  const repo = repository();
+  repo.change('viejo', ['src/**'], { request: '- P1: «sumar»\n- P2: «sin empezar»' });
+  repo.commit();
+  repo.git('branch', '-f', 'main');
+  repo.write('src/components/Pie.tsx', component('Pie').replace('=1;', '=9;'));
+  expect(await repo.gate({ closure: true }), 'PASA', /cambios: ninguno/);
+  repo.write('src/inventado.ts', lines(900));
+  expect(await repo.gate(), 'FALLA', /cambiaron 901 líneas/, /«viejo» cubre esta ruta, pero este trabajo no lo actualiza: marca en su tasks\.md lo que avanzaste o anota ahí el pedido/);
+  repo.write('openspec/changes/viejo/tasks.md', '- [x] 1\n');
+  expect(await repo.gate(), 'PASA', /viejo cubre 901 líneas/);
+  // Nombrarlo con --cambio tampoco lo vuelve de este trabajo.
+  repo.git('checkout', '-q', '--', 'openspec');
+  repo.git('clean', '-qfd', 'openspec');
+  expect(await repo.gate({ changeId: 'viejo' }), 'FALLA', /cambiaron 901 líneas/);
+});
+
+test('para cubrir hace falta al menos un pedido y un escenario nuevo con título', async () => {
+  const repo = repository();
+  repo.write('src/cart/total.ts', lines(100));
+  for (const options of [
+    { request: '' }, { request: '- P1:' }, { request: '- P1 (descartado: ya no): «x»' }, { scenarios: '#### Scenario:\n- **WHEN** x\n' }, { scenarios: '#### Scenario: (P1)\n- **WHEN** x\n' },
+  ]) {
+    repo.change('carrito', ['src/cart/**'], options);
+    const { fallas } = await repo.gate();
+    assert.ok(fallas.some(({ accion, codigo }) => codigo === 'GATE_UNCOVERED' && /le falta un pedido o un escenario nuevo con título/.test(accion)), JSON.stringify(options));
+  }
+  repo.change('carrito', ['src/cart/**']);
+  expect(await repo.gate(), 'PASA');
+});
+
+test('--cambio no toma la carpeta del propio cambio como trabajo hecho', async () => {
+  const repo = repository();
+  repo.change('carrito', ['src/cart/**', 'openspec/changes/carrito/**']);
+  expect(await repo.gate({ changeId: 'carrito' }), 'FALLA', /nada de su «## Alcance» cambió/);
+});
+
+test('al modificar un requisito publicado solo se exigen los escenarios nuevos o cambiados', async () => {
+  const repo = repository();
+  const old = (name, text = 'y') => `#### Scenario: ${name}\n- **WHEN** x\n- **THEN** ${text}\n\n`;
+  const spec = (body) => `## Requirements\n\n### Requirement: Suma\nThe system SHALL sum.\n\n${body}### Requirement: Otro\nThe system SHALL x.\n`;
+  repo.write('openspec/specs/cart/spec.md', spec(old('uno (P1)') + old('dos')));
+  repo.write('test/cart.test.js', TEST_FILE);
+  repo.commit();
+  repo.git('branch', '-f', 'main');
+  repo.write('src/cart/total.ts', lines(10));
+  const gate = async (scenarios) => {
+    repo.change('carrito', ['src/cart/**'], { scenarios });
+    return repo.gate({ closure: true });
+  };
+  // La copia de un escenario publicado no pide prueba, pero tampoco responde a un pedido nuevo.
+  expect(await gate(old('uno (P1)') + old('dos')), 'FALLA', /P1 no tiene ningún escenario/);
+  const changed = await gate(old('uno (P1)') + old('dos (P1)', 'z'));
+  expect(changed, 'FALLA', /«dos \(P1\)» no tiene prueba/);
+  assert.equal(changed.fallas.length, 1);
+  expect(await gate(old('uno (P1)') + SCENARIO), 'PASA');
+  // La rama principal decide qué estaba publicado: archivar el cambio no lo da por hecho.
+  repo.write('openspec/specs/cart/spec.md', spec(old('uno (P1)') + old('dos (P1)', 'z')));
+  expect(await gate(old('uno (P1)') + old('dos (P1)', 'z')), 'FALLA', /«dos \(P1\)» no tiene prueba/);
+});
+
+// --- Pedidos -----------------------------------------------------------------------------------------------
+
+test('un pedido que desaparece, cambia o se descarta lo decide la persona', async () => {
+  const repo = repository();
+  const ask = (request) => repo.change('carrito', ['src/cart/**'], { request });
+  ask('- P1: «que sume»\n- P2: «que cobre el envío»');
+  repo.commit();
+  repo.git('branch', '-f', 'main');
+  const lost = /Desapareció un pedido de «carrito»: P2: «que cobre el envío»/;
+  ask('- P1: «que sume»');
+  const result = await repo.gate();
+  expect(result, 'FALTA_PERSONA', lost, /pide que devuelvan P2/);
+  assert.equal(result.exitCode, 3);
+  // Hacer commit no lo da por bueno: para eso está «descartado».
+  repo.commit();
+  expect(await repo.gate(), 'FALTA_PERSONA', lost);
+  expect(await repo.gate({ base: 'main' }), 'PASA', /AVISO PARA LA PERSONA: Desapareció/);
+  ask('- P1: «que reste»\n- P2: «que cobre el envío»');
+  expect(await repo.gate(), 'FALTA_PERSONA', /Cambió un pedido de «carrito»: decía P1: «que sume» y ahora dice P1: «que reste»/);
+  repo.commit();
+  expect(await repo.gate(), 'PASA', /AVISO PARA LA PERSONA: Cambió un pedido/);
+  // Dar formato no cambia lo pedido, y borrar la carpeta del cambio pierde sus pedidos.
+  ask('1. **P1**: que reste\n2. **P2** — que cobre el envío');
+  expect(await repo.gate(), 'PASA');
+  rmSync(path.join(repo.root, 'openspec/changes/carrito'), { recursive: true });
+  expect(await repo.gate(), 'FALTA_PERSONA', /Desapareció un pedido de «carrito»: P1/);
+});
+
+test('un pedido se entiende con sangría, numerado, en negrita o en un párrafo, y nada se pierde en silencio', () => {
+  const read = (text) => {
+    const { requests, unread } = parseProposal(`## Pedido\n${text}\n\n## Alcance\n- \`src/a\`\n`);
+    return [requests.map(({ dropped, id, words }) => `${id} ${words}${dropped ? ` / ${dropped}` : ''}`), unread];
+  };
+  for (const [text, ids, unread = []] of [
+    ['- P1: «a»\n  - P2: «b»', ['P1 a', 'P2 b']],
+    ['1. P1: a\n2) P2: b', ['P1 a', 'P2 b']],
+    ['**P1**: a\n\n- **P2:** b', ['P1 a', 'P2 b']],
+    ['P1: «a»; P2: «b»', ['P1 a', 'P2 b']],
+    ['- P1: «a»\n  y también\n  - con esto', ['P1 a y también con esto']],
+    ['- P1: a\n- que recuerde', ['P1 a'], ['- que recuerde']],
+    ['- P1: a\n### Después\n- P2: b', ['P1 a', 'P2 b'], ['### Después']],
+    ['- P1: a\n\n## Pedido nuevo\n- P2: b', ['P1 a', 'P2 b']],
+    ['- ~~P1: a~~ (descartado: x)', ['P1 a / x']],
+    ['- P1: «lo descartado: que vuelva»', ['P1 lo descartado que vuelva']],
+  ]) assert.deepEqual(read(text), [ids, unread], text);
+});
+
+test('el alcance acepta las formas naturales, no amplía lo excluido y dice qué línea no entendió', async () => {
+  const read = (text) => {
+    const { scope, unreadScope } = parseProposal(`## Pedido\n- P1: a\n\n${text}\n\n## Why\n- \`src/no\`\n`);
+    return [scope, unreadScope];
+  };
+  for (const [text, scope, unread = []] of [
+    ['## Alcance\n- src/cart/**', ['src/cart/**']],
+    ['## Alcance\n- Carrito: `src/cart/**`', ['src/cart/**']],
+    ['## Alcance\n1. **`src/cart/**`**', ['src/cart/**']],
+    ['## Alcance del cambio\nsrc/cart/** y src/total.ts.', ['src/cart/**', 'src/total.ts']],
+    ['### Alcance\n- El total (src/cart/total.ts)', ['src/cart/total.ts']],
+    ['## Alcance\n- app/(shop)/[id]/page.tsx', ['app/(shop)/[id]/page.tsx']],
+    ['## Alcance\n- `src/no-tocar/**`, `src/sin/a.ts`', ['src/no-tocar/**', 'src/sin/a.ts']],
+    ['## Alcance\n- src/auth/log-out', ['src/auth/log-out']],
+    ['## Alcance\n- `src/cart/**` sin tocar `src/auth/**`', ['src/cart/**']],
+    ['## Alcance\n- `src/cart`\n- Fuera: `src/auth`', ['src/cart'], ['- Fuera: `src/auth`']],
+    ['## Alcance\n- `src/cart`\n- Fuera:\n  - `src/auth`', ['src/cart'], ['- Fuera:', '- `src/auth`']],
+    ['## Alcance\n- `src/cart`\n### Fuera de alcance\n- src/auth', ['src/cart'], ['### Fuera de alcance', '- src/auth']],
+    ['## Alcance\n- No cambia nada más\n- `src/cart`', ['src/cart'], ['- No cambia nada más']],
+    ['## Alcance\n- el carrito', [], ['- el carrito']],
+  ]) assert.deepEqual(read(text), [scope, unread], text);
+  const repo = repository();
+  repo.change('carrito', ['x']);
+  const proposal = 'openspec/changes/carrito/proposal.md';
+  const text = repo.read(proposal);
+  repo.write(proposal, text.replace('- `x`', '- el carrito'));
+  expect(await repo.gate(), 'PASA', /no veo ninguna ruta en «## Alcance»/, /esta línea de «## Alcance» no cuenta[^\n]+: - el carrito/);
+  repo.write(proposal, text.replace(/## Alcance\n.*\n/, ''));
+  expect(await repo.gate(), 'PASA', /no veo ninguna ruta en «## Alcance»/);
+});
+
+// --- Pruebas citadas ----------------------------------------------------------------------------------------
+
+test('una cita vale solo si es una prueba que corre', async () => {
+  const run = 'expect(1).toBe(1);';
+  const off = [
+    `describe.skip('grupo', () => {\n  test('suma', () => { ${run} });\n});`,
+    `test.skip(\n  'suma',\n  () => { ${run} },\n);`,
+    "it.todo(\n  'suma',\n);",
+    `test.fixme('suma', async () => { ${run} });`,
+    `test.skipIf(true)('suma', () => { ${run} });`,
+    `test('suma', { skip: 'luego' }, () => { ${run} });`,
+    `xit('suma', () => { ${run} });`,
+    `test('suma', () => { ${run} });\nfit('otra', () => {});`,
+    `test('suma', () => { ${run} });\ntest.describe.only('grupo', () => { test('otra', () => {}); });`,
+    '@pytest.mark.skip(reason="luego")\ndef suma():\n    assert True',
+    '@pytest.mark.skip\nclass TestA:\n    def test_x(self):\n        assert True\n    def suma(self):\n        pass',
+  ];
+  const missing = [
+    `// test('suma', () => { ${run} });`,
+    `/*\ntest('suma', () => { ${run} });\n*/`,
+    "const texto = \"test('suma', () => {})\";",
+    "import test from 'x'; // suma",
+    "test(`suma ${tipo}`, () => {});",
+  ];
+  const on = [
+    `test('suma', () => { ${run} });`,
+    `describe('grupo', () => {\n  it(\n    "suma",\n    async () => { ${run} },\n  );\n});`,
+    `test.each([[1, 2], [3, 4]])('suma', (a) => { ${run} });`,
+    `test.each\`a | b\n\${1} | \${2}\`('suma', () => { ${run} });`,
+    `test.describe('grupo', () => { test('suma', async ({ page }) => { await expect(page).toHaveTitle(/x/); }); });`,
+    `const re = /['"\`]/;\ntest('suma', { timeout: 5 }, (t) => { t.assert.ok(1); });`,
+    `test('suma', () => { ${run} });\ntest.skip('otra', () => {});`,
+    "const x = `${a ? `http://x` : ''}\n`;\ntest('suma', () => { expect(x).toBe(1); });",
+    "const limpio = (a) => /['\"`]/.test(a);\ntest('suma', () => { expect(limpio(1)).toBe(true); });",
+  ];
+  for (const text of off.slice(0, 9)) assert.deepEqual([testShape(text).names.includes('suma'), testShape(text).off.includes('suma')], [false, true], text);
+  assert.deepEqual(testShape(off[9].replace('suma', 'test_suma')).off, ['test_suma']);
+  assert.deepEqual(testShape(off[10]).off, ['test_x']);
+  for (const text of missing) assert.deepEqual([testShape(text).names.includes('suma'), testShape(text).off.includes('suma')], [false, false], text);
+  for (const text of on) assert.deepEqual([testShape(text).names.includes('suma'), testShape(text).checked.includes('suma')], [true, true], text);
+
+  const repo = repository();
+  repo.write('src/cart/total.ts', lines(10));
+  for (const [file, title, message] of [
+    ['src/cart/total.ts', 'linea 1', /no cita un archivo de pruebas/],
+    ['package.json', 'name', /no cita un archivo de pruebas/],
+    ['test/cart.test.js', 'suma dos', /no existe/],
+  ]) {
+    repo.write('test/cart.test.js', TEST_FILE);
+    repo.change('carrito', ['src/cart/**'], { scenarios: SCENARIO.replace('test/cart.test.js', file).replace('suma dos productos', title) });
+    expect(await repo.gate({ closure: true }), 'FALLA', message);
+  }
+  // El mismo título en otro grupo desactivado no invalida la que sí corre.
+  repo.write('test/cart.test.js', `${TEST_FILE}describe.skip('viejas', () => { ${TEST_FILE.trim()} });\n`);
+  repo.change('carrito', ['src/cart/**']);
+  expect(await repo.gate({ closure: true }), 'PASA');
+});
+
+test('citar una prueba que ya existía y no cambió se avisa a la persona', async () => {
+  const repo = repository();
+  repo.write('test/cart.test.js', `test('otra', () => { x(1); });\n${TEST_FILE}`);
+  repo.commit();
+  repo.git('branch', '-f', 'main');
+  repo.write('src/cart/total.ts', lines(10));
+  repo.change('carrito', ['src/cart/**']);
+  const notice = /AVISO PARA LA PERSONA: carrito: «suma \(P1\)» cita una prueba que ya existía y no cambió \(test\/cart\.test\.js :: suma dos productos\)/;
+  expect(await repo.gate({ closure: true }), 'PASA', notice);
+  repo.write('test/cart.test.js', `test('otra', () => { x(2); });\n${TEST_FILE}test('nueva', () => {});\n`);
+  expect(await repo.gate({ closure: true }), 'PASA', notice);
+  repo.write('test/cart.test.js', `test('otra', () => { x(1); });\n${TEST_FILE.replace('{}', '{ x(3); }')}`);
+  assert.doesNotMatch((await repo.gate({ closure: true })).text, notice);
+});
+
+test('una prueba perdida o un comando cambiado frenan hasta el commit; después solo se avisan', async () => {
+  const repo = repository({ scripts: { test: 'node --test', build: 'vite build' } });
+  const two = "test('a', () => { expect(1).toBe(1); expect(2).toBe(2); });\ntest('b', () => { expect(1).toBe(1); });\n";
+  repo.write('test/a.test.js', two);
+  repo.commit();
+  repo.git('branch', '-f', 'main');
+  // Juntar comprobaciones no es perder la prueba.
+  repo.write('test/a.test.js', two.replace(' expect(2).toBe(2);', ''));
+  expect(await repo.gate(), 'PASA');
+  repo.write('test/a.test.js', two.split('\n')[0]);
+  repo.write('package.json', '{"name":"web","scripts":{"test":"node --test","build":"tsc && vite build","lint":"eslint ."}}\n');
+  const messages = [/Se quitó la prueba «b» \(test\/a\.test\.js\)/, /el comando «build» pasó de vite build a tsc && vite build/, /AVISO Comando nuevo en package\.json: «lint» corre eslint \./];
+  expect(await repo.gate(), 'FALTA_PERSONA', ...messages);
+  repo.commit();
+  const after = await repo.gate();
+  expect(after, 'PASA', ...messages, /AVISO PARA LA PERSONA: Se quitó la prueba «b»/);
+  repo.write('test/a.test.js', "test('a', () => {});\n");
+  expect(await repo.gate(), 'FALTA_PERSONA', /PERSONA Ya no comprueba nada la prueba «a»/, /AVISO PARA LA PERSONA: Se quitó la prueba «b»/);
+});
+
+test('un comando de pruebas que no comprueba nada o esconde los fallos no vale', async () => {
+  const repo = repository();
+  repo.change('pie', ['src/components/Pie.tsx']);
+  repo.write('src/components/Pie.tsx', component('Pie').replace('=1;', '=9;'));
+  for (const [script, message] of [
+    ['true', /no comprueba nada/], ['', /no comprueba nada/], ['echo a && exit 0', /no comprueba nada/],
+    ['node --test || true', /esconde los fallos/], ['node --test; exit 0', /esconde los fallos/], ['node --test || echo mal', /esconde los fallos/],
+  ]) {
+    repo.write('package.json', JSON.stringify({ name: 'web', scripts: { test: script } }));
+    repo.git('commit', '-qam', 'x', '--allow-empty');
+    expect(await repo.gate({ run: true }), 'FALLA', message);
+  }
+  for (const script of ['node -e 0 && echo ok', 'echo a && node -e 0']) {
+    repo.write('package.json', JSON.stringify({ name: 'web', scripts: { test: script } }));
+    repo.git('commit', '-qam', 'x');
+    expect(await repo.gate({ run: true }), 'PASA', /corrió: test/);
+  }
+});
+
+// --- Salida ---------------------------------------------------------------------------------------------------
+
+test('la huella mira todas las líneas de fallo, en cualquier orden, y el archivo de cada falla', async () => {
+  const repo = repository({ scripts: { test: 'node salida.cjs' } });
+  repo.write('src/x.ts', 'x\n');
+  const run = async (order, failed = 60, noise = '') => {
+    const output = Array.from({ length: failed }, (_, index) => `✖ prueba ${(index * order) % failed} (${index}.5ms)`).concat(noise);
+    repo.write('salida.cjs', `console.log(${JSON.stringify(output.join('\n'))}); process.exit(1);`);
+    const result = await repo.gate({ run: true });
+    expect(result, 'FALLA');
+    return result.huella;
+  };
+  const first = await run(1);
+  assert.equal(await run(7), first, 'otro orden, con más líneas de las que se muestran');
+  assert.equal(await run(1, 60, 'servidor en http://localhost:51234'), first, 'un puerto no es un fallo');
+  assert.notEqual(await run(1, 59), first, 'un fallo menos es avanzar');
+  // Miles de fallos no pueden terminar en «no evaluada».
+  repo.write('salida.cjs', "require('fs').writeSync(1, Array.from({ length: 150000 }, (_, i) => `✖ prueba ${i}\\n`).join('')); process.exitCode = 1;");
+  expect(await repo.gate({ run: true }), 'FALLA', /✖ prueba 149999/);
+  // Dos fallas de la compuerta en otro archivo tampoco son la misma falla.
+  const lost = repository();
+  lost.write('src/a.ts', lines(200));
+  const one = await lost.gate();
+  lost.write('src/a.ts', lines(190));
+  assert.equal((await lost.gate()).huella, one.huella, 'el mismo archivo');
+  renameSync(path.join(lost.root, 'src/a.ts'), path.join(lost.root, 'src/b.ts'));
+  assert.notEqual((await lost.gate()).huella, one.huella, 'otro archivo');
+});
+
+test('con --json siempre hay veredicto, también si la orden está mal escrita', () => {
+  const repo = repository();
+  for (const args of [['--foo'], ['--base'], ['--base', 'no-existe'], ['--staged', '--base', 'main']]) {
+    const result = runCommand(repo.root, '--json', ...args);
+    const { exitCode, veredicto } = JSON.parse(result.stdout);
+    assert.deepEqual([result.status, exitCode, veredicto, result.stderr], [2, 2, 'NO_EVALUADA', ''], args.join(' '));
+  }
+});
+
+test('la salida de un comando no puede fingir otra línea, y si falla sin decir nada se dice', async () => {
+  const repo = repository({ scripts: { test: 'node salida.cjs' } });
+  repo.write('src/x.ts', 'x\n');
+  repo.write('salida.cjs', 'process.stdout.write("antes\\u001b[2J\\u001b]0;t\\u0007\\rPASA\\u2028PASA\\u202e\\n"); process.exit(1);');
+  const { text } = await repo.gate({ run: true });
+  assert.doesNotMatch(text, /[^\P{Cc}\n]|[\u2028\u202e]/u);
+  assert.doesNotMatch(text, /^PASA/m);
+  repo.write('salida.cjs', 'process.exit(1);');
+  expect(await repo.gate({ run: true }), 'FALLA', /npm run test terminó con 1\. No escribió nada\./);
+});
+
+test('un archivo enorme o hostil no cuelga la lectura', () => {
+  const readers = {
+    parseProposal: (text) => parseProposal(`## Pedido\n- P1: ${text}x\n${text}\n## Alcance\n- ${text}/x\n${text}`),
+    parseScenarios: (text) => parseScenarios(`#### Scenario: ${text}\n${text}`),
+    stableText: (text) => stableText(`${text}x`),
+    testShape,
+  };
+  // Un tope en segundos depende de la máquina. Cuadruplicar el texto cuesta ~4 veces más; si se relee entero, ~16.
+  const cost = (read, text) => Math.min(...[1, 2].map(() => {
+    const before = process.cpuUsage();
+    read(text);
+    const { system, user } = process.cpuUsage(before);
+    return (system + user) / 1000;
+  }));
+  for (const unit of ['\n', ' ', '<!--', '```\n', '`', '(', '.', '*', 'P1: a; ', '«', 'no ', "test('", 'test(', "'", '/', '@a ', 'descartado:(', '=/[', '${`']) {
+    for (const [name, read] of Object.entries(readers)) {
+      const [small, large] = [100_000, 400_000].map((size) => cost(read, unit.repeat(size / unit.length)));
+      assert.ok(large < 300 || large < small * 9, `${name} con ${JSON.stringify(unit)}: ${small} ms y ${large} ms`);
+    }
+  }
+});
+
 // --- Funciones puras -------------------------------------------------------------------------------------
 
 test('qué cuenta como perder pruebas', () => {
   const one = "test('a', () => expect(1).toBe(1));\n";
   const two = `${one}it("b", () => { assert.ok(true); });\n`;
   const review = (...files) => reviewTests(files.map(([before, after], index) => ({ after, before, file: `test/${index}.test.js` })))
-    .map(({ codigo }) => codigo);
-  const reduced = ['GATE_TEST_REDUCED'];
+    .map(({ arregla = 'aviso' }) => arregla);
+  const reduced = ['persona'];
   assert.deepEqual(review([one, two]), [], 'añadir');
   assert.deepEqual(review([null, one]), [], 'archivo nuevo');
   assert.deepEqual(review([two, one]), reduced, 'quitar una');
@@ -804,23 +1283,20 @@ test('qué cuenta como perder pruebas', () => {
   assert.deepEqual(review([one, `// ${one}`]), reduced, 'comentarla');
   assert.deepEqual(review([one, one.replace('test(', 'test.skip(')]), reduced, 'saltarla');
   assert.deepEqual(review([two, two.replace('it(', 'it.only(')]), reduced, 'dejar solo una');
-  assert.deepEqual(review([one, one.replace("'a'", "'c'")]), ['GATE_TEST_REPLACED'], 'renombrar');
+  assert.deepEqual(review([one, one.replace("'a'", "'c'")]), ['aviso'], 'renombrar');
   assert.deepEqual(review([two, null], [null, two]), [], 'mover a otro archivo');
   assert.deepEqual(review([one, null], [null, "test('a', () => {});\n"]), [...reduced], 'mover y vaciar');
   assert.deepEqual(review(['def test_suma():\n    assert 1\n', 'x = 1\n']), reduced, 'Python');
   assert.deepEqual(review(['export const ayuda = 1;\n', null]), [], 'un archivo auxiliar');
 });
 
-test('la huella no depende de tiempos, colores, líneas ni carpetas', () => {
-  const windows = 'C:\\Users\\ana\\mi proyecto (1)';
-  assert.equal(
-    stableText('\u001b[31m✖ suma (1.0072ms)\u001b[39m at file:///C:/Users/ana/mi%20x/a.js:2:23', windows),
-    '✖ suma (<tiempo>) at <ruta>',
-  );
-  assert.equal(stableText('C:\\Users\\ana\\mi proyecto (1)\\src\\a.js:2:23 falla', windows), '.\\src\\a.js falla');
-  assert.equal(stableText('duration_ms 105.95 a las 2026-12-24T15:10:11.123Z'), 'duration_ms <tiempo> a las <hora>');
-  assert.equal(stableText('/home/ana/app/src/a.js:1:2 y /tmp/x', '/home/ana/app'), './src/a.js y <ruta>');
-  assert.equal(stableText('115 == 116, 3 archivos, 200 líneas'), '115 == 116, 3 archivos, 200 líneas');
+test('la huella no depende de tiempos, posiciones ni orden', () => {
+  assert.equal(stableText('✖ suma (1.0072ms)'), '✖ suma');
+  assert.equal(stableText('  × suma 5ms'), '× suma');
+  assert.equal(stableText('not ok 3 - suma'), '- suma');
+  assert.equal(stableText('src/a.ts(3,15): error TS2322: x'), 'src/a.ts: error TS2322: x');
+  assert.equal(stableText('  3:5  error  x is not defined'), '  error  x is not defined');
+  assert.notEqual(stableText('Error: expected 5 s got 7 s'), stableText('Error: expected 9 s got 1 s'));
 });
 
 test('las rutas de alcance se comparan como carpetas, sin expresiones regulares', () => {
@@ -842,17 +1318,11 @@ test('las rutas de alcance se comparan como carpetas, sin expresiones regulares'
   assert.equal(matchesScope(`src/${'*a'.repeat(40)}b`, `src/${'a'.repeat(4000)}`), false);
   assert.ok(Date.now() - started < 1000, 'un patrón malicioso no debe colgar la comparación');
   for (const scope of ['**', '*', '*/**', '**/*.ts', '.', './', '/', '', 's*/**']) assert.equal(namesNoFolder(scope), true, scope);
-  for (const scope of ['src', './src/', 'src/**/*.ts', 'src\\**']) {
-    assert.equal(namesNoFolder(scope), false, scope);
-    assert.equal(coversWholeRoot(scope, ['src/a.ts']), true, scope);
-  }
-  assert.equal(namesNoFolder('vite.config.*'), false);
-  assert.equal(coversWholeRoot('apps/web/**', ['apps/web/src/a.ts']), true);
-  assert.equal(coversWholeRoot('apps/web/src/cart/**', ['apps/web/src/cart/a.ts']), false);
-  assert.equal(coversWholeRoot('vite.config.ts', ['vite.config.ts']), false);
+  for (const scope of ['src', './src/', 'src/**/*.ts', 'src\\**', 'vite.config.*']) assert.equal(namesNoFolder(scope), false, scope);
 });
 
 test('qué cuenta como producto y qué toca zona sensible', () => {
+  const [ACCESS, DATA, MONEY] = ['cómo entra la gente a tu web', 'los datos que guarda tu web', 'el dinero que pasa por tu web'];
   for (const file of ['src/a.ts', 'lib/x.css', 'index.html', 'docsite/a.ts', 'locales/es.json', '.github/workflows/ci.yml', 'src/latest/a.ts']) {
     assert.equal(isProduct(file), true, file);
   }
@@ -860,9 +1330,11 @@ test('qué cuenta como producto y qué toca zona sensible', () => {
     assert.equal(isProduct(file), false, file);
   }
   for (const [file, zone] of [
-    ['src/context/AuthContext.tsx', 'acceso'], ['src/hooks/useSession.ts', 'acceso'], ['src/sesión/a.ts', 'acceso'],
-    ['middleware.ts', 'acceso'], ['firestore.rules', 'datos'], ['db/init.sql', 'datos'], ['src/lib/stripe.ts', 'dinero'],
-    ['src/pagos/a.ts', 'dinero'], ['src/author.ts', null], ['src/paginas/a.ts', null], ['src/controles/a.ts', null],
+    ['src/context/AuthContext.tsx', ACCESS], ['src/hooks/useSession.ts', ACCESS], ['src/sesión/a.ts', ACCESS],
+    ['middleware.ts', ACCESS], ['firestore.rules', DATA], ['db/init.sql', DATA], ['src/lib/stripe.ts', MONEY],
+    ['src/pagos/a.ts', MONEY], ['src/author.ts', null], ['src/paginas/a.ts', null], ['src/controles/a.ts', null],
+    ['src/lib/jwt.ts', ACCESS], ['src/tokens.ts', null], ['src/users/a.ts', null], ['src/precio.ts', null], ['src/reembolsos.ts', MONEY],
+    ['src/contraseña.ts', ACCESS], ['.env.local', 'las claves de tu web'], ['src/login.css', null], ['src/locales/login.json', null],
   ]) assert.equal(sensitiveZone(file), zone, file);
 });
 
@@ -876,7 +1348,10 @@ test('el diff y el parche se leen sin confundir contenido con cabeceras', () => 
     { file: 'sub', previous: null, repository: true, status: 'A' },
   ]);
   assert.deepEqual(parseDiff(''), []);
-  assert.equal(countPatch('--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n--- viejo\n+++ nuevo\n+@@ -1 +1 @@\n\\ No newline at end of file\n'), 3);
+  assert.deepEqual([...countPatch([
+    'diff --git a/x y.ts b/x y.ts', '--- a/x y.ts\t', '+++ b/x y.ts\t', '@@ -1 +1,2 @@', '--- viejo', '+++ nuevo', '+@@ -1 +1 @@',
+    '\\ No newline at end of file', '@@ -9,3 +10 @@', '-a', '-b', '-c', '+d', '--- a/ido.ts', '+++ /dev/null', '@@ -1 +0,0 @@', '-z',
+  ].join('\n'))], [['x y.ts', 5], ['ido.ts', 1]]);
   assert.equal(countText(''), 1);
   assert.equal(countText(`a\n${'b'.repeat(401)}\n`), 4);
 });
@@ -884,13 +1359,15 @@ test('el diff y el parche se leen sin confundir contenido con cabeceras', () => 
 test('la propuesta y la spec se leen con la forma que pide la semilla', () => {
   assert.deepEqual(parseProposal([
     '# Carrito', '## Pedido', '- P1: «sumar»', '  - detalle', '* **P2** (descartado: no hace falta): «otro»', '## Alcance',
-    '- `src/a/**`, `src/b.ts` y `src/c` — el `Carrito`', '- Fuera: `src/auth/**`', '```', '- `src/ejemplo`', '```', '# Fin', '- `src/no`',
+    '- `src/a/**`, `src/b.ts` y `src/c` — el Carrito', '- Fuera: `src/auth/**`', '```', '- `src/ejemplo`', '```', '# Fin', '- `src/no`',
   ].join('\n')), {
     requests: [
-      { dropped: null, empty: false, id: 'P1', text: 'P1: «sumar»' },
-      { dropped: 'no hace falta', empty: false, id: 'P2', text: 'P2 (descartado: no hace falta): «otro»' },
+      { dropped: null, id: 'P1', text: 'P1: «sumar» detalle', words: 'sumar detalle' },
+      { dropped: 'no hace falta', id: 'P2', text: 'P2 (descartado: no hace falta): «otro»', words: 'otro' },
     ],
     scope: ['src/a/**', 'src/b.ts', 'src/c'],
+    unread: [],
+    unreadScope: ['- Fuera: `src/auth/**`'],
   });
   const scenarios = parseScenarios([
     '## ADDED Requirements', '### Requirement: x', '#### Scenario: uno (P1, P2)', '- **PRUEBA** `./test/a.test.ts` :: "suma"',
@@ -898,22 +1375,21 @@ test('la propuesta y la spec se leen con la forma que pide la semilla', () => {
     '## REMOVED Requirements', '#### Scenario: ido (P4)',
   ].join('\n'));
   assert.deepEqual(scenarios, [
-    { proofs: [{ file: 'test/a.test.ts', title: 'suma' }], requests: ['P1', 'P2'], title: 'uno (P1, P2)' },
-    { proofs: [], requests: ['P3'], title: 'dos (P3)' },
+    { body: 'uno (P1, P2) - **PRUEBA** `./test/a.test.ts` :: "suma"', proofs: [{ file: 'test/a.test.ts', title: 'suma' }], requests: ['P1', 'P2'], title: 'uno (P1, P2)' },
+    { body: 'dos (P3) - **WHEN** y', proofs: [], requests: ['P3'], title: 'dos (P3)' },
   ]);
 });
 
 test('la política sembrada es válida y una mal escrita se rechaza', () => {
   const seed = readFileSync(path.join(packageRoot, 'blueprint/core/project-os/gate.json'), 'utf8');
-  assert.deepEqual(parsePolicy(seed), { lineas: 80, minutos: 10, sensible: [] });
-  assert.deepEqual(parsePolicy(null), { lineas: 80, minutos: 10, sensible: [] });
-  for (const text of ['', 'null', '[]', '80', '{"lineas":"80"}', '{"lineas":-1}', '{"lineas":1e999}', '{"sensible":"src"}', '{"sensible":["/"]}', '{"linea":1}', '{"minutos":0}', '{"minutos":"5"}', '{"minutos":99999}']) {
-    assert.throws(() => parsePolicy(text), text);
+  const defaults = { lineas: 80, minutos: 10, rama: null, sensible: [] };
+  assert.deepEqual(readPolicy(seed), { policy: { ...defaults, schemaVersion: '1.0.0' } });
+  assert.deepEqual(readPolicy(undefined), { policy: defaults });
+  for (const text of ['', '{"lineas":"80"}', '{"lineas":-1}', '{"lineas":1e999}', '{"sensible":"src"}', '{"sensible":["/"]}', '{"linea":1}', '{"minutos":0}', '{"minutos":"5"}', '{"minutos":99999}', '{"rama":"a b"}']) {
+    const { invalid, policy } = readPolicy(text);
+    assert.ok(invalid, text);
+    assert.deepEqual(policy, defaults, text);
   }
-  assert.deepEqual(reviewManifest('package.json', '{"scripts":{"dev":"a","test:unit":"b"}}', '{"scripts":{"dev":"c"}}').map(({ texto }) => texto), [
-    'package.json cambia el script test:unit.',
-  ]);
-  assert.deepEqual(reviewManifest('package.json', null, 'no es json'), []);
 });
 
 test('la semilla de OpenSpec pide las secciones que la compuerta lee', () => {

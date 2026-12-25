@@ -20,7 +20,7 @@ Refs [#231](https://github.com/IgnacioBarEsp/project-engineering-os/issues/231),
 ## What Changes
 
 - La entrada pide cuatro datos (pedido, alcance, criterios y qué no) y los lee de un issue o de `proposal.md`.
-- El cierre lo decide `project-os gate --cierre --run`, más OpenSpec estricto, tareas, claves escritas y deuda registrada. Con `--base` cierra lo que ya está en la rama principal.
+- El cierre lo decide `project-os gate --cierre --cambio <id> --run`, más OpenSpec estricto, tareas, claves escritas y deuda registrada. Con `--base` cierra lo que ya está en la rama principal.
 - **BREAKING:** `readiness.json`, `TLDR.md`, `brownfield-baseline.md` y el assessment vacío dejan de pedirse y de contar.
 - `upgrade` renueva las dos semillas de 1.0.0 que los pedían si nadie las editó; si no, dice qué líneas quitar.
 

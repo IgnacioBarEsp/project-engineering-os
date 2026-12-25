@@ -44,8 +44,8 @@ If the work is already on the main branch, add `--base <commit before the change
 It is read-only apart from what your own scripts write. It requires:
 
 - [the change gate](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/CLI_GUIDE.md#compuerta-de-cambios):
-  every request reaches a scenario, every scenario cites a test that exists, and `typecheck`, `lint`, `test` and
-  `build` pass;
+  every request reaches a scenario, every new or changed scenario cites a test that exists and runs, and
+  `typecheck`, `lint`, `test` and `build` pass;
 - a change that OpenSpec accepts in strict mode, with no pending tasks;
 - `design.md` when a path in the diff belongs to data, access or money. Add your own paths to `sensible` in
   `.project-os/gate.json`;

@@ -7,8 +7,8 @@ import { resolvePinnedOpenSpec } from '../blueprint/core/project-constructor/too
 import { EXIT_CODES } from './constants.mjs';
 import { preArchiveGate } from './debt/gates.mjs';
 import { isConfigured as debtConfigured } from './debt/store.mjs';
-import { changedFiles, findBase, openRepository, readBlobs } from './gate-git.mjs';
-import { matchesScope, parsePolicy, parseProposal, runGate, sensitiveZone } from './gate.mjs';
+import { changedFiles, findBase, openRepository, readBlobs, readFiles } from './gate-git.mjs';
+import { matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
 import { redact } from './report.mjs';
 
@@ -102,9 +102,7 @@ function reviewSecrets(id, documents) {
     : [fail(id, `Parece haber una clave escrita en ${found.join('; ')}.`, 'Quítala y cámbiala en su servicio. Nombra la variable, no su valor.')];
 }
 
-/** Los escenarios de las specs de un cambio, cada uno desde su título. */
-const readScenarios = (documents) => documents.filter(({ file }) => file.endsWith('/spec.md'))
-  .flatMap(({ text }) => text.split(/^#### Scenario:/m).slice(1)).map((block) => block.split(/^#{1,4}\s/m)[0]);
+const readScenarios = (documents) => documents.filter(({ file }) => file.endsWith('/spec.md')).flatMap(({ text }) => parseScenarios(text));
 
 const hasText = (text) => /[\p{L}\p{N}]/u.test((text ?? '').replace('_No response_', ''));
 
@@ -187,10 +185,12 @@ async function proposeReport({ change, issue, root, runner }) {
 
   const facts = readFacts(text, former);
   // Con las specs ya escritas, sus escenarios son los criterios: no hace falta repetirlos.
-  if (change && !hasText(facts.criterios)) facts.criterios = readScenarios(documents).join('\n');
+  if (change && !hasText(facts.criterios)) facts.criterios = readScenarios(documents).map(({ body }) => body).join('\n');
   // En un cambio, además, tienen la forma que la compuerta exigirá al cerrar.
   const { requests, scope } = parseProposal(text);
-  const complete = { alcance: scope.length > 0, pedido: requests.some(({ empty, id }) => id !== null && !empty) };
+  const complete = {
+    alcance: scope.some((item) => !namesNoFolder(item)), pedido: requests.some(({ dropped, words }) => !dropped && words !== ''),
+  };
   for (const { ask, id } of FACTS) {
     results.push(hasText(facts[id]) && (!change || (complete[id] ?? true))
       ? pass(`entry.${id}`, 'Está.')
@@ -228,13 +228,14 @@ async function proposeReport({ change, issue, root, runner }) {
 function inspectWork(root, requested) {
   try {
     const repository = openRepository(root);
-    const base = findBase(repository, requested);
-    const policy = `${base.tip}:${GATE_POLICY}`;
-    return {
-      base,
+    const policyAt = (commit) => readBlobs(repository, commit, [GATE_POLICY]).get(GATE_POLICY);
+    const base = findBase(repository, requested, (commit) => (
+      readPolicy(policyAt(commit) ?? readFiles(repository, 'worktree', [GATE_POLICY]).get(GATE_POLICY)).policy.rama
+    ));
+    return base && {
       committed: repository.git(['status', '--porcelain']).length === 0,
-      files: changedFiles(repository, 'worktree', base),
-      policy: base.tip ? readBlobs(repository, [policy]).get(policy) ?? null : null,
+      files: changedFiles(repository, 'worktree', base.commit),
+      sensible: readPolicy(policyAt(base.tip)).policy.sensible,
     };
   } catch {
     return null;
@@ -251,14 +252,6 @@ function commitBefore(root, folder) {
   }
 }
 
-function ownSensitivePaths(policy) {
-  try {
-    return parsePolicy(policy).sensible;
-  } catch {
-    return []; // La compuerta avisa de que la política no es válida.
-  }
-}
-
 function reviewTasks(tasks) {
   const pending = tasks?.match(/^\s*[-*+] \[ \].*$/gm)?.length ?? 0;
   if (pending > 0) return fail('change.tasks', `Quedan ${pending} tareas sin terminar en tasks.md.`, 'Termínalas; si una sobra, quítala y dilo.');
@@ -269,8 +262,8 @@ function reviewTasks(tasks) {
 
 // OpenSpec estricto exige SHALL y un escenario, pero acepta el escenario vacío.
 function reviewScenarios(documents) {
-  const incomplete = readScenarios(documents).filter((block) => !/\*\*WHEN\*\*/.test(block) || !/\*\*THEN\*\*/.test(block))
-    .map((block) => `«${block.split('\n')[0].trim()}»`);
+  const incomplete = readScenarios(documents).filter(({ body }) => !body.includes('**WHEN**') || !body.includes('**THEN**'))
+    .map(({ title }) => `«${title}»`);
   return incomplete.length > 0
     ? fail('change.scenarios', `Sin WHEN o THEN: ${incomplete.join(', ')}.`, 'Escribe qué pasa y qué se espera.')
     : pass('change.scenarios', 'Cada escenario dice qué pasa y qué se espera.');
@@ -289,12 +282,11 @@ async function reviewOpenSpec(change, { root, runner }) {
     : fail('change.openspec', 'OpenSpec estricto rechaza el cambio.', 'Corrige lo que indica y repite.', { salida: lastLines(result) });
 }
 
-function reviewDesign(design, scope, { files, policy }) {
-  const own = ownSensitivePaths(policy);
+function reviewDesign(design, scope, { files, sensible }) {
   const sensitive = files.flatMap(({ file, previous }) => [file, previous ?? file])
-    .find((file) => sensitiveZone(file, own) && scope.some((item) => matchesScope(item, file)));
+    .find((file) => sensitiveZone(file, sensible) && scope.some((item) => matchesScope(item, file)));
   if (!sensitive || hasText(design)) return pass('change.design', sensitive ? 'design.md está.' : 'El cambio no necesita design.md.');
-  return fail('change.design', `${sensitive} toca ${sensitiveZone(sensitive, own)} y falta design.md.`, 'Escribe en design.md qué puede salir mal y cómo se deshace.');
+  return fail('change.design', `${sensitive} tiene que ver con ${sensitiveZone(sensitive, sensible)} y falta design.md.`, 'Escribe en design.md qué puede salir mal y cómo se deshace.');
 }
 
 async function archiveReport({ base, change, root, runLocal, runner }) {
@@ -330,13 +322,13 @@ async function archiveReport({ base, change, root, runLocal, runner }) {
       : fail(`local.${command}`, `${command} falla.`, `Ejecuta project-os ${command} y corrige lo que indica.`, { salida: failingLines(result) }));
   }
 
-  // Las pruebas pueden tardar: solo corren si lo demás ya está bien. Con todo en un commit se compara igual que en la CI.
+  // Las pruebas pueden tardar: solo corren si lo demás ya está bien.
   const run = results.every(({ status }) => status === 'PASS');
-  const gate = await runGate({ base: base ?? (work?.committed ? work.base.name : null), changeId: change, closure: true, run, targetRoot: root });
-  for (const { accion, archivo, codigo, salida, texto } of gate.fallas) {
+  const gate = await runGate({ base, changeId: change, closure: true, run, targetRoot: root });
+  for (const { accion, archivo, arregla, codigo, salida, texto } of gate.fallas) {
     const merged = ['GATE_NO_WORK', 'GATE_NOTHING_TO_COMPARE'].includes(codigo)
       ? ` Si ya está en la rama principal: npx --no -- project-os readiness-check --phase archive --change ${change} --base ${commitBefore(root, folder) ?? '<commit anterior al cambio>'}` : '';
-    results.push(fail(`gate.${codigo}`, texto, `${accion}${merged}`, { archivo, salida }));
+    results.push(fail(`gate.${codigo}`, texto, `${arregla === 'persona' ? 'pregunta a la persona: ' : ''}${accion}${merged}`, { archivo, salida }));
   }
   results.push(...gate.avisos.map(({ archivo, codigo, texto }) => warn(`gate.${codigo}`, texto, 'Míralo; no impide cerrar.', { archivo })));
   if (gate.fallas.length === 0) results.push(pass('gate.closure', `La compuerta de cierre pasa. Corrió: ${gate.corrio.join(', ') || 'nada'}.`));

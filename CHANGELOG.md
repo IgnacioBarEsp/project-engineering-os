@@ -22,13 +22,17 @@
 - Los proyectos nuevos reciben `cross-spawn` 7.1.2 mediante `overrides`: OpenSpec 1.6.0 fija 7.0.6, que tiene
   un aviso crítico y dos altos (#228). `upgrade` no lo agrega a proyectos existentes: añade
   `"overrides": { "cross-spawn": "7.1.2" }` a su `package.json` y ejecuta `npm install`.
-- Nuevo comando `project-os gate`: falla si el código que ningún cambio cubre pasa de 80 líneas o toca datos,
-  acceso o dinero, y con `--cierre` si un pedido no llega a una prueba (#241). Todavía no se ejecuta solo;
-  consulta [qué revisa y qué no puede ver](docs/CLI_GUIDE.md#compuerta-de-cambios). Los proyectos nuevos
-  reciben `.project-os/gate.json` y las reglas de OpenSpec que piden `## Pedido` y `## Alcance`.
+- Nuevo comando `project-os gate`: falla si el código que ningún cambio cubre pasa de 80 líneas cambiadas o
+  está en un archivo con nombre sensible, como `auth`, `db` o `pagos`, y con `--cierre` si un pedido no llega a
+  una prueba (#241). Todavía no se ejecuta solo; consulta
+  [qué revisa y qué no puede ver](docs/CLI_GUIDE.md#compuerta-de-cambios). Los proyectos nuevos reciben
+  `.project-os/gate.json` y las reglas que piden `## Pedido` y `## Alcance`. En uno existente `upgrade` agrega
+  `gate.json`. Si editaste tu `openspec/config.yaml`, no lo cambia: copia allí, desde
+  [la semilla](blueprint/core/openspec/config.yaml), las dos reglas de `proposal` que nombran `## Pedido` y
+  `## Alcance` y las dos de `specs` que nombran `(P1)` y `**PRUEBA**`.
 - **BREAKING:** `readiness-check` deja de aceptar lo que alguien declara como evidencia (#231). Antes de proponer
   pide cuatro datos (pedido, alcance, criterios y qué no), en un issue o en `proposal.md` con `--change`, sin
-  GitHub. Al cerrar corre `project-os gate --cierre --run` y revisa OpenSpec, tareas y deuda grave. Ya no pide
+  GitHub. Al cerrar corre `project-os gate --cierre --cambio <id> --run` y revisa OpenSpec, tareas y deuda grave. Ya no pide
   `TLDR.md`, `brownfield-baseline.md`, `readiness.json` ni un assessment vacío, y `design.md` solo si, según el
   nombre de la ruta, el cambio toca datos, acceso o dinero. Con `--base` cierra lo que ya está en la rama principal.
   Falla si algún texto del cambio o del issue contiene una clave. En `--json`, `WARN` reemplaza a `EXCEPTION`.

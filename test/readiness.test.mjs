@@ -298,6 +298,17 @@ test('design.md se exige en las rutas sensibles del proyecto y al mover un archi
   moved.commit();
   assert.ok(failures(await moved.close()).includes('change.design'));
 
+  // Si la rama principal es otra, sus rutas sensibles son las que valen.
+  const branch = finished({ '.project-os/gate.json': { rama: 'desarrollo' } });
+  branch.git('stash', '-qu');
+  branch.git('checkout', '-q', 'main');
+  branch.git('checkout', '-qb', 'desarrollo');
+  branch.write('.project-os/gate.json', { rama: 'desarrollo', sensible: ['src/cart'] });
+  branch.commit();
+  branch.git('checkout', '-qb', 'otra');
+  branch.git('stash', 'pop', '-q');
+  assert.ok(failures(await branch.close()).includes('change.design'));
+
   const other = finished();
   other.write('src/checkout/pay.js', 'export const pay = () => {};\n');
   const report = await other.close();
@@ -311,14 +322,17 @@ test('quien trabaja en la rama principal cierra con --base, y el error da el com
   web.git('checkout', '-q', 'main');
   web.git('merge', '-q', 'trabajo');
   const merged = await web.close();
-  expectFail(merged, 'gate.GATE_NOTHING_TO_COMPARE');
-  const [, base] = find(merged, 'gate.GATE_NOTHING_TO_COMPARE').remediation.match(/readiness-check --phase archive --change carrito --base ([0-9a-f]{7,})/);
+  expectFail(merged, 'gate.GATE_NO_WORK');
+  const [, base] = find(merged, 'gate.GATE_NO_WORK').remediation.match(/readiness-check --phase archive --change carrito --base ([0-9a-f]{7,})/);
   const cli = (...args) => spawnSync(process.execPath, [path.join(PACKAGE_ROOT, 'bin/project-os.mjs'), 'readiness-check', '--target', web.root, ...args], { encoding: 'utf8' });
   const closed = cli('--phase', 'archive', '--change', 'carrito', '--base', base);
   assert.equal(closed.status, 0, closed.stdout + closed.stderr);
   assert.equal(cli('--phase', 'propose', '--change', 'carrito', '--base', base).status, 1);
 
   expectFail(await web.close({ base: 'no-existe' }), 'gate.GATE_BASE_MISSING');
+  const nothing = await web.close({ base: 'main' });
+  expectFail(nothing, 'gate.GATE_NOTHING_TO_COMPARE');
+  assert.ok(find(nothing, 'gate.GATE_NOTHING_TO_COMPARE').remediation.includes(`--base ${base}`));
 
   web.write('src/cart/total.js', 'export const total = () => 0;\n');
   expectFail(await web.close({ base }), 'change.uncommitted');
@@ -347,6 +361,53 @@ test('tareas pendientes, escenarios incompletos y specs inválidas fallan sin es
   assert.match(find(incomplete, 'change.scenarios').cause, /Two products/);
   web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('SHALL', 'does'));
   expectFail(await web.close(), 'change.openspec');
+});
+
+test('un cambio de solo documentos se cierra y lo que mira una persona queda a la vista', async () => {
+  const web = project();
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- `src/cart`\n- `test/cart.test.js`', '- `docs/**`'));
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('`test/cart.test.js` :: suma dos productos', 'manual: se lee la guía de principio a fin'));
+  web.write(`${CHANGE}/tasks.md`, '- [x] 1.1 Guía\n');
+  expectFail(await web.close(), 'gate.GATE_NO_WORK');
+  web.write('docs/carrito.md', 'El carrito suma.\n');
+  expectPass(await web.close());
+  web.commit();
+  const report = await web.close();
+  expectPass(report);
+  assert.match(find(report, 'gate.GATE_MANUAL').cause, /se lee la guía/);
+});
+
+test('el cierre revisa el cambio pedido aunque la rama no toque su carpeta', async () => {
+  const web = project({
+    [`${CHANGE}/proposal.md`]: PROPOSAL.replace('sume»\n', 'sume»\n- P2: «que recuerde lo elegido»\n'),
+    [`${CHANGE}/specs/cart/spec.md`]: SPEC,
+    [`${CHANGE}/tasks.md`]: '- [x] 1.1 Total\n',
+  });
+  web.write('src/cart/total.js', 'export const total = (items) => items.length;\n');
+  web.write('test/cart.test.js', TEST_FILE);
+  const report = await web.close();
+  expectFail(report, 'gate.GATE_CLOSURE');
+  assert.match(find(report, 'gate.GATE_CLOSURE').cause, /P2 no tiene ningún escenario/);
+});
+
+test('descartar un pedido lo decide la persona y un clon superficial dice cómo completarlo', async () => {
+  const two = PROPOSAL.replace('sume»\n', 'sume»\n- P2: «que recuerde lo elegido»\n');
+  const web = finished({ [`${CHANGE}/proposal.md`]: two });
+  web.write(`${CHANGE}/proposal.md`, two.replace('- P2:', '- P2 (descartado: no hace falta):'));
+  const dropped = await web.close();
+  expectFail(dropped, 'gate.GATE_REQUEST_DROPPED');
+  assert.match(find(dropped, 'gate.GATE_REQUEST_DROPPED').cause, /P2 descartado: no hace falta/);
+  assert.match(find(dropped, 'gate.GATE_REQUEST_DROPPED').remediation, /^pregunta a la persona: /);
+  web.commit();
+  const decided = await web.close();
+  expectPass(decided);
+  assert.equal(find(decided, 'gate.GATE_REQUEST_DROPPED').status, 'WARN');
+
+  const shallow = `${web.root}-superficial`;
+  web.git('clone', '-q', '--depth', '1', pathToFileURL(web.root).href, shallow);
+  const report = await web.close({ target: shallow });
+  assert.ok(failures(report).includes('gate.GATE_SHALLOW'), JSON.stringify(report.results, null, 1));
+  assert.match(find(report, 'gate.GATE_SHALLOW').remediation, /git fetch --unshallow/);
 });
 
 test('otro cambio a medias en la misma rama también impide cerrar', async () => {
