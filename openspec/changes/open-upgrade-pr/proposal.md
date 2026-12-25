@@ -10,7 +10,7 @@ Refs [#269](https://github.com/IgnacioBarEsp/project-engineering-os/issues/269),
 
 ## Alcance
 
-- `src/git-upgrade-pr.mjs`, `src/commands.mjs`, `src/opsx-adapt.mjs`, `src/cli.mjs`
+- `src/git-upgrade-pr.mjs`, `src/commands.mjs`, `src/opsx-adapt.mjs`, `src/superseded-seeds.mjs`, `src/cli.mjs`
 - `test/git-upgrade-pr.test.mjs`, `test/open-pr/**`
 - `docs/RECOVERY.md`, `CHANGELOG.md`
 
