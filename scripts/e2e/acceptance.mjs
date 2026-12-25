@@ -190,8 +190,10 @@ describe('El paquete', { concurrency: true }, () => {
     test('3a instalar una dependencia y editar el README no da falsa alarma', async () => {
       await ok(web.npm('install', '--no-audit', '--ignore-scripts', 'clsx@2.1.1'));
       await web.add('README.md', 'hola\n');
-      const { all, code } = await web.peos('sync', '--check'); // Cuando entre #263, también `upgrade --check`.
-      assert.equal(code, 0, all);
+      for (const command of ['sync', 'upgrade']) {
+        const { all, code } = await web.peos(command, '--check');
+        assert.equal(code, 0, all);
+      }
       await ok(web.commit());
       await web.add(governed, '# a mano\n'); // Un archivo de PEOS editado sí es deriva.
       assert.equal((await web.peos('sync', '--check')).code, 1);

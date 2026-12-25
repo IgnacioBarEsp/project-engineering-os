@@ -8,7 +8,7 @@ Refs [#236](https://github.com/IgnacioBarEsp/project-engineering-os/issues/236),
 
 - P1: «14 de 14 en Windows y Linux», con la prueba en el repositorio y en la CI, contra el paquete empaquetado
 - P2: «`upgrade` de 1.0.0 a 1.1.0 en un proyecto con cambios propios»
-- P3: «`upgrade --check` no da `DRIFT` solo por haber ejecutado `npm install`» (descartado: pasa a #263, que ya arregla esa orden)
+- P3: «`upgrade --check` no da `DRIFT` solo por haber ejecutado `npm install`»
 
 ## Alcance
 
@@ -27,11 +27,10 @@ Refs [#236](https://github.com/IgnacioBarEsp/project-engineering-os/issues/236),
 
 - Los 14 puntos pasan en Windows y Linux con el paquete empaquetado, y cada uno falla si se rompe PEOS a propósito.
 - Un proyecto creado con la 1.0.0 de npm y con cambios de su dueño los conserva al actualizar, `doctor` no da FAIL, `sync --check` queda en orden y `rollback` lo devuelve byte a byte.
-- Después de un `npm install` real, `sync --check` termina con 0.
+- Después de un `npm install` real, `sync --check` y `upgrade --check` terminan con 0.
 
 ## Qué no
 
-- Arreglar `upgrade --check` tras `npm install` (P3): es de #263. Cuando entre, el punto 3a suma esa orden.
 - La comparación con agentes en frío y el proyecto web real, que también pide #236.
 - Subir la versión o publicar en npm.
 - La app Companion.

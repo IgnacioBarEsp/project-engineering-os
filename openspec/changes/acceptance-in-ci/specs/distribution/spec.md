@@ -12,9 +12,9 @@ Windows and Linux. `CI / required` SHALL fail when that test fails, is skipped o
 - **PRUEBA** `scripts/e2e/acceptance.mjs` :: 4c con un pedido olvidado y una prueba que no existe no se puede cerrar
 - **PRUEBA** `scripts/e2e/acceptance.mjs` :: 4e con cada pedido probado y en verde se cierra sin escribir JSON
 
-#### Scenario: Normal npm work raises no alarm (P1)
+#### Scenario: Normal npm work raises no alarm (P3)
 - **WHEN** a person installs a dependency with npm and edits the README
-- **THEN** `sync --check` reports no drift
+- **THEN** `sync --check` and `upgrade --check` report no drift
 - **PRUEBA** `scripts/e2e/acceptance.mjs` :: 3a instalar una dependencia y editar el README no da falsa alarma
 
 #### Scenario: It runs from a Git hook (P1)
