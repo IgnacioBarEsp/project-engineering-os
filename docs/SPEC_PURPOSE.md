@@ -1,6 +1,11 @@
 # Purpose de las capabilities publicadas
 
-Cuando archivas un change, OpenSpec publica la capability con un texto sembrado bajo `## Purpose` que te
+Escribe el `## Purpose` de una capability nueva al principio de su spec en el cambio
+(`openspec/changes/<id>/specs/<capability>/spec.md`): el cierre lo exige y `node .project-constructor/openspec.mjs archive <id>`
+lo publica con ella. Con menos de 50 letras avisa, porque `npm run openspec:validate` lo rechaza. En una ya publicada sin
+propósito, escríbelo en `openspec/specs/<capability>/spec.md` antes de cerrar.
+
+Si archivas con OpenSpec directamente, descarta ese texto y publica la capability con uno sembrado bajo `## Purpose` que te
 invita a redactarlo después. `openspec validate --all --strict` lo acepta, porque solo comprueba que la
 sección exista. Si nadie lo mira, ese texto sobrevive a la revisión y queda en la spec publicada.
 

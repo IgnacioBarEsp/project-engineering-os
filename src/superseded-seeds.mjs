@@ -66,7 +66,8 @@ export async function followOpsxContract(before, targetRoot) {
   const after = await readOpsxContract(targetRoot);
   if (before === null || after === null || before === after) return { init: false, notices: [], operations: [] };
   try {
-    return { init: false, notices: [], operations: (await runOpsxAdapt({ targetRoot })).plan.operations };
+    const { notices, plan } = await runOpsxAdapt({ targetRoot });
+    return { init: false, notices, operations: plan.operations };
   } catch (error) {
     return {
       // Desde 0.1.x faltan archivos que solo crea OpenSpec, esté instalado o no.

@@ -17,8 +17,10 @@ import { preflightTarget } from './preflight.mjs';
 import { atomicWrite, removeTemporaries } from './transaction.mjs';
 import {
   ACTIVE_STATUSES,
+  archivedByHandAdvice,
   checkLocalOpenSpec,
   desiredBlockText,
+  findArchivedByHand,
   findOpsxGeneratedFiles,
   loadOpsxContract,
   opsxRecovery,
@@ -381,10 +383,12 @@ export async function runOpsxAdapt({
     operations: plan.operations,
     targetRoot: preflight.target,
   });
+  const byHand = await findArchivedByHand(preflight.target);
   return {
     command: 'opsx-adapt',
     exitCode: 0,
     mutationPerformed: transaction !== null || recoveredTransactions.length > 0,
+    notices: byHand.length > 0 ? [archivedByHandAdvice(byHand)] : [],
     plan: {
       contractHash: plan.contractHash,
       generatedFileCount: plan.generatedFiles.length,

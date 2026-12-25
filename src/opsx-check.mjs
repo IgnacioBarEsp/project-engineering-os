@@ -1,4 +1,5 @@
 import {
+  glob,
   lstat,
   readFile,
   readdir,
@@ -556,19 +557,45 @@ export async function findOpsxGeneratedFiles(targetRoot, contract) {
 
 const BARE_OPEN_SPEC = /\bopenspec(?=(?::\*|\s+(?:archive|context|doctor|init|instructions|list|new|show|status|store|update|validate)\b))/g;
 
+// Lo que OpenSpec genera para archivar deja pasar lo que falte y mueve la carpeta a mano. Se cambia solo si esos pasos están como
+// los genera la versión fijada, en la skill y en el comando; lo que alguien editó no se toca, y se avisa.
+const [FIRST_STEP, LAST_LINE] = [/^2\. \*\*Check artifact completion status\*\*/m, /^- If delta specs exist, always run the sync assessment.*/m];
+const OFFICIAL_STEPS = ['6c65a4618bb45a88590063e062f0bd26e6bf75052492cc803d502f7eb7d326a7', '8f441727104ea8d694239ee8baf13010e0934f0b408d83c5ea54de9a976cce18'];
+const archiveStep = (command) => `2. **Cerrar y archivar**
+
+   Pide una revisión en contexto limpio y corrige Blockers y Majors. Después:
+
+   \`\`\`bash
+   ${command} archive "<name>"
+   \`\`\`
+
+   Comprueba el cierre, publica las specs y mueve la carpeta. Si algo falla no cambia nada: corrige lo que dice y
+   repite. No muevas la carpeta ni sincronices las specs a mano.`;
+
+function replaceArchiveSteps(text, command) {
+  const start = text.search(FIRST_STEP);
+  const last = start < 0 ? null : LAST_LINE.exec(text.slice(start));
+  if (!last) return text;
+  const end = start + last.index + last[0].length;
+  const official = OFFICIAL_STEPS.includes(sha256(Buffer.from(text.slice(start, end).replaceAll(LOCAL_OPEN_SPEC, 'openspec'))));
+  return official ? `${text.slice(0, start)}${archiveStep(command)}${text.slice(end)}` : text;
+}
+
+/** Los archivos que siguen enseñando a mover la carpeta: con cambios de la persona, o de un flujo opcional de OpenSpec. */
+export async function findArchivedByHand(targetRoot) {
+  const paths = (await Array.fromAsync(glob('.*/{commands,prompts,skills}/**/*.md', { cwd: targetRoot }))).map((path) => path.replaceAll('\\', '/')).sort();
+  const texts = await Promise.all(paths.map((path) => readFile(resolveInside(targetRoot, path), 'utf8').catch(() => '')));
+  return paths.filter((_, index) => texts[index].includes('mv "<changeRoot>"'));
+}
+
+export const archivedByHandAdvice = (paths) => `estos archivos aún mueven la carpeta de un cambio a mano, y la compuerta lo rechaza: ${paths.join(', ')}. No los toqué: alguien los editó, son de un flujo opcional o openspec-ownership.json no los nombra. Cambia ahí esos pasos por \`${LOCAL_OPEN_SPEC} archive <id>\`.`;
+
 export function hasBareOpenSpecCommand(text) {
-  const normalized = normalizeLf(text);
-  for (const match of normalized.matchAll(BARE_OPEN_SPEC)) {
-    const prefix = normalized.slice(Math.max(0, match.index - 32), match.index);
-    if (!prefix.endsWith('npm exec --yes=false -- ')) {
-      return true;
-    }
-  }
-  return false;
+  return rewriteBareOpenSpecCommands(text) !== normalizeLf(text);
 }
 
 export function rewriteBareOpenSpecCommands(text, replacement = LOCAL_OPEN_SPEC) {
-  return normalizeLf(text).replace(BARE_OPEN_SPEC, (match, offset, normalized) => {
+  return replaceArchiveSteps(normalizeLf(text), replacement).replace(BARE_OPEN_SPEC, (match, offset, normalized) => {
     const prefix = normalized.slice(Math.max(0, offset - 32), offset);
     return prefix.endsWith('npm exec --yes=false -- ') ? match : replacement;
   });
@@ -697,10 +724,15 @@ export async function runOpsxCheck({
     : check(
       'opsx.local-cli-references',
       'FAIL',
-      'Hay archivos OPSX que invocan openspec sin el wrapper local.',
+      'Hay archivos OPSX que usan openspec o archivan sin el wrapper local.',
       bareFiles.join(', '),
       ADAPT_RECOVERY,
     ));
+
+  const byHand = (await findArchivedByHand(preflight.target)).filter((path) => !bareFiles.includes(path));
+  if (byHand.length > 0) {
+    checks.push(check('opsx.archive-by-hand', 'WARN', 'Hay instrucciones que archivan sin cerrar.', byHand.join(', '), archivedByHandAdvice(byHand)));
+  }
 
   if (contract.managedBlocks.length === 0) {
     checks.push(check(

@@ -35,16 +35,19 @@ remain valid; a cost, license or intervention marked `pending` there stops the p
 
 ## Closing
 
-Close the change before archiving it, and before merging it if you work on a branch:
+One command closes the change and archives it. If you work on a branch, run it before merging:
 
 ```bash
-npm run sdd:ready:archive -- --change <id>
+node .project-constructor/openspec.mjs archive <id>
 ```
+
+It runs the closing check, and your tests, once. If anything fails, it archives nothing and says what to correct. Do not
+move the folder by hand: the gate fails. `npm run sdd:ready:archive -- --change <id>` only checks.
 
 The report says what it compared with: where the branch left the main branch or, on the main branch, the commit
 before the proposal. There, commit the work first.
 
-It is read-only apart from what your own scripts write. It requires:
+The check is read-only apart from what your own scripts write. It requires:
 
 - [the change gate](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/CLI_GUIDE.md#compuerta-de-cambios):
   every request reaches a scenario, every new or changed scenario cites a test that exists and runs, and
@@ -56,6 +59,8 @@ It is read-only apart from what your own scripts write. It requires:
   copy the published scenarios with the same title, without adding `(P1)`: OpenSpec tells them apart by it;
 - `design.md` when the diff has a sensitive file. It only knows the name; the rest of the risk is on you. Add your
   own paths to `sensible` in `.project-os/gate.json`. Only the owner adds a misleading name to `noSensible`;
+- one or two sentences under `## Purpose` for every capability it touches: at the top of the spec of the change if the
+  capability is new, or in `openspec/specs/<capability>/spec.md` if it is already published without one;
 - no literal credential in the texts of the change;
 - no open Blocker or Major recorded by the change, if debt control is configured. Record a real finding with
   `node .project-constructor/project-os.mjs debt capture`; there is nothing to declare when there is none.
@@ -66,13 +71,3 @@ changed or a path that stopped being sensitive, once committed; before the commi
 disappears always blocks: restore its line and, if it is no longer wanted, mark it `(descartado: reason)`. A `WARN`
 does not block, but read it.
 `--run-local` also runs `sync --check`, `opsx-check` and `doctor`.
-
-If the change touches a published spec that has no `## Purpose`, write it before archiving: OpenSpec refuses to archive
-over it. Then archive with the local OpenSpec. Without `--yes` it asks a question and stops when there is no terminal:
-
-```bash
-node .project-constructor/openspec.mjs archive <id> --yes
-```
-
-If the change created a capability, its spec keeps a placeholder: write one or two sentences under `## Purpose` in
-`openspec/specs/<capability>/spec.md`. `npm run project-os:check` fails until you do.
