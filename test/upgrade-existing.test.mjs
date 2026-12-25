@@ -54,6 +54,7 @@ const write = (root, file, value) => {
   mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   writeFileSync(path.join(root, file), typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`);
 };
+// Los módulos van en .txt: `node --test` ejecutaría un .mjs de esta carpeta.
 const former = (file) => readFileSync(path.join(packageRoot, 'test/fixtures/seeds-1.0.0', file), 'utf8').replaceAll('\r\n', '\n');
 const installed = (root, tools = '.') => json(root, `${tools}/node_modules/${PEOS}/package.json`).version;
 // Todo el proyecto, byte a byte, menos lo que Git no guarda.
@@ -404,8 +405,8 @@ test('los módulos de PEOS se reemplazan aunque no haya registro, y nunca queda 
     assert.equal(started.code, 0, started.out);
     assert.equal((await peos(root, 'sync', '--check')).code, 0);
   };
-  write(root, tools, former('toolchain.mjs').replaceAll('\n', '\r\n'));
-  write(root, wrapper, former('openspec.mjs'));
+  write(root, tools, former('toolchain.mjs.txt').replaceAll('\n', '\r\n'));
+  write(root, wrapper, former('openspec.mjs.txt'));
   rmSync(path.join(root, STATE));
   await save(root);
   const adopted = await peos(root, 'bootstrap', '--adopt');
@@ -414,9 +415,9 @@ test('los módulos de PEOS se reemplazan aunque no haya registro, y nunca queda 
   await restored();
 
   // Así lo dejó una adopción anterior: el módulo viejo, anotado como del proyecto.
-  write(root, tools, former('toolchain.mjs'));
+  write(root, tools, former('toolchain.mjs.txt'));
   const state = json(root, STATE);
-  const record = { ...state.files[tools], adopted: true, hash: createHash('sha256').update(former('toolchain.mjs')).digest('hex'), owner: 'project' };
+  const record = { ...state.files[tools], adopted: true, hash: createHash('sha256').update(former('toolchain.mjs.txt')).digest('hex'), owner: 'project' };
   write(root, STATE, { ...state, files: { ...state.files, [tools]: record } });
   assert.notEqual((await launcher(root, 'hooks')).code, 0);
   const seen = await peos(root, 'sync', '--check');
@@ -426,7 +427,7 @@ test('los módulos de PEOS se reemplazan aunque no haya registro, y nunca queda 
   await restored();
 
   // Si no es de ninguna versión publicada, no se sabe de quién es: se detiene y dice cuál mover.
-  write(root, tools, `${former('toolchain.mjs')}// mío\n`);
+  write(root, tools, `${former('toolchain.mjs.txt')}// mío\n`);
   rmSync(path.join(root, STATE));
   await save(root);
   const original = snapshot(root);
