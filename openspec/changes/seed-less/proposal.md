@@ -13,6 +13,7 @@ Refs [#287](https://github.com/IgnacioBarEsp/project-engineering-os/issues/287),
 
 - `blueprint/**`, `src/**`, `scripts/**`
 - `test/**`, `docs/**`, `CHANGELOG.md`
+- `apps/companion/qa/context.mjs`: contaba los archivos sembrados
 
 ## What Changes
 
