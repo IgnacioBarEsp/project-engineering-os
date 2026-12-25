@@ -1799,6 +1799,8 @@ test("npm install no es deriva para upgrade, que en package.json y el lock solo 
     await writeFile(lockPath, `${JSON.stringify({ packages: { ...packages, "node_modules/propia": { version: "1.0.0" } }, ...lock }, null, 4)}\n`);
   };
   await npmInstall();
+  // Y lo que alguien dejó escrito en una sola línea.
+  await writeFile(manifestPath, (await readFile(manifestPath, "utf8")).replace("{", '{\n    "files": ["dist"],'));
   const check = await runInstalled(target, "upgrade", ["--check"]);
   assertSuccessfulConstructor(check, "upgrade --check tras npm install");
   assert.equal(parseJson(check, "upgrade --check tras npm install").status, "IN_SYNC");

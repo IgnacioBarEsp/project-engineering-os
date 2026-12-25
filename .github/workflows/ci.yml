@@ -65,6 +65,8 @@ jobs:
         run: npm install --global --ignore-scripts npm@11.19.1
       - name: Accept the packed release
         run: npm run acceptance
+        env:
+          TEMP: ${{ runner.temp }} # On Windows, the default folder is on a drive that installs much slower.
 
   dependency-audit:
     name: CI / dependency audit
