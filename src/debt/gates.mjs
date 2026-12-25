@@ -64,7 +64,7 @@ export function preProposeGate({ root, labels = [], now = new Date() }) {
   return check('debt-pre-propose', 'PASS', `El plan '${planId}' no tiene triggers de deuda activos.`);
 }
 
-// Gate pre-archive: exige assessment del flujo (aunque sea clean) y bloquea Blockers/Majors del
+// Gate pre-archive: sin hallazgos no hace falta assessment. Bloquea Blockers/Majors del
 // flujo que sigan abiertos en el registro, deuda transversal critica global y deuda confirmada
 // nueva que quede abierta sobre un plan pausado, venga de un feature o del propio saneamiento.
 export function preArchiveGate({ root, change, now = new Date() }) {
@@ -82,17 +82,26 @@ export function preArchiveGate({ root, change, now = new Date() }) {
 
   let assessment;
   try {
-    assessment = loadAssessment(root, change);
+    assessment = loadAssessment(root, change, { optional: true });
   } catch (error) {
     return [check('debt-gate', 'FAIL', error.message, error instanceof DebtError ? error.recovery : null)];
   }
-  const errors = validateAssessment(assessment, config);
-  if (errors.length) {
-    return [check('debt-gate', 'FAIL', `El assessment de '${change}' no cumple el esquema:\n${formatErrors(errors)}`, 'Corrige el assessment y vuelve a capturarlo.')];
+  if (assessment === null) {
+    const orphans = registry.items.filter((item) => item.status === 'open' && ['blocker', 'major'].includes(item.severity)
+      && item.occurrences.some(({ flow }) => flow === change));
+    if (orphans.length) {
+      return [check('debt-gate', 'FAIL', `Falta el assessment de '${change}', que registro: ${orphans.map(({ title }) => title).join('; ')}`, 'Restaura el assessment desde el control de versiones.')];
+    }
+    checks.push(check('debt-assessment', 'PASS', `'${change}' no registro ningun hallazgo.`));
+  } else {
+    const errors = validateAssessment(assessment, config);
+    if (errors.length) {
+      return [check('debt-gate', 'FAIL', `El assessment de '${change}' no cumple el esquema:\n${formatErrors(errors)}`, 'Corrige el assessment y vuelve a capturarlo.')];
+    }
+    checks.push(check('debt-assessment', 'PASS', `Assessment de '${change}' presente y valido (resultado: ${assessment.result}).`));
   }
-  checks.push(check('debt-assessment', 'PASS', `Assessment de '${change}' presente y valido (resultado: ${assessment.result}).`));
 
-  const confirmed = (assessment.candidates ?? []).filter(
+  const confirmed = (assessment?.candidates ?? []).filter(
     (candidate) => candidate.resolvedPreviously !== true && DEBT_CATEGORIES.includes(candidate.category),
   );
   // El assessment es evidencia historica inmutable: si un Blocker/Major capturado ya fue resuelto o
@@ -104,7 +113,7 @@ export function preArchiveGate({ root, change, now = new Date() }) {
       : findMatchingItem(registry, candidate);
     return !item || item.status === 'open';
   };
-  const blocking = (assessment.candidates ?? []).filter((candidate) => {
+  const blocking = (assessment?.candidates ?? []).filter((candidate) => {
     if (candidate.resolvedPreviously === true) return false;
     if (DEBT_CATEGORIES.includes(candidate.category)) {
       return (candidate.severity === 'blocker' || candidate.severity === 'major') && stillOpen(candidate);
@@ -140,7 +149,7 @@ export function preArchiveGate({ root, change, now = new Date() }) {
   // plan duenio, no borra la evidencia ni impide cerrar el flujo que la hizo visible. La prohibicion
   // NO GENERAR MAS DEUDA TECNICA aplica estrictamente a remediation: ese flujo debe resolver, refutar o
   // excepcionar cualquier hallazgo nuevo antes de archivar.
-  const pausedWithNewDebt = assessment.kind === 'remediation'
+  const pausedWithNewDebt = assessment?.kind === 'remediation'
     ? confirmed.filter((candidate) => evaluation.plans[candidate.planOwner]?.paused && stillOpen(candidate))
     : [];
   if (pausedWithNewDebt.length) {

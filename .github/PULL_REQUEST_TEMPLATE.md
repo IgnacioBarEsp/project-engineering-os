@@ -6,7 +6,7 @@
 
 ## Trazabilidad y autorización
 
-<!-- Issue enriquecido, DoR, change OpenSpec y spec aprobada. Registra quién autorizó y el alcance de
+<!-- Issue, change OpenSpec y spec aprobada. Registra quién autorizó y el alcance de
 una delegación explícita si existe. Distingue revisión independiente de revisión del propio agente. -->
 
 ## Cambio observable
@@ -27,7 +27,7 @@ una delegación explícita si existe. Distingue revisión independiente de revis
 
 ## Deuda
 
-<!-- Assessment clean o candidatos clasificados; no dejar avisos narrativos. -->
+<!-- Hallazgos registrados con debt capture. Si no hubo, no declares nada. -->
 
 ## Rollback
 

@@ -97,12 +97,19 @@ Fuentes de lectura de `AGENTS.md`, consultadas el 2026-12-24:
 alguno tiene cambios, se detiene sin escribir nada y lo nombra. Pasa tu texto a `.project-os/instructions.md`,
 borra ese archivo y repite. Vale también para `AGENTS.md` y `CLAUDE.md`.
 
-`README.md`, `openspec/config.yaml` y las demás semillas que ya son tuyas no se tocan. Si todavía dicen que
-el proyecto está en arranque, corrígelas a mano.
+`README.md` y las demás semillas que ya son tuyas no se tocan, salvo las dos que se nombran abajo. Si todavía
+dicen que el proyecto está en arranque, corrígelas a mano.
 
 `.project-os/instructions.md` no se modifica. `AGENTS.md` toma de ahí solo lo que agregaste o cambiaste
 respecto de la guía de 1.0.0, y para reconocerla necesita que quede al menos la mitad: con menos, pasa el
 archivo entero. Puedes borrar de ese archivo el texto original cuando quieras.
+
+También retira los esquemas, los ejemplos y la guía de readiness. `.project-os/readiness-policy.json` se queda,
+pero ya no se lee. Si lo borras, ejecuta después `project-os sync --target .`; sin eso, `sync --check` falla.
+
+`openspec/config.yaml` y `.project-os/openspec-ownership.json` pedían `TLDR.md`, `brownfield-baseline.md` y
+`readiness.json`, que ya no hacen falta. Si no los editaste, `upgrade` los renueva junto con los comandos de
+OpenSpec de tus agentes. Si los editaste, no los toca: al final dice qué líneas quitar. `rollback` lo devuelve todo.
 
 La skill se instala **dos veces, no cinco**: `.claude/skills/project-os/SKILL.md` para Claude Code y
 `.agents/skills/project-os/SKILL.md` para Codex, Cursor, Copilot y OpenCode, que documentan esa ubicación

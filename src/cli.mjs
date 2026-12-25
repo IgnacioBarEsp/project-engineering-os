@@ -43,7 +43,7 @@ Uso:
   project-os freshness [--target <ruta>] [--json]
   project-os opsx-adapt [--target <ruta>] [--json]
   project-os opsx-check [--target <ruta>] [--json]
-  project-os readiness-check --phase propose --issue <n> [--target <ruta>] [--json]
+  project-os readiness-check --phase propose (--issue <n>|--change <slug>) [--target <ruta>] [--json]
   project-os readiness-check --phase archive --change <slug> [--run-local] [--target <ruta>] [--json]
   project-os gate [--staged|--base <ref>] [--cierre] [--cambio <id>] [--run] [--target <ruta>] [--json]
   project-os rollback --target <ruta> --transaction <id> [--json]
@@ -386,6 +386,7 @@ function humanPlan(result) {
   if (result.transaction?.transactionId) {
     lines.push(`Transacción: ${result.transaction.transactionId}`);
   }
+  lines.push(...(result.notices ?? []).map((notice) => `Falta un paso: ${notice}`));
   return `${lines.join('\n')}\n`;
 }
 
@@ -397,6 +398,7 @@ function humanRollback(result) {
     ...result.pendingProfiles.map((id) => (
       `Falta decidir el perfil ${id}: el rollback no cambia los perfiles declarados. Ejecuta project-os profile enable ${id} para aplicarlo o project-os profile disable ${id} para quitarlo.`
     )),
+    ...result.notices.map((notice) => `Falta un paso: ${notice}`),
     '',
   ].join('\n');
 }

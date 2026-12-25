@@ -62,7 +62,7 @@ project-os doctor --target . --json
 project-os profile enable ui --target .
 project-os freshness --target . --json
 project-os onboarding-plan --target . --json
-project-os readiness-check --phase propose --issue 123 --target .
+project-os readiness-check --phase propose --change mi-change --target .
 project-os readiness-check --phase archive --change mi-change --target .
 project-os gate --target .
 project-os debt check --root .
@@ -73,6 +73,19 @@ project-os rollback --target . --transaction <id>
 Sustituye issue, change e identificador de transacción por los de tu proyecto. Los checks no reparan,
 instalan ni autentican. Rollback sí modifica archivos propios tras comparar hashes.
 [Recuperación](RECOVERY.md) conserva el detalle de reanudación, reversión y conflictos.
+
+`readiness-check` tiene dos momentos. Antes de proponer exige pedido, alcance, criterios y qué no, en
+`proposal.md` o en un issue (`--issue 123`). Al cerrar corre la [compuerta](#compuerta-de-cambios) con
+`--cambio <id> --run` y además revisa OpenSpec, las tareas, la deuda grave, que no haya claves escritas y, si
+según el nombre de la ruta el cambio toca datos, acceso o dinero, que `design.md` esté escrito. Otro cambio
+abierto en la misma rama no estorba mientras no traiga código. Hazlo antes de archivar.
+
+El informe dice contra qué comparó, y eso no se elige: en una rama, desde donde salió de la principal; en la
+principal, desde antes del commit que trajo la propuesta. Ahí solo cuenta lo que ya tiene commit.
+
+Un pedido que desaparece impide cerrar: devuelve la línea y, si ya no lo quieres, márcala `(descartado: motivo)`.
+Si cambió o se descartó un pedido, se quitó una prueba o cambió un comando de comprobación, no cierra hasta el
+commit; después cierra con un aviso que muestra qué había y qué hay.
 
 ### Proyectos web
 

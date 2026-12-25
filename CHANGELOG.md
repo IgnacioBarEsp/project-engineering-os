@@ -27,9 +27,20 @@
   una prueba (#241). Todavía no se ejecuta solo; consulta
   [qué revisa y qué no puede ver](docs/CLI_GUIDE.md#compuerta-de-cambios). Los proyectos nuevos reciben
   `.project-os/gate.json` y las reglas que piden `## Pedido` y `## Alcance`. En uno existente `upgrade` agrega
-  `gate.json`, pero no edita tu `openspec/config.yaml`: copia allí, desde
+  `gate.json`. Si editaste tu `openspec/config.yaml`, no lo cambia: copia allí, desde
   [la semilla](blueprint/core/openspec/config.yaml), las dos reglas de `proposal` que nombran `## Pedido` y
   `## Alcance` y las dos de `specs` que nombran `(P1)` y `**PRUEBA**`.
+- **BREAKING:** `readiness-check` deja de aceptar lo que alguien declara como evidencia (#231). Antes de proponer
+  pide cuatro datos (pedido, alcance, criterios y qué no), en un issue o en `proposal.md` con `--change`, sin
+  GitHub. Al cerrar corre `project-os gate --cambio <id> --run` y revisa OpenSpec, tareas y deuda
+  grave. Ya no pide `TLDR.md`, `brownfield-baseline.md`, `readiness.json` ni un assessment vacío, y `design.md`
+  solo si, según el nombre de la ruta, el cambio toca datos, acceso o dinero. En la rama principal compara desde
+  antes del cambio, y siempre dice contra qué. Falla si algún texto del cambio o del issue contiene una clave. En
+  `--json`, `WARN` reemplaza a `EXCEPTION`.
+- Un cambio abierto con el formato anterior se cierra al añadir `## Pedido` y `## Alcance` a `proposal.md`, y a
+  cada escenario su pedido y una línea `PRUEBA`. Los issues con los 16 campos siguen sirviendo. `upgrade`
+  renueva `openspec/config.yaml` y `.project-os/openspec-ownership.json` si no los editaste. Consulta
+  [qué queda de tu proyecto 1.0.0](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100).
 - `bootstrap --adopt` agrega PEOS a una web existente en un paso: suma a `package.json` lo que falta, conserva
   tu lock y el texto de tu `AGENTS.md`, y muestra cómo deshacerlo. Un proyecto con su propio `package.json`
   ya no recibe un `package-lock.json` ajeno por ninguna vía. Con pnpm, yarn o bun instala las herramientas en

@@ -1,7 +1,7 @@
 # Operación de controles upstream
 
 El upstream adopta configuración propia en `.project-os/`; no se ejecuta bootstrap sobre este árbol.
-`readiness-policy.json`, `profiles.json` y `github/product-os.json` se sembraron desde el blueprint el
+`profiles.json` y `github/product-os.json` se sembraron desde el blueprint el
 2026-09-04 y desde entonces pertenecen a este repositorio. No se sincronizan automáticamente con la semilla.
 
 ```sh
@@ -11,8 +11,8 @@ npm run check:debt
 node bin/project-os.mjs readiness-check --phase archive --change nombre-del-change --target .
 ```
 
-La fase archive exige un assessment capturado cuando la deuda está configurada. `--run-local` incluye
-gates que requieren un consumidor bootstrapeado; ejecútalos en el fixture, no sobre el upstream. Para OPSX:
+La fase archive corre `npm test` y va antes de archivar y de fusionar. `--run-local` añade controles que requieren un
+consumidor bootstrapeado; ejecútalos en el fixture, no sobre el upstream. Para OPSX:
 
 ```sh
 node bin/project-os.mjs opsx-check --target ruta-al-consumidor
@@ -110,12 +110,5 @@ La semilla del catálogo se informa como `blueprint-seed` en el upstream porque 
 `.project-os/tool-catalog.json`; en un consumer se informa `target`. La frescura de herramientas y la de
 recibos conservan sus estados separados. El catálogo futuro de decisiones con `reviewBy` y el workflow que
 abre issues corresponden a #158, no a este baseline.
-
-La metadata permite la palabra española «todo» y la prosa indicativa como «conserva» o «sustituye la firma».
-El detector solo trata como instrucción las formas observadas que nombran una ranura (`Replace with`,
-`Complete the review`, `reemplaza con`, `sustituye aquí`, etc.). El marcador pendiente `TODO` en mayúsculas y
-las formas explícitas `[todo ...]` siguen fallando; la salida nombra campo y patrón sin repetir el contenido
-sensible. Un identificador `change` válido puede contener un término reservado si tiene varios segmentos
-kebab-case; el mismo término en otro campo, o como nombre aislado, sigue fallando.
 
 Vuelve a [documentación](README.md) o a la [decisión de autoaplicación](SELF_APPLICATION.md).

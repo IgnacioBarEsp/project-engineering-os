@@ -15,10 +15,11 @@ Abre solo si hace falta: [flujo completo](docs/engineering/SDD_WORKFLOW.md), [qu
 
 1. **Pedido.** Anota cada cosa que pidió la persona, con sus palabras y un id: `P1`, `P2`. Si se te ocurre algo más, proponlo; no lo construyas.
 2. **Cambio.** Un ajuste de hasta 80 líneas que no toque datos, acceso ni dinero se hace directamente. Para todo lo demás, abre un cambio antes de programar.
-   - Si el proyecto usa issues de GitHub, primero `npm run sdd:ready:propose -- --issue <n>`. Sin remoto no puede pasar: dilo y no lo des por aprobado.
+   - Si el pedido está en un issue de GitHub, primero `npm run sdd:ready:propose -- --issue <n>`.
    - Ábrelo con `node .project-constructor/openspec.mjs new change <id>`; no uses una OpenSpec global.
-   - En `proposal.md`, `## Pedido` con una línea por pedido (`- P1: «…»`) y `## Alcance` con las rutas que vas a tocar, entre comillas invertidas.
+   - En `proposal.md`, `## Pedido` con una línea por pedido (`- P1: «…»`), `## Alcance` con las rutas que vas a tocar, entre comillas invertidas, `## Criterios` y `## Qué no`. Si no hay issue, compruébalo con `npm run sdd:ready:propose -- --change <id>`.
    - En `specs/`, al menos un escenario por pedido, con su id en el título. Cada requisito lleva `SHALL` y cada escenario `**WHEN**` y `**THEN**`, también en español.
+   - Si toca datos, acceso o dinero, `design.md` con qué puede salir mal y cómo se deshace.
    - Enseña pedido y alcance, y espera un «sí». Basta uno por cambio.
 3. **Prueba.** Escribe primero la prueba de cada escenario y comprueba que falla. Cítala en el escenario: ``- **PRUEBA** `archivo` :: título``. Si solo se puede mirar: `- **PRUEBA** manual: qué mirar`.
 4. **Revisión limpia.** Con todo en verde, pide a un agente con contexto nuevo que intente refutar el resultado. Dale solo el pedido, la spec y el diff. Corrige lo grave; máximo dos rondas.
@@ -27,9 +28,9 @@ Si necesitas tocar una ruta fuera del alcance, añádela a `## Alcance` y dilo.
 
 ## Verifica
 
-- Antes de cada commit: `npx --no -- project-os gate --staged`. Al cerrar un cambio: `npx --no -- project-os gate --base <rama> --cierre`. Si falla, corrige la causa.
+- Antes de cada commit: `npx --no -- project-os gate --staged`. Si falla, corrige la causa.
 - Antes de decir «listo»: ejecuta las pruebas, el lint, los tipos y el build que tenga el proyecto, y muestra comandos y resultado.
-- Antes de archivar un cambio: `npm run openspec:validate` y `npm run sdd:ready:archive -- --change <id> --run-local`. Qué exige: [flujo completo](docs/engineering/SDD_WORKFLOW.md).
+- Antes de archivar un cambio, y de fusionarlo: `npm run sdd:ready:archive -- --change <id>`. Qué exige: [flujo completo](docs/engineering/SDD_WORKFLOW.md).
 - Si tocaste `.project-os/` u `openspec/`: `npm run project-os:check`.
 - {{PROJECT_OS_PROFILES}}
 - Al terminar, responde pedido por pedido: hecho, no hecho o sin probar. Un control omitido no cuenta como aprobado.

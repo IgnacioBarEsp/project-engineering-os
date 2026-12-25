@@ -6,11 +6,11 @@ cambios al runtime mediante pull request.
 ## Flujo
 
 1. Busca un issue equivalente.
-2. Para cambios no triviales, acuerda alcance, criterios observables, riesgos y rollback.
+2. Para cambios no triviales, acuerda en el issue pedido, alcance, criterios y qué no.
 3. Crea una rama desde `main`.
 4. Ejecuta `npm ci` y `npm run check`.
 5. Si cambia comportamiento, actualiza specs OpenSpec y añade casos negativos.
-6. Abre un PR con evidencia, licencias afectadas y assessment de deuda.
+6. Abre un PR con evidencia, licencias afectadas y los hallazgos que quedaron como deuda.
 
 No edites artefactos OPSX como si pertenecieran al renderer general. No añadas secretos, telemetría,
 servicios pagados obligatorios ni defaults de producto. Dependencias nuevas requieren licencia, costo,
@@ -33,7 +33,7 @@ revisión, integración o publicación para un alcance concreto; el PR debe regi
 origen real de la evidencia. La revisión de un agente sobre su propio trabajo no es revisión humana ni
 independiente. Un contribuidor no puede atribuirse esa delegación ni fabricar aprobaciones.
 
-La delegación conserva DoR, OpenSpec local fijado, spec aprobada, evidencia automática/manual proporcional,
-assessment de deuda y archivo oficial. Tampoco omite `CI / required`, integración protegida, protección de
+La delegación conserva los cuatro datos de entrada, OpenSpec local fijado, spec aprobada, el cierre comprobado
+por `readiness-check --phase archive`, el registro de la deuda real y el archivo oficial. Tampoco omite `CI / required`, integración protegida, protección de
 tags, comparación del artifact canónico ni la identidad OIDC de publicación. No se eliminan protecciones
 para resolver una revisión o un fallo de CI.

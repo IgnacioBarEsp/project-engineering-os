@@ -743,7 +743,7 @@ test("schemas JSON 2020-12 compilan en strict y validan artefactos reales", asyn
   const schemaFiles = (await readdir(installedSchemaRoot))
     .filter((file) => file.endsWith(".schema.json"))
     .sort();
-  assert.equal(schemaFiles.length, 10);
+  assert.equal(schemaFiles.length, 7);
 
   const ajv = new Ajv2020({ allErrors: true, strict: true });
   for (const schemaFile of schemaFiles) {
@@ -762,16 +762,7 @@ test("schemas JSON 2020-12 compilan en strict y validan artefactos reales", asyn
   const cases = [
     ["config.schema.json", ".project-constructor/config.json"],
     ["harness-capabilities.schema.json", ".project-os/harness-capabilities.json"],
-    [
-      "pre-propose-readiness.schema.json",
-      "docs/engineering/templates/pre-propose-readiness.example.json",
-    ],
     ["profiles.schema.json", ".project-os/profiles.json"],
-    ["readiness-policy.schema.json", ".project-os/readiness-policy.json"],
-    [
-      "readiness.schema.json",
-      "docs/engineering/templates/readiness.example.json",
-    ],
   ];
   for (const [schemaName, relative] of cases) {
     await assertConformsToSchema(
@@ -1793,6 +1784,83 @@ test("upgrade es determinista, preserva deuda y admite rollback explícito", { t
   );
   assert.equal((await readJson(path.join(target, stateRelative))).packageVersion, previousVersion);
   assert.deepEqual(await targetHashes(target, debtTargets), debtBefore);
+});
+
+// Los dos archivos tal como los dejó la 1.0.0 publicada, con los comandos de OpenSpec ya adaptados.
+async function prepareFormerSeeds(name) {
+  const { generatedTargets, target } = await prepareOpsxFixture(name);
+  const state = await readJson(path.join(target, stateRelative));
+  const seeds = { "openspec/config.yaml": "config.yaml", ".project-os/openspec-ownership.json": "openspec-ownership.json" };
+  for (const [relative, fixture] of Object.entries(seeds)) {
+    const content = (await readFile(path.join(packageRoot, "test/fixtures/seeds-1.0.0", fixture), "utf8")).replaceAll("\r\n", "\n");
+    await writeRelative(target, relative, content);
+    state.files[relative].hash = state.files[relative].sourceHash = hash(Buffer.from(content));
+  }
+  await writeRelative(target, stateRelative, JSON.stringify(state));
+  assertSuccessfulConstructor(await runInstalled(target, "opsx-adapt"), "opsx-adapt de 1.0.0");
+  const asksFor = async () => {
+    const texts = await Promise.all([...Object.keys(seeds), ...generatedTargets].map(async (relative) => (
+      [relative, await readFile(path.join(target, relative), "utf8")]
+    )));
+    return texts.filter(([, text]) => /TLDR|brownfield|readiness\.json/.test(text)).map(([relative]) => relative);
+  };
+  return { asksFor, target };
+}
+
+test("upgrade renueva las semillas intactas de 1.0.0 que piden lo retirado y rollback las devuelve", { timeout: 120_000 }, async () => {
+  const { asksFor, target } = await prepareFormerSeeds("upgrade-former-seeds");
+  const config = path.join(target, "openspec/config.yaml");
+  const former = await readFile(config, "utf8");
+  // Un clon de Windows cambia los fines de línea sin que nadie lo haya editado.
+  await writeFile(config, former.replaceAll("\n", "\r\n"));
+  const before = await asksFor();
+  assert.ok(before.includes("openspec/config.yaml") && before.includes(".claude/commands/opsx/propose.md"));
+
+  const applied = parseJson(await runInstalled(target, "upgrade", ["--apply"]), "upgrade con semillas de 1.0.0");
+  assert.deepEqual(applied.notices, []);
+  assert.deepEqual(await asksFor(), []);
+  assert.ok(applied.plan.operations.some(({ operation, target: file }) => operation === "update" && file === ".claude/commands/opsx/propose.md"));
+  assert.equal((await readJson(path.join(target, stateRelative))).files["openspec/config.yaml"].owner, "project");
+  assertSuccessfulConstructor(await runInstalled(target, "opsx-check"), "opsx-check tras upgrade");
+  assertSuccessfulConstructor(await runInstalled(target, "sync", ["--check"]), "sync --check tras upgrade");
+  assertSuccessfulConstructor(await runInstalled(target, "upgrade", ["--check"]), "upgrade --check convergente");
+
+  const rolledBack = await runInstalled(target, "rollback", ["--transaction", applied.transaction.transactionId]);
+  assertSuccessfulConstructor(rolledBack, "rollback de las semillas");
+  assert.deepEqual(await asksFor(), before);
+  assertSuccessfulConstructor(await runInstalled(target, "opsx-check"), "opsx-check tras rollback");
+});
+
+test("upgrade reanudado también pone al día los comandos de OpenSpec", { timeout: 120_000 }, async () => {
+  const { asksFor, target } = await prepareFormerSeeds("upgrade-former-seeds-resume");
+  const planned = parseJson(await runInstalled(target, "upgrade", ["--check"]), "upgrade --check con semillas de 1.0.0").plan.operations
+    .filter(({ operation }) => !/^(?:noop|preserve)/.test(operation));
+  const contract = ".project-os/openspec-ownership.json";
+  const interrupted = await runInstalled(target, "upgrade", ["--apply", "--inject-failure-after", String(planned.length)]);
+  assert.equal(parseJson(interrupted, "upgrade interrumpido").code, "INJECTED_FAILURE");
+  assert.ok(!(await asksFor()).includes(contract), "el corte llega después de cambiar el contrato");
+  assert.ok((await asksFor()).includes(".claude/commands/opsx/propose.md"));
+
+  const resumed = await runInstalled(target, "upgrade", ["--apply"]);
+  assertSuccessfulConstructor(resumed, "upgrade reanudado con semillas de 1.0.0");
+  assert.equal(parseJson(resumed, "upgrade reanudado con semillas de 1.0.0").transaction.resumed, true);
+  assert.deepEqual(await asksFor(), []);
+  assertSuccessfulConstructor(await runInstalled(target, "opsx-check"), "opsx-check tras reanudar");
+});
+
+test("upgrade no toca una semilla editada y dice al final qué quitarle", { timeout: 120_000 }, async () => {
+  const { target } = await prepareFormerSeeds("upgrade-edited-seeds");
+  await append(target, "openspec/config.yaml", "# mío\n");
+  await rm(path.join(target, "node_modules/@fission-ai"), { recursive: true });
+  const edited = await readFile(path.join(target, "openspec/config.yaml"), "utf8");
+  const text = (await run(process.execPath, [sourceCli, "upgrade", "--target", target, "--apply"], { cwd: target })).stdout.trim().split("\n").slice(-2);
+  assert.equal(await readFile(path.join(target, "openspec/config.yaml"), "utf8"), edited);
+  assert.match(text[0], /^Falta un paso: openspec\/config\.yaml .*línea 20 \(TLDR\.md, brownfield-baseline\.md, readiness metadata\); línea 21 \(Do not propose before [^)]*--issue <number>`\)\./);
+  assert.match(text[1], /^Falta un paso: .*«npx project-os opsx-adapt --target \.»\.$/);
+
+  // Al quitar esas reglas deja de avisar, aunque el resto siga siendo distinto.
+  await writeRelative(target, "openspec/config.yaml", edited.split("\n").filter((line) => !/TLDR|Do not propose before/.test(line)).join("\n"));
+  assert.deepEqual(parseJson(await runInstalled(target, "upgrade", ["--check"]), "upgrade --check").notices, []);
 });
 
 test("upgrade reanuda un fallo parcial sin tocar deuda", { timeout: 120_000 }, async () => {
