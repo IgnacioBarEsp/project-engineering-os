@@ -7,7 +7,7 @@ import { EXIT_CODES } from './constants.mjs';
 import { preArchiveGate } from './debt/gates.mjs';
 import { isConfigured as debtConfigured } from './debt/store.mjs';
 import { changedFiles, findBase, openRepository, readBlobs, readFiles, splitNul } from './gate-git.mjs';
-import { matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, runGate, sensitiveZone } from './gate.mjs';
+import { clearUp, matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
 import { redact } from './report.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
@@ -206,8 +206,8 @@ async function proposeReport({ change, issue, root, runner }) {
   }
 
   // Todavía no hay código: reescribir la línea no cuesta. Después, la compuerta solo avisa.
-  for (const { line, paths } of change ? doubtful : []) {
-    results.push(fail('entry.alcance-dudoso', `No sé si permites o prohíbes ${paths.join(', ')}. La línea: ${line}`, 'Escribe «- No tocar: ruta» o deja solo la ruta. Los motivos van en otra sección.'));
+  for (const item of change ? doubtful : []) {
+    results.push(fail('entry.alcance-dudoso', `No sé si permites o prohíbes ${item.paths.join(', ')}.`, clearUp(item)));
   }
 
   // Lo que va entre comillas invertidas es código, no una plantilla; una clave lo es en cualquier parte.

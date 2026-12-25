@@ -105,15 +105,16 @@ export function namesNoFolder(scope) {
 const visibleMarkdown = (text) => text.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n')
   .replace(/<!--[\s\S]*?(?:-->|$(?![\s\S]))/g, '').replace(/^(```|~~~)[\s\S]*?(?:^\1.*$|$(?![\s\S]))/gm, '');
 
-// Un título más hondo es parte de la sección; uno de la misma altura la cierra.
+// Un título más hondo es parte de la sección; uno de la misma altura la cierra, salvo un «## No tocar» junto a «## Alcance».
 function section(markdown, title) {
   let depth = 0;
+  const height = title === 'alcance' && markdown.match(/^(#+)[ \t]+\**alcances?(?!\p{L})/imu)?.[1].length;
   return markdown.split('\n').filter((line) => {
     const [, marks, name] = line.match(/^(#+)\s+\**(\p{L}*)/u) ?? [];
     const known = /^(?:pedido|alcance)s?$/i.test(name);
-    if (!known && !(marks?.length <= depth)) return depth > 0;
-    depth = known && name.toLowerCase().startsWith(title) ? marks.length : 0;
-    return false;
+    if (known ? name.toLowerCase().startsWith(title) : marks && marks.length === height && ORDER.test(line)) depth = Math.min(depth || marks.length, marks.length);
+    else if (known || marks?.length <= depth) depth = 0;
+    return depth > 0 && !(known && title === 'pedido');
   });
 }
 
@@ -139,31 +140,42 @@ function parseRequests(lines) {
 
 // En «## Alcance» van rutas. Prohíbe solo una línea que empieza por la orden, o un título que es la orden. Lo que niega o
 // exceptúa de otra forma queda en duda y se avisa: adivinarlo dejaría pasar en silencio lo que la persona prohibió.
-const ORDER = /^(?:[^\p{L}\p{N}~]|\d+[.)]\s|\[x\])*(?:no\s+(?:tocar|se\s+tocan?)|(?:rutas\s+)?prohibid[oa]s?|fuera(?:\s+del?\s+alcance)?|do\s+not\s+touch|don['’]t\s+touch|forbidden|out\s+of\s+scope)[^\p{L}\p{N}]*$/iu;
+const ORDER = /^(?:[^\p{L}\p{N}~]|\d+[.)]\s|\[x\])*(?:alcances?[^\p{L}\p{N}]+)?(?:no\s+(?:tocar|se\s+tocan?)|(?:rutas\s+)?prohibid[oa]s?|fuera(?:\s+del?\s+alcance)?|do\s+not\s+touch|don['’]t\s+touch|forbidden(?:\s+paths)?|out\s+of\s+scope)[^\p{L}\p{N}]*$/iu;
 // Sin tildes: así valen «evítalo» y «jamas».
-const WORDS = 'no|ni|sin|nunca|jamas|tampoco|nadie|nada(?! mas)|menos|fuera|aparte|salvo|salvando|quitando|igual|ojo|cuidado|lectura|solo leer|como estan?|not|never|nothing|none|cannot|dont|without|unless|but|out|off|avoid|leave|keep|skip|as is|read[- ]?only';
-const STEMS = 'excep|prohib|exclu(?!siv)|evit|intoca|intact|respet|conserv|proteg|congel|bloque|manten|mantien|ignor|omit|salta|dej|ningun|forbid|untouched|frozen|protect';
+const WORDS = 'no|ni|sin|nunca|jamas|tampoco|nadie|nada(?! mas)|(?<!al )menos|a?fuera|aparte|salvo|salvando|quitando|siguen?[ \0]+iguale?s?|quedan?[ \0]+iguale?s?|todo[ \0]+igual|tal cual|ojo(?= con)|ojo(?=[:,])|cuidado(?= con)|cuidado(?=[:,])|solo lectura|solo de lectura|lectura(?=:)|solo leer|como estan?|not|never|nothing|none|cannot|dont|without|unless|but|out|off|avoid|leave|keep|skip|as is|read[- ]?only|stay away|non[- ]goals?|apart from';
+const STEMS = 'excep|prohib|exclu(?!siv)|evit|intoca|intact|respet|conserv|preserv|proteg|congel|bloquead|bloquear|vetad|restring|inalterad|manten|mantien|ignor|omit|salta|dej|ningun|forbid|disallow|untouched|unchanged|blocked|locked|restricted|frozen|protect';
+const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '');
 const DOUBT = new RegExp(`(?<![\\p{L}\\p{N}])(?:(?:${WORDS})(?![\\p{L}\\p{N}])|${STEMS})|n['’]t|~~|!\0|[🚫⛔❌✗✘✖🔒🛑🙅⚠]`, 'iu');
 const JOINED = /^[ \t,*_`'"“”‘’«»)\]/+&-]*(?:(?:y|e|ni|o|u|and|or|nor)[\s*_`'"“‘«[]+)?$/iu; // Entre dos rutas de la misma lista.
 const SPEAKS = /^(?:[^\p{L}\p{N}.,;(—–]*(?!(?:y|e|ni|o|u|and|or|nor)\s)[\p{L}\p{N}]|\P{L}*(?:sí|yes)(?!\p{L}))/iu; // Habla de la última: «`src/a` sí».
 
-// Una ruta va entre comillas invertidas o se reconoce por su barra o su extensión. `gaps` es lo que hay entre ellas.
+// Una ruta va entre comillas invertidas o se reconoce por su barra o su extensión. `gaps` es lo que hay entre ellas, con lo
+// que niega pegado a sus bordes: «!src/a», «src/a(no tocar)», «Excluido/intocable: `src/a`».
 function splitPaths(text) {
   const clean = (word) => word.replace(/(?<!\.)\.+$/, '').replace(/^\*\*(?=\w)|(?<=[^\\/*])\*\*$/g, '').replace(/\*{3,}/g, '**')
     .replace(/^\(([^()]*)\)?$|^([^()]*)\)$/, '$1$2');
+  const isPath = (word) => /[\\/]\S|\S[\\/]|\.[a-z]\w*$/i.test(word);
   const paths = [];
-  const gaps = text.replace(/`([^`]+)`|[^\s`,;:«»"'“”‘’¡!…]+/g, (token, quoted) => {
-    const path = quoted ?? clean(token);
-    if (quoted === undefined && !/[\\/]\S|\S[\\/]|\.[a-z]\w*$/i.test(path)) return token;
+  const gaps = text.replace(/`([^`]+)`|[^\s`,;:«»"'“”‘’¡!…]+/g, (token, quoted, offset) => {
+    const [, lead, core, tail] = (quoted ?? token).match(/^((?:[^\\/]*\s)?[^\p{L}\p{N}./\\*]*)(.*?)((?:(?<=[^\\/])[(—–][^\\/.(—–]*|~~)?)$/su);
+    const glued = isPath(core) && DOUBT.test(plain(`${lead}\0${tail}`));
+    const path = glued ? core.trim() : quoted ?? clean(token);
+    if (quoted === undefined && !isPath(path)) return token;
+    const after = text.slice(offset + token.length, offset + token.length + 80);
+    if (quoted === undefined && /^:[\s*_]*(?:`|\S*[\\/])/.test(after) && DOUBT.test(plain(`${token.split('/')[0]}:`))) return token.replaceAll('/', ': ');
     paths.push(path);
-    return token.endsWith('.') ? '\0.' : '\0';
+    return `${glued ? lead : ''}\0${glued ? tail : ''}${token.endsWith('.') ? '.' : ''}`;
   }).split('\0');
-  return { gaps, paths };
+  return { gaps, limits: paths.length > 0 && ORDER.test(gaps[0]), paths };
 }
 
-// Una viñeta se lee entera con lo que cuelga de ella, y una línea partida con su continuación, que conserva el salto. Un
-// encabezado termina en su línea.
-const scopeBlocks = (lines) => lines.join('\n').replace(/^#.*\n/gm, '$&\n').replace(/^([ \t]*)(?:[-*+•]|\d+[.)])\s.*(?:\s*\n\1[ \t]+\S.*)*/gm, (item) => item.replace(/\s+/g, ' '))
+// Una viñeta se lee entera con lo que cuelga de ella, salvo la hija que empieza por la orden y trae su ruta. Una línea
+// partida va con su continuación, que conserva el salto. Un encabezado termina en su línea.
+const scopeBlocks = (lines) => lines.join('\n').replace(/^#.*\n/gm, '$&\n').replace(/^([ \t]*)(?:[-*+•]|\d+[.)])\s.*(?:\s*\n\1[ \t]+\S.*)*/gm, (item) => {
+  const own = [];
+  const rest = item.replace(/\n([ \t]*)(?:[-*+•]|\d+[.)])\s.*(?:\s*\n\1[ \t]+\S.*)*/g, (child) => (splitPaths(child).limits ? own.push(child) && '' : child));
+  return [rest, ...own].map((text) => text.replace(/\s+/g, ' ')).join('\n');
+})
   .split(/\n(?=[ \t]*(?:$|(?:#{1,6}|[-*+•]|\d+[.)])\s)|[^\n`/]*:[ \t*_]*$)/m).map((text) => text.trim()).filter(Boolean);
 
 function parseScope(lines) {
@@ -171,7 +183,8 @@ function parseScope(lines) {
   let title = { level: 0, state: 'scope' };
   for (const text of scopeBlocks(lines)) {
     const { gaps, paths } = splitPaths(text);
-    const [named, said, titled] = [paths.length > 0, gaps.join('\0').normalize('NFD').replace(/\p{M}/gu, ''), /:[\s*_]*$/.test(text)];
+    const [named, said, titled] = [paths.length > 0, plain(gaps.join('\0')), /:[\s*_]*$/.test(text)];
+    const main = /^#+\s+\**alcances?(?!\p{L})/iu.test(text); // El de la sección empieza de cero.
     const level = text.match(/^#+(?=\s)/)?.[0].length ?? (/^(?:[-*+•]|\d+[.)])\s/.test(text) ? 8 : 7); // Encabezado, viñeta o párrafo.
     // «Este cambio no toca los precios.» es una frase, no un título.
     const own = ORDER.test(gaps[0]) ? 'forbidden' : DOUBT.test(said) && (named || level !== 7 || !text.endsWith('.')) ? 'doubt' : 'scope';
@@ -183,13 +196,13 @@ function parseScope(lines) {
       let count = state === 'forbidden' ? 1 : 0;
       while (count > 0 && count < paths.length && JOINED.test(gaps[count]) && !SPEAKS.test(gaps[count + 1])) count += 1;
       for (const path of state === 'scope' ? paths : []) scope.push(path);
-      for (const path of paths.slice(0, count)) forbidden.push({ line, path });
-      if (state !== 'scope' && count < paths.length) doubtful.push({ line, paths: paths.slice(count) });
+      for (const path of paths.slice(0, count)) forbidden.push({ line, path: path.replace(/(?<=[\\/])\*$/, '**') });
+      if (state !== 'scope' && count < paths.length) doubtful.push({ line, paths: paths.slice(count), title: own === 'scope' && !vague && title.line });
       title.used = true;
-    } else if (own !== 'forbidden') unreadScope.push(text);
+    } else if (own !== 'forbidden' && !(own === 'scope' && (main || (title.state === 'forbidden' && /fuera|out\s+of/i.test(title.line))))) unreadScope.push(text);
     // Un título vale hasta el siguiente. Si no se ve qué lista abre o cierra, lo que sigue queda en duda.
     if (named ? (titled && own !== 'scope') || (level === 8 && text.includes('\n')) : titled || level < 8 || own === 'forbidden') {
-      const closes = title.state === 'scope' || ((titled || level < 7) && title.used && level <= title.level);
+      const closes = main || title.state === 'scope' || ((titled || level < 7) && title.used && level <= title.level);
       const state = own === 'forbidden' && !named && level < 8 ? own : own === 'scope' && closes ? own : 'doubt';
       title = { level: closes ? level : title.level, line, state, used: named };
     }
@@ -280,14 +293,14 @@ const isComplete = ({ requests, scenarios }) => requests.some(({ dropped, words 
   && scenarios.some(({ title }) => /\p{L}/u.test(title.replace(/\(P\d[^)]*\)/g, '')));
 
 // `uncovered` es lo que ningún cambio cubre; `hint` dice por qué un cambio que nombra esas rutas no las cubre.
-function reviewCoverage(uncovered, { declared, hint, moved, policy, since, size, sizes }) {
+function reviewCoverage(uncovered, { declared, hint, moved, policy, since, size, sizes, unclear }) {
   const product = uncovered.filter(({ file }) => isProduct(file));
   const [names, lines] = [product.map(({ file }) => file), size(product)];
   const findings = [
     ...when(lines > policy.lineas, fail(
       'GATE_UNCOVERED',
       `${since} ${lines} líneas que no están anotadas en ningún pedido (máximo ${policy.lineas}): ${list(names)}.`,
-      `dile al agente: «separa lo que yo pedí de lo que no; quita lo segundo y anota lo primero en ${CHANGES}».${hint(names)}${moved ? ' Si solo moviste archivos, haz `git add -A` y repite.' : ''}`,
+      unclear(names, `dile al agente: «separa lo que yo pedí de lo que no; quita lo segundo y anota lo primero en ${CHANGES}».${hint(names)}`) + `${moved ? ' Si solo moviste archivos, haz `git add -A` y repite.' : ''}`,
       names[0],
     )),
     ...when(lines <= policy.lineas && lines > 0 && declared, warn('GATE_OUTSIDE_CHANGE', `Fuera del cambio, dentro del límite: ${list(names)}.`, names[0])),
@@ -304,7 +317,7 @@ function reviewCoverage(uncovered, { declared, hint, moved, policy, since, size,
     const small = same || (zone !== OWN_ZONE && PRESENTATION.test(file) && size([entry]) <= 10);
     findings.push(...when(zone, small
       ? warn('GATE_SENSITIVE', `${file} tiene que ver con ${zone}. ${same ? 'No cambió ninguna línea' : 'Son pocas líneas'} y lo dejo pasar.`, file)
-      : fail('GATE_SENSITIVE', `${file} tiene que ver con ${zone}.`, `pide al agente que anote qué cambia y cómo se comprueba, en un cambio de ${CHANGES} con esa ruta en «## Alcance».${hint([file])}`, file)));
+      : fail('GATE_SENSITIVE', `${file} tiene que ver con ${zone}.`, unclear([file], `pide al agente que anote qué cambia y cómo se comprueba, en un cambio de ${CHANGES} con esa ruta en «## Alcance».${hint([file])}`), file)));
   }
   return findings;
 }
@@ -320,9 +333,12 @@ function reviewBlind(repository, { forbidden, id, proposal }, names) {
   return lost.map((path) => warn('GATE_SCOPE_IGNORED', `${id}: prohíbes ${path}, pero ${ignored.includes(path) ? 'Git lo ignora y no puedo vigilarlo' : 'ningún archivo coincide: revisa la ruta y sus mayúsculas'}.`, proposal));
 }
 
+// Cómo aclarar una duda. Decide la persona: borrar la frase a ciegas abre lo que ella cerró.
+export const clearUp = ({ line, title }) => `${title ? `La duda viene del título «${title}»: quita ese título o usa ### No tocar.`
+  : `La línea: ${line}. Si no se puede tocar, escribe \`- No tocar: ruta\`. Si se puede, quita la frase que niega.`} Si no lo sabes, pregunta a la persona.`;
 const reviewScope = ({ doubtful, id, proposal, scope, unreadScope }) => [
   ...when(scope.length === 0, `${id}: no veo ninguna ruta en «## Alcance», así que no cubre nada.`),
-  ...doubtful.map(({ line, paths }) => `${id}: no sé si permites o prohíbes ${list(paths)}: escribe «- No tocar: ruta» o deja solo la ruta. La línea: ${line}`),
+  ...doubtful.map((item) => `${id}: no sé si permites o prohíbes ${list(item.paths)}. ${clearUp(item)}`),
   ...scope.filter(namesNoFolder).map((item) => `${id}: el alcance «${item}» no nombra una carpeta y no cuenta.`),
   ...unreadScope.map((line) => `${id}: esta línea de «## Alcance» no cuenta, porque no le veo una ruta: ${line}`),
 ].map((text) => warn('GATE_SCOPE_IGNORED', text, proposal));
@@ -400,12 +416,16 @@ function reviewRequests(change, before, after, file) {
 // Tampoco se quita ni se afloja un límite suyo. Decirlo con otras palabras o ampliarlo no lo cambia.
 function reviewLimits(id, past, change, file) {
   const before = new Map(past.flatMap((proposal) => proposal.forbidden.map((item) => [item.path, { ...item, open: inside(proposal.scope, item.path) }])).reverse());
-  return [...before.values()].flatMap(({ line, open, path }) => {
+  // Una duda que se vuelve permiso no deja otro rastro.
+  const closed = change ? [...change.forbidden.map(({ path }) => path), ...change.doubtful.flatMap(({ paths }) => paths)] : [];
+  const opens = (path) => change?.scope.some((item) => contains(item, path) || contains(path, item)) && !closed.some((item) => contains(item, path));
+  const doubts = new Map(past.flatMap(({ doubtful }) => doubtful.map(({ line, paths }) => [line, paths])));
+  return [...[...doubts].map(([line, paths]) => [line, paths.filter(opens)]).filter(([, paths]) => paths.length > 0).map(([line, paths]) => warn('GATE_FORBIDDEN_LOST', `PARA LA PERSONA: «${id}» ahora permite ${list(paths)}. Antes decía: ${line}`, file)), ...[...before.values()].flatMap(({ line, open, path }) => {
     const kept = change?.forbidden.some((item) => contains(item.path, path));
     const added = kept ? inside(change.scope, path).filter((item) => !open.includes(item)) : [];
     const text = `«${id}» ${kept ? `ahora permite ${list(added)}` : `ya no prohíbe ${path}`}. Antes decía: ${line}`;
     return when(!kept || added.length > 0, ask('GATE_FORBIDDEN_LOST', text, `¿lo cambiaste tú? ${CONFIRM}`, file));
-  });
+  })];
 }
 
 function parseManifest(text) {
@@ -674,6 +694,9 @@ async function review({ base: requested = null, changeId = null, closure = false
   const hint = (names) => known.filter((change) => !covering.includes(change) && names.some((file) => covers(change, file))).map((change) => (
     ` «${change.id}» cubre esta ruta, pero ${touched(change) ? 'le falta un pedido o un escenario nuevo con título' : 'este trabajo no lo actualiza: marca en su tasks.md lo que avanzaste o anota ahí el pedido'}.`
   )).join('');
+  // Lo que está en una línea dudosa ya se anotó: se cita la línea en vez de pedir otra vez lo mismo.
+  const doubts = (file) => changes.flatMap(({ doubtful, id }) => doubtful.filter(({ paths }) => covers({ scope: paths }, file)).map((item) => `«${id}» ya nombra lo que cambió, pero no se entiende. ${clearUp(item)}`));
+  const unclear = (names, fix) => [...[...new Set(names.flatMap(doubts))].slice(0, 3), ...when(names.length === 0 || names.some((file) => doubts(file).length === 0), fix)].join(' ');
   const product = files.filter(({ file }) => isProduct(file));
   // Primero lo que no tiene commit. Lo que se devolvió como estaba no se tocó, y las notas del cambio siempre se escriben.
   const [now, whole, seen] = [pending, branch, files].map((entries) => new Set(entries.flatMap(({ file, previous }) => [file, previous ?? file])));
@@ -692,7 +715,7 @@ async function review({ base: requested = null, changeId = null, closure = false
     ...when(invalid, warn('GATE_POLICY_INVALID', `${POLICY} de la rama base no es válido; uso ${policy.lineas} líneas y ninguna ruta propia (${invalid}).`, POLICY)),
     ...when(proposed.invalid, fail('GATE_POLICY_INVALID', `${POLICY} no es válido: ${proposed.invalid}.`, 'corrígelo antes de fusionar.', POLICY)),
     ...reviewCoverage(files.filter(uncovered), {
-      declared: covering.length > 0, hint, moved: files.some((entry) => entry.untracked) && files.some(({ status }) => status === 'D'), policy, since: mode === 'staged' ? 'En este commit hay' : `Desde ${base.name} cambiaron`, size, sizes,
+      declared: covering.length > 0, hint, moved: files.some((entry) => entry.untracked) && files.some(({ status }) => status === 'D'), policy, since: mode === 'staged' ? 'En este commit hay' : `Desde ${base.name} cambiaron`, size, sizes, unclear,
     }),
     ...files.filter((entry) => !uncovered(entry) && zoneOf(entry, policy)).map((entry) => (
       warn('GATE_SENSITIVE_COVERED', `PARA LA PERSONA: el alcance de ${list(covering.filter((change) => covers(change, entry.file)).map(({ id }) => `«${id}»`))} incluye ${entry.file}, que tiene que ver con ${zoneOf(entry, policy)}. ¿Lo pediste?`, entry.file)
@@ -705,7 +728,7 @@ async function review({ base: requested = null, changeId = null, closure = false
     ...(mode === 'staged' ? [] : changes).flatMap((change) => reviewBehind(repository, base, change)),
     // «No hay nada que revisar» no es «terminado», y escribir la propuesta no es hacer el trabajo.
     ...asked.filter((change) => !branch.some(({ file, previous }) => !file.startsWith(CHANGES) && (covers(change, file) || (previous && covers(change, previous)))))
-      .map(({ id, proposal }) => fail('GATE_NO_WORK', `${id}: nada de su «## Alcance» cambió.`, 'haz el trabajo del cambio, o corrige las rutas de «## Alcance».', proposal)),
+      .map(({ id, proposal }) => fail('GATE_NO_WORK', `${id}: nada de su «## Alcance» cambió.`, unclear(names, 'haz el trabajo del cambio, o corrige las rutas de «## Alcance».'), proposal)),
     ...closing.flatMap((change) => reviewClosure(change, tests)),
     ...when(nothing, warn('GATE_NOTHING_TO_CLOSE', 'No cambió código de producto: no hay nada que cerrar.')),
   ];

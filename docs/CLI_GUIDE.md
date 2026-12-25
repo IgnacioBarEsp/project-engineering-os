@@ -162,15 +162,21 @@ algo, nombra el pedido (`P1`) bajo el requisito de `## REMOVED Requirements`.
 borrar y mover, y el mensaje cita la línea.
 
 - Prohíbe la línea que empieza por «No tocar», «No se toca», «Prohibido», «Rutas prohibidas», «Fuera», «Fuera de alcance»,
-  «Do not touch», «Don't touch», «Forbidden» u «Out of scope». Un título con solo esas palabras prohíbe su lista.
+  «Do not touch», «Don't touch», «Forbidden» u «Out of scope». Un título con solo esas palabras prohíbe su lista,
+  dentro de `## Alcance` o a su misma altura, como `## No tocar`.
+- Una viñeta «No tocar» con su ruta puede colgar de otra: la de arriba se permite y la de abajo no.
 - Gana la ruta más específica. Para abrir una parte, ponla en su propia línea: ``- `src/legado/nuevo/**` ``.
-- Si una línea con ruta niega o exceptúa de otra forma, como ``- `src/a/**` sin `src/b/**` ``, no permite ni prohíbe.
-  `readiness-check --phase propose --change <id>` la rechaza y la compuerta avisa. Escribe los motivos en otra sección.
+- Si una línea con ruta niega o exceptúa de otra forma, como ``- `src/a/**` sin `src/b/**` `` o ``- `!src/b/**` ``, no
+  permite ni prohíbe. `readiness-check --phase propose --change <id>` la rechaza y la compuerta avisa.
+- También duda con descripciones normales: ``- `src/ui/**`: el menú ya no se corta``. Si eso deja código sin anotar, la falla
+  cita la línea. Quita la frase que niega o escríbela en otra sección. Si la línea ya tenía commit, sale un aviso con el
+  texto anterior.
 - Avisa si la ruta prohibida no coincide con ningún archivo o si Git la ignora, como `.env`: ahí no puede vigilar.
   No lee `## Qué no` ni `DECISIONES.md`.
 - Otro cambio que ya pedía esa ruta en la rama principal la abre, con un aviso. Uno creado en tu rama no.
 
 No entiende una frase sin negación: ``- `src/legado/**` es de mi hermano `` permite esa carpeta.
+Tampoco entiende una nota al pie, ni una frase con punto puesta como título.
 
 **Qué es sensible.** Se decide por palabras del nombre del archivo, no por lo que hace: `auth`, `login`,
 `password`, `db`, `sql`, `pagos`, `factura`, `.env` y similares. Los estilos, las traducciones y `.env.example`

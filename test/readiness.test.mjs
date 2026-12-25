@@ -111,7 +111,10 @@ test('una línea de alcance que no se entiende se corrige antes de programar', a
   write('- `src/pagos`: no modificar');
   const unclear = await web.propose({ change: 'carrito' });
   expectFail(unclear, 'entry.alcance-dudoso');
-  assert.match(find(unclear, 'entry.alcance-dudoso').cause, /src\/pagos.*La línea: - `src\/pagos`: no modificar/);
+  assert.match(find(unclear, 'entry.alcance-dudoso').cause, /src\/pagos/);
+  assert.match(find(unclear, 'entry.alcance-dudoso').remediation, /La línea: - `src\/pagos`: no modificar\. Si no se puede tocar, escribe `- No tocar: ruta`\. .*pregunta a la persona/);
+  write('- No tocar:\n- `src/pagos`');
+  assert.match(find(await web.propose({ change: 'carrito' }), 'entry.alcance-dudoso').remediation, /La duda viene del título «- No tocar:»: quita ese título o usa ###/);
   write('- No tocar: `src/pagos`');
   expectPass(await web.propose({ change: 'carrito' }));
 });

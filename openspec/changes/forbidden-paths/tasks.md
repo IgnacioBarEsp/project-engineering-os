@@ -10,5 +10,6 @@ Revisión en contexto limpio de b754971: no entra. Hallazgos:
 - [x] 2.4 Un segundo cambio inventado en la rama abría la ruta.
 - [x] 2.5 Una ruta mal escrita o ignorada por Git no se vigilaba y no lo decía. En `## Qué no` sigue sin leerse: avisarlo costaba 7 líneas.
 - [x] 2.6 `no,` repetido en 200 KB tardaba 10,4 s. La CI encontró otro en Node 22: 400 KB de espacios, 110 s.
-- [x] 2.7 Mutaciones (161 de 161), suite completa, controles, paquete y fixtures.
-- [ ] 2.8 Segunda revisión.
+- [x] 2.7 Mutaciones (248 de 248), suite completa, controles, paquete y fixtures.
+- [x] 2.8 Segunda revisión: sin fallos que bloqueen y cuatro importantes. La duda estorbaba sin explicarse; `### Alcance prohibido`,
+  `## No tocar` y `!ruta` se leían como permiso; aclarar una duda la abría sin rastro; la viñeta hija y `src/legado/*` fallaban. Descripciones en duda: de 43 a 34 de 65.

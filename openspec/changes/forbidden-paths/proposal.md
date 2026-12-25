@@ -20,9 +20,9 @@ Refs [#256](https://github.com/IgnacioBarEsp/project-engineering-os/issues/256),
 
 ## What Changes
 
-- Una línea que empieza por la orden, o un título que es la orden, prohíbe. Crear, editar, borrar o mover algo ahí sale con 3 y cita la línea.
-- Lo que niega o exceptúa de otra forma no permite ni prohíbe: antes de programar es un fallo; después, un aviso.
-- Quitar o aflojar el límite, o abrirlo con un cambio inventado en la misma rama, también lo decide la persona.
+- Una línea que empieza por la orden, o un título que es la orden, prohíbe, también si el título está junto a `## Alcance`. Crear, editar, borrar o mover algo ahí sale con 3 y cita la línea.
+- Lo que niega o exceptúa de otra forma no permite ni prohíbe: antes de programar es un fallo; después, un aviso. Si deja código sin anotar, la falla cita esa línea.
+- Quitar o aflojar el límite, o abrirlo con un cambio inventado en la misma rama, también lo decide la persona. Si una duda pasa a permiso, sale un aviso con el texto anterior.
 - Avisa de lo que no puede vigilar: rutas prohibidas que no existen o que Git ignora.
 
 ## Criterios
@@ -33,5 +33,4 @@ Refs [#256](https://github.com/IgnacioBarEsp/project-engineering-os/issues/256),
 
 ## Qué no
 
-- Entender frases sin negación («es de mi hermano»), ni leer lo escrito en `## Qué no` o en la lista de decisiones.
-- Un archivo o un formato nuevos.
+- Entender frases sin negación («es de mi hermano»), ni leer lo escrito en `## Qué no` o en la lista de decisiones, ni un archivo o formato nuevos.
