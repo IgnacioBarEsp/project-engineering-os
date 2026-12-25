@@ -7,6 +7,7 @@ import { CONFIG_RELATIVE_PATH, DEFAULT_BLUEPRINT_ROOT, EXIT_CODES } from './cons
 import { ConstructorError } from './errors.mjs';
 import { formatLike, readJsonFile, stableStringify } from './json.mjs';
 import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
+import { findIncompleteTransaction } from './transaction.mjs';
 
 const CATALOG_RELATIVE_PATH = '.project-os/profiles.json';
 const WEB_CHECK_RELATIVE_PATH = '.project-os/web-check.mjs';
@@ -31,6 +32,8 @@ export async function runProfile({ active, id, targetRoot = process.cwd() }) {
   if (CORE_PROFILES.includes(id)) {
     throw new ConstructorError('PROFILE_CORE', `${id} es parte del núcleo y siempre está activo.`);
   }
+  // Un rollback cortado pudo llevarse los archivos que se leen aquí.
+  await findIncompleteTransaction(root);
   const config = await readProjectJson(root, CONFIG_RELATIVE_PATH);
   const catalog = await readProjectJson(root, CATALOG_RELATIVE_PATH);
   const profiles = catalog.value.profiles ?? [];
