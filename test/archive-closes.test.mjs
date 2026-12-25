@@ -255,7 +255,8 @@ test('si OpenSpec no va a poder archivar, no publica nada a medias', TIMEOUT, ()
   assert.equal(partial.status, 1, partial.out);
   assert.match(partial.out, /No cambié nada: «Otra» no está en openspec\/specs\/ver\/spec\.md, y así se perdería\. Cópialo ahí desde el cambio y repite\.\n$/);
   assert.equal(web.git('status', '--porcelain'), '');
-  web.write('openspec/changes/ver/specs/ver/spec.md', delta);
+  // Un requisito que el cambio quita no está publicado, y no falta.
+  web.write('openspec/changes/ver/specs/ver/spec.md', `${delta}\n## REMOVED Requirements\n\n### Requirement: Vieja\n**Reason**: ya no hace falta.\n**Migration**: ninguna.\n`);
   web.commit();
   beforeArchiving(web, "console.log('Note: OpenSpec collects { anonymous } usage stats.');");
   const synced = web.node(ORDER, '--no-color', 'archive', 'ver', '--skip-specs');
@@ -540,10 +541,10 @@ test('si otra orden archiva mientras tanto, no se mezcla con lo suyo ni lo desha
   // La otra se lleva el cambio: antes de mover, o justo al mover.
   web.write('node_modules/@fission-ai/openspec/bin/openspec.js', real);
   for (const [order, reason] of [
-    [() => { beforeArchiving(web, `fs.renameSync(project + 'openspec/changes/ver', ${target});`); return archive(web); }, /No cambié nada: openspec\/changes\/ver cambió mientras archivaba\. Repite\.\n$/],
+    [() => { beforeArchiving(web, `fs.mkdirSync(project + 'openspec/changes/archive', { recursive: true }); fs.renameSync(project + 'openspec/changes/ver', ${target});`); return archive(web); }, /No cambié nada: openspec\/changes\/ver cambió mientras archivaba\. Repite\.\n$/],
     [() => tampered(web, 'fs.renameSync = (...args) => { real.renameSync(...args); real.renameSync(...args); };'), /No cambié nada: otra orden archivó algo con ese nombre/],
   ]) {
-    mkdirSync(web.at('openspec/changes/archive'), { recursive: true });
+    rmSync(web.at('openspec/changes/archive'), { force: true, recursive: true });
     const { out, status } = order();
     web.write('node_modules/@fission-ai/openspec/bin/openspec.js', real);
     assert.equal(status, 1, out);

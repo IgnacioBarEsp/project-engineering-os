@@ -52,10 +52,10 @@ function copy(from, to, wanted) {
   }
 }
 
-// Si todo lo de `from` está igual en `to`.
+// Si cada archivo de `from` está igual en `to`.
 const holds = (to, from) => readdirSync(from, { recursive: true }).every((name) => {
   const [old, now] = [from, to].map((folder) => path.join(folder, name));
-  return statSync(old, { throwIfNoEntry: false })?.isDirectory() ? existsSync(now) : isDeepStrictEqual(bytes(now), bytes(old));
+  return statSync(old, { throwIfNoEntry: false })?.isDirectory() || isDeepStrictEqual(bytes(now), bytes(old));
 });
 
 // Copia lo que falte, con sus permisos, y solo borra el origen si la copia quedó igual. El `filter` no filtra nada: sin él,
@@ -170,7 +170,7 @@ function archiveChange(args, id = '<id>', { binary, env, writeError }) {
       const steps = [['copia de ahí, encima de lo que haya,', failure.back], ['borra', failure.drop]].filter(([, names]) => names.length > 0).map(([what, names]) => `${what} ${names.join(', ')}`);
       return stop(`Quedó a medias (${failure.error.message}). Todo lo de antes está en ${before}. Si escribiste algo mientras tanto, guárdalo aparte. Después ${steps.join('; ')}; y repite.`);
     }
-    if (failure && (!existsSync(at(source)) || existsSync(at(target)))) return stop('No cambié nada: otra orden archivó algo con ese nombre mientras tanto. Repite y te digo cómo quedó.');
+    if (failure && existsSync(at(target))) return stop('No cambié nada: otra orden archivó algo con ese nombre mientras tanto. Repite y te digo cómo quedó.');
     const shut = failure && [source, `${source}/.openspec.yaml`, 'openspec/changes', 'openspec/changes/archive', ...changed.flatMap(({ file }) => [file, path.posix.dirname(file)]), 'openspec/specs', 'openspec'].find(locked);
     if (shut) {
       // Vale también en Git Bash, que convertiría un `/S` en una ruta.
