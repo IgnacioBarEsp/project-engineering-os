@@ -324,7 +324,7 @@ test('design.md no se exige en lo que el dueño dijo que no es sensible', async 
   expectPass(await web.close());
   web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- `src/cart`\n', '- `src/**`\n'));
   web.write('src/session.js', '1;\n');
-  expectFail(await web.close(), 'change.design');
+  assert.equal(find(await web.close(), 'change.design').status, 'FAIL', 'fuera de esa carpeta, sí');
 });
 
 test('design.md se exige en las rutas sensibles del proyecto y al mover un archivo, no por lo que toca otro cambio', async () => {

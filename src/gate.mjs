@@ -565,7 +565,7 @@ function findPackages(repository, files) {
     .filter((file) => /.\/package\.json$/.test(file) && !/(?:^|\/)(?:node_modules|fixtures?)\//.test(file));
   return [...readFiles(repository, 'worktree', ['package.json', ...manifests])].map(([file, text]) => {
     const [folder, manifest] = [file.slice(0, -'/package.json'.length), parseManifest(text)];
-    return { file, folder, manifest, test: command(manifest, 'test'), touched: folder === '' || code.some((name) => inFolder(folder, name)) };
+    return { file, folder, manifest, test: command(manifest, 'test'), touched: code.some((name) => inFolder(folder, name)) };
   });
 }
 
@@ -591,7 +591,7 @@ function reviewTestCommand(repository, packages, changes) {
     const alone = [...cited.keys()].filter((file) => !tested.some(({ folder }) => inFolder(folder, file)));
     return [...useless, ...when(alone.length > 0, fail('GATE_TEST_MISSING', `No corrí ${list(alone)}: ningún comando «test» de lo que cambió la incluye.`, 'agrega en "scripts" de package.json un "test" que la corra.', 'package.json'))];
   }
-  // La de más adentro primero: la raíz siempre está.
+  // La de más adentro primero.
   const [partial] = packages.filter(({ touched }) => touched).sort((left, right) => right.folder.length - left.folder.length).flatMap(({ file, manifest }) => (
     Object.keys(manifest.scripts ?? {}).filter((name) => /^test:(?!.*watch)/.test(name)).map((name) => ({ file, name }))
   ));

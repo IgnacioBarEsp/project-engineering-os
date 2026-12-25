@@ -454,7 +454,7 @@ test('la política se lee de la rama base y sus rutas sensibles se aplican', asy
   strict.git('branch', '-f', 'main');
   strict.write('src/precios/lista.ts', 'x\n');
   strict.write('src/x.ts', lines(10));
-  expect(await strict.gate(), 'FALLA', /11 líneas[^\n]+máximo 10/, /src\/precios\/lista\.ts tiene que ver con algo que marcaste como sensible/);
+  expect(await strict.gate(), 'FALLA', /11 líneas[^\n]+máximo 10/, /src\/precios\/lista\.ts tiene que ver con algo que marcaste como sensible\.\n +Qué hacer: [^\n]+«## Alcance»\.\n/);
 
   // Vale la de hoy en `main`, no la del día en que nació la rama.
   const late = repository();
@@ -524,6 +524,23 @@ test('el dueño puede decir que una ruta no es sensible, desde la rama principal
     const result = await other.gate();
     if (lost) expect(result, 'FALTA_PERSONA', new RegExp(`deja de tratar como sensible: ${lost}\\.\\n`)); else expect(result, 'PASA');
   }
+  // Mover el archivo a otro sitio también la quita. Lo que otra rama ya decidió no se pregunta al terminar la fusión.
+  const moved = repository();
+  const branch = moved.git('rev-parse', '--abbrev-ref', 'HEAD');
+  moved.write(...policy({ sensible: ['src/precios'] }));
+  moved.commit();
+  moved.git('branch', '-f', 'main');
+  moved.git('mv', '.project-os/gate.json', 'gate.json');
+  expect(await moved.gate(), 'FALTA_PERSONA', /deja de tratar como sensible: src\/precios\./);
+  moved.git('reset', '-q', '--hard');
+  moved.write('src/x.js', '1;\n');
+  moved.commit();
+  moved.git('checkout', '-q', 'main');
+  moved.write(...policy({ noSensible: ['src/ui'] }));
+  moved.commit();
+  moved.git('checkout', '-q', branch);
+  moved.git('merge', '-q', '--no-commit', '--no-ff', 'main');
+  clean(await moved.gate({ staged: true }));
 });
 
 test('una política rota no se puede proponer y, si ya está en la rama base, se avisa', async () => {
@@ -751,6 +768,8 @@ test('--run corre las pruebas de la subcarpeta que cambió, y nunca dice que no 
   const moved = await repo.gate({ run: true, staged: true });
   expect(moved, 'FALLA', /npm run test \(mi api\) terminó con 3/, /Si falta instalar lo que usa: npm ci --prefix "mi api", y en la CI agrégalo al paso «Instalar»/);
   repo.write('mi api/node_modules/a.js', '1;\n');
+  repo.write('package.json', site({ test: RED }));
+  repo.write('package-lock.json', '{}');
   assert.doesNotMatch((await repo.gate({ run: true, staged: true })).text, /Si falta instalar/);
 });
 
@@ -761,6 +780,10 @@ test('--run junta las pruebas de la raíz y las de cada paquete que cambió, sin
   repo.commit();
   repo.git('branch', '-f', 'main');
   repo.write('packages/a/x.js', '1;\n');
+  // Ni una dependencia ni una carpeta que solo empieza igual.
+  repo.write('packages/a/node_modules/lib/package.json', site({ test: RED }, 'lib'));
+  repo.git('add', '-f', 'packages/a/node_modules');
+  repo.write('packages/b-viejo/x.js', '1;\n');
   for (const [script, ran] of [
     ['node -e 0 test --prefix packages/a', ['test']],
     ['node -e 0 && node -e 0 test --workspace=./packages/a/', ['test']],
@@ -771,6 +794,8 @@ test('--run junta las pruebas de la raíz y las de cada paquete que cambió, sin
     ['node -e 0 test --prefix packages', ['test', 'test (packages/a)']],
     ['node -e 0 test --prefix packages/a ; node -e 0', ['test', 'test (packages/a)']],
     ['node -e 0 test --prefix packages/a || true', ['test (packages/a)']],
+    ['echo test --prefix packages/a', ['test (packages/a)']],
+    ['node -e 0 -- test --dir ./', ['test', 'test (packages/a)']],
     [undefined, ['test (packages/a)']],
   ]) {
     repo.write('package.json', JSON.stringify({ name: 'web', scripts: { test: script }, workspaces: ['packages/*'] }));
@@ -826,6 +851,11 @@ test('si hay pruebas y ningún comando las corre, dice la línea que falta en ve
   elsewhere.git('checkout', '-q', '.');
   elsewhere.write('src/x.js', '1;\n');
   expect(await elsewhere.gate({ run: true }), 'PASA', /AVISO Lo que cambió no tiene pruebas automáticas\. No inventes una/);
+  // Ni nombra el comando de una carpeta que nadie tocó.
+  const other = start({}, { 'test:unit': GREEN });
+  other.git('checkout', '-q', '.');
+  other.write('src/x.js', '1;\n');
+  expect(await other.gate({ run: true }), 'PASA', /AVISO Este proyecto no tiene pruebas automáticas\. No inventes una/);
 });
 
 test('--run no pasa a los scripts las variables que deja un hook de git', () => {
@@ -1078,6 +1108,9 @@ test('un proyecto sin pruebas: un ajuste avisa; un cambio que no dice cómo se c
     const declared = await repo.gate({ run: true });
     expect(declared, verdict, message);
     assert.equal(declared.fallas[0].codigo, code);
+    repo.change('pie', ['src/components/Pie.tsx'], { scenarios: SCENARIO.replace(/\n- \*\*PRUEBA.*/, '') });
+    const silent = await repo.gate({ run: true });
+    assert.ok(silent.fallas.some(({ codigo }) => codigo === code), 'no decir cómo se comprueba no es decir que a mano');
   }
   const manual = repository({ scripts: {} });
   manual.write('src/components/Pie.tsx', component('Pie').replace('=1;', '=9;'));
