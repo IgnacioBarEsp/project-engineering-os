@@ -109,7 +109,10 @@ export function open(root, remote) {
     if (executable === 'git') return run(executable, args, settings);
     if (args[0] === 'repo') return { status: 0, stderr: '', stdout: 'main\n' };
     if (args[1] === 'list') return { status: 0, stderr: '', stdout: world.pr ? `[{"number":7,"url":"${world.pr}"}]\n` : '[]\n' };
-    if (args[1] === 'create') world.pr = URL_PR;
+    if (args[1] === 'create') {
+      run('git', ['status', '--porcelain'], settings); // El de verdad mira si hay cambios sin guardar.
+      world.pr = URL_PR;
+    }
     return { status: 0, stderr: '', stdout: args[1] === 'create' ? `${URL_PR}\n` : '' };
   };
   world.upgrade = ({ breaks, ...options } = {}) => runUpgrade({ apply: true, commandRunner: world.runner(breaks), openPr: true, targetRoot: root, ...options });

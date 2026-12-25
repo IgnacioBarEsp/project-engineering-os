@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { rm } from 'node:fs/promises';
+import { rm, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 
@@ -37,6 +37,7 @@ test('--open-pr abre el PR solo con los archivos del plan, también los de carpe
   const world = await project();
   const plan = await planned(world.root);
   assert.ok(plan.some((file) => file.startsWith('.githooks/')) && plan.includes('OPENCODE.md'));
+  await utimes(path.join(world.root, 'README.md'), 1, 1); // Con esto, mirar el estado reescribiría el índice.
   const was = await photo(world.root);
   const output = await world.upgrade();
   assert.deepEqual([output.branch, output.baseBranch, output.pullRequest], [BRANCH, 'main', { created: true, url: URL_PR }]);
