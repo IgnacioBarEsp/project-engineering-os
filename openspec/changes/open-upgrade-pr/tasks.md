@@ -1,0 +1,4 @@
+- [x] 1.1 Reproducir los dos fallos con la 1.0.0 publicada, `gh` simulado y un remoto en disco.
+- [x] 1.2 Pruebas que fallan primero, con Git real, en cada punto donde puede detenerse.
+- [x] 1.3 Comparar archivo por archivo, deshacer al detenerse y decir el estado que confirma Git.
+- [x] 1.4 `docs/RECOVERY.md`, changelog y mutaciones.

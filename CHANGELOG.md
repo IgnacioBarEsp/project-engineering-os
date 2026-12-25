@@ -92,6 +92,10 @@
 - `opsx-adapt` ya no queda bloqueado si se corta antes de guardar su journal, y retira los temporales del corte.
   Si no puede revertir, no cambia nada y dice qué carpeta mover antes de repetir la orden. `opsx-check` y
   `doctor` ya no recomiendan `project-constructor`, que no existe (#251).
+- `upgrade --apply --open-pr` vuelve a abrir el PR desde 1.0.0: confundía una carpeta nueva, como `.githooks/`, con un
+  cambio ajeno al plan. Si se detiene por cualquier causa, vuelve a tu rama con tus archivos como estaban y basta con
+  repetir el comando. Si tu rama tiene commits que no están en GitHub, se detiene antes, porque entrarían en el PR
+  (#269). Consulta [qué hacer si falla](docs/RECOVERY.md#fallo-de---open-pr).
 
 ## 1.0.0 - 2026-09-23
 
