@@ -76,7 +76,11 @@ function startOf(git, base, ids) {
   return ask('merge-base', '--octopus', ...starts).slice(0, 12) || null;
 }
 
-const target = (ids) => (ids.length === 1 && SAFE_ID.test(ids[0]) ? `--cambio ${ids[0]}` : '--cierre');
+// `--cierre` solo revisa todo lo que toca la rama si además se nombra un cambio: sin código todavía, pasa.
+function gateOn(ids, start = '') {
+  const named = ids.find((id) => SAFE_ID.test(id)) ?? '<id>';
+  return `${CLI} gate ${start && `--base ${start} `}--cambio ${named}${ids.length > 1 ? ' --cierre' : ''}`;
+}
 
 async function describe(targetRoot, session) {
   const repository = openRepository(targetRoot);
@@ -87,14 +91,16 @@ async function describe(targetRoot, session) {
     : [];
   // Con un solo cambio abierto no hay duda de cuál es. Con varios, cuál se está trabajando lo dice la compuerta.
   const single = open.length === 1;
-  const review = await runGate({ changeId: single ? open[0] : null, closure: open.length > 1, targetRoot: root });
+  let review = await runGate({ changeId: single ? open[0] : null, targetRoot: root });
   const active = single ? open : open.filter((id) => review.cambios?.includes(id));
+  if (active.length > 0 && !single) review = await runGate({ changeId: active[0], closure: true, targetRoot: root });
   const idle = open.filter((id) => !active.includes(id));
   const shown = (active.length > 0 ? active : open).map((id) => ({ id, ...readChange(root, id) }));
   const tag = (id, text) => (shown.length > 1 ? `${id} · ${text}` : text);
 
-  const start = active.length > 0 ? startOf(git, review.base, active) : null;
-  const command = `${CLI} gate ${start ? `--base ${start} ` : ''}${target(active)} --run`;
+  const nameable = active.some((id) => SAFE_ID.test(id));
+  const start = nameable ? startOf(git, review.base, active) : null;
+  const command = `${gateOn(active, start ?? '')} --run`;
   const committed = start ? ' Haz commit antes: solo mira lo que ya lo tiene.' : '';
 
   // «Nadie trabajó en él» no es algo que falte: tras un commit en la rama principal sale siempre.
@@ -104,6 +110,7 @@ async function describe(targetRoot, session) {
     const advice = accion.split(/(?<=\.)\s+/).filter((sentence) => !sentence.includes('--base')).join(' ');
     return `${review.veredicto === 'NO_EVALUADA' ? 'No pude comparar tu trabajo: ' : ''}${texto.replace(/\.$/, '')}${advice && ` → ${advice}`}`;
   });
+  if (active.length > 0 && !nameable) missing.push(`${active[0]}: renombra su carpeta con minúsculas, números y guiones, para poder nombrarlo en una orden.`);
   if (missing.length === 0 && active.length > 0) missing.push(`Nada a la vista. Confírmalo con: ${command}.${committed}`);
 
   let state = `Cambio${active.length > 1 ? 's' : ''} en vuelo: ${active.join(', ')} (${CHANGES}/).`
@@ -113,8 +120,8 @@ async function describe(targetRoot, session) {
       + 'para algo mayor, `node .project-constructor/openspec.mjs new change <id>` y anota en su proposal.md «## Pedido» y «## Alcance».';
   } else if (active.length === 0) {
     state = `Cambios abiertos: ${open.join(', ')} (${CHANGES}/). Cualquiera puede ser el trabajo en curso: pregunta cuál toca.`;
-  } else if (!review.fallas.every(isMissing)) {
-    state = `Cambio abierto: ${active.join(', ')} (${CHANGES}/). No veo código suyo fuera de la rama principal: falta hacerlo, o ya está ahí.`;
+  } else if (single && !review.fallas.every(isMissing)) {
+    state = `Cambio abierto: ${active[0]} (${CHANGES}/). No veo código suyo fuera de la rama principal: falta hacerlo, o ya está ahí.`;
   }
 
   const { avisos, rechazadas, vigentes } = readDecisions(root);
@@ -169,7 +176,7 @@ function shorten(model, { count, room, width }) {
     alcance: part(model.alcance, rest, read(proposal)),
     cambios: rest(cambios.map(clean)),
     estado: cut(clean(model.estado), Math.max(room, 300)),
-    falta: part(model.falta, rest, `lo ves todo con ${CLI} gate ${target(cambios)}`),
+    falta: part(model.falta, rest, `lo ves todo con ${cambios.length > 0 ? gateOn(cambios) : `${CLI} gate`}`),
     pedido: part(model.pedido, shortRequests, read(proposal)),
     rechazadas: part(model.rechazadas, rest, read(DECISIONS)),
     vigentes: part(model.vigentes, rest, read(DECISIONS)),

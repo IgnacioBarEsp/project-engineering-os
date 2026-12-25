@@ -120,7 +120,8 @@ test('un nombre de carpeta raro no entra en ninguna orden', () => {
   repo.write('src/cart/a.js', 'export const a = 1;\n');
   const text = repo.status();
   assert.match(text, /«que sume»/);
-  assert.match(lastLine(text), /^\/goal «node \.project-constructor\/project-os\.mjs gate --cierre --run»/);
+  assert.match(text, /renombra su carpeta/);
+  assert.doesNotMatch(text, /\/goal|--cambio/);
 });
 
 test('sin repositorio, sin cambio o con archivos rotos lo dice y sale con 0', () => {
@@ -174,7 +175,19 @@ test('con varios cambios abiertos muestra los que toca la rama', () => {
   assert.match(both, /^Cambios en vuelo: carrito, pagos/);
   assert.match(both, /carrito · P1: «que sume»[\s\S]*pagos · P1: «que cobre»/);
   assert.match(both, /carrito: P2 no tiene ningún escenario/);
-  assert.match(lastLine(both), /gate --cierre --run»/);
+  assert.match(lastLine(both), /^\/goal «node \S+ gate --cambio carrito --cierre --run» sale con 0 /);
+});
+
+test('con varios cambios sin código todavía dice qué les falta a todos', () => {
+  const repo = repository();
+  repo.git('checkout', '-qb', 'trabajo');
+  repo.change('carrito', { request: '- P1: «que sume»\n- P2: «que reste»' });
+  repo.change('pagos', { request: '- P1: «que cobre»', scenarios: '' });
+  const text = repo.status();
+  assert.match(text, /^Cambios en vuelo: carrito, pagos/);
+  assert.match(text, /carrito: P2 no tiene ningún escenario/);
+  assert.match(text, /pagos: P1 no tiene ningún escenario/);
+  assert.equal(repo.gate(lastLine(text)), 1, 'sin código todavía no está terminado');
 });
 
 test('si no se pudo comparar lo dice, sin mandar una opción que status no tiene', () => {

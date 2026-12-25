@@ -1,7 +1,7 @@
 ## Decisions
 
 - **`status` pregunta a la compuerta qué falta**; no tiene reglas propias. Siempre sale con 0. Si no cabe en 2 KB cede primero lo que no es el pedido, después acorta los pedidos por el medio y solo al final deja alguno fuera. Siempre dice cuánto falta y qué archivo leer.
-- **Con un solo cambio abierto se muestra siempre entero**, aunque la compuerta no vea trabajo: en la rama principal, tras cada commit, no lo ve. Con varios y ninguno en marcha, se listan y se pregunta cuál toca. En esa rama, **`/goal` compara desde antes del cambio** con `--base`. Es la única forma de que termine sin cambiar la compuerta. Solo mira commits, y el texto lo dice.
+- **Con un solo cambio abierto se muestra siempre entero**, aunque la compuerta no vea trabajo: en la rama principal, tras cada commit, no lo ve. Con varios y ninguno en marcha, se listan y se pregunta cuál toca. En esa rama, **`/goal` compara desde antes del cambio** con `--base`. Es la única forma de que termine sin cambiar la compuerta. Solo mira commits, y el texto lo dice. Siempre nombra un cambio con `--cambio`: `--cierre` solo pasa si aún no hay código.
 - **`/goal` y activar el pre-commit son para la persona**: salen en `status`, no en el texto del agente (`status --sesion`).
 - **Un solo hook para cuatro agentes.** Cursor y Copilot CLI también leen `.claude/settings.json`; un archivo propio daría el texto dos veces. El script reconoce a cada uno por los campos que envía y contesta en su formato. Codex lo recibe en `.codex/hooks.json` y Antigravity en `.agents/hooks.json`.
 - **OpenCode, y todo agente que no avisa al compactar, se queda con la instrucción de `AGENTS.md`.** OpenCode solo ofrece plugins con código propio.
