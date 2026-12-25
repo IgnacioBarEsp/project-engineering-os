@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, readdir, access } from 'node:fs/promises';
+import { readFile, access } from 'node:fs/promises';
 import path from 'node:path';
 
 // Bounded public entry surfaces, not immutable historical SDD records. Offline checks validate
@@ -40,28 +40,6 @@ export function guidanceContractFailures(files, imageHash) {
     !captures.includes('No es una captura del instalador') || !captures.includes('Ejecución UTC')) failures.push('capture provenance');
   if (!/^[a-f0-9]{64}$/.test(imageHash ?? '') || !captures.includes(`\`${imageHash}\``)) failures.push('capture hash');
   if (!readme.includes('No es una captura del instalador')) failures.push('visible capture qualifier');
-  return failures;
-}
-
-// docs/companion keeps dated evidence of old versions; every other document tells the reader what to run now.
-export async function versionedDocuments(root) {
-  const docs = (await readdir(path.join(root, 'docs'), { recursive: true }))
-    .map((name) => `docs/${name.replaceAll('\\', '/')}`)
-    .filter((name) => name.endsWith('.md') && !name.startsWith('docs/companion/'));
-  return Object.fromEntries(await Promise.all(['README.md', ...docs]
-    .map(async (name) => [name, await readFile(path.join(root, name), 'utf8')])));
-}
-
-// Between releases a guide may name the version to come. An empty «Unreleased» means this commit is the release.
-export function documentedVersionFailures(documents, current, changelog) {
-  const preparing = /^## Unreleased\s+(?!## )\S/m.test(changelog);
-  const failures = changelog.includes(`## ${current} - `) ? [] : [`CHANGELOG.md: falta «## ${current} - fecha»`];
-  for (const [file, text] of Object.entries(documents)) {
-    for (const [mention, version] of text.matchAll(/(?<!npm view )create-project-engineering-os@(\d+\.\d+\.\d+)/g)) {
-      const upcoming = preparing && file !== 'README.md' && version.localeCompare(current, 'en', { numeric: true }) > 0;
-      if (version !== current && !upcoming) failures.push(`${file}: ${mention} != ${current}`);
-    }
-  }
   return failures;
 }
 

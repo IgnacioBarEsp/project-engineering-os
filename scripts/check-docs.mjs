@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 import { CONSTRUCTOR_VERSION, PACKAGE_NAME } from '../src/constants.mjs';
 import { inspectSpecPurposes, specPurposeRecovery } from '../src/spec-purpose.mjs';
-import { documentedVersionFailures, inspectPublicGuidance, versionedDocuments } from './public-guidance.mjs';
+import { documentedVersionFailures, versionedDocuments } from './documented-versions.mjs';
+import { inspectPublicGuidance } from './public-guidance.mjs';
 import { inspectScreenshotProvenance } from './screenshot-provenance.mjs';
 import {
   extractPromptContract,

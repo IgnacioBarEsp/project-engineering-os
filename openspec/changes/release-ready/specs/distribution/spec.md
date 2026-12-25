@@ -28,11 +28,11 @@ document other than the README may name a later version; without them, every com
 #### Scenario: A document or the changelog keeps another version when releasing (P1)
 - **WHEN** «Unreleased» is empty and a documented command names another version, or the changelog lacks the current one
 - **THEN** `check:docs` fails with the file and the expected value
-- **PRUEBA** `test/public-guidance.test.mjs` :: al publicar, cada comando de los documentos nombra la versión que sale
-- **PRUEBA** `test/public-guidance.test.mjs` :: check:docs falla si se sube la versión y se olvida un documento o el registro
-- **PRUEBA** `test/public-guidance.test.mjs` :: check:docs mira todos los documentos salvo la evidencia fechada de Companion
+- **PRUEBA** `test/release-ready.test.mjs` :: al publicar, cada comando de los documentos nombra la versión que sale
+- **PRUEBA** `test/release-ready.test.mjs` :: check:docs falla si se sube la versión y se olvida un documento o el registro
+- **PRUEBA** `test/release-ready.test.mjs` :: check:docs mira todos los documentos salvo la evidencia fechada de Companion
 
 #### Scenario: A document describes a feature that is not published yet (P1)
 - **WHEN** «Unreleased» has entries and a guide names a later version
 - **THEN** `check:docs` passes, and it still fails for an older version
-- **PRUEBA** `test/public-guidance.test.mjs` :: entre publicaciones un documento puede nombrar la versión que viene, no una vieja
+- **PRUEBA** `test/release-ready.test.mjs` :: entre publicaciones un documento puede nombrar la versión que viene, no una vieja
