@@ -15,6 +15,9 @@ export async function exists(absolute) {
   }
 }
 
+// En un hook o en `rebase --exec`, Git exporta GIT_DIR: con él, cualquier `git` iría al repositorio de quien corre esto.
+export const withoutGit = (env) => Object.fromEntries(Object.entries(env).filter(([name]) => !/^GIT_/i.test(name)));
+
 export async function resolveNpmCli() {
   const candidates = [
     process.env.npm_execpath,

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  checkCompanionReleaseAudit, checkReleaseWorkflow, checkPinnedClient, checkPublishedVerificationWorkflow,
+  checkAcceptanceJob, checkCompanionReleaseAudit, checkReleaseWorkflow, checkPinnedClient, checkPublishedVerificationWorkflow,
 } from './release-workflow-policy.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,15 +33,16 @@ for (const workflowRoot of workflowRoots) {
 }
 const releaseWorkflow = await readFile(path.join(root, '.github', 'workflows', 'release.yml'), 'utf8');
 const ciWorkflow = await readFile(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
+const { scripts } = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 const companionReleaseWorkflow = await readFile(path.join(root, '.github', 'workflows', 'companion-release.yml'), 'utf8');
 const publishedWorkflow = await readFile(path.join(root, '.github', 'workflows', 'verify-published.yml'), 'utf8');
 failures.push(...checkPublishedVerificationWorkflow(publishedWorkflow)
   .map((message) => `.github/workflows/verify-published.yml: ${message}`));
-failures.push(...checkPinnedClient(ciWorkflow, 4).map((message) => `.github/workflows/ci.yml: ${message}`));
+failures.push(...[...checkPinnedClient(ciWorkflow, 5), ...checkAcceptanceJob(ciWorkflow, scripts.acceptance)].map((message) => `.github/workflows/ci.yml: ${message}`));
 if (
   !ciWorkflow.includes('dependency-audit:')
   || !ciWorkflow.includes('run: npm run check:audit')
-  || !ciWorkflow.includes('needs: [matrix, dependency-audit, companion, companion-audit]')
+  || !ciWorkflow.includes('needs: [matrix, acceptance, dependency-audit, companion, companion-audit]')
   || !ciWorkflow.includes('MATRIX_RESULT: ${{ needs.matrix.result }}')
   || !ciWorkflow.includes('test "$MATRIX_RESULT" = "success"')
   || !ciWorkflow.includes('  AUDIT_RESULT: ${{ needs.dependency-audit.result }}')
@@ -57,6 +58,13 @@ if (
 // A skipped required check counts as passed, and a tolerated failure hides one.
 if (!/^  required:\r?\n    name: CI \/ required\r?\n    if: \$\{\{ always\(\) \}\}$/m.test(ciWorkflow) || ciWorkflow.includes('continue-on-error')) {
   failures.push('.github/workflows/ci.yml: the required check can be skipped or tolerate a failure');
+}
+// Any other rule could cancel a run of main, or let two pull requests with the same branch name cancel each other.
+if (
+  !/^concurrency:\r?\n  group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}\r?\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\r?\n\r?\n/m.test(ciWorkflow)
+  || ciWorkflow.match(/concurrency:/g).length !== 1
+) {
+  failures.push('.github/workflows/ci.yml: only a newer commit of the same pull request may cancel a run, never one of main');
 }
 failures.push(...checkCompanionReleaseAudit(companionReleaseWorkflow)
   .map((message) => `.github/workflows/companion-release.yml: ${message}`));

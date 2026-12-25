@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import {
   cp,
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   rm,
   writeFile,
 } from 'node:fs/promises';
@@ -24,8 +26,8 @@ import {
 } from '../scripts/check-package.mjs';
 import { productionPackages, renderNotices } from '../apps/companion/scripts/notices.mjs';
 import { compareReleaseDirectories } from '../scripts/compare-release.mjs';
-import { assertStableReleaseVersion, nonCanonicalEolEntries, sha256 } from '../scripts/release-lib.mjs';
-import { checkReleaseWorkflow, checkPinnedClient } from '../scripts/release-workflow-policy.mjs';
+import { assertStableReleaseVersion, nonCanonicalEolEntries, sha256, withoutGit } from '../scripts/release-lib.mjs';
+import { checkAcceptanceJob, checkReleaseWorkflow, checkPinnedClient } from '../scripts/release-workflow-policy.mjs';
 import { verifyRelease } from '../scripts/verify-release.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -479,6 +481,37 @@ test('release comparison accepts only identical canonical assets', async () => {
     compareReleaseDirectories(expected.root, malformed.root),
     /nombre de tarball inválido/,
   );
+});
+
+test('CI / required exige la prueba de aceptación en Windows y Linux', async () => {
+  const workflow = (await readFile(path.join(packageRoot, '.github/workflows/ci.yml'), 'utf8')).replaceAll('\r\n', '\n');
+  const { acceptance } = JSON.parse(await readFile(path.join(packageRoot, 'package.json'), 'utf8')).scripts;
+  assert.deepEqual(checkAcceptanceJob(workflow, acceptance), []);
+  for (const script of [undefined, 'node --version', `${acceptance} || exit 0`]) assert.equal(checkAcceptanceJob(workflow, script).length, 1, script);
+  for (const [text, replacement] of [
+    ['        run: npm run acceptance\n', '        run: npm run acceptance || true\n'],
+    ['        run: npm run acceptance\n', ''],
+    ['        os: [ubuntu-latest, windows-latest]\n', '        os: [ubuntu-latest]\n'],
+    ['  acceptance:\n', '  acceptance:\n    if: false\n'],
+    ['        node: ["24.x"]\n        include:\n', '        node: ["26.x"]\n        include:\n'],
+    ['        node: ["24.x"]\n', '        node: ["24.x"]\n        exclude:\n          - os: windows-latest\n'],
+    ['needs: [matrix, acceptance, ', 'needs: [matrix, '],
+    ['test "$ACCEPTANCE_RESULT" = "success"', 'test "$ACCEPTANCE_RESULT" != "failure"'],
+  ]) {
+    assert.ok(workflow.includes(text), text);
+    assert.equal(checkAcceptanceJob(workflow.replace(text, replacement), acceptance).length, 1, `${text} → ${replacement}`);
+  }
+});
+
+test('la prueba de aceptación no toca el repositorio de quien la corre desde un hook', async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'acceptance-git-'));
+  context.after(() => rm(root, { force: true, recursive: true }));
+  // Git exporta GIT_DIR en un hook: con él, `git init web` escribe en el repositorio ajeno.
+  const env = withoutGit({ ...process.env, GIT_DIR: path.join(root, 'ajeno') });
+  execFileSync('git', ['init', '-q', path.join(root, 'web')], { env });
+  assert.deepEqual(await readdir(root), ['web']);
+  const source = await readFile(path.join(packageRoot, 'scripts/e2e/acceptance.mjs'), 'utf8');
+  assert.deepEqual(source.match(/\S*process\.env/g), ['...withoutGit(process.env'], 'algo hereda el entorno sin limpiar');
 });
 
 test('release workflow policy preserves delayed approval recovery', async () => {
