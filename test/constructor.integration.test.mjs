@@ -1608,14 +1608,12 @@ test("opsx-adapt sigue tras un corte real anterior al journal, aunque ya hubiera
 
   const pending = parseJson(await runInstalled(target, "opsx-check"), "opsx-check tras el corte");
   assert.equal(pending.checks.find((item) => item.id === "opsx.transactions").status, "PASS");
-  const { bin } = await readJson(path.join(packageRoot, "package.json"));
-  const { scripts } = await readJson(path.join(target, "package.json"));
   const failures = pending.checks.filter((item) => item.status === "FAIL");
   assert.ok(failures.some((item) => item.id === "opsx.local-cli-references"));
   for (const { remediation } of failures) {
-    const [, order, name, script] = remediation.match(/^Ejecute `((\S+) opsx-adapt --target \.)` \(.+`npm run (\S+)`\)\.$/);
-    assert.ok(bin[name]);
-    assert.equal(scripts[script], order);
+    // El lanzador vale con las herramientas en la raíz o aparte; `project-os` suelto no está en el PATH.
+    const [, launcher] = remediation.match(/^Ejecuta `node (\S+) opsx-adapt --target \.`\.$/);
+    await access(path.join(target, launcher));
   }
 
   // Una transacción incompleta real, entre carpetas sin journal más antiguas y más nuevas, no queda oculta.
@@ -1786,6 +1784,38 @@ test("upgrade es determinista, preserva deuda y admite rollback explícito", { t
   assert.deepEqual(await targetHashes(target, debtTargets), debtBefore);
 });
 
+test("npm install no es deriva para upgrade, que en package.json y el lock solo cambia su versión", { timeout: 120_000 }, async () => {
+  const target = await cloneBaseline("upgrade-after-npm-install");
+  const self = "node_modules/create-project-engineering-os";
+  const [manifestPath, lockPath] = ["package.json", "package-lock.json"].map((relative) => path.join(target, relative));
+  // Como los deja npm: otro orden de claves, la sangría del proyecto, lo que instaló y el integrity de cada paquete.
+  const npmInstall = async () => {
+    const { devDependencies, ...manifest } = await readJson(manifestPath);
+    await writeFile(manifestPath, `${JSON.stringify({ ...manifest, devDependencies, dependencies: { propia: "1.0.0" } }, null, 4)}\n`);
+    const { packages, ...lock } = await readJson(lockPath);
+    packages[self].integrity = "sha512-registro";
+    await writeFile(lockPath, `${JSON.stringify({ packages: { ...packages, "node_modules/propia": { version: "1.0.0" } }, ...lock }, null, 4)}\n`);
+  };
+  await npmInstall();
+  // Y lo que alguien dejó escrito en una sola línea.
+  await writeFile(manifestPath, (await readFile(manifestPath, "utf8")).replace("{", '{\n    "files": ["dist"],'));
+  const check = await runInstalled(target, "upgrade", ["--check"]);
+  assertSuccessfulConstructor(check, "upgrade --check tras npm install");
+  assert.equal(parseJson(check, "upgrade --check tras npm install").status, "IN_SYNC");
+
+  await setInstalledRelease(target, "0.0.9");
+  await npmInstall();
+  const [manifest, lock] = [await readFile(manifestPath, "utf8"), await readJson(lockPath)];
+  assertSuccessfulConstructor(await runInstalled(target, "upgrade", ["--apply"]), "upgrade --apply tras npm install");
+  assert.equal(await readFile(manifestPath, "utf8"), manifest.replace('"0.0.9"', `"${CONSTRUCTOR_VERSION}"`));
+  const updated = await readJson(lockPath);
+  assert.equal(updated.packages[self].version, CONSTRUCTOR_VERSION);
+  assert.equal(updated.packages[self].integrity, undefined, "ese integrity era de la versión anterior");
+  assert.equal(updated.packages[""].devDependencies["create-project-engineering-os"], CONSTRUCTOR_VERSION);
+  for (const { packages } of [lock, updated]) { delete packages[self]; delete packages[""].devDependencies; }
+  assert.equal(JSON.stringify(updated), JSON.stringify(lock));
+});
+
 // Los dos archivos tal como los dejó la 1.0.0 publicada, con los comandos de OpenSpec ya adaptados.
 async function prepareFormerSeeds(name) {
   const { generatedTargets, target } = await prepareOpsxFixture(name);
@@ -1865,7 +1895,7 @@ test("upgrade no toca una semilla editada y dice al final qué quitarle", { time
   const text = (await run(process.execPath, [sourceCli, "upgrade", "--target", target, "--apply"], { cwd: target })).stdout.trim().split("\n").slice(-2);
   assert.equal(await readFile(path.join(target, "openspec/config.yaml"), "utf8"), edited);
   assert.match(text[0], /^Falta un paso: openspec\/config\.yaml .*línea 20 \(TLDR\.md, brownfield-baseline\.md, readiness metadata\); línea 21 \(Do not propose before [^)]*--issue <number>`\)\./);
-  assert.match(text[1], /^Falta un paso: .*«npx project-os opsx-adapt --target \.»\.$/);
+  assert.match(text[1], /^Falta un paso: .*`node "node_modules\/create-project-engineering-os\/bin\/project-os\.mjs" opsx-adapt --target \.`\.$/);
 
   // Al quitar esas reglas deja de avisar, aunque el resto siga siendo distinto.
   await writeRelative(target, "openspec/config.yaml", edited.split("\n").filter((line) => !/TLDR|Do not propose before/.test(line)).join("\n"));
@@ -1907,7 +1937,7 @@ test("upgrade rechaza colisiones y estados futuros antes de escribir", { timeout
   await setInstalledRelease(collisionTarget, "0.0.9");
   const packagePath = path.join(collisionTarget, "package.json");
   const manifest = await readJson(packagePath);
-  manifest.devDependencies["create-project-engineering-os"] = "9.9.9";
+  manifest.devDependencies["create-project-engineering-os"] = "0.4.0";
   await writeFile(packagePath, `${JSON.stringify(manifest, null, 2)}\n`);
   const beforeCollision = await exactSnapshot(collisionTarget);
 

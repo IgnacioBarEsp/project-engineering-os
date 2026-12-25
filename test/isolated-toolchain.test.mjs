@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, rmdir, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, rmdir, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import Ajv from 'ajv';
-import { inspectLocalPackage, readProjectManifest, resolveLocalToolchain, resolvePinnedOpenSpec, validateToolchainRoot } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { inspectLocalPackage, inspectTools, projectManager, readProjectManifest, resolveLocalToolchain, resolvePinnedOpenSpec, validateToolchainRoot } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { checkLocalOpenSpec } from '../src/opsx-check.mjs';
 import { runBootstrapOrSync } from '../src/commands.mjs';
 
@@ -82,6 +82,7 @@ test('explicit missing installation never falls back to a healthy product-root p
   const root = await fixture(t);
   await install(root);
   await json(root, '.project-constructor/config.json', { toolchainRoot: selected });
+  await json(root, '.project-constructor/state.json', { packageVersion: '1.10.0' });
   const before = await snapshot(root);
   const checked = await checkLocalOpenSpec(root, contract);
   assert.equal(checked.status, 'FAIL');
@@ -90,7 +91,7 @@ test('explicit missing installation never falls back to a healthy product-root p
   assert.equal(execution.status, 1);
   assert.equal(execution.stdout, '');
   assert.match(execution.stderr, /no está verificado/);
-  assert.match(execution.stderr, /Revisa toolchainRoot y restaura/);
+  assert.match(execution.stderr, /Ejecuta `npm install -D -E --ignore-scripts --prefix "\.project-os\/toolchain" create-project-engineering-os@1\.10\.0 @fission-ai\/openspec@1\.6\.0`/);
   assert.deepEqual(await snapshot(root), before);
 });
 
@@ -122,7 +123,7 @@ test('configuration is bounded and unsafe locations fail before constructor muta
   const root = await fixture(t);
   const git = spawnSync('git', ['init', '--quiet'], { cwd: root, encoding: 'utf8', windowsHide: true });
   assert.equal(git.status, 0, git.stderr);
-  for (const value of ['', '.', '..', '../outside', '/absolute', 'C:/tools', 'a\\b', 'a//b', 'a/./b', 'a/../b', '.git/tools', 'x/.PROJECT-CONSTRUCTOR', 'tools/', 'tools.', 'tools ', 'a\u0000b', null, 4, {}, 'a'.repeat(2049)]) {
+  for (const value of ['', '.', '..', '../outside', '/absolute', 'C:/tools', 'a\\b', 'a//b', 'a/./b', 'a/../b', '.git/tools', 'x/.PROJECT-CONSTRUCTOR', 'tools/', 'tools.', 'tools ', 'a\u0000b', 't"; echo PWNED; "', 'a$b', 'a`b', '%a%', 'a!b', null, 4, {}, 'a'.repeat(2049)]) {
     assert.throws(() => validateToolchainRoot(value), { code: 'TOOLCHAIN_LOCATION_INVALID' });
     await json(root, '.project-constructor/config.json', { toolchainRoot: value });
     const before = await snapshot(root);
@@ -143,7 +144,7 @@ test('schema and runtime agree on portable location validation', async () => {
   const validate = new Ajv({ strict: true }).compile(schema.properties.toolchainRoot);
   for (const value of [selected, 'références/工具', 'tools-2/local', '.GIT/tools', 'a/.PROJECT-CONSTRUCTOR',
     'a\u2028b', 'a\u2029b', '', '.', '..', '../out', '/absolute', 'C:/tools', 'a\\b', 'a//b', 'a/./b', 'a/../b',
-    'tools/', 'tools.', 'tools ', 'a\u0000b', null, 4, {}, 'a'.repeat(2049)]) {
+    'tools/', 'tools.', 'tools ', 'a\u0000b', 't"; echo PWNED; "', 'a$b', 'a`b', '%a%', 'a!b', null, 4, {}, 'a'.repeat(2049)]) {
     let accepted = true;
     try { validateToolchainRoot(value); } catch { accepted = false; }
     assert.equal(validate(value), accepted, JSON.stringify(value));
@@ -184,4 +185,83 @@ test('metadata cannot impersonate a package through a link outside its selected 
   await mkdir(path.join(root, selected), { recursive: true });
   await symlink(path.join(outside, 'node_modules'), path.join(root, selected, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   assert.throws(() => inspectLocalPackage(resolveLocalToolchain(root), name, '1.6.0'), { code: 'TOOLCHAIN_PATH_UNSAFE' });
+});
+
+test('un solo cálculo dice qué herramientas hay y el comando que las corrige', async t => {
+  const peos = 'create-project-engineering-os';
+  const root = await realpath(await fixture(t));
+  const put = async (location, { declared, locked, installed, field = 'devDependencies', openspec = '1.6.0' }) => {
+    const target = path.join(root, location);
+    await rm(path.join(target, 'node_modules'), { force: true, recursive: true });
+    const versions = { [peos]: installed, ...(openspec ? { [name]: openspec } : {}) };
+    await json(target, 'package.json', { [field]: { ...versions, [peos]: declared } });
+    await json(target, 'package-lock.json', { packages: Object.fromEntries(Object.entries({ ...versions, [peos]: locked }).map(([tool, version]) => [`node_modules/${tool}`, { version }])) });
+    for (const [tool, version] of Object.entries(versions)) await json(target, `node_modules/${tool}/package.json`, { name: tool, version });
+    await write(target, `node_modules/${peos}/bin/project-os.mjs`, '');
+    await write(target, `node_modules/${name}/bin/openspec.js`, '');
+  };
+  for (const isolated of [false, true]) {
+    const location = isolated ? selected : '.';
+    await json(root, '.project-constructor/config.json', isolated ? { toolchainRoot: selected } : {});
+    await json(root, '.project-constructor/state.json', { packageVersion: '1.10.0' });
+    // El comando vale desde donde se ejecutó este proceso, no desde el proyecto.
+    const where = `${isolated ? ' --ignore-scripts' : ''} --prefix "${path.relative(process.cwd(), path.join(root, location)).replaceAll('\\', '/')}"`;
+    const [pin, spec, restore] = [`npm install -D -E${where} ${peos}@1.10.0`, `npm install -D -E${where} ${name}@1.6.0`, `npm ci${where}`];
+    for (const [state, command, outdated, ready, missing] of [
+      [{ declared: '1.10.0', locked: '1.10.0', installed: '1.10.0' }, restore, false, true, []],
+      [{ declared: '^1.10.0', locked: '1.10.0', installed: '1.10.0' }, restore, false, true, []],
+      [{ declared: '~1.10.0', locked: '1.10.0', installed: '1.10.0', field: 'dependencies' }, restore, false, true, []],
+      [{ declared: '1.10.0', locked: '1.10.0', installed: '1.9.0' }, restore, true, false, [`${peos} 1.10.0 (hay 1.9.0)`]],
+      [{ declared: '1.10.0', locked: '1.9.0', installed: '1.10.0' }, pin, false, false, [`${peos} 1.10.0`]],
+      [{ declared: '1.9.0', locked: '1.10.0', installed: '1.10.0' }, pin, false, false, [`${peos} 1.10.0`]],
+      [{ declared: '*', locked: '1.10.0', installed: '1.11.0' }, pin, false, false, [`${peos} 1.10.0 (hay 1.11.0)`]],
+      [{ declared: '1.10.0', locked: '1.10.0', installed: '1.10.0', openspec: '1.5.0' }, spec, false, false, [`${name} 1.6.0 (hay 1.5.0)`]],
+      [{ declared: '1.9.0', locked: '1.9.0', installed: '1.9.0', openspec: null }, `${pin} ${name}@1.6.0`, true, false, [`${peos} 1.10.0 (hay 1.9.0)`, `${name} 1.6.0`]],
+    ]) {
+      await put(location, state);
+      const tools = inspectTools(resolveLocalToolchain(root));
+      assert.deepEqual([tools.command, tools.outdated, tools.ready, tools.installed, tools.missing], [command, outdated, ready, state.installed, missing], JSON.stringify(state));
+      if (state.openspec === undefined) assert.equal(inspectLocalPackage(resolveLocalToolchain(root), peos, '1.10.0').ok, ready, JSON.stringify(state));
+    }
+    // Un registro ausente o alterado nunca llega al comando que alguien va a copiar.
+    for (const packageVersion of [undefined, 'latest', '1.0.0 && calc', '1.0.0`']) {
+      await json(root, '.project-constructor/state.json', { packageVersion });
+      const tools = inspectTools(resolveLocalToolchain(root));
+      assert.deepEqual([tools.command, tools.outdated, tools.version], [restore, false, null]);
+    }
+    await write(root, '.project-constructor/state.json', '{');
+    await rm(path.join(root, location, 'package-lock.json'));
+    await rm(path.join(root, location, 'node_modules'), { recursive: true });
+    const bare = inspectTools(resolveLocalToolchain(root));
+    assert.deepEqual([bare.command, bare.installed], [restore.replace('npm ci', 'npm install'), null]);
+    // Con package.json roto npm falla siempre: se dice cuál es y no se ofrece ninguno.
+    await write(path.join(root, location), 'package.json', '{\n<<<<<<< HEAD\n}');
+    assert.throws(() => inspectTools(resolveLocalToolchain(root)), (error) => error.message.includes(`${isolated ? `${selected}/` : ''}package.json`)
+      && error.message.includes('<<<<<<<') && !/npm/.test(error.message + error.remediation));
+  }
+});
+
+test('en la raíz manda el gestor del proyecto, y su lock no lo lee PEOS', async t => {
+  const root = await realpath(await fixture(t));
+  await json(root, '.project-constructor/state.json', { packageVersion: '1.10.0' });
+  const manifest = (version) => json(root, 'package.json', { devDependencies: { 'create-project-engineering-os': version, [name]: '1.6.0' } });
+  for (const [tool, version] of [['create-project-engineering-os', '1.10.0'], [name, '1.6.0']]) await json(root, `node_modules/${tool}/package.json`, { name: tool, version });
+  await write(root, 'node_modules/create-project-engineering-os/bin/project-os.mjs', '');
+  await write(root, `node_modules/${name}/bin/openspec.js`, '');
+  const folder = path.relative(process.cwd(), root).replaceAll('\\', '/');
+  for (const [lock, manager, option] of [['pnpm-lock.yaml', 'pnpm', '--dir'], ['yarn.lock', 'yarn', '--cwd'], ['bun.lock', 'bun', '--cwd'], ['bun.lockb', 'bun', '--cwd']]) {
+    await write(root, lock, '');
+    await manifest('1.10.0');
+    const ready = inspectTools(resolveLocalToolchain(root));
+    assert.deepEqual([ready.ready, ready.command], [true, `${manager} install ${option} "${folder}"`]);
+    assert.equal(invoke(root).status, 0, 'OpenSpec arranca sin package-lock.json');
+    await manifest('1.9.0');
+    assert.equal(inspectTools(resolveLocalToolchain(root)).command, `${manager} add -D -E ${option} "${folder}" create-project-engineering-os@1.10.0`);
+    await rm(path.join(root, lock));
+  }
+  await write(root, 'yarn.lock', '');
+  await write(root, 'package-lock.json', '{}');
+  assert.equal(projectManager(root), 'npm', 'un lock viejo de otro gestor no decide');
+  await json(root, 'package.json', { packageManager: 'pnpm@11.15.0' });
+  assert.equal(projectManager(root), 'pnpm');
 });

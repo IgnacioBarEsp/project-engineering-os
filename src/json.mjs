@@ -22,6 +22,14 @@ export function stableStringify(value, indentation = 2) {
   return `${JSON.stringify(sortJson(value), null, indentation)}\n`;
 }
 
+/** Escribe el JSON con la sangría, los fines de línea y el final que ya tenía el archivo. */
+export function formatLike(raw, value) {
+  const text = raw.toString('utf8');
+  const indent = text.match(/^[ \t]+(?=")/m)?.[0] ?? '';
+  const json = JSON.stringify(value, null, indent) + (text.endsWith('\n') ? '\n' : '');
+  return text.includes('\r\n') ? json.replaceAll('\n', '\r\n') : json;
+}
+
 export async function readJsonFile(path, { optional = false, label = path } = {}) {
   let raw;
 
@@ -44,7 +52,7 @@ export async function readJsonFile(path, { optional = false, label = path } = {}
   } catch (error) {
     throw new ConstructorError('JSON_INVALID', `${label} no contiene JSON válido.`, {
       details: error.message,
-      remediation: `Corrija la sintaxis de ${label} antes de reintentar.`,
+      remediation: `Corrige ${label}: si dentro ves \`<<<<<<<\`, quedó una mezcla de Git a medias. Guárdalo en UTF-8 sin BOM y repite el comando.`,
       cause: error,
     });
   }
