@@ -10,7 +10,7 @@ import { changedFiles, findBase, openRepository, readBlobs, readFiles, splitNul 
 import { clearUp, matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
 import { redact } from './report.mjs';
-import { classifySpecPurpose, specPurposePath } from './spec-purpose.mjs';
+import { classifySpecPurpose, purposeBody, specPurposePath } from './spec-purpose.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
 
 // Entrada: cuatro datos. Cierre: lo que comprueba la compuerta, más OpenSpec, tareas y deuda.
@@ -305,7 +305,9 @@ async function reviewOpenSpec(change, { documents, root, runner, work }) {
     return fail('change.openspec', error.message, 'Ejecuta npm ci --ignore-scripts y repite.');
   }
   const result = await runner(process.execPath, [binary, 'validate', change, '--type', 'change', '--strict', '--no-interactive'], { cwd: root });
-  if (result.status !== 0) return fail('change.openspec', 'OpenSpec estricto rechaza el cambio.', 'Corrige lo que indica y repite.', { salida: lastLines(result) });
+  if (result.status !== 0) return fail('change.openspec', 'OpenSpec estricto rechaza el cambio.', /at least one delta/.test(result.stdout + result.stderr)
+    ? 'Le falta decir qué debe cumplir: escríbelo en specs/<capability>/spec.md. Si solo lo puede comprobar una persona, su PRUEBA es `manual: qué mirar`.'
+    : 'Corrige lo que indica y repite.', { salida: lastLines(result) });
   const specs = pathToFileURL(path.resolve(path.dirname(binary), '../dist/core/specs-apply.js')).href;
   const archive = await runner(process.execPath, ['--input-type=module', '-e', REHEARSAL, specs, change], { cwd: root });
   if (archive.status === 0) {
@@ -329,8 +331,12 @@ function reviewPurposes(root, documents) {
   return documents.flatMap(({ file }) => {
     const [, capability] = file.match(/\/specs\/([^/]+)\/spec\.md$/) ?? [];
     const target = capability && [specPurposePath(capability), file].find((spec) => readText(root, spec) !== null);
-    return !target || classifySpecPurpose(readText(root, target)) === null ? []
-      : [fail('change.purpose', `${target} no dice para qué sirve «${capability}».`, 'Escribe al principio «## Purpose» y, debajo, una o dos frases: qué garantiza, para quién y hasta dónde.')];
+    if (!target) return [];
+    if (classifySpecPurpose(readText(root, target)) !== null) {
+      return [fail('change.purpose', `${target} no dice para qué sirve «${capability}».`, 'Escribe al principio «## Purpose» y, debajo, una o dos frases: qué garantiza, para quién y hasta dónde.')];
+    }
+    return purposeBody(readText(root, target)).length >= 50 ? [] // El mínimo de OpenSpec.
+      : [warn('change.purpose', `El propósito de «${capability}» en ${target} tiene menos de 50 letras, y \`npm run openspec:validate\` lo rechaza.`, 'Di también para quién es o hasta dónde llega.')];
   });
 }
 
@@ -429,7 +435,7 @@ function argumentProblem({ change, issue, phase, runLocal }) {
   } else if (phase !== 'archive' || !change || issue) {
     return 'Usa --phase propose --issue <n>, --phase propose --change <id> o --phase archive --change <id> [--run-local].';
   }
-  return change && !CHANGE_NAME.test(change) ? '--change es el nombre de una carpeta de openspec/changes, sin rutas.' : null;
+  return change && !CHANGE_NAME.test(change) ? '--change es el nombre de una carpeta de openspec/changes, sin rutas, con minúsculas sin tilde, números y guiones. Si la tuya lleva otra cosa, cámbiale el nombre.' : null;
 }
 
 export async function collectReadinessReport({

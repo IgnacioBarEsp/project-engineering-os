@@ -48,7 +48,8 @@ export async function followOpsxContract(before, targetRoot) {
   const after = await readOpsxContract(targetRoot);
   if (before === null || after === null || before === after) return { notices: [], operations: [] };
   try {
-    return { notices: [], operations: (await runOpsxAdapt({ targetRoot })).plan.operations };
+    const { notices, plan } = await runOpsxAdapt({ targetRoot });
+    return { notices, operations: plan.operations };
   } catch (error) {
     return {
       notices: [`${OPSX_PENDING} ${error.message} ${error.remediation ?? ''} Después ejecuta ${ADAPT}.`],

@@ -19,18 +19,13 @@ compuerta, `status` y `project-os:check` dijeron que todo estaba bien. Las skill
 ## Alcance
 
 - `blueprint/core/project-constructor/openspec.mjs`
-- `blueprint/core/AGENTS.md`
-- `blueprint/core/docs/engineering/SDD_WORKFLOW.md`
+- `blueprint/core/AGENTS.md`, `blueprint/core/docs/engineering/SDD_WORKFLOW.md`
 - `blueprint/core/github/PULL_REQUEST_TEMPLATE.md`
 - `blueprint/core/openspec/**`
-- `src/opsx-check.mjs`
-- `src/adoption.mjs`
-- `src/readiness.mjs`
-- `src/gate.mjs`
+- `src/opsx-check.mjs`, `src/opsx-adapt.mjs`, `src/superseded-seeds.mjs`, `src/adoption.mjs`
+- `src/readiness.mjs`, `src/spec-purpose.mjs`, `src/gate.mjs`
 - `test/**`
-- `docs/CLI_GUIDE.md`
-- `docs/SPEC_PURPOSE.md`
-- `CHANGELOG.md`
+- `docs/CLI_GUIDE.md`, `docs/SPEC_PURPOSE.md`, `CHANGELOG.md`
 
 ## Criterios
 

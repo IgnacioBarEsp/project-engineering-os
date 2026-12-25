@@ -1813,12 +1813,14 @@ test("upgrade renueva las semillas intactas de 1.0.0 que piden lo retirado y rol
   const former = await readFile(config, "utf8");
   // Un clon de Windows cambia los fines de línea sin que nadie lo haya editado.
   await writeFile(config, former.replaceAll("\n", "\r\n"));
+  await writeRelative(target, ".claude/skills/propia/SKILL.md", 'mv "<changeRoot>" archivo\n');
   const before = await asksFor();
   assert.ok(before.includes("openspec/config.yaml") && before.includes(".claude/commands/opsx/propose.md"));
 
   const planned = parseJson(await runInstalled(target, "upgrade", ["--check"]), "upgrade --check con semillas de 1.0.0").plan;
   const applied = parseJson(await runInstalled(target, "upgrade", ["--apply"]), "upgrade con semillas de 1.0.0");
-  assert.deepEqual(applied.notices, []);
+  assert.equal(applied.notices.length, 1);
+  assert.match(applied.notices[0], /\.claude\/skills\/propia\/SKILL\.md\. No los toqué/);
   // Lo que cambia sin estar en el plan cabe en los patrones que anuncia el check.
   const announced = planned.externalOwnership.generatedGlobs.map((glob) => new RegExp(`^${glob.replaceAll(".", "\\.").replaceAll("*", "[^/]+")}$`));
   const updates = ({ operations }) => operations.filter(({ operation }) => operation === "update").map(({ target: file }) => file);

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
-import { spawnReadOnly } from '../../src/readiness.mjs';
+import { runReadinessCheck, spawnReadOnly } from '../../src/readiness.mjs';
 import { CHANGE, expectFail, failures, find, finished, OPENSPEC, SPEC, TEST_FILE } from './helpers.mjs';
 
 const PUBLISHED = `# cart Specification\n\n## Purpose\nLo que muestra el carrito.\n\n## Requirements\n${SPEC.replace(/^[^]*## ADDED Requirements\n\n/, '').replace(' (P1)', '')}`;
@@ -36,6 +36,15 @@ test('tareas pendientes, escenarios incompletos y specs inválidas fallan sin es
   assert.match(find(incomplete, 'change.scenarios').cause, /Two products/);
   web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('SHALL', 'does'));
   expectFail(await web.close(), 'change.openspec');
+});
+
+test('un cambio sin specs o con un nombre que no vale dice cómo seguir', async () => {
+  const web = finished();
+  web.remove(`${CHANGE}/specs`);
+  const report = await web.close();
+  assert.ok(failures(report).includes('change.openspec'));
+  assert.match(find(report, 'change.openspec').remediation, /specs\/<capability>\/spec\.md.*manual: /);
+  assert.match((await runReadinessCheck({ change: 'ver_clases', phase: 'archive', target: web.root })).output, /minúsculas sin tilde, números y guiones.*cámbiale el nombre/);
 });
 
 test('no aprueba lo que OpenSpec no puede archivar, y dice cómo arreglarlo', async () => {
@@ -95,6 +104,15 @@ test('el cierre pide el propósito antes de archivar y enseña lo que OpenSpec a
     assert.equal(find(report, 'change.purpose').cause, `${CHANGE}/specs/cart/spec.md no dice para qué sirve «cart».`);
     assert.match(find(report, 'change.purpose').remediation, /al principio «## Purpose»/);
   }
+  // Uno corto cierra con aviso, porque la otra orden sembrada lo rechaza. PowerShell 5.1 guarda con una marca invisible al principio.
+  web.write('test/cart.test.js', TEST_FILE);
+  web.write(`${CHANGE}/specs/cart/spec.md`, `\uFEFF## Purpose\n${'x'.repeat(49)}\n\n${bare}`);
+  const short = await web.close();
+  assert.deepEqual(failures(short), []);
+  assert.equal(find(short, 'change.purpose').status, 'WARN');
+  assert.match(find(short, 'change.purpose').cause, /menos de 50 letras/);
+  web.write(`${CHANGE}/specs/cart/spec.md`, `\uFEFF## Purpose\n${'x'.repeat(50)}\n\n${bare}`);
+  assert.equal(find(await web.close(), 'change.purpose'), undefined);
   // En una ya publicada manda lo publicado: OpenSpec descarta lo que diga el cambio.
   const seeded = finished({ 'openspec/specs/cart/spec.md': PUBLISHED.replace('Lo que muestra el carrito.', 'TBD - created by archiving change viejo. Update Purpose after archive.') });
   seeded.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('Requirement: Total', 'Requirement: Cart total'));

@@ -84,7 +84,8 @@
 - Archivar un cambio es cerrarlo: `node .project-constructor/openspec.mjs archive <id>` corre el cierre y, si algo falla, no
   archiva ni cambia nada. No hace falta `--yes`. Las skills y los comandos de OpenSpec de tus agentes enseñan esa orden en vez de
   mover la carpeta, y la compuerta falla si alguien la mueve a mano. En proyectos existentes, después de `upgrade` corre
-  `npm run project-os:opsx:adapt` si `opsx-check` lo pide (#271).
+  `npm run project-os:opsx:adapt` si `opsx-check` lo pide: conserva las notas que escribiste en ellas, y si cambiaste esos pasos
+  no los toca y te lo dice. Lo que ya archivaste con la orden anterior no se vuelve a pedir (#271).
 - El cierre pide el `## Purpose` de cada capability nueva al principio de su spec en el cambio, y archivar lo publica: ya no queda
   un relleno que corregir después. Un cambio que se llama igual que una capability publicada ya se puede cerrar (#271).
 - `rollback` ya no se detiene porque Git convirtió los fines de línea o ya devolvió el original, termina aunque

@@ -1,20 +1,23 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { rewriteBareOpenSpecCommands } from '../src/opsx-check.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TIMEOUT = { timeout: 180_000 };
-const workspace = realpathSync(mkdtempSync(path.join(tmpdir(), 'peos cierre ')));
+const workspace = realpathSync(mkdtempSync(path.join(tmpdir(), 'peos cierre ñ ')));
 after(() => rmSync(workspace, { force: true, maxRetries: 3, recursive: true }));
+const temporary = path.join(workspace, 'tmp');
+mkdirSync(temporary);
+const copies = () => readdirSync(temporary).filter((name) => name.startsWith('project-os-archivo-'));
 // `openspec init` escribe en la carpeta personal de Codex: aquí, en una temporal.
 const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:GIT_|NODE_TEST_CONTEXT$)/.test(name))),
-  CODEX_HOME: path.join(workspace, 'codex'), OPENSPEC_TELEMETRY: '0', XDG_CONFIG_HOME: path.join(workspace, 'config'),
+  CODEX_HOME: path.join(workspace, 'codex'), OPENSPEC_TELEMETRY: '0', TEMP: temporary, TMP: temporary, TMPDIR: temporary, XDG_CONFIG_HOME: path.join(workspace, 'config'),
 };
 const LAUNCHER = '.project-constructor/project-os.mjs';
 const PURPOSE = 'Enseña a cada persona qué clases hay y cuánto cuestan ($& incluido).\nSolo lee; no reserva.';
@@ -36,6 +39,7 @@ function open(root) {
       return out.trim();
     },
     node: (...args) => launch(process.execPath, args),
+    inside: (folder, ...args) => launch(process.execPath, args, { cwd: at(folder) }),
     npm: (script) => launch(`npm run --silent ${script}`, [], { shell: true }),
     read: (file) => readFileSync(at(file), 'utf8'),
     write: (file, text) => {
@@ -91,8 +95,8 @@ function change(web, id = 'ver', { purpose = PURPOSE, result = 2, task = 'x' } =
   const folder = `openspec/changes/${id}`;
   assert.equal(web.node('.project-constructor/openspec.mjs', 'new', 'change', id).status, 0);
   web.write(`${folder}/proposal.md`, `## Pedido\n\n- P1: «quiero ver las clases»\n\n## Alcance\n\n- \`src/${id}/**\`\n- \`test/${id}.test.js\`\n\n## Criterios\n\n- Se ven.\n\n## Qué no\n\n- Pagos.\n`);
-  // Con los fines de línea de Windows, como la deja un editor allí.
-  web.write(`${folder}/specs/${id}/spec.md`, `${purpose && `## Purpose\n\n${purpose}\n\n`}## ADDED Requirements\n\n### Requirement: Ver\nLa web SHALL mostrar las clases.\n\n#### Scenario: Hay clases (P1)\n- **WHEN** entra\n- **THEN** las ve\n- **PRUEBA** \`test/${id}.test.js\` :: muestra las clases\n`.replaceAll('\n', '\r\n'));
+  // Con los fines de línea y la marca invisible que deja un editor en Windows.
+  web.write(`${folder}/specs/${id}/spec.md`, `${purpose && `\uFEFF## Purpose\n\n${purpose}\n\n`}## ADDED Requirements\n\n### Requirement: Ver\nLa web SHALL mostrar las clases.\n\n#### Scenario: Hay clases (P1)\n- **WHEN** entra\n- **THEN** las ve\n- **PRUEBA** \`test/${id}.test.js\` :: muestra las clases\n`.replaceAll('\n', '\r\n'));
   web.write(`${folder}/tasks.md`, `- [x] 1.1 Mostrar\n- [${task}] 1.2 Probar\n`);
   web.write(`src/${id}/index.js`, `export const ver = () => ${result};\n`);
   web.write(`test/${id}.test.js`, `import assert from 'node:assert/strict';\nimport { appendFileSync } from 'node:fs';\nimport test from 'node:test';\nimport { ver } from '../src/${id}/index.js';\n\ntest('muestra las clases', () => {\n  appendFileSync('corridas.log', 'x');\n  assert.equal(ver(), 2);\n});\n`);
@@ -105,6 +109,17 @@ function archive(web, id = 'ver') {
   const taught = guide.map((text) => [...new Set(text.match(/node \S*openspec\.mjs archive [^`\n]*/g))]);
   assert.deepEqual(taught, [['node .project-constructor/openspec.mjs archive <id>'], ['node .project-constructor/openspec.mjs archive <id>']]);
   return web.node(...taught[0][0].replace('<id>', id).split(' ').slice(1));
+}
+
+const ORDER = '.project-constructor/openspec.mjs';
+const files = (web, folder) => readdirSync(web.at(folder), { recursive: true }).filter((name) => statSync(web.at(`${folder}/${name}`)).isFile()).sort();
+const state = (web) => files(web, 'openspec').map((name) => [name, web.read(`openspec/${name}`)]);
+
+/** Código que corre antes que la OpenSpec real cuando le toca archivar, con `project` en la carpeta del proyecto. */
+function beforeArchiving(web, code) {
+  const file = 'node_modules/@fission-ai/openspec/bin/openspec.js';
+  const real = web.read(file).match(/from (".*")/)[1];
+  web.write(file, `import fs from 'node:fs';\nconst project = ${JSON.stringify(`${web.at('.')}/`)};\nif (process.argv.includes('archive')) { ${code} }\nawait import(${real});\n`);
 }
 
 const archived = (web) => (existsSync(web.at('openspec/changes/archive')) ? readdirSync(web.at('openspec/changes/archive')) : []).filter((name) => /^\d{4}/.test(name));
@@ -131,6 +146,8 @@ test('siguiendo la guía, archivar cierra el cambio, publica su propósito y dej
   web.git('add', '-A');
   const gate = web.node(LAUNCHER, 'gate', '--staged');
   assert.equal(gate.status, 0, gate.out);
+  assert.doesNotMatch(gate.out, /sigue abierto/);
+  assert.deepEqual(copies(), []);
   web.commit();
   const ci = web.node(LAUNCHER, 'gate', '--base', 'HEAD~1', '--run');
   assert.equal(ci.status, 0, ci.out);
@@ -139,8 +156,27 @@ test('siguiendo la guía, archivar cierra el cambio, publica su propósito y dej
   change(web, 'otra');
   web.write('openspec/changes/otra/specs/ver/spec.md', web.read('openspec/changes/otra/specs/otra/spec.md').replace('Requirement: Ver', 'Requirement: Otra').replace('Solo lee', 'Otro texto'));
   web.commit();
-  assert.equal(archive(web, 'otra').status, 0);
+  const nested = web.inside('src/otra', `../../${ORDER}`, 'archive', 'otra');
+  assert.equal(nested.status, 0, nested.out);
   assert.ok(web.read('openspec/specs/ver/spec.md').includes(PURPOSE));
+  web.commit();
+
+  // Repetir la orden dice que ya está; no manda a renombrar una carpeta que no existe.
+  const again = archive(web);
+  assert.equal(again.status, 1);
+  assert.match(again.out, /«ver» ya está archivado/);
+  assert.doesNotMatch(again.out, /Cambia el nombre/);
+
+  // Reabrir un cambio cerrado: la marca vieja no vale, se avisa, y al cerrarlo otra vez queda una sola.
+  const [last] = archived(web).filter((name) => name.endsWith('-ver'));
+  renameSync(web.at(`openspec/changes/archive/${last}`), web.at('openspec/changes/ver'));
+  web.write('src/ver/index.js', 'export const ver = () => 1 + 1;\n');
+  web.git('add', '-A');
+  assert.match(web.node(LAUNCHER, 'gate', '--staged').out, /«ver» sigue abierto y dice «cierre: comprobado»[^]*\.openspec\.yaml/);
+  web.commit();
+  const reopened = web.node(ORDER, 'archive', 'ver', '--skip-specs');
+  assert.equal(reopened.status, 0, reopened.out);
+  assert.equal(web.read(`openspec/changes/archive/${archived(web).find((name) => name.endsWith('-ver'))}/.openspec.yaml`).match(/^cierre: comprobado$/gm).length, 1);
 });
 
 test('con algo sin terminar no archiva, no cambia ningún archivo y dice qué corregir', TIMEOUT, () => {
@@ -185,19 +221,127 @@ test('si OpenSpec no va a poder archivar, no publica nada a medias', TIMEOUT, ()
   assert.equal(web.git('status', '--porcelain'), '');
   assert.equal(existsSync(web.at('corridas.log')), false, 'lo dice antes de correr nada');
 
-  // Con las specs ya publicadas a mano, OpenSpec no puede aplicarlas otra vez. El cierre dice cómo seguir.
+  // Sin publicarlas, --skip-specs dejaría el cambio cerrado y su spec perdida.
   rmSync(web.at('openspec/changes/archive'), { recursive: true });
+  web.commit();
+  const lost = web.node(ORDER, 'archive', 'ver', '--skip-specs');
+  assert.equal(lost.status, 1, lost.out);
+  assert.match(lost.out, /No archivé «ver»\. No cambié nada: sus specs no están en openspec\/specs[^]*Repite sin --skip-specs\.\n$/);
+  assert.equal(web.git('status', '--porcelain'), '');
+
+  // Con las specs ya publicadas a mano, OpenSpec no puede aplicarlas otra vez. El cierre dice cómo seguir.
   const published = web.read('openspec/changes/ver/specs/ver/spec.md').replaceAll('\r\n', '\n').replace('## ADDED Requirements', '## Requirements');
   web.write('openspec/specs/ver/spec.md', published);
   web.commit();
   const again = archive(web);
   assert.equal(again.status, 1, again.out);
-  assert.match(again.out, /\[WARN\] change\.synced: [^]*archiva con --skip-specs[^]*\nNo archivé «ver»\. Mira con «git status» si algo quedó a medias\. OpenSpec dice: .*already exists/);
+  assert.match(again.out, /\[WARN\] change\.synced: [^]*archiva con --skip-specs[^]*\nNo archivé «ver»\. No cambié nada\. OpenSpec dice: .*already exists/);
   assert.equal(web.git('status', '--porcelain'), '');
-  const synced = web.node('.project-constructor/openspec.mjs', '--no-color', 'archive', 'ver', '--skip-specs');
+  beforeArchiving(web, "console.log('Note: OpenSpec collects { anonymous } usage stats.');");
+  const synced = web.node(ORDER, '--no-color', 'archive', 'ver', '--skip-specs');
   assert.equal(synced.status, 0, synced.out);
   assert.match(synced.out, /\n«ver» quedó cerrado y archivado en openspec\/changes\/archive\/[\d-]{10}-ver\.\n$/);
   assert.equal(web.read('openspec/specs/ver/spec.md'), published);
+});
+
+test('si algo tiene abierta la carpeta o una spec, no cambia nada y dice qué cerrar', TIMEOUT, async () => {
+  const web = project();
+  change(web);
+  const before = state(web);
+  const folder = web.at('openspec/changes/ver');
+  const blocked = (what) => {
+    const { out, status } = archive(web);
+    assert.equal(status, 1, `${what}: ${out}`);
+    assert.match(out, /No archivé «ver»\. No cambié nada: [^]*openspec\/changes\/ver[^]*ciérral[^]*repite/, what);
+    assert.deepEqual(state(web), before, what);
+    assert.deepEqual(archived(web), [], what);
+  };
+  const holding = async (command, args, options) => {
+    const child = spawn(command, args, { ...options, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    await once(child.stdout, 'data');
+    return async () => { child.kill(); await once(child, 'exit'); };
+  };
+  if (process.platform === 'win32') {
+    // Una terminal parada en la carpeta, y un programa con un archivo suyo abierto.
+    for (const [what, ...held] of [
+      ['terminal', process.execPath, ['-e', "console.log('ya'); process.stdin.resume();"], { cwd: folder }],
+      ['archivo', 'powershell', ['-NoProfile', '-Command', "$h = [IO.File]::Open($env:ABIERTO, 'Open', 'Read', 'Read'); 'ya'; Start-Sleep 600"], { env: { ...process.env, ABIERTO: path.join(folder, 'proposal.md') } }],
+    ]) {
+      const release = await holding(...held);
+      try { blocked(what); } finally { await release(); }
+    }
+  } else {
+    chmodSync(web.at('openspec/changes'), 0o555);
+    try { blocked('permisos'); } finally { chmodSync(web.at('openspec/changes'), 0o755); }
+  }
+
+  // Un servidor de desarrollo que vigila la carpeta no estorba.
+  const watchers = ['', 'specs', 'specs/ver'].map((name) => watch(path.join(folder, name)).on('error', () => {}));
+  const { out, status } = archive(web);
+  watchers.forEach((watcher) => watcher.close());
+  assert.equal(status, 0, out);
+  assert.equal(existsSync(folder), false);
+  assert.equal(web.npm('project-os:check').status, 0);
+});
+
+test('si una spec no se puede escribir o alguien la cambia mientras tanto, no se pierde nada', TIMEOUT, () => {
+  const web = project();
+  // Corre `code` y falla en esa escritura.
+  const order = (name, code, { id = 'ver', nth = 2 } = {}) => {
+    web.write(`node_modules/${name}.mjs`, `import fs from 'node:fs';\nimport { syncBuiltinESMExports } from 'node:module';\nconst write = fs.writeFileSync;\nlet times = 0;\nfs.writeFileSync = (file, ...rest) => {\n  if (String(file).startsWith(${JSON.stringify(web.at('openspec'))}) && (times += 1) === ${nth}) { ${code} throw Object.assign(new Error('EBUSY: en uso'), { code: 'EBUSY' }); }\n  return write(file, ...rest);\n};\nsyncBuiltinESMExports();\n`);
+    return web.node('--import', pathToFileURL(web.at(`node_modules/${name}.mjs`)).href, ORDER, 'archive', id);
+  };
+
+  // Era la primera capability del proyecto, y mientras tanto alguien escribió otra: deshacer no se la lleva.
+  change(web, 'base');
+  const second = 'openspec/changes/base/specs/zeta/spec.md';
+  web.write(second, web.read('openspec/changes/base/specs/base/spec.md').replace('Requirement: Ver', 'Requirement: Zeta'));
+  rmSync(web.at('openspec/specs'), { force: true, recursive: true });
+  web.commit();
+  const first = order('ajena', "fs.mkdirSync('openspec/specs/otra'); write('openspec/specs/otra/spec.md', 'Mi texto.\\n');", { id: 'base' });
+  assert.match(first.out, /No cambié nada: [^]*EBUSY/);
+  assert.deepEqual(readdirSync(web.at('openspec/specs')), ['otra']);
+  assert.equal(web.read('openspec/specs/otra/spec.md'), 'Mi texto.\n');
+  rmSync(web.at('openspec/specs'), { recursive: true });
+  rmSync(path.dirname(web.at(second)), { recursive: true });
+  web.commit();
+  assert.equal(archive(web, 'base').status, 0);
+  web.commit();
+  // Un cambio que crea una capability y toca otra ya publicada.
+  change(web);
+  web.write('openspec/changes/ver/specs/base/spec.md', web.read('openspec/changes/ver/specs/ver/spec.md').replace('Requirement: Ver', 'Requirement: Otra'));
+  web.commit();
+  const [before, published] = [state(web), 'openspec/specs/base/spec.md'];
+
+  // Alguien la edita mientras OpenSpec trabaja: se queda su edición.
+  const real = web.read('node_modules/@fission-ai/openspec/bin/openspec.js');
+  beforeArchiving(web, `fs.appendFileSync(project + '${published}', 'Una nota.\\n');`);
+  const edited = archive(web);
+  assert.equal(edited.status, 1, edited.out);
+  assert.match(edited.out, /No cambié nada: openspec\/specs\/base\/spec\.md cambió mientras archivaba\. Repite\.\n$/);
+  assert.ok(web.read(published).endsWith('Una nota.\n'));
+  web.git('checkout', '--', published);
+  assert.deepEqual(state(web), before);
+  web.write('node_modules/@fission-ai/openspec/bin/openspec.js', real);
+
+  // Falla al escribir la primera o la segunda: deshace la carpeta y lo escrito.
+  for (const nth of [1, 2]) {
+    const halfway = order('ocupada', '', { nth });
+    assert.equal(halfway.status, 1, halfway.out);
+    assert.match(halfway.out, /No cambié nada: [^]*EBUSY/);
+    assert.deepEqual(copies(), []);
+    assert.deepEqual(state(web), before);
+  }
+  assert.deepEqual(readdirSync(web.at('openspec/specs')), ['base'], 'una carpeta vacía haría fallar project-os:check');
+
+  // Si además alguien edita lo que ya estaba escrito, no lo pisa: dice que quedó a medias y dónde está lo de antes.
+  const kept = order('editada', "write(process.cwd() + '/openspec/specs/base/spec.md', 'Mi texto.\\n');");
+  assert.equal(kept.status, 1, kept.out);
+  const [, copy] = kept.out.match(/Quedó a medias[^]* está en (.+?)\. /);
+  assert.equal(web.read(published), 'Mi texto.\n');
+  assert.deepEqual(state(open(copy)).filter(([name]) => !name.startsWith('changes')), before.filter(([name]) => !name.startsWith('changes')));
+  assert.ok(existsSync(path.join(copy, 'openspec/changes/ver/proposal.md')));
+  rmSync(path.dirname(copy), { recursive: true });
 });
 
 test('ninguna skill ni comando de OpenSpec enseña a mover la carpeta a mano', TIMEOUT, () => {
@@ -210,6 +354,7 @@ test('ninguna skill ni comando de OpenSpec enseña a mover la carpeta a mano', T
     assert.match(web.read(file), /^2\. .*\n\n[^#]*^ +node \.\/\.project-constructor\/openspec\.mjs archive "<name>"$/m, file);
     assert.doesNotMatch(web.read(file), /mkdir|\bmv "|openspec-sync-specs|Prompt user for confirmation/, file);
   }
+  mkdirSync(web.at('.claude/commands/notas.md')); // Lo que no se puede leer no detiene el control.
   for (const file of others) assert.doesNotMatch(web.read(file), /\bmv "/, file);
 
   // Si vuelve la de OpenSpec, aunque ya use la CLI del proyecto, el control lo dice y la orden que da lo arregla.
@@ -222,12 +367,38 @@ test('ninguna skill ni comando de OpenSpec enseña a mover la carpeta a mano', T
   const check = web.npm('project-os:opsx:check');
   assert.equal(check.status, 1);
   assert.match(check.out, /\[FAIL\] opsx\.local-cli-references: /);
+  assert.doesNotMatch(check.out, /archive-by-hand/, 'lo que adapt arregla no se pide a mano');
   assert.equal(web.npm('project-os:opsx:adapt').status, 0);
   assert.equal(web.git('status', '--porcelain'), '');
 
-  // Lo que la persona escribió después del bloque de PEOS se queda.
-  const block = '<!-- PROJECT_OS_MANAGED:ARCHIVE:START -->\nx\n<!-- PROJECT_OS_MANAGED:ARCHIVE:END -->\nmío\n';
-  assert.ok(rewriteBareOpenSpecCommands(`${former}\n${block}`).endsWith(`a mano.\n\n${block}`));
+  // Lo que la persona escribió antes o después de los pasos se queda, en los nueve.
+  assert.equal(web.npm('openspec:init').status, 0);
+  const official = new Map(archiving.map((file) => [file, web.read(file)]));
+  for (const [file, text] of official) web.write(file, `${text.replace(/^2\. /m, '   Nota antes.\n\n2. ')}\n## Reglas del equipo\n\n- Nota después.\n`);
+  const adapted = web.npm('project-os:opsx:adapt');
+  assert.equal(adapted.status, 0, adapted.out);
+  assert.doesNotMatch(adapted.out, /mueven la carpeta/);
+  for (const file of archiving) {
+    assert.match(web.read(file), /\n {3}Nota antes\.\n\n2\. \*\*Cerrar y archivar\*\*[^]*a mano\.\n\n## Reglas del equipo\n\n- Nota después\.\n/, file);
+    assert.doesNotMatch(web.read(file), /\bmv "/, file);
+  }
+
+  // Si los editó por dentro, no se tocan esos pasos: se dice cuáles son y qué poner.
+  for (const [file, text] of official) web.write(file, text.replace('3. **Check task', '   Nota en medio.\n\n3. **Check task'));
+  web.write('.claude/skills/openspec-bulk-archive-change/SKILL.md', '# En lote\n\n      mv "<changeRoot>" "<planningHome.changesDir>/archive/x"\n');
+  const left = web.npm('project-os:opsx:adapt');
+  assert.equal(left.status, 0, left.out);
+  const warned = web.npm('project-os:opsx:check');
+  assert.equal(warned.status, 0, warned.out);
+  assert.match(warned.out, /\[WARN\] opsx\.archive-by-hand: /);
+  for (const { out } of [left, warned]) {
+    assert.match(out, /archive <id>/);
+    for (const file of [...archiving, '.claude/skills/openspec-bulk-archive-change/SKILL.md']) assert.ok(out.includes(file), file);
+  }
+  for (const file of archiving) {
+    assert.match(web.read(file), /Nota en medio\./, file);
+    assert.match(web.read(file), /\bmv "/, file);
+  }
 });
 
 test('mover la carpeta a mano no pasa el commit ni la CI', TIMEOUT, () => {
@@ -253,18 +424,15 @@ test('mover la carpeta a mano no pasa el commit ni la CI', TIMEOUT, () => {
   web.commit();
   fails('--base', 'main', '--run');
 
-  // Un proyecto con la orden de antes, que no deja la marca, no tiene nada que corregir.
-  const [order, script] = ['.project-constructor/openspec.mjs', web.read('.project-constructor/openspec.mjs')];
-  web.write(order, script.replace('cierre: comprobado', ''));
-  web.git('commit', '-qam', 'x');
-  assert.doesNotMatch(web.node(LAUNCHER, 'gate', '--base', 'main').out, /sin pasar el cierre/);
-  web.git('reset', '-q', '--soft', 'HEAD~1');
-  web.write(order, script);
-
   // Lo archivado en un commit anterior no detiene los siguientes, aunque la rama siga sin poder unirse.
   web.write('README.md', 'x\n');
   web.git('add', '-A');
   assert.equal(web.node(LAUNCHER, 'gate', '--staged').status, 0);
+
+  // Con sus specs ya publicadas, como las deja `openspec archive`, la orden que da es otra.
+  web.write('openspec/specs/ver/spec.md', '# ver\n');
+  assert.match(web.node(LAUNCHER, 'gate').out, /archive ver --skip-specs`[^]*openspec\/specs[^]*## Purpose/);
+  rmSync(web.at('openspec/specs/ver'), { recursive: true });
 
   // Seguir lo que dice lleva al cierre de verdad.
   renameSync(web.at(target), web.at('openspec/changes/ver'));
@@ -274,4 +442,57 @@ test('mover la carpeta a mano no pasa el commit ni la CI', TIMEOUT, () => {
   assert.equal(status, 0, out);
   web.git('add', '-A');
   assert.equal(web.node(LAUNCHER, 'gate', '--staged').status, 0);
+});
+
+test('lo que se archivó con la orden de antes no bloquea al actualizar PEOS', TIMEOUT, () => {
+  const web = project();
+  const order = web.read(ORDER);
+  web.write(ORDER, order.replace('cierre: comprobado', 'x'));
+  web.commit();
+  const upgrade = () => { web.write(ORDER, order); web.commit(); };
+  const byHand = (id, done = web.commit) => {
+    change(web, id);
+    renameSync(web.at(`openspec/changes/${id}`), web.at(`openspec/changes/archive/2026-01-02-${id}`));
+    done();
+  };
+  const passes = (...args) => {
+    const { out, status } = web.node(LAUNCHER, 'gate', ...args);
+    assert.equal(status, 0, out);
+    assert.doesNotMatch(out, /sin pasar el cierre/);
+  };
+  mkdirSync(web.at('openspec/changes/archive'), { recursive: true });
+
+  // Una rama abierta: también puede cerrar otro cambio.
+  web.git('checkout', '-qb', 'abierta');
+  byHand('uno');
+  upgrade();
+  web.write('openspec/changes/archive/2026-01-02-uno/proposal.md', `${web.read('openspec/changes/archive/2026-01-02-uno/proposal.md')}\nUna nota posterior.\n`);
+  web.commit();
+  passes();
+  passes('--base', 'main');
+  change(web, 'dos');
+  const { out, status } = archive(web, 'dos');
+  assert.equal(status, 0, out);
+  web.commit();
+  // Desde ahí, mover a mano ya no pasa.
+  byHand('tres');
+  assert.match(web.node(LAUNCHER, 'gate', '--base', 'main').out, /«tres» se archivó sin pasar el cierre/);
+
+  // La principal con commits sin subir, con las dos cosas en el mismo.
+  web.git('checkout', '-q', 'main');
+  web.git('update-ref', 'refs/remotes/origin/main', 'main');
+  byHand('uno', upgrade);
+  passes();
+  passes('--base', 'origin/main');
+
+  // La principal se actualizó y se trae a una rama que ya había archivado.
+  web.git('checkout', '-qb', 'vieja', 'origin/main');
+  byHand('cuatro');
+  web.git('checkout', '-qb', 'nueva', 'origin/main');
+  upgrade();
+  web.git('update-ref', 'refs/remotes/origin/main', 'nueva');
+  web.git('checkout', '-q', 'vieja');
+  web.git('merge', '-q', '--no-edit', 'nueva');
+  passes();
+  passes('--base', 'origin/main');
 });

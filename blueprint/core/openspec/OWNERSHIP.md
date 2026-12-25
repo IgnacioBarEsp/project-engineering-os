@@ -29,7 +29,7 @@ npm run project-os:opsx:adapt
 The first command remains the external writer through the pinned local binary. The project-owned wrapper
 only supplies the documented telemetry default and process boundary. The adapter may only stabilize the
 explicitly delimited neutral `propose`, `apply`, and `archive` blocks declared in
-`openspec-ownership.json`, and replace the steps that archive by hand with the command that closes the change; it never owns a complete OPSX file. Never use a global binary or floating
+`openspec-ownership.json`, and replace the steps that archive by hand with the command that closes the change, unless someone edited them; it never owns a complete OPSX file. Never use a global binary or floating
 fallback.
 
 ## Separate read-only check
@@ -41,7 +41,8 @@ The OPSX checker:
 3. reads `.project-os/openspec-ownership.json`;
 4. discovers generated files only under the declared globs;
 5. verifies the files identify OpenSpec as owner and contain no constructor-managed blocks;
-6. reports upstream-shape drift with the applicable init/update and adapter commands above.
+6. reports upstream-shape drift with the applicable init/update and adapter commands above;
+7. warns about any other command or skill that still moves a change to the archive by hand.
 
 Run it through the installed runtime:
 
