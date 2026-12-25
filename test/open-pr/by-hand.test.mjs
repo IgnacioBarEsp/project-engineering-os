@@ -31,7 +31,7 @@ test('si hay que instalar herramientas se detiene antes de actualizar y da el co
     assert.equal(error.code, 'UPGRADE_PR_BY_HAND');
     assert.match(error.message, message);
     // Después de pasar a la versión de GitHub y antes de actualizar.
-    const said = ['git switch --detach FETCH_HEAD', install, `npx --yes ${peos} upgrade --target . --apply`].map((step) => order(error.remediation).indexOf(step));
+    const said = ['git switch --detach --no-overwrite-ignore FETCH_HEAD', install, `npx --yes ${peos} upgrade --target . --apply`].map((step) => order(error.remediation).indexOf(step));
     assert.ok(said[0] > 0 && said[0] < said[1] && said[1] < said[2], order(error.remediation));
     await untouched(world, was);
   }

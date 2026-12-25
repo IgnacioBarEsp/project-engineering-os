@@ -38,12 +38,13 @@ const upToDate = (base) => stop('UPGRADE_PR_NOTHING_TO_PUBLISH', `La versión ${
 
 const createPr = (base) => `gh pr create --base ${base} --head ${BRANCH} --title "${TITLE}" --body "Actualiza PEOS a ${CONSTRUCTOR_VERSION}."`;
 
-// Una sola orden que se detiene donde falla y no empieza si hay algo sin guardar: así `git add --all` solo encuentra la
-// actualización. PowerShell 5.1 no entiende `&&`; en la terminal equivocada es un error de sintaxis y no corre nada.
+// Una sola orden que se detiene donde falla. Mira si hay algo sin guardar antes de empezar y otra vez en la versión de
+// GitHub, donde `.gitignore` puede ser otro: así `git add --all` solo encuentra la actualización. No crea ramas locales ni
+// pisa archivos ignorados. PowerShell 5.1 no entiende `&&`; en la terminal equivocada es un error de sintaxis y no corre nada.
 function recipe(base, tools = null) {
+  const pending = 'git status --porcelain -unormal';
+  const start = [`git fetch origin ${base}`, 'git switch --detach --no-overwrite-ignore FETCH_HEAD'];
   const steps = [
-    `git fetch origin ${base}`,
-    'git switch --detach FETCH_HEAD', // Sin rama local: da igual si ya hay una con ese nombre.
     ...(tools ? [tools] : []),
     `npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} upgrade --target . --apply`,
     'git add --all',
@@ -53,12 +54,14 @@ function recipe(base, tools = null) {
     'git switch -',
   ];
   const powershell = process.platform === 'win32' && !process.env.MSYSTEM; // Git Bash pone MSYSTEM.
+  const nest = (list) => list.reduceRight((rest, step) => `${step}; if ($?) { ${rest} }`);
   return [
     `Para hacerlo a mano, ejecuta en tu carpeta esta orden de ${powershell ? 'PowerShell' : 'bash o zsh'}. Si un paso falla, no sigue:`,
     powershell
-      ? `  if (git status --porcelain -unormal) { git status --short -unormal } else { ${steps.reduceRight((rest, step) => `${step}; if ($?) { ${rest} }`)} }`
-      : `  ! git status --porcelain -unormal | grep . && ${steps.join(' && ')}`,
-    'Si solo muestra una lista de archivos, no hizo nada: son cambios tuyos sin guardar. Guárdalos con un commit o sácalos de la carpeta, y repítela.',
+      ? `  if (${pending}) { ${pending} } else { ${nest([...start, `if (${pending}) { ${pending}; git switch - } else { ${nest(steps)} }`])} }`
+      : `  ! ${pending} | grep . && ${[...start, `{ ! ${pending} | grep . || { git switch -; false; }; }`, ...steps].join(' && ')}`,
+    'Si muestra una lista de archivos y se detiene, no cambió ni publicó nada: son tuyos y están sin guardar, o en GitHub no están en .gitignore. '
+      + 'Guárdalos con un commit o, si son privados, sácalos de la carpeta. Después repítela.',
     'Si se detiene más adelante, aparta lo que dejó a medias con `git stash push --include-untracked` y vuelve a tu rama con `git switch -`. '
       + 'Lo apartado no se pierde: queda en `git stash list`. Si no había nada que apartar, Git lo dice y no cambia nada.',
   ].join('\n');

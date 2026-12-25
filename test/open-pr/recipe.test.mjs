@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { CONSTRUCTOR_VERSION, STATE_RELATIVE_PATH } from '../../src/constants.mjs';
 import { runUpgradePullRequest } from '../../src/git-upgrade-pr.mjs';
-import { BRANCH, HAND, TIMEOUT, caught, commit, git, photo, project, put, untouched } from './helpers.mjs';
+import { BRANCH, HAND, TIMEOUT, caught, commit, git, photo, project, put, read, untouched } from './helpers.mjs';
 import { SHELLS, order, paste, within } from './shells.mjs';
 import { CHANGES, OPSX_FILE } from './small-upgrade.mjs';
 
@@ -86,6 +86,29 @@ test('la orden a mano no empieza si hay algo sin guardar: lo nombra y no publica
     const { gh, npx, output } = await paste(world, order(await printed(shell, world.root)), { shell: SHELLS[1 - index] });
     assert.deepEqual([gh, npx, world.remoteBranches()], [[], [], ['main']], output);
     assert.deepEqual(await photo(world.root), clean);
+  }
+});
+
+test('la orden a mano no publica ni pisa lo que solo tu rama ignora', TIMEOUT, async () => {
+  // En GitHub todavía se sigue `config.json`; en la rama de la persona ya no, y además ignora sus claves.
+  const world = await project((root) => put(root, 'config.json', 'el de todos\n'));
+  const { root } = world;
+  git(root, 'switch', '-qc', 'mía');
+  await put(root, '.gitignore', 'node_modules/\n.env\nclaves.txt\nconfig.json\n');
+  git(root, 'rm', '-q', '--cached', 'config.json');
+  commit(root, 'ignora lo mío');
+  await put(root, 'config.json', 'el mío\n');
+  for (const shell of SHELLS) {
+    const said = order(await printed(shell, root));
+    for (const [prepare, name] of [[() => {}, 'config.json'], [async () => { await rm(path.join(root, 'config.json')); await put(root, 'claves.txt', 'mías\n'); }, 'claves.txt']]) {
+      await prepare();
+      const { gh, npx, output } = await paste(world, said, { shell });
+      assert.match(output, new RegExp(name.replace('.', '\\.')));
+      assert.deepEqual([gh, npx, world.remoteBranches()], [[], [], ['main']], output);
+      assert.deepEqual([await read(root, name), git(root, 'branch', '--show-current'), git(root, 'status', '--porcelain')], [name === 'claves.txt' ? 'mías\n' : 'el mío\n', 'mía', '']);
+    }
+    await rm(path.join(root, 'claves.txt'));
+    await put(root, 'config.json', 'el mío\n');
   }
 });
 

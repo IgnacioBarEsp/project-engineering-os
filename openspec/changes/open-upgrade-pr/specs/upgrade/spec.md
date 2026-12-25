@@ -7,7 +7,7 @@ the base branch of the remote. It SHALL NOT change the working tree, index, HEAD
 files of the person, whatever the outcome, and SHALL remove its worktree. It SHALL publish only the files of the plan
 to a versioned branch and create or reuse its pull request. It SHALL NOT force, approve, merge or push to the
 protected branch. When it cannot finish by itself it SHALL stop before publishing and give one exact command for the
-folder, which SHALL NOT start with unsaved work present nor continue after a step that fails.
+folder, which SHALL NOT start with unsaved work present, overwrite ignored files nor continue after a step that fails.
 
 #### Scenario: GitHub is not authenticated
 
@@ -61,9 +61,10 @@ folder, which SHALL NOT start with unsaved work present nor continue after a ste
 
 #### Scenario: The command by hand is pasted without reading the rest (P1)
 
-- **WHEN** there are untracked or unsaved files, a local branch has the same name, or a step fails, in PowerShell 5.1 or bash
+- **WHEN** there are untracked or unsaved files, or files that only the person's branch ignores, a local branch has the same name, or a step fails, in PowerShell 5.1 or bash
 - **THEN** only the upgrade can be published, no local branch changes, and nothing after the failed step runs
 - **PRUEBA** `test/open-pr/recipe.test.mjs` :: la orden a mano no empieza si hay algo sin guardar: lo nombra y no publica nada
+- **PRUEBA** `test/open-pr/recipe.test.mjs` :: la orden a mano no publica ni pisa lo que solo tu rama ignora
 - **PRUEBA** `test/open-pr/recipe.test.mjs` :: la orden a mano se detiene en el paso que falla, y lo que dice devuelve la carpeta a su rama
 
 #### Scenario: The repository or the machine is unusual (P1)
