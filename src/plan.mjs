@@ -672,13 +672,15 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
   };
   const current = await readTargetFile(targetRoot, target);
   const resumeOperation = resumeOperationFor(resumeJournal, target);
+  const deletionResumed = ['applied', 'pending'].includes(resumeOperation?.status) && resumeOperation.afterHash === null;
+  // Una semilla del proyecto solo se borra si sigue como PEOS la publicó y no estaba antes: su hash en el registro
+  // cambia con cada edición, así que no dice si alguien la tocó.
+  const untouchedSeed = record.owner === 'project' && record.adopted !== true
+    && (current.exists ? isSuperseded(target, current.content) : deletionResumed);
 
-  if (record.owner === 'constructor') {
+  if (record.owner === 'constructor' || untouchedSeed) {
     if (!current.exists) {
-      if (
-        ['applied', 'pending'].includes(resumeOperation?.status)
-        && resumeOperation.afterHash === null
-      ) {
+      if (deletionResumed) {
         return makeItem({
           after: null,
           before: null,
@@ -699,7 +701,7 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
         tracked: false,
       });
     }
-    if (!matchesInstalledHash(current.content, record.hash)) {
+    if (!untouchedSeed && !matchesInstalledHash(current.content, record.hash)) {
       return makeItem({
         after: null,
         before: current.content,
@@ -718,7 +720,7 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
       before: current.content,
       entry,
       operation: 'delete',
-      reason: 'la fuente retiró un archivo constructor-owned aún intacto',
+      reason: 'la fuente lo retiró y nadie lo editó',
       stateRecord: null,
       tracked: false,
     });
