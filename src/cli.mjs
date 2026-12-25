@@ -109,7 +109,7 @@ Sale con 0 si pasa, 1 si lo arregla el agente, 2 si no pudo comparar y 3 si falt
 Con --staged y --base el segundo y el tercero son solo un aviso. No sabe si el código es bueno, si la prueba prueba
 algo ni si falta un pedido en la lista: eso lo revisa una persona.
 
-status: qué cambio está en vuelo, qué se pidió, qué falta y qué se decidió, en 2 KB. Siempre sale con 0.
+status: qué se pidió, qué no se hará, qué falta, qué se terminó y qué se decidió, en 2 KB. Siempre sale con 0.
   --sesion       El texto que recibe el agente al abrir sesión: sin lo que solo puede hacer la persona.
 hooks: activa el pre-commit de este clon (core.hooksPath) y completa el hook de inicio de sesión. Se ejecuta una
 vez por clon. Si ya usas otros hooks no los toca: dice qué línea agregar y sale con 1.

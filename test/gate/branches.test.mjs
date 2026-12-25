@@ -12,7 +12,7 @@ let count = 0;
 test('push directo a la rama principal', async () => {
   const repo = repository({ branch: 'main' });
   repo.write('src/x.ts', lines(30));
-  expect(await repo.gate(), 'PASA', /Estás en main y no hay remoto/);
+  assert.deepEqual((await repo.gate()).avisos, []);
   rmSync(path.join(repo.root, 'src/x.ts'));
 
   const remote = path.join(workspace, `remoto${count += 1}`);
@@ -28,6 +28,29 @@ test('push directo a la rama principal', async () => {
   // Comparar la rama consigo misma no aprueba nada.
   expect(await repo.gate({ base: 'origin/main' }), 'GATE_NOTHING_TO_COMPARE', /github\.event\.before/);
   expect(await repo.gate({ base: 'HEAD' }), 'GATE_NOTHING_TO_COMPARE');
+});
+
+test('en main sin remoto avisa solo si no hay nada que revisar, y dice cómo mirarlo', async () => {
+  const repo = repository({ branch: 'main' });
+  const notice = /AVISO Estás en main, sin remoto: solo miro lo que no tiene commit\. Para revisar el último commit: node \.project-constructor\/project-os\.mjs gate --base HEAD~1$/m;
+  // Con un solo commit no hay con qué compararlo: esa orden fallaría.
+  assert.equal((await repo.gate()).avisos[0].texto, 'Estás en main, sin remoto: solo miro lo que no tiene commit.');
+  const silent = async (options) => assert.ok(!(await repo.gate(options)).avisos.some(({ codigo }) => codigo === 'GATE_COMMITTED_UNSEEN'));
+  repo.write('src/x.ts', lines(30));
+  await silent();
+  repo.git('add', '-A');
+  await silent({ staged: true });
+  repo.change('carrito', ['src/cart/**']);
+  repo.write('src/cart/a.ts', lines(200));
+  repo.commit();
+  expect(await repo.gate(), 'PASA', notice);
+  expect(await repo.gate({ base: 'HEAD~1' }), 'PASA', /carrito cubre 200 líneas/);
+  // Quien pide cerrar tiene que saber por qué no ve su trabajo, aunque haya otra cosa sin commit.
+  repo.write('src/x.ts', lines(31));
+  await silent();
+  for (const options of [{ changeId: 'carrito' }, { closure: true }]) {
+    assert.ok((await repo.gate(options)).avisos.some(({ codigo }) => codigo === 'GATE_COMMITTED_UNSEEN'));
+  }
 });
 
 test('un clon superficial falla y dice cómo arreglarlo', async () => {

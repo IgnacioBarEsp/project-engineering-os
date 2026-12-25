@@ -24,7 +24,7 @@ Gate inicial:
    al bootstrap describe el repositorio actual y no reemplaza la ruta registrada.
 1. Lee AGENTS.md y docs/engineering/README.md.
 2. Verifica versión exacta instalada, segundo sync sin drift, doctor read-only sin FAIL no justificados,
-   OpenSpec/OPSX sanos, perfiles limitados a documentation y harness-tooling, `project-os debt check` sin
+   OpenSpec/OPSX sanos, perfiles limitados a documentation y harness-tooling, `npm run debt:check` sin
    pausa y aprobación humana para discovery.
 3. Confirma que no existe otro change grande ni trabajo superpuesto.
 4. Si falta evidencia, reporta causa y recuperación; no comiences la entrevista.
@@ -68,9 +68,8 @@ Cuando el discovery esté aprobado:
 5. Propón plan maestro con olas; materializa solo ola activa y siguiente.
 6. Detente para aprobación humana de arquitectura y perfiles.
 
-Todo cambio empieza con cuatro datos (pedido, alcance, criterios y qué no) y lleva proposal, specs con SHALL y
-WHEN/THEN, y tasks; design solo si toca datos, acceso o dinero, o si una decisión lo necesita. Se cierra con
-pruebas en verde y revisión en contexto limpio, sin Blockers ni Majors; lo que quede se registra como deuda.
+Todo cambio sigue el flujo de docs/engineering/SDD_WORKFLOW.md: cuatro datos, specs con su prueba, revisión
+en contexto limpio y cierre comprobado. No cierres con Blockers ni Majors; registra como deuda lo que quede.
 
 Al cerrar, pregunta si conviene continuar en este chat o generar un prompt excelente para uno nuevo.
 Recomienda chat nuevo si la implementación técnica excederá un change pequeño o el contexto está cargado.

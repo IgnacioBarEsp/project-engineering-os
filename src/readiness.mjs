@@ -7,7 +7,7 @@ import { EXIT_CODES } from './constants.mjs';
 import { preArchiveGate } from './debt/gates.mjs';
 import { isConfigured as debtConfigured } from './debt/store.mjs';
 import { changedFiles, findBase, openRepository, readBlobs, readFiles, splitNul } from './gate-git.mjs';
-import { clearUp, matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, runGate, sensitiveZone } from './gate.mjs';
+import { clearUp, matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, readTasks, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
 import { redact } from './report.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
@@ -276,11 +276,11 @@ function inspectWork(root, folder) {
 }
 
 function reviewTasks(tasks) {
-  const pending = tasks?.match(/^\s*[-*+] \[ \].*$/gm)?.length ?? 0;
-  if (pending > 0) return fail('change.tasks', `Tareas sin terminar en tasks.md: ${pending}.`, 'Termínalas; si una sobra, quítala y dilo.');
-  return /^\s*[-*+] \[x\]/im.test(tasks ?? '')
-    ? pass('change.tasks', 'Todas las tareas están terminadas.')
-    : fail('change.tasks', 'tasks.md no existe o no tiene tareas.', 'Escribe las tareas del cambio y marca las terminadas.');
+  const { ilegible, pendientes } = readTasks(tasks);
+  if (ilegible) return fail('change.tasks', 'tasks.md tiene texto, pero ninguna casilla que pueda leer.', 'Escribe cada tarea como «- [ ] …», o «- [x] …» si está hecha. Si no hacen falta, borra el archivo.');
+  return pendientes.length > 0
+    ? fail('change.tasks', `Tareas sin terminar en tasks.md: ${pendientes.length}.`, 'Termínalas; si una sobra, quítala y dilo.')
+    : pass('change.tasks', 'No queda ninguna tarea sin marcar.');
 }
 
 // OpenSpec estricto exige SHALL y un escenario, pero acepta el escenario vacío.
@@ -324,7 +324,8 @@ function reviewDesign(design, scope, { files, policy }) {
     .find((file) => sensitiveZone(file, policy) && scope.some((item) => matchesScope(item, file)));
   // La plantilla de OpenSpec solo trae títulos, etiquetas en negrita y comentarios.
   const written = withoutComments(design ?? '').replace(/^#.*$|\*\*[^*\n]*\*\*/gm, '');
-  if (!sensitive || hasText(written)) return pass('change.design', sensitive ? 'design.md está.' : 'El cambio no necesita design.md.');
+  if (hasText(written)) return pass('change.design', 'design.md está.');
+  if (!sensitive) return pass('change.design', 'No exijo design.md: ningún archivo es sensible por su nombre.');
   return fail('change.design', `${sensitive} tiene que ver con ${sensitiveZone(sensitive, policy)} y design.md falta o está sin rellenar.`, 'Escribe en design.md qué puede salir mal y cómo se deshace.');
 }
 

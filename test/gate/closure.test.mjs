@@ -89,7 +89,7 @@ test('un cambio que este trabajo no toca no cubre código ni se exige cerrarlo, 
   repo.write('src/components/Pie.tsx', component('Pie').replace('=1;', '=9;'));
   expect(await repo.gate({ closure: true }), 'PASA', /cambios: ninguno/);
   repo.write('src/inventado.ts', lines(900));
-  expect(await repo.gate(), 'FALLA', /cambiaron 901 líneas/, /«viejo» cubre esta ruta, pero este trabajo no lo actualiza: marca en su tasks\.md lo que avanzaste o anota ahí el pedido/);
+  expect(await repo.gate(), 'FALLA', /cambiaron 901 líneas/, /«viejo» cubre esta ruta, pero este trabajo no lo actualiza: marca en su tasks\.md lo que avanzaste \(créalo si falta\) o anota el pedido en su proposal\.md/);
   repo.write('openspec/changes/viejo/tasks.md', '- [x] 1\n');
   expect(await repo.gate(), 'PASA', /viejo cubre 901 líneas/);
   // Nombrarlo con --cambio tampoco lo vuelve de este trabajo.

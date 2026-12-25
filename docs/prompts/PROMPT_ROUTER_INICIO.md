@@ -5,12 +5,9 @@ el [Prompt 00](PROMPT_00_BOOTSTRAP_ENTORNO.md) y el [Prompt 01](PROMPT_01_DISCOV
 el entorno, no ejecuta el bootstrap y no entrevista el producto.
 
 **Antes de pegarlo:** abre tu agente en la raíz de la carpeta del proyecto y sustituye `<VERSION_APROBADA>`
-por una versión exacta, por ejemplo `0.3.0`. El agente puede ejecutar el trabajo local de clasificación; debe
-detenerse ante autenticación, costos, licencias o mutaciones remotas.
-
-**Disponibilidad:** `onboarding-plan` está en `main` y se publicará en la siguiente versión minor. En un
-checkout del repositorio fuente el comando es `node ./bin/project-os.mjs onboarding-plan`. Si tu versión
-instalada todavía no lo incluye, empieza directamente por el Prompt 00 y anota que la ruta quedó pospuesta.
+por una versión exacta: `npm view create-project-engineering-os version` dice cuál es la vigente. El agente puede
+ejecutar el trabajo local de clasificación; debe detenerse ante autenticación, costos, licencias o mutaciones
+remotas.
 
 Copia únicamente el bloque siguiente en una tarea abierta en la raíz de la carpeta.
 
@@ -23,11 +20,10 @@ Usa la versión exacta de Project Engineering OS que te indicaré como <VERSION_
 decisión, detente y pídela; no uses latest ni una copia improvisada.
 
 1. Clasifica sin escribir.
-La carpeta todavía no tiene el paquete instalado, así que ejecuta
+Ejecuta, tenga o no PEOS la carpeta,
 npx --yes create-project-engineering-os@<VERSION_APROBADA> onboarding-plan --target . --json y reporta
-ruta, evidencia, preguntas pendientes, decisiones pospuestas y si el rebootstrap está permitido. En un
-repositorio ya bootstrapeado el mismo comando es project-os onboarding-plan --target . --json. Es
-read-only: no escribe, no autentica y no contacta servicios remotos.
+ruta, evidencia, preguntas pendientes, decisiones pospuestas y si el rebootstrap está permitido.
+Es read-only: no escribe, no autentica y no contacta servicios remotos.
 Preguntas de clasificación: project, guidance, tracker, agent, remoteSetup. No añadas una sexta.
 Responder "no sé" o "posponer" es válido: queda registrado y no bloquea el recorrido.
 
@@ -40,7 +36,9 @@ deduzcas un tracker leyendo archivos.
 3. Registra la decisión. Este paso exige aprobación humana explícita.
 Muestra el objeto state completo con su ruta, respuestas, preguntas pendientes, decisiones pospuestas y
 hash. Con mi aprobación, escribe ese objeto sin cambios en .project-os/onboarding-state.json y verifica
-repitiendo el paso 1 con --state .project-os/onboarding-state.json. Un estado no canónico falla con
+repitiendo el paso 1 con
+--answers onboarding-answers.json --state .project-os/onboarding-state.json. Van las dos banderas: sin
+--answers, ese archivo cuenta como trabajo previo y la ruta cambia. Un estado no canónico falla con
 recuperación: consérvalo para rollback y regenéralo con el clasificador, nunca a mano.
 Sin aprobación no escribas nada y declara el recorrido como provisional.
 
@@ -52,7 +50,7 @@ En beginner pide la idea en dos frases sin stack, explica en dos párrafos por q
 spec y evidencia evitan que el plan viva solo en un chat, y ofrece posponer el tracker.
 En experienced-new revisa restricciones, tracker vigente, agente actual y agente de relevo, y permisos;
 resume las decisiones al final en lugar de explicar cada una.
-En brownfield inventaría lo detectado sin leer contenido, revisa cada colisión con bootstrap --dry-run,
+En brownfield inventaría lo detectado sin leer contenido, revisa el plan con bootstrap --adopt --dry-run,
 propone solo gaps confirmados mediante un diff reversible y nunca ejecutes un rebootstrap ciego.
 
 5. Entrega el control sin repetir instrucciones.
