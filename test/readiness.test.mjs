@@ -332,6 +332,14 @@ test('design.md se exige en las rutas sensibles del proyecto y al mover un archi
   late.git('checkout', '-q', 'trabajo');
   assert.ok(failures(await late.close()).includes('change.design'));
 
+  // En la principal, quitarlas en el propio cambio no lo evita.
+  const removed = finished({ '.project-os/gate.json': { sensible: ['src/cart'] } });
+  removed.write('.project-os/gate.json', {});
+  removed.commit();
+  removed.git('checkout', '-q', 'main');
+  removed.git('merge', '-q', 'trabajo');
+  assert.ok(failures(await removed.close()).includes('change.design'));
+
   const other = finished();
   other.write('src/checkout/pay.js', 'export const pay = () => {};\n');
   const report = await other.close();
@@ -388,6 +396,7 @@ test('un cambio propuesto en el primer commit se cierra en la rama principal', a
   web.write(`${CHANGE}/tasks.md`, '- [x] 1.1 Total\n');
   web.write('src/cart/total.js', 'export const total = (items) => items.length;\n');
   web.write('test/cart.test.js', TEST_FILE);
+  expectPass(await web.close());
   web.commit();
   expectPass(await web.close());
 });
@@ -570,6 +579,7 @@ test('un pedido que la persona agregó en la rama principal impide cerrar hasta 
 
 test('un clon superficial dice cómo completarlo', async () => {
   const web = finished();
+  web.git('commit', '-q', '--allow-empty', '-m', 'antes');
   web.commit();
   const shallow = `${web.root}-superficial`;
   web.git('clone', '-q', '--depth', '1', pathToFileURL(web.root).href, shallow);
@@ -586,6 +596,13 @@ test('un clon superficial dice cómo completarlo', async () => {
   const later = await web.close({ target: shallow });
   assert.equal(find(later, 'change.base').status, 'FAIL');
   assert.match(find(later, 'change.base').remediation, /git fetch --unshallow/);
+
+  // Uno que sí llega al commit anterior a la propuesta sirve.
+  web.write('src/cart/total.js', 'export const total = () => 1;\n');
+  web.commit();
+  web.git('clone', '-q', '--depth', '3', pathToFileURL(web.root).href, `${shallow}-suficiente`);
+  const enough = await web.close({ target: `${shallow}-suficiente` });
+  assert.equal(find(enough, 'change.base').status, 'PASS', JSON.stringify(enough.results, null, 1));
 });
 
 test('otro cambio solo propuesto en la misma rama no impide cerrar', async () => {

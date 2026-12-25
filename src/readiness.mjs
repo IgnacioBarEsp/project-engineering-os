@@ -246,7 +246,8 @@ function inspectWork(root, folder) {
     // En una rama se compara con el punto donde salió. En la principal, o si ya se unió, con lo que había antes del cambio.
     const merged = branch === `refs/heads/${main.name.replace(/^origin\//, '')}` || (pending.length === 0 && main.commit === main.head);
     const file = `${folder}/proposal.md`;
-    const [first, parent] = repository.git(['log', '--diff-filter=A', '--format=%H %P', '--', file]).toString('utf8').trim().split('\n').at(-1).split(' ');
+    // El commit que trajo la propuesta por primera vez y el anterior.
+    const [first, parent] = repository.git(['log', '--format=%H %P', '--', file]).toString('utf8').trim().split('\n').at(-1).split(' ');
     // Sin padre es el primer commit del repositorio, o hasta donde llega un clon superficial.
     const hidden = merged && first !== '' && !parent && repository.shallow;
     const before = merged && !hidden ? parent ?? first : '';
