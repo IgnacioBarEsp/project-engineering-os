@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { rewriteBareOpenSpecCommands } from '../src/opsx-check.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OPENSPEC = path.join(packageRoot, 'node_modules/@fission-ai/openspec');
@@ -192,6 +193,14 @@ test('si Git no guarda uno de esos archivos, pide copiarlo antes', TIMEOUT, () =
   const early = adopt(unborn, '--dry-run');
   assert.match(early, /\nGit no te devolverá AGENTS\.md, \.claude\/commands\/opsx\/apply\.md: /);
   assert.doesNotMatch(early, /git restore|git show/);
+});
+
+test('un comando tuyo enorme no frena la adopción', () => {
+  const text = 'openspec list '.repeat(60_000);
+  const started = performance.now();
+  assert.equal(rewriteBareOpenSpecCommands(text, 'local'), 'local list '.repeat(60_000));
+  assert.ok(performance.now() - started < 5_000);
+  assert.equal(rewriteBareOpenSpecCommands('npm exec --yes=false -- openspec list'), 'npm exec --yes=false -- openspec list');
 });
 
 test('una carpeta enlazada se nombra y no estropea la orden que devuelve tus archivos', TIMEOUT, (t) => {

@@ -568,9 +568,8 @@ export function hasBareOpenSpecCommand(text) {
 }
 
 export function rewriteBareOpenSpecCommands(text, replacement = LOCAL_OPEN_SPEC) {
-  return normalizeLf(text).replace(BARE_OPEN_SPEC, (match, ...arguments_) => {
-    const offset = arguments_.at(-2);
-    const prefix = normalizeLf(text).slice(Math.max(0, offset - 32), offset);
+  return normalizeLf(text).replace(BARE_OPEN_SPEC, (match, offset, normalized) => {
+    const prefix = normalized.slice(Math.max(0, offset - 32), offset);
     return prefix.endsWith('npm exec --yes=false -- ') ? match : replacement;
   });
 }
