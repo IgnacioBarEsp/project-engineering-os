@@ -85,12 +85,13 @@ no arranca herramientas, indexa código ni interpreta configuración como eviden
 
 El archivo `.project-os/doctor-failure-baseline.json` relaciona cada `FAIL` aceptado del doctor upstream con su
 issue; hoy no hay ninguno. No convierte un `FAIL` en `PASS`. `npm run check` compara el conjunto completo de
-fallos actuales con esa lista: un `FAIL` nuevo, o una fila que ya no falla, detiene el control.
+fallos actuales con esa lista: un `FAIL` nuevo, o una fila que ya no falla, detiene el control. También lo detiene
+que `github.project` no esté en `PASS`, aunque para el doctor un recibo ausente sea solo un aviso.
 
 El `github.project` smoke es independiente de `doctor`: el doctor solo lee el recibo.
 `.project-os/evidence/github-project.json` conserva el Project configurado, fechas UTC canónicas, el hash
-del manifiesto, y el procedimiento permitido. `freshness` compara ese hash con el manifiesto Product OS
-local; un recibo aún no vencido también queda `invalid` si cambió la configuración. Su lectura no demuestra
+del manifiesto, y el procedimiento permitido. El doctor compara ese hash con el manifiesto Product OS
+local; un recibo aún no vencido también falla si cambió la configuración. Su lectura no demuestra
 acceso futuro ni autoriza escritura.
 
 Para renovar manualmente:
@@ -102,14 +103,8 @@ gh project view 3 --owner IgnacioBarEsp --format json
 Compara el número 3, owner `IgnacioBarEsp` y título `Project Engineering OS` con
 `.project-os/github/product-os.json`. Guarda solo owner, URL, título/resultado de esa comparación y los
 tiempos `issuedAt`/`expiresAt`; no guardes tokens, item lists, issues ni detalles privados. La vigencia no
-puede superar 180 días. `node bin/project-os.mjs freshness --target . --json` muestra el recibo como `due-soon`, `stale`
-o `invalid` junto a las entradas de frescura del catálogo; devuelve código 0 cuando solo está vencido y
-nunca ejecuta el comando de renovación. `npm run check` sí falla si el recibo expirado convierte
-`github.project` en un FAIL nuevo. El gate es local y offline.
-
-La semilla del catálogo se informa como `blueprint-seed` en el upstream porque este repositorio no consume
-`.project-os/tool-catalog.json`; en un consumer se informa `target`. La frescura de herramientas y la de
-recibos conservan sus estados separados. El catálogo futuro de decisiones con `reviewBy` y el workflow que
-abre issues corresponden a #158, no a este baseline.
+puede superar 180 días. Nada avisa antes de que venza: mira `expiresAt` en el recibo. Desde ese día
+`npm run check` falla hasta que alguien lo renueve. El control es local y offline, y nunca ejecuta el comando de
+renovación.
 
 Vuelve a [documentación](README.md) o a la [decisión de autoaplicación](SELF_APPLICATION.md).

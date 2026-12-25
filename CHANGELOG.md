@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **BREAKING:** se retiran cinco comandos que no hacían falta para trabajar: `onboarding-plan`, `tracker`, `github-plan`,
+  `tool-catalog` y `freshness` (#286). Quien los escriba, también desde un script viejo de `package.json`, lee qué usar en
+  su lugar y recibe código 2. Desaparecen de la API `runGithubPlan`, `runOnboardingPlan` y todo lo de onboarding, y
+  `planTracker`, `applyTracker`, `verifyTracker` y `rollbackTracker`. También los esquemas de catálogo y de onboarding.
+- Un proyecto vacío empieza por sus historias (#286): `.project-os/historias.md` trae diez, en palabras sencillas, y
+  `AGENTS.md` le pide al agente que proponga dos o tres, reescritas para tu caso. Lo que se decide queda en
+  `DECISIONES.md`; lo que se construye sigue el flujo. Reemplaza a `.project-os/github/discovery-issues.json`, que nadie
+  leía. No aparece al adoptar ni al actualizar un proyecto.
+- `upgrade` borra lo que PEOS sembró y ya no usa, solo si sigue como venía: `.project-os/tool-catalog.json`, los dos archivos de
+  `.project-os/github/`, `PROMPT_ROUTER_INICIO.md` y las plantillas de issue `discovery.yml` y `epic.yml`. Lo que hayas editado en
+  `.project-os/`, y tus `onboarding-state.json` y manifiestos de `tracker`, se quedan. `rollback` lo devuelve (#286).
+- `debt sync` ya no depende de `product-os.json` para enviar la deuda. Si lo habías borrado para no enviarla, pon
+  `"mode": "off"` dentro de `github` en `.project-os/debt/config.json`. `doctor` no pide un tablero a quien no lo tiene (#286).
 - Un ajuste de hasta 80 líneas sin riesgo se hace sin papeleo, también un campo más que se guarda donde ya se guardaban
   los otros. Es riesgo lo que no se arregla devolviendo el código, y la guía sembrada lo dice una sola vez. El cierre ya
   no exige `tasks.md`; si existe, frena con cualquier tarea sin marcar o que no sepa leer, y `design.md` solo se pide
@@ -125,7 +138,7 @@
   Si no puede revertir, no cambia nada y dice qué carpeta mover antes de repetir la orden. `opsx-check` y
   `doctor` ya no recomiendan `project-constructor`, que no existe (#251).
 - Los documentos describen el producto de hoy. Los prompts preparan un proyecto con contenido mediante `bootstrap --adopt`, en
-  vez de terminar en `PLAN_CONFLICT`, y verificar la ruta registrada ya no la cambia. La copia sembrada del Prompt 00
+  vez de terminar en `PLAN_CONFLICT`. La copia sembrada del Prompt 00
   instala antes de usar los comandos, también con pnpm, yarn o bun. Dentro de un proyecto, los comandos usan
   `node .project-constructor/project-os.mjs`: `project-os` a secas da «command not found», y con `npx` npm puede buscar
   ese nombre en su registro, donde no es de este proyecto. `check:docs` falla si un documento lo pide así, con o sin

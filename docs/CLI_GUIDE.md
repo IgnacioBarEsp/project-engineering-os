@@ -44,22 +44,18 @@ pasos que faltan y cómo deshacerlo. Con pnpm, yarn o bun instala sus herramient
 
 ## Del entorno al primer cambio
 
-1. Si ya ejecutaste los comandos de arriba, ve al paso 3. Si prefieres que lo haga tu agente, no los ejecutes y usa el
-   [prompt router](prompts/PROMPT_ROUTER_INICIO.md): clasifica la carpeta y registra la ruta aprobada.
-2. Sigue con [Prompt 00](prompts/PROMPT_00_BOOTSTRAP_ENTORNO.md), que prepara y comprueba el entorno.
-3. Comprueba segunda ejecución sin diferencias, workflows oficiales de OpenSpec y controles del núcleo.
-4. Resuelve las [decisiones manuales](GUIA_MANUAL_USUARIO.md) y aprueba el cierre del entorno.
-5. Continúa con [Prompt 01](prompts/PROMPT_01_DISCOVERY_PROYECTO.md): problema, usuarios y restricciones.
-6. Decide tecnología y activa solo los perfiles necesarios mediante su spec. Después implementa el
+1. Si ya ejecutaste los comandos de arriba, ve al paso 2. Si prefieres que lo haga tu agente, no los ejecutes y usa el
+   [Prompt 00](prompts/PROMPT_00_BOOTSTRAP_ENTORNO.md), que prepara y comprueba el entorno.
+2. Comprueba segunda ejecución sin diferencias, workflows oficiales de OpenSpec y controles del núcleo.
+3. Resuelve las [decisiones manuales](GUIA_MANUAL_USUARIO.md) y aprueba el cierre del entorno.
+4. Continúa con [Prompt 01](prompts/PROMPT_01_DISCOVERY_PROYECTO.md): problema, usuarios y restricciones.
+5. Decide tecnología y activa solo los perfiles necesarios mediante su spec. Después implementa el
    primer cambio con evidencia y recuperación.
-
-La clasificación distingue principiante, proyecto nuevo con experiencia y repositorio existente.
-No asume que se pueda reemplazar el tracker ni las herramientas ya elegidas.
 
 ## Operación habitual
 
 Ejecútalos en la raíz de un proyecto que ya tiene PEOS. Ese archivo existe desde la 1.1.0, igual que `profile`,
-`freshness`, `status` y `gate`. Para los demás, en un proyecto de la 1.0.0, pon en su lugar
+`status` y `gate`. Para los demás, en un proyecto de la 1.0.0, pon en su lugar
 `npx --yes create-project-engineering-os@<VERSION>`, con esa versión; ahí `readiness-check --phase propose` lleva
 `--issue <número>` en vez de `--change`:
 
@@ -67,8 +63,6 @@ Ejecútalos en la raíz de un proyecto que ya tiene PEOS. Ese archivo existe des
 node .project-constructor/project-os.mjs sync --target . --check
 node .project-constructor/project-os.mjs doctor --target . --json
 node .project-constructor/project-os.mjs profile enable ui --target .
-node .project-constructor/project-os.mjs freshness --target . --json
-node .project-constructor/project-os.mjs onboarding-plan --target . --json
 node .project-constructor/project-os.mjs readiness-check --phase propose --change mi-change --target .
 node .project-constructor/project-os.mjs readiness-check --phase archive --change mi-change --target .
 node .project-constructor/project-os.mjs status --target .
@@ -123,13 +117,6 @@ con lector de pantalla ni en un teléfono real.
 También guarda las capturas en `.project-os/web-check/`, que Git ignora. Sirven para una lectura en frío: alguien
 sin contexto mira solo la imagen y dice para qué sirve la página. Los pasos están en
 `docs/engineering/EVIDENCE_PROFILES.md` de tu proyecto.
-
-`freshness` combina la frescura del catálogo de herramientas con los recibos locales que tienen
-vencimiento. Indica si usó el catálogo del target o la semilla empaquetada. La salida puede mostrar una
-fecha vencida aunque el código de salida sea `0`: es diagnóstico, no reparación. Los comandos de
-renovación son instrucciones para una persona; el CLI no los ejecuta, no autentica ni consulta servicios.
-El estado `fresh` también exige que el hash del recibo coincida con el manifiesto Product OS local; un
-cambio de configuración invalida el recibo aunque su fecha siga vigente.
 
 ## Compuerta de cambios
 

@@ -17,9 +17,9 @@ el checkout completo y no concede por sí sola permiso para incluir un archivo e
 | `bin/`, `src/`, `schema/`, `blueprint/` | CLI, API, contratos y semillas que bootstrap prepara en el repositorio consumidor |
 | `CHANGELOG.md`, `LICENSE`, avisos y `README.md` | Historia de cambios, licencia y entrada obligatoria/documentación del paquete |
 | `docs/README.md`, `CLI_GUIDE.md`, `EXISTING_PROJECTS.md`, `ISOLATED_TOOLCHAIN.md` | Instalación, adopción segura y uso del núcleo |
-| `docs/COMPATIBILITY.md`, `PATH_RULES.md`, `TOOL_CATALOG.md`, `ONBOARDING_PLAN.md`, `GUIA_MANUAL_USUARIO.md` | Límites, selección de herramientas y decisiones del usuario |
+| `docs/COMPATIBILITY.md`, `PATH_RULES.md`, `GUIA_MANUAL_USUARIO.md` | Límites y decisiones del usuario |
 | `docs/DEBT_CONTROL.md`, `PROJECT_OS.md`, `RECOVERY.md`, `SPEC_PURPOSE.md` | Operación, diagnóstico y recuperación del método |
-| `docs/ADAPTIVE_ONBOARDING.md`, `AI_OPPORTUNITY_GUIDE.md`, `COSTS_AND_LICENSES.md`, `INSTALL_HARDENING.md`, `SELF_APPLICATION.md`, `TRACKERS.md`, `UPSTREAM_CONSUMERS.md`, `UPSTREAM_OPERATIONS.md` | Orientación neutral y contratos de operación del núcleo |
+| `docs/AI_OPPORTUNITY_GUIDE.md`, `COSTS_AND_LICENSES.md`, `INSTALL_HARDENING.md`, `SELF_APPLICATION.md`, `UPSTREAM_CONSUMERS.md`, `UPSTREAM_OPERATIONS.md` | Orientación neutral y contratos de operación del núcleo |
 | `docs/adr/`, `docs/architecture/`, `docs/prompts/`, `docs/security/` | Decisiones, ownership/versionado, prompts base y política de cadena de suministro |
 
 La lista exacta de documentos está en `package.json#files`; las carpetas de documentación permitidas se

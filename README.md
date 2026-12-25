@@ -70,9 +70,8 @@ pruebas y revisión ayudan a que el resultado coincida. Si queda un problema, se
 atenderlo. [Conoce el flujo SDD y sus controles](docs/UPSTREAM_OPERATIONS.md).
 
 Las *skills* son guías de trabajo para el agente; MCP permite conectarlo con herramientas. Se evalúan según
-lo que necesita el proyecto, sus permisos, licencia y compatibilidad. El núcleo incluye un
-[catálogo revisable](docs/TOOL_CATALOG.md), no una instalación automática de todas las herramientas de
-un proyecto de referencia. La [matriz de compatibilidad](docs/COMPATIBILITY.md) distingue instrucciones generadas de
+lo que necesita el proyecto, sus permisos, licencia y compatibilidad; el núcleo no instala ninguna por su
+cuenta. La [matriz de compatibilidad](docs/COMPATIBILITY.md) distingue instrucciones generadas de
 integraciones realmente verificadas.
 
 ## Si prefieres la terminal
@@ -92,8 +91,9 @@ npm run project-os:doctor
 
 Después, abre tu agente y sigue el [Prompt 01](docs/prompts/PROMPT_01_DISCOVERY_PROYECTO.md). ¿Prefieres que tu
 agente haga también esta preparación? No ejecutes esos comandos: empieza por el
-[prompt router](docs/prompts/PROMPT_ROUTER_INICIO.md) y el
 [Prompt 00](docs/prompts/PROMPT_00_BOOTSTRAP_ENTORNO.md).
+Desde la 1.1.0 también basta con decirle qué quieres construir: en una carpeta vacía te propone dos o tres
+historias para empezar.
 La [guía CLI](docs/CLI_GUIDE.md) cubre el inicio completo, carpetas existentes y decisiones manuales.
 
 Con PEOS en el proyecto, desde la 1.1.0; [la guía dice qué usar en la 1.0.0](docs/CLI_GUIDE.md#operación-habitual):

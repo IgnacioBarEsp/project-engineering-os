@@ -11,7 +11,7 @@ Archivo generado: no lo edites. Para cambiar las reglas de este proyecto, edita 
 
 Para más: [índice](docs/engineering/README.md).
 
-Si solo hay archivos de PEOS, lee `.project-os/historias.md` antes de programar: propón las dos o tres que vengan al caso, reescritas con las palabras de la persona, y pregunta lo que falte. Lo que sea decidir termina en `DECISIONES.md`; construir sigue el flujo.
+Si solo hay archivos de PEOS, lee `.project-os/historias.md` antes de programar: propón las dos o tres que vengan al caso, reescritas con las palabras de la persona, y pregunta lo que falte. Decidir termina en `DECISIONES.md`; construir sigue el flujo.
 
 ## Flujo
 

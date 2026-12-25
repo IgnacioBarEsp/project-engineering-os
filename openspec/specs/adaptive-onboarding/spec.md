@@ -1,9 +1,9 @@
 # adaptive-onboarding Specification
 
 ## Purpose
-Definir cómo Project Engineering OS clasifica el inicio de un repositorio sin escribirlo y conduce cada ruta
-hasta el discovery: inspección local read-only, cinco respuestas canónicas, estado versionado y determinista,
-y un router que orquesta Prompt 00 y Prompt 01 bajo aprobación humana sin elegir stack ni producto.
+Definir cómo empieza un proyecto con Project Engineering OS: en una carpeta vacía, con unas pocas historias de
+usuario contadas con las palabras de la persona; en un repositorio con contenido, con `bootstrap --adopt`. Sin
+cuestionario, sin estado propio y sin elegir por la persona ni la tecnología ni el producto.
 ## Requirements
 ### Requirement: Onboarding inspection is local, bounded and read-only
 The onboarding classifier SHALL inspect repository evidence without writing the target, following symlinks,

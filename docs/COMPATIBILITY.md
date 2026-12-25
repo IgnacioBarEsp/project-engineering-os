@@ -121,6 +121,12 @@ También retira los esquemas, los ejemplos y la guía de readiness. `.project-os
 pero ya no se lee. Si lo borras, ejecuta después `node .project-constructor/project-os.mjs sync --target .`;
 sin eso, `sync --check` falla.
 
+También retira lo que usaban los comandos que dejaron de existir en la 1.1.0: `PROMPT_ROUTER_INICIO.md`,
+`.project-os/tool-catalog.json`, los dos archivos de `.project-os/github/` y las plantillas de issue `discovery.yml`
+y `epic.yml`. De `.project-os/` solo se borra lo que siga como venía; si lo editaste se queda, aunque ya nada lo lee.
+Si tu `package.json` aún tiene `project-os:github-plan`, puedes quitar ese script. Las historias para empezar solo
+vienen en proyectos nuevos.
+
 `openspec/config.yaml` y `.project-os/openspec-ownership.json` pedían `TLDR.md`, `brownfield-baseline.md` y
 `readiness.json`, que ya no hacen falta. Si no los editaste, `upgrade` los renueva junto con los comandos de
 OpenSpec de tus agentes. Si los editaste, no los toca: al final dice qué líneas quitar. `rollback` lo devuelve todo.
