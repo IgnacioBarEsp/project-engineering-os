@@ -58,6 +58,13 @@ if (
 if (!/^  required:\r?\n    name: CI \/ required\r?\n    if: \$\{\{ always\(\) \}\}$/m.test(ciWorkflow) || ciWorkflow.includes('continue-on-error')) {
   failures.push('.github/workflows/ci.yml: the required check can be skipped or tolerate a failure');
 }
+// Any other rule could cancel a run of main, or let two pull requests with the same branch name cancel each other.
+if (
+  !/^concurrency:\r?\n  group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}\r?\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\r?\n\r?\n/m.test(ciWorkflow)
+  || ciWorkflow.match(/concurrency:/g).length !== 1
+) {
+  failures.push('.github/workflows/ci.yml: only a newer commit of the same pull request may cancel a run, never one of main');
+}
 failures.push(...checkCompanionReleaseAudit(companionReleaseWorkflow)
   .map((message) => `.github/workflows/companion-release.yml: ${message}`));
 for (const failure of checkReleaseWorkflow(releaseWorkflow)) {
