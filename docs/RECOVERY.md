@@ -38,8 +38,10 @@ archivo original: para deshacer lo que quedó a medias usa Git.
 ## Cancelar la transacción
 
 ```sh
-node .project-constructor/project-os.mjs rollback --target . --transaction <id>
+npx --yes create-project-engineering-os@<VERSION> rollback --target . --transaction <id>
 ```
+
+`<VERSION>` es la que ejecutaste al cortarse. Va con `npx` porque tras un corte los archivos de PEOS pueden no estar.
 
 El rollback verifica hashes antes de restaurar. Si detecta una edición posterior, se detiene sin aplicar
 una restauración parcial. Conserva esa edición, revisa el journal y decide manualmente.

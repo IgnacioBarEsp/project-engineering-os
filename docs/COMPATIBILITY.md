@@ -109,7 +109,8 @@ respecto de la guía de 1.0.0, y para reconocerla necesita que quede al menos la
 archivo entero. Puedes borrar de ese archivo el texto original cuando quieras.
 
 También retira los esquemas, los ejemplos y la guía de readiness. `.project-os/readiness-policy.json` se queda,
-pero ya no se lee. Si lo borras, ejecuta después `project-os sync --target .`; sin eso, `sync --check` falla.
+pero ya no se lee. Si lo borras, ejecuta después `node .project-constructor/project-os.mjs sync --target .`;
+sin eso, `sync --check` falla.
 
 `openspec/config.yaml` y `.project-os/openspec-ownership.json` pedían `TLDR.md`, `brownfield-baseline.md` y
 `readiness.json`, que ya no hacen falta. Si no los editaste, `upgrade` los renueva junto con los comandos de

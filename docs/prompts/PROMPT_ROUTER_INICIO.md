@@ -20,11 +20,9 @@ Usa la versión exacta de Project Engineering OS que te indicaré como <VERSION_
 decisión, detente y pídela; no uses latest ni una copia improvisada.
 
 1. Clasifica sin escribir.
-La carpeta todavía no tiene el paquete instalado, así que ejecuta
+Ejecuta, tenga o no PEOS la carpeta,
 npx --yes create-project-engineering-os@<VERSION_APROBADA> onboarding-plan --target . --json y reporta
-ruta, evidencia, preguntas pendientes, decisiones pospuestas y si el rebootstrap está permitido. En un
-repositorio ya bootstrapeado el mismo comando es
-node .project-constructor/project-os.mjs onboarding-plan --target . --json.
+ruta, evidencia, preguntas pendientes, decisiones pospuestas y si el rebootstrap está permitido.
 Es read-only: no escribe, no autentica y no contacta servicios remotos.
 Preguntas de clasificación: project, guidance, tracker, agent, remoteSetup. No añadas una sexta.
 Responder "no sé" o "posponer" es válido: queda registrado y no bloquea el recorrido.

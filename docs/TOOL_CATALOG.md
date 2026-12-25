@@ -63,6 +63,8 @@ node .project-constructor/project-os.mjs tool-catalog list --target .
 node .project-constructor/project-os.mjs tool-catalog evaluate --candidate candidates/mi-skill.json --target .
 ```
 
+Ese lanzador existe desde la 1.1.0: [qué usar en la 1.0.0](CLI_GUIDE.md#operación-habitual).
+
 Ambas acciones son read-only. Su salida es su única superficie: no crean ni modifican configuración, no
 descargan contenido y no ejecutan lo investigado.
 

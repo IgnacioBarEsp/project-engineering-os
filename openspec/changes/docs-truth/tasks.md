@@ -4,3 +4,4 @@
 - [x] 1.4 Ejecutar cada comando escrito en una carpeta temporal, con una 1.1.0 simulada.
 - [x] 1.5 Mutaciones, suite completa y comprobaciones del repositorio.
 - [x] 1.6 Usar el lanzador, que sirve con las herramientas en la raíz o aparte, y comprobar la unión con #267.
+- [x] 1.7 Corregir los hallazgos de la revisión en contexto limpio.

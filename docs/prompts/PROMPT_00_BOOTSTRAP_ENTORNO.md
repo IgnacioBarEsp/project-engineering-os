@@ -27,7 +27,8 @@ completo. Si el archivo no existe, continúa en el orden estándar y declara que
 1. Lee AGENTS.md si existe y clasifica Git root, working tree, trabajo activo y conflictos.
 2. Comprueba Git, npm y Node ^22.22.0 || ^24.18.0 || ^26.13.0 sin reparar automáticamente; recomienda Node 24 LTS.
 3. Si el repositorio ya tiene archivos propios, salta los pasos 4 y 5. Con mi permiso, guarda en un commit lo
-   que esté sin guardar, también onboarding-answers.json y .project-os/onboarding-state.json, y ejecuta:
+   que esté sin guardar, también onboarding-answers.json y .project-os/onboarding-state.json, salvo .env y claves,
+   que van en .gitignore. Después ejecuta:
    npx --yes create-project-engineering-os@<VERSION_APROBADA> bootstrap --adopt --dry-run
    Muéstrame qué cambia. Si lo apruebo, repite sin --dry-run y sigue en orden los pasos que imprime. Si no
    reconoce --adopt, esa versión es anterior a la 1.1.0 y no sirve aquí: detente y dímelo.

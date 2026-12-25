@@ -68,6 +68,8 @@ La descripción breve GitHub admite hasta 256 caracteres; Azure/Jira se limitan 
 node .project-constructor/project-os.mjs tracker plan --target . --json
 ```
 
+Ese lanzador existe desde la 1.1.0: [qué usar en la 1.0.0](CLI_GUIDE.md#operación-habitual).
+
 Guarda la salida JSON completa como `tracker-plan.json` dentro del target. `--request` acepta otra ruta
 local. El comando no escribe, autentica, consulta la red ni cambia Git. Si devuelve `needs-input`, resuelve
 las preguntas y genera otro plan. Su digest vincula solicitud, estado, origen, directorio y operaciones.

@@ -112,10 +112,11 @@
   `doctor` ya no recomiendan `project-constructor`, que no existe (#251).
 - Los documentos describen el producto de hoy. Los prompts preparan un proyecto con contenido mediante `bootstrap --adopt`, en
   vez de terminar en `PLAN_CONFLICT`, y verificar la ruta registrada ya no la cambia. La copia sembrada del Prompt 00
-  ejecuta `npm ci` antes que los comandos que lo necesitan. Dentro de un proyecto, los comandos usan
+  instala antes de usar los comandos, también con pnpm, yarn o bun. Dentro de un proyecto, los comandos usan
   `node .project-constructor/project-os.mjs`: `project-os` a secas da «command not found», y con `npx` npm puede buscar
-  ese nombre en su registro, donde no es de este proyecto. `check:docs` falla si alguno de los dos vuelve a un bloque de
-  comandos. En un proyecto ya creado, `upgrade` trae las copias nuevas de los prompts si no las editaste (#270).
+  ese nombre en su registro, donde no es de este proyecto. `check:docs` falla si un documento lo pide así, con o sin
+  versión, o si manda ejecutar `project-os` a secas. En un proyecto ya creado, `upgrade` trae las copias nuevas de los
+  prompts; si editaste alguna, se detiene sin escribir nada y dice cuál (#270).
 - Las pruebas de la compuerta y del cierre se reparten por temas en `test/gate/` y `test/readiness/`, para que corran a la
   vez y la suite tarde menos. Son las mismas (#278).
 

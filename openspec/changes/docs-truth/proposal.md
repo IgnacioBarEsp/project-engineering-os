@@ -24,7 +24,7 @@ Refs [#270](https://github.com/IgnacioBarEsp/project-engineering-os/issues/270),
 
 - Los prompts preparan un proyecto con contenido con `bootstrap --adopt` y verifican la ruta con las dos banderas.
 - La versión que se copia la da `npm view`, no un número escrito. El estado de las entregas vive en `docs/PROJECT_STATUS.md`.
-- Dentro de un proyecto con PEOS los comandos usan `node .project-constructor/project-os.mjs`, que sirve con las herramientas en la raíz o aparte. `check:docs` rechaza `project-os …`, a secas o con `npx`, en los bloques de todos los documentos, salvo `openspec/`.
+- Dentro de un proyecto con PEOS los comandos usan `node .project-constructor/project-os.mjs`, que sirve con las herramientas en la raíz o aparte. `check:docs` rechaza pedir `project-os` a npm y mandarlo ejecutar a secas.
 
 ## Qué no
 

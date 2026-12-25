@@ -60,7 +60,8 @@ No asume que se pueda reemplazar el tracker ni las herramientas ya elegidas.
 
 Ejecútalos en la raíz de un proyecto que ya tiene PEOS. Ese archivo existe desde la 1.1.0, igual que `profile`,
 `freshness`, `status` y `gate`. Para los demás, en un proyecto de la 1.0.0, pon en su lugar
-`npx --yes create-project-engineering-os@1.0.0`:
+`npx --yes create-project-engineering-os@<VERSION>`, con esa versión; ahí `readiness-check --phase propose` lleva
+`--issue <número>` en vez de `--change`:
 
 ```sh
 node .project-constructor/project-os.mjs sync --target . --check

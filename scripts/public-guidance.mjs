@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { readFile, access } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -44,13 +45,33 @@ export function guidanceContractFailures(files, imageHash) {
   return failures;
 }
 
-// `project-os` a secas solo existe dentro de `npm run`. Con `npx`, si PEOS no está instalado en la raíz, npm busca ese
-// nombre en su registro, donde no es nuestro. En prosa es un nombre, y la ayuda del CLI se reconoce por su «Uso:».
-function bareCommands(markdown) {
-  return [...markdown.matchAll(/^ *```[^\n]*\n([\s\S]*?)^ *```/gm)]
-    .filter(([, block]) => !/^Uso:/m.test(block))
-    .flatMap(([, block]) => block.split('\n').filter((line) => /(?<![./-])project-os [a-z-]/.test(line)))
-    .map((line) => line.trim());
+// `project-os` no es nuestro en npm: con `npx` y similares, si PEOS no está en la raíz, se ejecutaría el paquete de quien lo
+// registre. Por eso esa forma falla en cualquier línea. A secas solo existe dentro de `npm run`; como en prosa también es
+// un nombre, ahí cuenta como orden en un bloque de comandos o tras un verbo que la pide.
+const RUNNER = /\b(?:npx|bunx|dlx|exec|install|add)\b/;
+const SPLIT_ORDER = new RegExp(`(${RUNNER.source}(?: +-\\S+){0,5}) *\\r?\\n[ \\t>]*(?=project-os)`, 'g');
+const REGISTRY_NAME = /[\s"'=]project-os(?![:/-]|\.\w)/;
+const INLINE_ORDER = /\b(?:ejecut[a-zé]+|repite|usa|run|with)\s+(?:\S+\s+)?`project-os\s+[a-z][^`]*`/gi;
+
+function unsafeCommands(markdown) {
+  // Una orden partida, con `\`, con la comilla invertida de PowerShell o por el ajuste de línea, se lee como una sola.
+  const text = markdown.replace(/(?:\\| `)\r?\n/g, ' ').replace(SPLIT_ORDER, '$1 ');
+  const found = [];
+  let fence = '', example = false, help = false, prose = '';
+  for (const line of text.split('\n')) {
+    const body = line.replace(/^(?:\s|>|[-*+]\s|\d+[.)]\s)*/, '').trimEnd();
+    const [, mark, info] = /^(`{3,}|~{3,})([^`]*)$/.exec(body) ?? [];
+    if (mark && !fence) {
+      fence = mark; example = /^\s*(?:json|ya?ml|diff)/.test(info); help = false;
+    } else if (mark?.startsWith(fence) && !info) fence = '';
+    if (!fence) prose += `${line}\n`;
+    help = body === 'Uso:' || (help && body !== '');
+    const order = fence && !example && !help && !/^#|^project-os [a-z -]+: (?:PASS|FAIL)/.test(body) &&
+      /(?<![./\\])project-os\s+[a-z]/.test(line);
+    const fetched = line.split('`').some((part) => RUNNER.test(part) && REGISTRY_NAME.test(part.slice(part.search(RUNNER))));
+    if (order || fetched) found.push(line);
+  }
+  return [...found, ...prose.match(INLINE_ORDER) ?? []].map((order) => order.trim().replace(/\s+/g, ' '));
 }
 
 export async function inspectPublicGuidance(root) {
@@ -61,10 +82,10 @@ export async function inspectPublicGuidance(root) {
   }
   // Los cambios archivados y las specs son historia o contrato: nadie copia comandos de ahí.
   const tracked = spawnSync('git', ['ls-files', '-z', '*.md', ':!openspec'], { cwd: root, encoding: 'utf8' });
-  const documents = tracked.stdout.split('\0').filter(Boolean);
+  const documents = tracked.stdout.split('\0').filter((relative) => relative && existsSync(path.join(root, relative)));
   if (documents.length === 0) failures.push('no tracked documents');
   for (const relative of documents) {
-    for (const line of bareCommands(await readFile(path.join(root, relative), 'utf8'))) {
+    for (const line of unsafeCommands(await readFile(path.join(root, relative), 'utf8'))) {
       failures.push(`bare command ${relative}: «${line}»; usa «node .project-constructor/project-os.mjs …»`);
     }
   }

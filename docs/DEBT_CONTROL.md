@@ -17,8 +17,7 @@ afecta al plan dueño salvo riesgo transversal crítico. El issue de saneamiento
 **NO GENERAR MÁS DEUDA TÉCNICA**.
 
 `debt check` es read-only. `capture` y `sync` son las mutaciones explícitas. La configuración seed-once
-permite modos GitHub `auto`, `required`, `advisory` y `off`. `auto`, el inicial, equivale a `required` si existe
-`.project-os/github/product-os.json` y a `off` si no. Indisponibilidad nunca se presenta como PASS falso.
+permite modos GitHub `required`, `advisory` y `off`. Indisponibilidad nunca se presenta como PASS falso.
 
 `debt handoff` recomienda continuar o cambiar de chat según el alcance/contexto y genera un prompt
 redactado. Los assessments y excepciones no se borran como forma de recuperación.
@@ -38,32 +37,7 @@ decisión en un flujo nuevo: recapturar puede haber restaurado la vieja.
 node .project-constructor/project-os.mjs debt capture --root . --flow mi-change --input assessment.json
 node .project-constructor/project-os.mjs debt sync --root .
 node .project-constructor/project-os.mjs debt check --root .
-node .project-constructor/project-os.mjs debt handoff --root . --plan product-roadmap
-```
-
-`product-roadmap` es el plan que trae `.project-os/debt/config.json`. `assessment.json` lo escribe quien revisa, con
-al menos esto; los demás valores están en `.project-os/debt/schema/assessment.schema.json`:
-
-```json
-{
-  "schemaVersion": 1,
-  "flow": "mi-change",
-  "date": "2026-12-25",
-  "kind": "feature",
-  "result": "debt",
-  "candidates": [{
-    "title": "La lista no pagina",
-    "artifact": "src/lista.js",
-    "source": "review",
-    "category": "technical-debt",
-    "severity": "minor",
-    "transversal": false,
-    "critical": false,
-    "planOwner": "product-roadmap",
-    "evidence": [{ "type": "review", "ref": "src/lista.js", "date": "2026-12-25" }],
-    "verification": { "method": "reproduction", "result": "confirmed", "date": "2026-12-25" }
-  }]
-}
+node .project-constructor/project-os.mjs debt handoff --root . --plan mi-plan
 ```
 
 `--target` y `--root` son la misma opción. Una opción que no existe o un valor que falta termina con código 2.
