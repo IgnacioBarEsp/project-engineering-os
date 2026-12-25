@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
-import { appendFile, cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -122,7 +122,9 @@ function project(name) {
   };
 }
 const gate = '.github/workflows/project-os-gate.yml';
-const governed = '.github/workflows/project-constructor.yml';
+// De la 1.0.0: un workflow que ya no hace falta y una copia de las instrucciones que Cursor carga por su cuenta.
+const retired = '.github/workflows/project-constructor.yml';
+const copied = '.cursor/rules/project-os.mdc';
 const doctor = async ({ peos }) => {
   const { code, out } = await peos('doctor', '--json');
   return { code, fails: JSON.parse(out).results.filter(({ status }) => status === 'FAIL') };
@@ -220,9 +222,9 @@ describe('El paquete', { concurrency: true }, () => {
         assert.equal(code, 0, all);
       }
       await ok(web.commit());
-      await web.add(governed, '# a mano\n'); // Un archivo de PEOS editado sí es deriva.
+      await web.add('AGENTS.md', 'a mano\n'); // Un archivo de PEOS editado sí es deriva.
       assert.equal((await web.peos('sync', '--check')).code, 1);
-      await ok(web.git('checkout', '-q', '--', governed));
+      await ok(web.git('checkout', '-q', '--', 'AGENTS.md'));
     });
 
     test('3b un clon queda en orden con cualquier fin de línea', async () => {
@@ -301,7 +303,7 @@ describe('El paquete', { concurrency: true }, () => {
   describe('al actualizar un proyecto 1.0.0 con cambios de su dueño', { concurrency: 1, skip }, () => {
     const shop = project('tienda');
     const fresh = project('recién creada');
-    const own = ['.githooks/pre-commit', '.github/workflows/mio.yml', '.project-constructor/config.json', '.project-os/instructions.md', '.project-os/profiles.json', 'README.md'];
+    const own = ['.githooks/pre-commit', '.github/workflows/mio.yml', retired, '.project-constructor/config.json', '.project-os/instructions.md', '.project-os/profiles.json', 'README.md'];
     let applied;
     let original;
 
@@ -323,20 +325,21 @@ describe('El paquete', { concurrency: true }, () => {
       }, null, 2));
       await ok(shop.node(published, 'sync', '--target', '.'));
       await shop.write('.githooks/pre-commit', '#!/bin/sh\necho mío\n');
-      await shop.add(governed, '# mi cambio\n');
+      await shop.write('.github/workflows/mio.yml', 'name: Mío\n');
+      for (const file of [retired, copied]) await shop.add(file, '# mi cambio\n');
       await shop.add('README.md', '\nTienda de discos.\n');
       await ok(shop.npm('pkg', 'set', 'scripts.precios=node -e 0'));
       await ok(shop.npm('install', '--no-audit', '--registry', NPM, 'nanoid@5.1.16'));
       await ok(shop.commit());
     });
 
-    test('6a si editó un workflow de PEOS, lo nombra y no escribe nada', async () => {
+    test('6a si editó una copia de las instrucciones, la nombra y no escribe nada', async () => {
       const edited = await shop.snapshot();
       const { all, code } = await shop.peos('upgrade', '--apply');
       assert.notEqual(code, 0);
-      assert.ok(all.includes(governed), all);
+      assert.ok(all.includes(copied), all);
       assert.deepEqual(await shop.snapshot(), edited);
-      await rename(shop.at(governed), shop.at('.github/workflows/mio.yml')); // Su versión pasa a ser un archivo suyo.
+      await rm(shop.at(copied));
     });
 
     test('6b conserva sus reglas, su perfil, su hook, su workflow y sus dependencias', async () => {
@@ -346,6 +349,7 @@ describe('El paquete', { concurrency: true }, () => {
       applied = JSON.parse((await ok(shop.peos('upgrade', '--apply', '--json'))).out);
       const updated = await shop.snapshot();
       for (const file of own) assert.equal(updated[file], original[file], file);
+      assert.equal(updated['docs/engineering/TOOLS_POLICY.md'], undefined, 'lo que ya nadie lee y nadie editó se va');
       assert.match(await shop.read('AGENTS.md'), /Los precios van en pesos chilenos\./);
       assert.ok((await shop.json('.project-constructor/state.json')).activeProfiles.includes('ui'));
       const expected = JSON.parse(original['package.json']);
