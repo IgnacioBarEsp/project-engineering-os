@@ -64,6 +64,7 @@ project-os freshness --target . --json
 project-os onboarding-plan --target . --json
 project-os readiness-check --phase propose --issue 123 --target .
 project-os readiness-check --phase archive --change mi-change --target .
+project-os gate --target .
 project-os debt check --root .
 project-os upgrade --target . --check
 project-os rollback --target . --transaction <id>
@@ -108,6 +109,58 @@ renovación son instrucciones para una persona; el CLI no los ejecuta, no autent
 El estado `fresh` también exige que el hash del recibo coincida con el manifiesto Product OS local; un
 cambio de configuración invalida el recibo aunque su fecha siga vigente.
 
+## Compuerta de cambios
+
+`project-os gate` compara tu trabajo con la rama principal. Falla si el código que ningún cambio de
+`openspec/changes` cubre pasa de 80 líneas cambiadas, o si está en un archivo sensible. La documentación, las
+pruebas y las imágenes no cuentan. No escribe nada y nadie la ejecuta por ti.
+
+| Opción | Qué hace |
+| --- | --- |
+| `--staged` | Revisa solo lo que va a entrar en el commit. Avisa si la rama ya suma más de 80 líneas sin anotar. |
+| `--base <ref>` | Revisa todos los commits desde esa rama. Es el modo para la CI y necesita el historial completo (`fetch-depth: 0`). |
+| `--cierre` | Exige que cada punto de `## Pedido` tenga un escenario y que cada escenario cite una prueba que exista y corra. |
+| `--cambio <id>` | Lo mismo para un cambio concreto. Si nadie trabajó en él, falla. |
+| `--run` | Corre `typecheck`, `lint`, `test` y `build` si están en `package.json`, con `yarn` si hay un `.pnp.cjs`. |
+
+Sale con `0` si pasa, `1` si lo puede arreglar el agente, `2` si no pudo comparar y `3` si hace falta que
+una persona mire:
+
+- Se quitó una prueba, se descartó un pedido o cambió un comando de comprobación. Dura hasta el commit; con
+  `--cambio`, hasta que lo unas a la rama principal, porque ahí el commit lo hace el agente.
+- Se borró o se reescribió un pedido ya anotado, aunque tenga commit. El mensaje muestra qué decía y qué dice.
+- Con `--run`, un cambio en un proyecto sin script `test` no dice qué se mira a mano.
+
+Con `--staged` y `--base` los dos primeros son solo un aviso. Para un agente que trabaja en bucle, solo `0` con
+`--cambio <id>`, sin `--staged` ni `--base`, significa «terminado». Si sale `3`, míralo tú: si está bien, únelo.
+Una `huella` igual dos veces en `--json` significa que no avanzó; no depende de la carpeta ni de los tiempos.
+
+**Qué cubre un cambio.** Las rutas de su `## Alcance`, si tiene al menos un pedido y un escenario nuevo con
+título, y si tu trabajo actualizó algo en su carpeta. Un cambio viejo que nadie tocó no cubre código nuevo. Al
+copiar un requisito ya publicado, solo piden prueba los escenarios nuevos o distintos. Si un cambio solo quita
+algo, nombra el pedido (`P1`) bajo el requisito de `## REMOVED Requirements`.
+
+**Qué es sensible.** Se decide por palabras del nombre del archivo, no por lo que hace: `auth`, `login`,
+`password`, `db`, `sql`, `pagos`, `factura`, `.env` y similares. Los estilos, las traducciones y `.env.example`
+quedan fuera. En una pantalla (`.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`), hasta 10 líneas es un
+aviso, y mover o reindentar un archivo también. Si el alcance de un cambio incluye alguno, lo dice. Palabras
+como «precio», «carrito», «tarjeta», «usuarios», «admin» o «clave» no están porque son ambiguas: si en tu
+proyecto importan, agrega sus rutas a `sensible`.
+
+**Sin pruebas automáticas.** Un ajuste suelto solo avisa. Un cambio declarado sale con `3` con `--run`, salvo que
+todos sus escenarios digan qué se mira a mano. Un comando que no comprueba nada (`exit 0`) o esconde los fallos
+(`|| true`) no vale.
+
+`.project-os/gate.json` guarda el límite (`lineas`), los minutos por comando (`minutos`), tus rutas sensibles
+(`sensible`) y, si no se llama `main` o `master`, tu rama principal (`rama`). Se lee de la rama principal: subir
+el límite o los minutos en la misma propuesta no sirve para pasar. La compuerta mira el repositorio entero: si
+PEOS está en una subcarpeta de uno mayor, no ve sus cambios y lo avisa.
+
+**Lo que no puede ver:** un alcance escrito después de programar, una prueba que pasa sin comprobar nada
+útil (avisa si no ve ninguna comprobación), un pedido que nadie anotó, un archivo sensible con nombre inocente
+o código que hace otra cosa. Si un pedido se marca como descartado o una prueba como manual, en el commit y en
+la CI solo avisa. Por eso no reemplaza la revisión.
+
 ## Resultados y códigos de salida
 
 `sync --check` distingue tres resultados:
@@ -123,7 +176,7 @@ La salida `--json` incluye `plan.stateChanges`, una lista con `field`, `saved` y
 campo de estado cambiado. La salida humana nombra los mismos campos y valores; no deja un `state=update`
 sin explicar qué cambió.
 
-Los códigos de salida del CLI son:
+Los códigos de salida del CLI, salvo los de `gate`, son:
 
 | Código | Significado |
 | --- | --- |

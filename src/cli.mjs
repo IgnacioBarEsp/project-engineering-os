@@ -26,6 +26,7 @@ import {
 } from './commands.mjs';
 import { runReadinessCheck } from './readiness.mjs';
 import { freshnessText, runFreshness } from './freshness.mjs';
+import { gateError, gateText, runGate } from './gate.mjs';
 import {
   runToolCatalog,
   toolCatalogText,
@@ -44,6 +45,7 @@ Uso:
   project-os opsx-check [--target <ruta>] [--json]
   project-os readiness-check --phase propose --issue <n> [--target <ruta>] [--json]
   project-os readiness-check --phase archive --change <slug> [--run-local] [--target <ruta>] [--json]
+  project-os gate [--staged|--base <ref>] [--cierre] [--cambio <id>] [--run] [--target <ruta>] [--json]
   project-os rollback --target <ruta> --transaction <id> [--json]
   project-os github-plan [--target <ruta>] [--json]
   project-os tracker <plan|apply|verify|rollback> [opciones]
@@ -62,7 +64,23 @@ Proyecto que ya existe:
 Adopción explícita (bootstrap y sync):
   --adopt-project-seeds <json>    Lista revisada de {target, hash}; conserva los archivos existentes.
 
-doctor, freshness, github-plan, onboarding-plan, tool-catalog, opsx-check y readiness-check son read-only. opsx-adapt muta
+gate: el código que ningún cambio de openspec/changes cubre no debe pasar de 80 líneas cambiadas ni estar en
+archivos con nombres como auth, login, password, db o pagos. Sin opciones compara tu carpeta con la rama
+principal. Un cambio cubre solo si tu trabajo lo actualiza.
+  --staged       Revisa solo lo que va a entrar en el commit, y avisa si la rama ya suma más de 80.
+  --base <ref>   Revisa todos los commits desde esa rama o commit. Es el modo para la CI.
+  --cierre       Exige que cada cosa pedida tenga escenario y que cada escenario cite una prueba que exista.
+  --cambio <id>  Exige que ese cambio esté completo. Si nadie trabajó en él, falla.
+  --run          Corre los scripts typecheck, lint, test y build que tenga package.json, con tope de tiempo.
+Sale con 0 si pasa, 1 si lo arregla el agente, 2 si no pudo comparar y 3 si falta el visto de la persona:
+  - se borró o cambió un pedido ya anotado, aunque tenga commit;
+  - se quitó una prueba, se descartó un pedido o cambió un comando de comprobación: hasta el commit y, con
+    --cambio, hasta unir la rama;
+  - con --run, no hay script test y el cambio no dice qué se mira a mano.
+Con --staged y --base los dos primeros son solo un aviso. No sabe si el código es bueno, si la prueba prueba
+algo ni si falta un pedido en la lista: eso lo revisa una persona.
+
+doctor, freshness, gate, github-plan, onboarding-plan, tool-catalog, opsx-check y readiness-check son read-only. opsx-adapt muta
 solo archivos generados por OpenSpec bajo su contrato separado. sync --check no escribe ni repara.
 tool-catalog describe herramientas sin activarlas y solo acepta rutas locales: no descarga contenido.
 freshness reporta pines y recibos con fecha; no contacta servicios ni ejecuta comandos de renovación.
@@ -87,9 +105,12 @@ function parseArguments(argv) {
     blueprintRoot: DEFAULT_BLUEPRINT_ROOT,
     apply: false,
     answersPath: null,
+    base: null,
     candidatePath: null,
     change: null,
+    changeId: null,
     check: false,
+    closure: false,
     dryRun: false,
     injectFailureAfter: null,
     issue: null,
@@ -97,7 +118,9 @@ function parseArguments(argv) {
     openPr: false,
     onboardingStatePath: null,
     phase: null,
+    run: false,
     runLocal: false,
+    staged: false,
     subcommand: null,
     targetRoot: process.cwd(),
     transactionId: null,
@@ -192,6 +215,21 @@ function parseArguments(argv) {
       case '--run-local':
         options.runLocal = true;
         break;
+      case '--base':
+        options.base = consume();
+        break;
+      case '--cambio':
+        options.changeId = consume();
+        break;
+      case '--cierre':
+        options.closure = true;
+        break;
+      case '--run':
+        options.run = true;
+        break;
+      case '--staged':
+        options.staged = true;
+        break;
       default:
         throw new ConstructorError('CLI_OPTION_UNKNOWN', `Opción desconocida: ${argument}.`);
     }
@@ -204,6 +242,7 @@ function parseArguments(argv) {
     'bootstrap',
     'doctor',
     'freshness',
+    'gate',
     'github-plan',
     'onboarding-plan',
     'opsx-adapt',
@@ -264,6 +303,14 @@ function parseArguments(argv) {
     throw new ConstructorError(
       'CLI_READINESS_SCOPE',
       '--phase, --issue, --change y --run-local solo están disponibles para readiness-check.',
+    );
+  }
+  if (command !== 'gate' && (
+    options.base !== null || options.changeId !== null || options.closure || options.run || options.staged
+  )) {
+    throw new ConstructorError(
+      'CLI_GATE_SCOPE',
+      '--base, --cambio, --cierre, --run y --staged solo están disponibles para gate.',
     );
   }
   if (
@@ -457,6 +504,9 @@ export async function runCli(argv = process.argv.slice(2)) {
       case 'freshness':
         result = await runFreshness(parsed.options);
         break;
+      case 'gate':
+        result = await runGate(parsed.options);
+        break;
       case 'readiness-check':
         result = await runReadinessCheck(parsed.options);
         break;
@@ -480,6 +530,8 @@ export async function runCli(argv = process.argv.slice(2)) {
       write(toolCatalogText(result));
     } else if (parsed.command === 'freshness') {
       write(freshnessText(result));
+    } else if (parsed.command === 'gate') {
+      write(gateText(result));
     } else if (parsed.command === 'opsx-check') {
       write(`${result.checks.map((item) => (
         `[${item.status}] ${item.id}: ${item.summary}${item.remediation ? `\n  Recuperación: ${item.remediation}` : ''}`
@@ -490,6 +542,12 @@ export async function runCli(argv = process.argv.slice(2)) {
     return result?.exitCode ?? EXIT_CODES.success;
   } catch (rawError) {
     const error = asConstructorError(rawError);
+    if (jsonRequested && argv.find((argument) => !argument.startsWith('-')) === 'gate') {
+      // Quien automatiza la compuerta lee siempre `veredicto`, también si escribió mal una opción.
+      const result = gateError(error);
+      write(stableStringify(result));
+      return result.exitCode;
+    }
     const payload = {
       cause: error.message,
       code: error.code,
