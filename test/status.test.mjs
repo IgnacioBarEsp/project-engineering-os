@@ -142,6 +142,10 @@ test('sin repositorio, sin cambio o con archivos rotos lo dice y sale con 0', ()
   silent.write('openspec/changes/carrito/proposal.md', '## Why\nx\n');
   assert.match(silent.status(), /«## Pedido».*pregunta a la persona/);
   assert.match(silent.status(), /DECISIONES\.md no existe/);
+
+  const plain = repository();
+  plain.change('carrito', { request: 'Que recuerde el carrito.\n- P1: «que sume»' });
+  assert.match(plain.status(), /con sus palabras:\n- P1: «que sume»\n- Que recuerde el carrito\.\n/, 'un pedido sin número también se muestra');
 });
 
 test('sin cambio abierto avisa si ya hay código que nadie declaró', () => {

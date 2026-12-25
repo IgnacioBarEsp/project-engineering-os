@@ -18,18 +18,19 @@ const SAFE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 // Quita lo que no se ve, que podría esconder instrucciones. El ZWJ solo se queda si une dos emojis.
 const clean = (text) => text.replace(/[\s\p{Cc}]+/gu, ' ')
   .replace(/(\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*\u200D(?=\p{Extended_Pictographic}))|\p{Cf}/gu, '$1').trim();
-// Markdown permite partir una viñeta en varias líneas con sangría, y la compuerta solo lee la primera.
+// Markdown permite partir una viñeta en varias líneas con sangría.
 const joinBullets = (text) => text.replaceAll('\r\n', '\n').replace(/\n[ \t]+(?=[^\s*+-])/g, ' ');
 const proposalOf = (id) => `${CHANGES}/${id}/proposal.md`;
 
 function readChange(root, id) {
   const file = proposalOf(id);
   try {
-    const text = readFileSync(path.join(root, file), 'utf8');
-    const requests = parseProposal(joinBullets(text)).requests.map((request) => request.text);
+    const { requests: numbered, scope, unread } = parseProposal(readFileSync(path.join(root, file), 'utf8'));
+    // Lo que no tiene número la compuerta lo rechaza, pero también lo pidió la persona.
+    const requests = [...numbered.map(({ text }) => text), ...unread.map((line) => line.replace(/^[-*+]\s+/, ''))];
     return {
       requests: requests.length > 0 ? requests : [`«## Pedido» está vacío o no existe en ${file}: pregunta a la persona qué pidió y anótalo.`],
-      scope: parseProposal(text).scope,
+      scope,
     };
   } catch (error) {
     return { requests: [`No puedo leer ${file} (${error.code ?? error.message}): créalo o arréglalo.`], scope: [] };
