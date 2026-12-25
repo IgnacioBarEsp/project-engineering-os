@@ -77,8 +77,14 @@
 - `bootstrap --adopt` agrega PEOS a una web existente en un paso: suma a `package.json` lo que falta, conserva
   tu lock y el texto de tu `AGENTS.md`, y muestra cómo deshacerlo. Un proyecto con su propio `package.json`
   ya no recibe un `package-lock.json` ajeno por ninguna vía. Con pnpm, yarn o bun instala las herramientas en
-  `.project-os/toolchain/`; ahí `upgrade` todavía falla y no se agrega el workflow `project-constructor`,
-  porque esperan `package-lock.json` en la raíz (#234). Consulta la [guía](docs/EXISTING_PROJECTS.md).
+  `.project-os/toolchain/`; ahí no se agrega el workflow `project-constructor`, porque espera
+  `package-lock.json` en la raíz (#234). Consulta la [guía](docs/EXISTING_PROJECTS.md).
+- Actualizar un proyecto que ya tenía PEOS lo deja funcionando, o se detiene antes de escribir y dice el comando exacto
+  (#263). Con las herramientas en una carpeta aparte, `upgrade` sembraba comandos que la versión instalada no conocía y
+  terminaba en verde; `bootstrap --adopt` conservaba una versión vieja fijada. `sync --check` ya no aprueba un proyecto
+  con herramientas más viejas, `^x.y.z` de la misma versión no choca, `upgrade` no reordena `package.json` ni su lock,
+  `rollback` dice qué reinstalar, y `doctor` avisa, sin fallar, por un recibo de CI de otro workflow. Vale desde 0.1.x,
+  con pnpm, yarn o bun en la raíz y con un lock dañado; un comando más viejo que el proyecto ya no lo baja de versión.
 - Antes de los pasos que faltan, `bootstrap --adopt` nombra cada archivo tuyo que van a reescribir o borrar, como tus
   comandos de OpenSpec o tus hooks, y da las órdenes de Git que los devuelven. También avisa si `CLAUDE.md` repite
   `AGENTS.md` (#265).

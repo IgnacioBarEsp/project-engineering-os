@@ -25,6 +25,7 @@ export function asConstructorError(error) {
     return error;
   }
 
+  if (error?.remediation) return new ConstructorError(error.code, error.message, { cause: error, remediation: error.remediation });
   return new ConstructorError('UNEXPECTED_ERROR', error?.message ?? String(error), {
     exitCode: EXIT_CODES.transaction,
     remediation:

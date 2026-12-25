@@ -487,7 +487,7 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
   else if (result.command === 'bootstrap' && result.mutationPerformed) lines.push(nextSteps('npm ci', 'npm run'));
   else if (result.command === 'upgrade' && result.mutationPerformed) {
     const adapt = (result.notices ?? []).some((notice) => notice.startsWith(OPSX_PENDING));
-    lines.push(nextSteps('npm ci', 'npm run', { init: false, adapt }));
+    lines.push(nextSteps(result.next.install, result.next.run, { init: result.next.init, adapt }));
   }
   lines.push(...(result.notices ?? []).map((notice) => `Falta un paso: ${notice}`));
   return `${lines.join('\n')}\n`;
