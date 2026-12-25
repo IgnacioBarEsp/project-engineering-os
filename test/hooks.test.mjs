@@ -174,7 +174,8 @@ test('con el pre-commit activo, 200 líneas que nadie pidió no entran', () => {
 
 test('sin node o sin PEOS instalado el commit pasa con un aviso, y la CI no', () => {
   const repo = project({ installed: false });
-  repo.git('config', 'core.hooksPath', '.githooks');
+  // Activarlo con `hooks` lo hace ejecutable; en macOS y Linux, Git ignora el que no lo es.
+  assert.equal(repo.hooks().code, 0);
   repo.write('README.md', '# dos\n');
   const commit = repo.git('commit', '-qam', 'doc');
   assert.equal(commit.code, 0, commit.out);
