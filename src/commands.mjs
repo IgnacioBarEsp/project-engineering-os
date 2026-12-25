@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   CONFIG_RELATIVE_PATH,
@@ -16,7 +17,7 @@ import { ConstructorError } from './errors.mjs';
 import { buildGithubPlan } from './github-plan.mjs';
 import { materializeHarnessBlueprint } from './harness.mjs';
 import { sha256 } from './hash.mjs';
-import { readJsonFile, stableStringify } from './json.mjs';
+import { formatLike, readJsonFile } from './json.mjs';
 import { runOpsxAdapt } from './opsx-adapt.mjs';
 import { runOpsxCheck } from './opsx-check.mjs';
 import {
@@ -24,7 +25,7 @@ import {
   buildPlan,
   publicPlan,
 } from './plan.mjs';
-import { DOCS, isolateToolchain, startAdoption } from './adoption.mjs';
+import { currentScripts, DOCS, isolateToolchain, npxCommand, startAdoption } from './adoption.mjs';
 import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
 import {
   assertCleanForAdoption,
@@ -32,7 +33,7 @@ import {
   gitIgnoredTargets,
   preflightTarget,
 } from './preflight.mjs';
-import { resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { inspectLocalToolchain, inspectTools, isOlder, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 import {
   readInstalledStateWithMigrations,
   stateNeedsWrite,
@@ -44,13 +45,6 @@ import {
   findIncompleteTransaction,
   rollbackTransaction,
 } from './transaction.mjs';
-
-async function loadConfiguration(targetRoot) {
-  try { return resolveLocalToolchain(targetRoot).configuration; }
-  catch (error) {
-    throw new ConstructorError(error.code ?? 'TOOLCHAIN_CONFIGURATION_INVALID', error.message, { cause: error, remediation: error.remediation });
-  }
-}
 
 async function isDeclaredUpstream(targetRoot) {
   const governancePath = '.project-os/repository-governance.json';
@@ -142,7 +136,7 @@ async function loadBlueprintAndConfiguration({
   blueprintRoot,
   targetRoot,
 }) {
-  let configuration = await loadConfiguration(targetRoot);
+  let { configuration } = resolveLocalToolchain(targetRoot);
   let baseBlueprint = await loadBlueprint({
     blueprintRoot,
     configuration,
@@ -178,6 +172,103 @@ async function loadBlueprintAndConfiguration({
   };
 }
 
+const runFirst = ({ command }) => `Ejecuta \`${command}\` y repite el comando. No se escribió nada.`;
+
+// Con herramientas de otra versión, lo que se siembra pide comandos que ellas no conocen.
+function assertTools(location, accepts) {
+  const tools = inspectTools(location, CONSTRUCTOR_VERSION);
+  if (accepts(tools)) return;
+  throw new ConstructorError('TOOLCHAIN_OUTDATED', `Las herramientas de PEOS en ${location.isolated ? location.relative : 'este proyecto'} no están listas: falta fijar o instalar ${
+    tools.missing.join(' y ')}.`, { remediation: runFirst(tools) });
+}
+
+// Con un comando más viejo que el proyecto, actualizar sería retroceder.
+function assertNewest({ command, location, targetRoot, used }) {
+  const newer = used.map((version) => String(version).replace(/^[\^~]/, '')).find((version) => isOlder(CONSTRUCTOR_VERSION, version));
+  if (!newer) return;
+  const tools = inspectTools(location);
+  const [name, ...flags] = command;
+  throw new ConstructorError('CLI_OUTDATED', `Este proyecto usa PEOS ${newer} y ejecutaste la versión ${CONSTRUCTOR_VERSION}, que es más vieja.`, {
+    remediation: tools.outdated ? runFirst(tools) : `Ejecuta \`${[npxCommand(name, targetRoot, newer), ...flags].join(' ')}\`. No se escribió nada.`,
+  });
+}
+
+// `^x.y.z` y `x.y.z` de esta versión valen igual: se deja como lo escribió npm.
+function pinDependency(owner) {
+  const next = structuredClone(owner);
+  if (next.dependencies?.[PACKAGE_NAME]) {
+    delete next.dependencies[PACKAGE_NAME];
+    if (Object.keys(next.dependencies).length === 0) delete next.dependencies;
+  }
+  if (!pinsVersion(next.devDependencies?.[PACKAGE_NAME], CONSTRUCTOR_VERSION)) {
+    next.devDependencies = { ...next.devDependencies, [PACKAGE_NAME]: CONSTRUCTOR_VERSION };
+  }
+  return next;
+}
+
+const productRoot = (location) => ({
+  ...location, directory: location.projectRoot, isolated: false, manager: projectManager(location.projectRoot), product: location.isolated, relative: '.',
+});
+
+/** package.json y package-lock.json de la raíz, solo si les falta fijar esta versión o conservan un script de 0.1.x. */
+async function pinRootIdentity({ location, previousState, targetRoot }) {
+  const root = productRoot(location);
+  const tools = inspectTools(root, CONSTRUCTOR_VERSION);
+  const read = (target) => readFile(resolveInside(targetRoot, target)).catch(() => null);
+  const [manifest, lock] = [await read('package.json'), await read('package-lock.json')];
+  // Con las herramientas aparte, la raíz solo importa si también declara PEOS.
+  const owns = !location.isolated || tools.declared !== null;
+  const own = manifest && JSON.parse(currentScripts(manifest.toString('utf8')));
+  if (owns && tools.declared !== null && ![previousState.packageVersion, CONSTRUCTOR_VERSION].some((version) => pinsVersion(tools.declared, version))) {
+    throw new ConstructorError('UPGRADE_DEPENDENCY_COLLISION', `Tu package.json pide PEOS ${tools.declared}, pero este proyecto usa ${previousState.packageVersion}.`, {
+      remediation: runFirst(tools),
+    });
+  }
+  const files = [['package.json', manifest, own]];
+  if (owns && root.manager === 'npm') {
+    const { lockfile } = inspectLocalToolchain(root);
+    const packages = lockfile?.packages;
+    if (!own || !packages?.['']) {
+      throw new ConstructorError('UPGRADE_LOCKFILE_UNUSABLE', `No puedo usar tu ${own ? 'package-lock.json' : 'package.json'}: falta, está dañado o lo hizo un npm muy viejo.`, {
+        remediation: runFirst(tools),
+      });
+    }
+    const entry = `node_modules/${PACKAGE_NAME}`;
+    files[0][2] = pinDependency(own);
+    files.push(['package-lock.json', lock, {
+      ...lockfile,
+      packages: {
+        ...packages,
+        '': pinDependency(packages['']),
+        [entry]: packages[entry]?.version === CONSTRUCTOR_VERSION ? packages[entry] : exactPackageEntry(),
+      },
+    }]);
+  } else if (owns) {
+    assertTools(root, ({ loose }) => loose.length === 0);
+  }
+  // Reescribir lo que ya dice esta versión, o su `integrity`, sería deriva después de cada `npm install`.
+  return files.filter(([, raw, next]) => raw && !isDeepStrictEqual(JSON.parse(raw), next))
+    .map(([target, raw, next]) => ({ content: Buffer.from(formatLike(raw, next), 'utf8'), raw, target }));
+}
+
+// El registro se ignora a sí mismo: ni un commit ni un rollback lo dejan a la vista de Git.
+async function hideTransactions(targetRoot) {
+  for (const folder of [TRANSACTIONS_RELATIVE_PATH, OPSX_TRANSACTIONS_RELATIVE_PATH]) {
+    await atomicWrite(resolveInside(targetRoot, `${folder}/.gitignore`), Buffer.from('*\n'));
+  }
+}
+
+// Revertir no cambia lo instalado: el lanzador seguiría con la versión nueva.
+function reinstallAfterRollback(targetRoot) {
+  try {
+    const location = resolveLocalToolchain(targetRoot);
+    const root = inspectTools(productRoot(location));
+    return [...(location.isolated ? [inspectTools(location)] : []), ...(!location.isolated || root.declared ? [root] : [])]
+      .filter(({ installed, version }) => installed && version && installed !== version)
+      .map(({ command, installed, version }) => `está instalado PEOS ${installed} y el proyecto volvió a ${version}; ejecuta \`${command}\`.`);
+  } catch { return []; }
+}
+
 async function materializeUpgradeIdentity({
   blueprint,
   previousState,
@@ -186,96 +277,25 @@ async function materializeUpgradeIdentity({
   if (!previousState) {
     throw new ConstructorError(
       'UPGRADE_STATE_REQUIRED',
-      'upgrade requiere un bootstrap previo con state verificable.',
+      'Este proyecto aún no tiene PEOS.',
       {
-        remediation: 'Ejecuta bootstrap con la versión ya fijada antes de solicitar upgrade.',
+        remediation: `Guarda tu trabajo con un commit y ejecuta \`${npxCommand('bootstrap', targetRoot)} --adopt\`.`,
       },
     );
   }
-  const targets = ['package.json', 'package-lock.json'];
-  const current = {};
-  for (const target of targets) {
-    const absolute = resolveInside(targetRoot, target);
-    let raw;
-    try {
-      raw = await readFile(absolute);
-    } catch (error) {
-      throw new ConstructorError(
-        'UPGRADE_IDENTITY_FILE_MISSING',
-        `upgrade requiere ${target}.`,
-        {
-          cause: error,
-          remediation: resolveLocalToolchain(targetRoot).isolated
-            ? 'upgrade todavía no actualiza herramientas instaladas en una carpeta separada (toolchainRoot).'
-            : `Restaura ${target} antes de reintentar; no se generará desde datos incompletos.`,
-        },
-      );
-    }
-    let value;
-    try {
-      value = JSON.parse(raw.toString('utf8'));
-    } catch (error) {
-      throw new ConstructorError('UPGRADE_IDENTITY_JSON_INVALID', `${target} no contiene JSON válido.`, {
-        cause: error,
-      });
-    }
-    current[target] = { raw, value };
-  }
-
-  const manifest = structuredClone(current['package.json'].value);
-  const declared =
-    manifest.devDependencies?.[PACKAGE_NAME]
-    ?? manifest.dependencies?.[PACKAGE_NAME]
-    ?? null;
-  if (
-    declared !== null
-    && declared !== previousState.packageVersion
-    && declared !== CONSTRUCTOR_VERSION
-  ) {
-    throw new ConstructorError(
-      'UPGRADE_DEPENDENCY_COLLISION',
-      `${PACKAGE_NAME} fue editado fuera de la release registrada.`,
-      {
-        details: `state=${previousState.packageVersion}, manifest=${declared}`,
-        remediation: 'Adopta, restaura o excluye esa edición mediante una decisión explícita antes del upgrade.',
-      },
-    );
-  }
-  manifest.devDependencies = {
-    ...(manifest.devDependencies ?? {}),
-    [PACKAGE_NAME]: CONSTRUCTOR_VERSION,
-  };
-  if (manifest.dependencies?.[PACKAGE_NAME]) {
-    delete manifest.dependencies[PACKAGE_NAME];
-    if (Object.keys(manifest.dependencies).length === 0) delete manifest.dependencies;
-  }
-
-  const lock = structuredClone(current['package-lock.json'].value);
-  if (!lock.packages?.['']) {
-    throw new ConstructorError(
-      'UPGRADE_LOCKFILE_SHAPE',
-      'package-lock.json no usa el formato v3 soportado.',
-      {
-        remediation: 'Regenera y revisa un lockfile v3 con npm antes del upgrade.',
-      },
-    );
-  }
-  lock.packages[''].devDependencies = {
-    ...(lock.packages[''].devDependencies ?? {}),
-    [PACKAGE_NAME]: CONSTRUCTOR_VERSION,
-  };
-  lock.packages[`node_modules/${PACKAGE_NAME}`] = exactPackageEntry();
-
-  const desiredByTarget = {
-    'package.json': Buffer.from(stableStringify(manifest), 'utf8'),
-    'package-lock.json': Buffer.from(stableStringify(lock), 'utf8'),
-  };
+  const location = resolveLocalToolchain(targetRoot);
+  const identity = await pinRootIdentity({ location, previousState, targetRoot });
+  // En la raíz con npm, upgrade fija PEOS y después basta `npm ci`; lo demás tiene que estar fijado de antes.
+  assertTools(location, ({ loose, ready }) => ready || (
+    !location.isolated && location.manager === 'npm' && loose.every((tool) => tool.startsWith(PACKAGE_NAME))));
   const { intact, notices } = await reviewSupersededSeeds(blueprint.entries, targetRoot);
-  for (const { content, raw, target } of intact.filter((seed) => previousState.files?.[seed.target])) {
-    targets.push(target);
-    current[target] = { raw };
-    desiredByTarget[target] = content;
-  }
+  const rewrites = [
+    ...identity,
+    ...intact.filter((seed) => previousState.files?.[seed.target]),
+  ];
+  const targets = rewrites.map(({ target }) => target);
+  const current = Object.fromEntries(rewrites.map(({ raw, target }) => [target, { raw }]));
+  const desiredByTarget = Object.fromEntries(rewrites.map(({ content, target }) => [target, content]));
   const entries = blueprint.entries.map((entry) => (
     targets.includes(entry.target)
       ? {
@@ -363,6 +383,17 @@ async function preparePlan({
   );
   const stateResult = await readInstalledStateWithMigrations(preflight.target);
   let previousState = stateResult.state;
+  const adoption = adopt ? await startAdoption(preflight.target) : null;
+  const location = resolveLocalToolchain(preflight.target);
+  assertNewest({
+    command: upgradeIdentity ? ['upgrade', readOnly ? '--check' : '--apply'] : adopt ? ['bootstrap', '--adopt', ...(readOnly ? ['--dry-run'] : [])] : ['sync', ...(readOnly ? ['--check'] : [])],
+    location,
+    targetRoot,
+    used: [previousState?.packageVersion, ...[location, productRoot(location)].flatMap((place) => {
+      const { declared, installed } = inspectTools(place);
+      return [installed, declared];
+    })],
+  });
   let upgradeProjectRecords = {};
   let upgradeTargets = [];
   let notices = [];
@@ -378,7 +409,11 @@ async function preparePlan({
     upgradeTargets = upgrade.targets;
     notices = upgrade.notices;
   }
-  const adoption = adopt ? await startAdoption(preflight.target) : null;
+  if (adoption?.pinned && adoption.manager === 'npm' && !previousState) {
+    throw new ConstructorError('ADOPTION_VERSION_PINNED', `Tu package.json fija PEOS ${adoption.pinned} y hace falta ${CONSTRUCTOR_VERSION}.`, {
+      remediation: `Ejecuta \`${inspectTools(location, CONSTRUCTOR_VERSION).command}\`, guarda el cambio con un commit y repite el comando. No se escribió nada.`,
+    });
+  }
   if (adoption) {
     adoption.generatedGlobs = externalOwnership?.generatedGlobs ?? [];
     if (!previousState && adoption.manager !== 'npm') {
@@ -490,7 +525,7 @@ export async function runBootstrapOrSync({
       && proposedState.packageVersion === prepared.previousState.packageVersion
       && proposedState.blueprintHash === prepared.previousState.blueprintHash;
     if (pending && !completes && !provenanceOnlyStateChange) {
-      throw new ConstructorError('ADOPTION_ALREADY_INSTALLED', 'Este proyecto ya tiene PEOS; para actualizarlo usa `upgrade`.', {
+      throw new ConstructorError('ADOPTION_ALREADY_INSTALLED', `Este proyecto ya tiene PEOS; para actualizarlo ejecuta \`${npxCommand('upgrade', targetRoot)} --apply\`.`, {
         details: materialItems.map((item) => item.target),
         remediation: 'Si solo cambiaste las fuentes de .project-os/, usa `sync`. No se escribió nada.',
       });
@@ -523,6 +558,8 @@ export async function runBootstrapOrSync({
       && prepared.plan.provenanceOnlyStateChange
     );
     const hasDrift = !provenanceMismatch && (prepared.plan.hasDrift || incomplete !== null);
+    // Archivos al día con herramientas viejas no es estar al día: el lanzador ejecuta las instaladas.
+    if (check && !hasDrift) assertTools(resolveLocalToolchain(prepared.preflight.target), ({ outdated }) => !outdated);
     const reportedPlan = provenanceMismatch
       ? {
         ...planView,
@@ -547,13 +584,9 @@ export async function runBootstrapOrSync({
   if (adopt && pending && incomplete === null) {
     assertCleanForAdoption(prepared.preflight);
   }
+  if (prepared.previousState) assertTools(resolveLocalToolchain(prepared.preflight.target), ({ outdated }) => !outdated);
   await assertPlanWritable(prepared.preflight.target, prepared.plan);
-  if (adopt && pending) {
-    // El registro se ignora a sí mismo: ni un commit ni un rollback lo dejan a la vista de Git.
-    for (const folder of [TRANSACTIONS_RELATIVE_PATH, OPSX_TRANSACTIONS_RELATIVE_PATH]) {
-      await atomicWrite(resolveInside(prepared.preflight.target, `${folder}/.gitignore`), Buffer.from('*\n'));
-    }
-  }
+  if (adopt && pending) await hideTransactions(prepared.preflight.target);
   const transaction = await executePlan({
     command,
     injectFailureAfter,
@@ -662,6 +695,9 @@ export async function runUpgrade({
     targetRoot: prepared.preflight.target,
   });
   const opsx = await followOpsxContract(opsxContract, prepared.preflight.target);
+  await hideTransactions(prepared.preflight.target); // El .gitignore que sembró 1.0.0 no cubre las de OpenSpec.
+  const root = productRoot(resolveLocalToolchain(prepared.preflight.target));
+  const { command: install, declared, ready } = inspectTools(root, CONSTRUCTOR_VERSION, root.projectRoot);
   return {
     command: 'upgrade',
     exitCode: EXIT_CODES.success,
@@ -669,6 +705,7 @@ export async function runUpgrade({
     migrations: prepared.plan.migrations,
     mode: 'apply',
     mutationPerformed: transaction.transactionId !== null,
+    next: { init: opsx.init, install: declared && !ready ? install : null, run: `${root.manager} run` },
     notices: [...prepared.notices, ...opsx.notices],
     plan: { ...planView, operations: [...planView.operations, ...opsx.operations] },
     rollback: transaction.transactionId
@@ -714,7 +751,7 @@ export async function runRollback({
     command: 'rollback',
     exitCode: EXIT_CODES.success,
     mutationPerformed: !result.wasAlreadyRolledBack,
-    notices,
+    notices: [...reinstallAfterRollback(preflight.target), ...notices],
     pendingProfiles,
     status: result.wasAlreadyRolledBack ? 'ALREADY_ROLLED_BACK' : 'ROLLED_BACK',
     ...result,

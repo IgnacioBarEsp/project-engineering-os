@@ -141,7 +141,7 @@ test('cada agente recibe el texto en su formato', () => {
 test('con PEOS ausente, roto o colgado el hook sale con 0 y copia el pedido', () => {
   const repo = project({ installed: false });
   const expected = (reason) => new RegExp(`^No pude calcular qué falta: ${reason}[\\s\\S]*con sus palabras:\\n- P1: «que recuerde el carrito»[\\s\\S]*src/cart`);
-  assert.match(session(repo), expected('PEOS no está instalado.*npm install'));
+  assert.match(session(repo), expected('PEOS no está instalado.*npm ci'));
 
   const binary = `${INSTALLED}/bin/project-os.mjs`;
   repo.write(binary, 'process.stderr.write("[FAIL] CLI_COMMAND_UNKNOWN: Comando desconocido: status.\\n"); process.exitCode = 2;\n');
@@ -199,6 +199,7 @@ test('con las herramientas en su propia carpeta, nombra esa carpeta y su comando
   const repo = project({ installed: false });
   const tools = '.project-os/toolchain';
   repo.write('.project-constructor/config.json', JSON.stringify({ ...repo.json('.project-constructor/config.json'), toolchainRoot: tools }));
+  for (const file of ['package.json', 'package-lock.json']) repo.write(`${tools}/${file}`, repo.read(file));
   const command = `npm ci --ignore-scripts --prefix "${tools}"`;
   assert.ok(session(repo).includes(`PEOS no está instalado en ${tools}; ejecuta \`${command}\``), session(repo));
   mkdirSync(path.join(repo.root, tools, 'node_modules'), { recursive: true });
@@ -250,11 +251,17 @@ test('un commit que la compuerta no puede evaluar pasa y dice qué arreglar', ()
 
   // Una versión anterior de PEOS no conoce `--staged`: contesta esto y sale con 2.
   rmSync(path.join(repo.root, 'node_modules'), { recursive: true });
+  repo.write(`${INSTALLED}/package.json`, '{"version":"0.5.0"}');
   repo.write(`${INSTALLED}/bin/project-os.mjs`, 'process.stderr.write("[FAIL] CLI_OPTION_UNKNOWN: Opción desconocida: --staged.\\n"); process.exitCode = 2;\n');
   repo.write('src/cart/a.js', code(2));
   const old = repo.git('commit', '-qam', 'dos');
   assert.equal(old.code, 0, old.out);
-  assert.match(old.out, /^AVISO Este commit no se revisó; lo hará la CI\. La versión de PEOS instalada no sabe revisarlo; ejecuta `npm install`\.\n$/);
+  assert.match(old.out, /^AVISO Este commit no se revisó; lo hará la CI\. PEOS 0\.5\.0 está instalado y este proyecto usa \S+; ejecuta `npm ci`\.\n$/);
+
+  // Con la versión que toca, lo que diga la herramienta.
+  repo.write(`${INSTALLED}/package.json`, JSON.stringify({ version: repo.json('.project-constructor/state.json').packageVersion }));
+  repo.write('src/cart/a.js', code(1));
+  assert.match(repo.git('commit', '-qam', 'tres').out, /^AVISO Este commit no se revisó; lo hará la CI\. \[FAIL\] CLI_OPTION_UNKNOWN: Opción desconocida: --staged\.\n$/);
 
   // Lo que sí evalúa sigue deteniendo: 1 lo arregla el agente y 3 pide a la persona.
   for (const status of [1, 3]) {

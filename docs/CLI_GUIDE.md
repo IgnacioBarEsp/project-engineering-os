@@ -318,6 +318,11 @@ después de `--`: `npm run project-os:sync:check -- --diff`. `--json` siempre tr
   operaciones y diferencias antes de decidir si aplicas `sync`. Si alguien editó un archivo de PEOS, la salida
   dice cuál y cómo recuperarlo.
 
+Si los archivos coinciden pero el PEOS instalado es de una versión anterior, sale con `2` (`TOOLCHAIN_OUTDATED`) y el
+comando que lo pone al día: esas herramientas no conocen los comandos sembrados. Si es al revés, y el comando que
+ejecutaste es más viejo que el proyecto, `upgrade`, `sync` y `bootstrap` salen con `2` (`CLI_OUTDATED`), no escriben
+nada y dan el mismo comando con la versión que corresponde.
+
 La salida `--json` incluye `plan.stateChanges`, una lista con `field`, `saved` y `observed` para cada
 campo de estado cambiado. La salida humana nombra los mismos campos y valores; no deja un `state=update`
 sin explicar qué cambió.
