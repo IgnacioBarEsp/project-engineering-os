@@ -61,11 +61,11 @@ export async function reviewSupersededSeeds(entries, targetRoot) {
 export const readOpsxContract = (targetRoot) => readFile(resolveInside(targetRoot, OPSX_CONTRACT_PATH), 'utf8').catch(() => null);
 
 /** Pone al día los bloques de OpenSpec si su contrato cambió. Si no puede, dice qué falta en vez de fallar. */
-export async function followOpsxContract(before, targetRoot) {
+export async function followOpsxContract(before, targetRoot, toolsRoot = targetRoot) {
   const after = await readOpsxContract(targetRoot);
   if (before === null || after === null || before === after) return { init: false, notices: [], operations: [] };
   try {
-    const { notices, plan } = await runOpsxAdapt({ targetRoot });
+    const { notices, plan } = await runOpsxAdapt({ targetRoot, toolsRoot });
     return { init: false, notices, operations: plan.operations };
   } catch (error) {
     return {

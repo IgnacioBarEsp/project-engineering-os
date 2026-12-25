@@ -347,11 +347,12 @@ async function executeOpsxPlan({
 export async function runOpsxAdapt({
   injectFailureAfter = null,
   targetRoot = process.cwd(),
+  toolsRoot = targetRoot,
 } = {}) {
   const preflight = await preflightTarget(targetRoot, { writable: true });
   const recoveredTransactions = await recoverIncompleteTransactions(preflight.target);
   const contract = await loadOpsxContract(preflight.target);
-  const local = await checkLocalOpenSpec(preflight.target, contract);
+  const local = await checkLocalOpenSpec(toolsRoot, contract);
   if (local.status !== 'PASS') {
     throw new ConstructorError(
       'OPSX_LOCAL_CLI_UNAVAILABLE',

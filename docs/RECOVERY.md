@@ -52,9 +52,14 @@ pendiente y puedes seguir.
 
 ## Fallo de `--open-pr`
 
-La rama local, commit o push ya realizados se conservan. La salida indica la rama y el comando de
-recuperación. El CLI nunca hace merge. Para cancelar, vuelve a la rama base solo después de preservar o
-revertir el cambio mediante un PR normal.
+El PR se prepara en una copia temporal, a partir de lo que hay en GitHub. Tu carpeta, tus ramas y tus commits no cambian,
+así que no hay nada que deshacer. Corrige la causa que dice la salida y repite el mismo comando: si la rama ya se había
+publicado, sigue desde ella y abre su PR. Si esa rama tiene cambios que no hizo la orden, no la toca y los nombra. Cuando
+el proyecto necesita pasos en tu carpeta, la salida da la orden exacta. El CLI nunca hace merge.
+
+Si el proceso se cerró a la fuerza, puede quedar la copia. Búscala con `git worktree list`: su nombre empieza por
+`project-os-copia-`. Bórrala con
+`git -c core.longpaths=true worktree remove --force "<ruta>"`; no contiene trabajo tuyo.
 
 Nunca borres el registro de deuda para reanudar un plan, no elimines journals como reparación y no uses
 `git reset --hard`.
