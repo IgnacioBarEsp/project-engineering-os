@@ -20,7 +20,7 @@ import {
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
 import { stableStringify } from './json.mjs';
-import { normalizeAdoptionConsent, verifyAdoptionGuards } from './adoption.mjs';
+import { normalizeAdoptionConsent, undoHint, verifyAdoptionGuards } from './adoption.mjs';
 import {
   assertNoSymlinkEscape,
   normalizeRelativePath,
@@ -172,13 +172,22 @@ export async function startedTransactions(targetRoot) {
 
 export async function findIncompleteTransaction(targetRoot) {
   const incomplete = [];
+  let undoing = null;
   for (const id of await startedTransactions(targetRoot)) {
     const journal = await readTransaction(targetRoot, id);
+    // Si otra operación escribió encima, ya no hay nada que terminar de deshacer.
+    if (journal.status === 'rolling-back') undoing = id;
+    else if (journal.status !== 'rolled-back') undoing = null;
     if (journal.status === 'applying' || journal.status === 'failed') {
       incomplete.push(journal);
     }
   }
 
+  if (undoing) {
+    throw new ConstructorError('ROLLBACK_INCOMPLETE', 'Se cortó un `rollback` y el proyecto quedó a medio deshacer. No se escribió nada.', {
+      remediation: `Termínalo antes de seguir. ${undoHint(undoing, targetRoot)}`,
+    });
+  }
   if (incomplete.length > 1) {
     throw new ConstructorError(
       'MULTIPLE_INCOMPLETE_TRANSACTIONS',

@@ -44,6 +44,9 @@ project-os rollback --target . --transaction <id>
 El rollback verifica hashes antes de restaurar. Si detecta una edición posterior, se detiene sin aplicar
 una restauración parcial. Conserva esa edición, revisa el journal y decide manualmente.
 
+Si el rollback se corta, `sync`, `upgrade` y `bootstrap` se detienen con `ROLLBACK_INCOMPLETE` y dan el comando que lo
+termina: es el mismo `rollback`, con el mismo id.
+
 ## Fallo de `--open-pr`
 
 La rama local, commit o push ya realizados se conservan. La salida indica la rama y el comando de

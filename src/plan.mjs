@@ -15,7 +15,7 @@ import {
 } from './adoption.mjs';
 import { WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
-import { assertWritableFile } from './preflight.mjs';
+import { assertLinksWritable, assertWritableFile } from './preflight.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
 import { sortJson } from './json.mjs';
 import {
@@ -939,4 +939,5 @@ export async function assertPlanWritable(targetRoot, plan) {
       );
     }
   }
+  await assertLinksWritable(targetRoot, plan.materialItems.map(({ target }) => target));
 }

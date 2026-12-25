@@ -345,6 +345,7 @@ async function preparePlan({
   const preflight = await preflightTarget(targetRoot, {
     writable: !readOnly,
   });
+  const incompleteTransaction = await findIncompleteTransaction(preflight.target);
   const loaded = await loadBlueprintAndConfiguration({
     blueprintRoot,
     targetRoot: preflight.target,
@@ -377,7 +378,6 @@ async function preparePlan({
     upgradeTargets = upgrade.targets;
     notices = upgrade.notices;
   }
-  const incompleteTransaction = await findIncompleteTransaction(preflight.target);
   const adoption = adopt ? await startAdoption(preflight.target) : null;
   if (adoption) {
     adoption.generatedGlobs = externalOwnership?.generatedGlobs ?? [];

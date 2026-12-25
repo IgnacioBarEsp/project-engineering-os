@@ -1,11 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import {
   access,
   lstat,
+  mkdir,
   realpath,
+  rmdir,
   stat,
 } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
 import { parentDirectories, resolveInside } from './paths.mjs';
@@ -88,7 +91,9 @@ export async function preflightTarget(targetRoot, { writable = true } = {}) {
     );
   }
 
-  const status = run('git', ['-c', 'core.quotepath=false', '-C', target, 'status', '--short', '--untracked-files=normal']);
+  // Un corte muy temprano deja un temporal de atomicWrite: es de PEOS, no trabajo sin guardar.
+  const status = run('git', ['-c', 'core.quotepath=false', '-C', target, 'status', '--short', '--untracked-files=normal',
+    '--', '.', ':(exclude,glob).project-constructor/*/..gitignore.project-constructor-*.tmp']);
 
   return {
     gitChanges: status.status === 0 ? status.stdout.split('\n').filter(Boolean).map((line) => line.slice(3)) : [],
@@ -119,6 +124,21 @@ export async function assertFoldersAvailable(targetRoot, targets) {
     throw new ConstructorError('TARGET_PARENT_NOT_DIRECTORY', `${directory} es un archivo y PEOS necesita una carpeta con ese nombre.`, {
       remediation: 'Cámbiale el nombre y repite el comando. No se escribió nada.',
     });
+  }
+}
+
+// Hay Windows que no crean nada nuevo a través de un enlace, y OpenSpec tampoco podría después. Se prueba antes de escribir.
+export async function assertLinksWritable(targetRoot, targets) {
+  for (const directory of new Set(targets.flatMap((target) => parentDirectories(target)))) {
+    const absolute = resolveInside(targetRoot, directory);
+    if (!(await lstat(absolute).catch(() => null))?.isSymbolicLink()) continue;
+    const probe = join(absolute, `.project-constructor-${randomUUID()}`);
+    if (!await mkdir(probe).then(() => true, () => false)) {
+      throw new ConstructorError('TARGET_PARENT_LINKED', `${directory} es un enlace a otra carpeta y este sistema no deja crear nada a través de él.`, {
+        remediation: `Cambia el enlace por una copia de esa carpeta, que no se toca. Desde la raíz del proyecto: \`node -e "const l='${directory}', r=fs.realpathSync(l); fs.unlinkSync(l); fs.promises.cp(r, l, {recursive:true, dereference:true})"\`. Después repite el comando. No se escribió nada.`,
+      });
+    }
+    await rmdir(probe);
   }
 }
 

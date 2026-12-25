@@ -92,6 +92,10 @@
 - `opsx-adapt` ya no queda bloqueado si se corta antes de guardar su journal, y retira los temporales del corte.
   Si no puede revertir, no cambia nada y dice qué carpeta mover antes de repetir la orden. `opsx-check` y
   `doctor` ya no recomiendan `project-constructor`, que no existe (#251).
+- Tres cortes que dejaban el proyecto a medias (#253): repetir `bootstrap --adopt` ya no pide un commit por un temporal
+  de PEOS; con un `rollback` cortado, `sync`, `upgrade` y `bootstrap` se detienen y dan el comando que lo termina, en vez
+  de volver a aplicar lo que se revertía; y si `.claude/skills` es un enlace donde Windows no deja crear nada, la orden
+  se detiene antes de escribir y da el comando que lo resuelve.
 
 ## 1.0.0 - 2026-09-23
 
