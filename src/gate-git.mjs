@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import path from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
@@ -31,10 +31,12 @@ export const splitNul = (output) => output.toString('utf8').split('\0').filter(B
 export function openRepository(target) {
   const cwd = path.resolve(target);
   if (!existsSync(cwd)) throw cannotCompare('GATE_TARGET_MISSING', `No existe la carpeta ${cwd}.`, 'Corrige --target.');
-  const [root, shallow] = createGit(cwd)(
-    ['rev-parse', '--show-toplevel', '--is-shallow-repository'], { message: `No puedo leer un repositorio de Git en ${cwd}.` },
-  ).toString('utf8').trim().split('\n');
-  return { blobs: new Map(), git: createGit(root), root, shallow: shallow === 'true' };
+  const [root, shallow, inside] = createGit(cwd)(
+    ['rev-parse', '--show-toplevel', '--is-shallow-repository', '--show-prefix'], { message: `No puedo leer un repositorio de Git en ${cwd}.` },
+  ).toString('utf8').split('\n');
+  // `nested`: PEOS está en una subcarpeta de un repositorio mayor.
+  const nested = inside && existsSync(path.join(cwd, 'openspec')) ? inside : null;
+  return { blobs: new Map(), git: createGit(root), nested, root, shallow: shallow === 'true' };
 }
 
 // `commit` es el punto de comparación y `tip`, la punta de la rama base. Devuelve null en un repo sin commits.
@@ -88,9 +90,9 @@ export function parseDiff(raw) {
   const tokens = raw.split('\0');
   const files = [];
   for (let index = 0; tokens[index]; index += 1) {
-    const [, mode, , , status] = tokens[index].split(' ');
+    const [, mode, , blob, status] = tokens[index].split(' ');
     const previous = status.startsWith('R') ? tokens[index += 1] : null;
-    files.push({ file: tokens[index += 1], previous, repository: mode === '160000', status: status[0] });
+    files.push({ blob, file: tokens[index += 1], previous, repository: mode === '160000', status: status[0] });
   }
   return files;
 }
@@ -109,6 +111,15 @@ export function changedFiles({ git, root }, mode, from) {
   return files;
 }
 
+// Cada versión con commit de los archivos de una carpeta, de la más vieja a la más nueva. Sin `--full-history`, la
+// fusión que GitHub prepara para revisar un PR escondería una carpeta que la rama creó y borró.
+export function committedVersions({ git }, from, to, folder) {
+  if (from === to) return [];
+  return parseDiff(git([
+    'log', '--reverse', '--full-history', '--no-follow', '--no-show-signature', '--format=', '--raw', '-z', '--no-abbrev', '--no-renames', `${from}..${to}`, '--', folder,
+  ]).toString('utf8')).filter(({ status }) => status !== 'D');
+}
+
 // Lo que todavía no tiene commit. En mitad de una fusión, lo que llega igual de la otra rama no es de este trabajo.
 export function pendingFiles(repository, mode, { head, merging }) {
   return merging.reduce((files, other) => {
@@ -120,16 +131,30 @@ export function pendingFiles(repository, mode, { head, merging }) {
 const lineWeight = (line) => Math.max(1, Math.ceil(line.length / LINE_WIDTH));
 export const countText = (text) => text.replace(/\n$/, '').split('\n').reduce((total, line) => total + lineWeight(line), 0);
 
-function countDiskFile(absolute) {
+// Un byte nulo es lo que Git mira para llamar binario a un archivo. Aquí no basta: el texto en UTF-16 también los lleva.
+export const looksBinary = (text) => text.includes('\0') && /[\x01-\x08\x0e-\x1f]/.test(text);
+
+function readStart(absolute) {
+  const [start, handle] = [Buffer.alloc(8000), openSync(absolute)];
+  try {
+    return start.toString('latin1', 0, readSync(handle, start));
+  } finally {
+    closeSync(handle);
+  }
+}
+
+function countDiskFile(absolute, isCode) {
   const stats = lstatSync(absolute);
   if (stats.isSymbolicLink()) return 1;
+  if (!isCode && looksBinary(readStart(absolute))) return 0;
   return stats.size > 2 ** 21 ? Math.ceil(stats.size / LINE_WIDTH) : countText(readFileSync(absolute, 'utf8'));
 }
 
 // Líneas que cambian en cada archivo de un parche `-U0`. Cada bloque cuenta lo que añade o lo que borra, lo que
 // sea mayor: cambiar una línea es una línea. Sigue las cifras del bloque para no confundir código con cabeceras.
-export function countPatch(patch) {
-  const sizes = new Map();
+// Un binario queda en 0; en lo que `isCode` reconoce, un byte raro no esconde nada.
+export function countPatch(patch, isCode) {
+  const [sizes, binaries] = [new Map(), new Set()];
   let [file, pending, block] = ['', 0, null];
   for (const line of patch.split('\n')) {
     const hunk = pending === 0 && line.match(/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/);
@@ -140,29 +165,32 @@ export function countPatch(patch) {
       file = line.match(/^(?:--- a|\+\+\+ b)\/(.*?)\t?$/)?.[1] ?? file;
     } else if (/^[+-]/.test(line)) {
       block[line[0]] += lineWeight(line.slice(1));
+      if (looksBinary(line) && !isCode(file)) binaries.add(file);
       pending -= 1;
       if (pending === 0) sizes.set(file, (sizes.get(file) ?? 0) + Math.max(block['+'], block['-']));
     }
   }
+  binaries.forEach((name) => sizes.set(name, 0));
   return sizes;
 }
 
 // Cuenta con el parche y no con `--numstat`, que da 0 en lo que .gitattributes marca como binario y 1 en un
 // archivo minificado. Los cambios de solo espacios no suman: envolver un bloque lo reindenta entero.
-export function countLines({ git }, mode, from, files) {
+export function countLines({ git }, mode, from, files, isCode) {
   const sizes = countPatch(git([
     ...DIFF, '--text', '-w', '-U0', '--inter-hunk-context=0', '--src-prefix=a/', '--dst-prefix=b/', ...range(mode, from), '--',
-  ]).toString('utf8'));
+  ]).toString('utf8'), isCode);
   for (const { file, repository, untracked } of files) {
-    if (untracked && !repository) sizes.set(file, countDiskFile(untracked));
+    if (untracked && !repository) sizes.set(file, countDiskFile(untracked, isCode(file)));
   }
   return sizes;
 }
 
 // Textos de unos archivos en una revisión, en un solo proceso. Los que no existen quedan fuera del mapa.
-// Lo leído se guarda: en Windows cada proceso de git cuesta más que todo el análisis.
+// Lo leído se guarda: en Windows cada proceso de git cuesta más que todo el análisis. Sin revisión, `files` ya son
+// nombres completos de git (`commit:ruta` o el hash del contenido).
 export function readBlobs({ blobs, git }, revision, files) {
-  const key = (file) => `${revision}:${file}`;
+  const key = (file) => (revision === null ? file : `${revision}:${file}`);
   const missing = files.filter((file) => !blobs.has(key(file)));
   const output = missing.length > 0 ? git(['cat-file', '--batch'], { input: missing.map((file) => `${key(file)}\n`).join('') }) : null;
   let offset = 0;

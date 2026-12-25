@@ -1,7 +1,10 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
 import { ConstructorError } from './errors.mjs';
 import {
-  FULL_HISTORY, cannotCompare, changedFiles, countLines, countText, findBase, openRepository, pendingFiles, readBlobs,
-  readFiles, runCommand, splitNul,
+  FULL_HISTORY, cannotCompare, changedFiles, committedVersions, countLines, countText, findBase, looksBinary, openRepository,
+  pendingFiles, readBlobs, readFiles, runCommand, splitNul,
 } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
 
@@ -30,7 +33,7 @@ const NOT_PRODUCT = [
   /^\.github\/(?!workflows\/|actions\/)/,
   /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|bun\.lockb|go\.sum)$|\.(?:lock|snap)$/i,
   /(?:^|\/)(?:package\.json|LICENSE|NOTICE|CODEOWNERS|\.gitignore|\.gitattributes|\.editorconfig|\.nvmrc)$/,
-  /^\.yarn\/releases\/|(?:^|\/)(?:next-env\.d|worker-configuration\.d|routeTree\.gen)\.ts$/,
+  /^\.yarn\/releases\/|(?:^|\/)\.pnp\.[\w.]+$|(?:^|\/)(?:next-env\.d|worker-configuration\.d|routeTree\.gen)\.ts$/,
 ];
 const PRESENTATION = /\.(?:tsx|jsx|vue|svelte|astro|html)$/i;
 const NEVER_SENSITIVE = /\.(?:css|s[ac]ss|less|styl)$|(?:^|\/)(?:(?:locales|i18n)\/|messages\/.*\.(?:json|ya?ml|po)$)/i;
@@ -38,7 +41,7 @@ const NEVER_SENSITIVE = /\.(?:css|s[ac]ss|less|styl)$|(?:^|\/)(?:(?:locales|i18n
 const SENSITIVE = [
   ['los datos que guarda tu web', /\b(?:db|databases?|migrations?|migracion(?:es)?|prisma|drizzle|supabase|firestore|sql)\b|\brules$/],
   ['cómo entra la gente a tu web', /\b(?:o?auth|authentication|authorization|autenticacion|autorizacion|log ?in|sign ?(?:in|up)|passwords?|contrasenas?|sessions?|sesion(?:es)?|middleware|permissions?|permisos?|roles?|rol|rls|jwt)\b/],
-  ['el dinero que pasa por tu web', /\b(?:payments?|billing|checkout|stripe|paypal|pagos?|cobros?|mercadopago|web ?pay|transbank|tarjetas?|facturas?|invoices?|suscripcion(?:es)?|subscriptions?|reembolsos?|refunds?)\b/],
+  ['el dinero que pasa por tu web', /\b(?:payments?|billing|checkout|stripe|paypal|pagos?|cobros?|mercadopago|web ?pay|transbank|facturas?|invoices?|suscripcion(?:es)?|subscriptions?|reembolsos?|refunds?)\b/],
 ];
 const OWN_ZONE = 'algo que marcaste como sensible';
 const CONTROL = [
@@ -55,15 +58,19 @@ const when = (condition, ...items) => (condition ? items : []);
 
 export const isProduct = (file) => !NOT_PRODUCT.some((pattern) => pattern.test(file));
 const isTest = (file) => TEST.test(file) && CODE.test(file);
+const isCode = (file) => CODE.test(file) || PRESENTATION.test(file);
 
 export function sensitiveZone(file, ownPatterns = []) {
   if (ownPatterns.some((pattern) => matchesScope(pattern, file))) return OWN_ZONE;
   if (!isProduct(file) || NEVER_SENSITIVE.test(file)) return null;
-  if (/(?:^|\/)\.env(?:\.|$)/.test(file)) return 'las claves de tu web';
+  if (/(?:^|\/)\.env(?:\.|$)(?!(?:.*\.)?(?:example|sample|template)$)/.test(file)) return 'las claves de tu web';
   const words = file.normalize('NFD').replace(/\p{M}/gu, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .toLowerCase().replace(/[^a-z0-9]+/g, ' ');
   return SENSITIVE.find(([, pattern]) => pattern.test(words))?.[0] ?? null;
 }
+
+// Un archivo que se movió sigue siendo de la zona de la que salió.
+const zoneOf = ({ file, previous }, { sensible }) => sensitiveZone(file, sensible) ?? (previous && sensitiveZone(previous, sensible));
 
 // Sin expresiones regulares: el patrón lo escribe el PR y no debe poder colgar la CI. `reach[i]`: cubre los primeros `i`.
 function matchWildcard(pattern, text, star, equal) {
@@ -161,8 +168,14 @@ function parseProof(text) {
 }
 
 export function parseScenarios(text = '') {
-  const kept = visibleMarkdown(text).split(/^(?=## )/m).filter((part) => !/^## REMOVED/i.test(part)).join('');
-  return kept.split(/^#### Scenario:/m).slice(1).map((block) => {
+  const parts = visibleMarkdown(text).split(/^(?=## )/m);
+  const removed = parts.filter((part) => /^## REMOVED/i.test(part));
+  // Quitar una función no deja escenario: responde a un pedido el requisito retirado que lo nombra, y se mira a mano.
+  const retired = removed.flatMap((part) => part.split(/^### Requirement:/m).slice(1)).map((body) => ({
+    body, proofs: [{ manual: 'que ya no esté' }], requests: body.match(/\bP\d+\b/g) ?? [], title: `se quita ${body.split('\n')[0].trim()}`,
+  })).filter(({ requests }) => requests.length > 0);
+  const kept = parts.filter((part) => !removed.includes(part)).join('');
+  return retired.concat(kept.split(/^#### Scenario:/m).slice(1).map((block) => {
     const [body] = block.split(/^#{1,4}\s/m);
     const [title, ...lines] = body.split('\n');
     const proofs = lines.flatMap((line) => line.match(/^\s*[-*+]\s+\*\*PRUEBA\*\*:?\s*(.+)$/)?.[1] ?? []);
@@ -172,7 +185,7 @@ export function parseScenarios(text = '') {
       requests: [...title.matchAll(/\((P\d+(?:\s*[,y]\s*P\d+)*)\)/g)].flatMap((match) => match[1].match(/P\d+/g)),
       title: title.trim(),
     };
-  });
+  }));
 }
 
 // Los cambios abiertos y los que se archivan aquí: ampliar uno archivado antes no declara nada.
@@ -224,7 +237,7 @@ const isComplete = ({ requests, scenarios }) => requests.some(({ dropped, words 
   && scenarios.some(({ title }) => /\p{L}/u.test(title.replace(/\(P\d[^)]*\)/g, '')));
 
 // `uncovered` es lo que ningún cambio cubre; `hint` dice por qué un cambio que nombra esas rutas no las cubre.
-function reviewCoverage(uncovered, { declared, hint, moved, policy, since, size }) {
+function reviewCoverage(uncovered, { declared, hint, moved, policy, since, size, sizes }) {
   const product = uncovered.filter(({ file }) => isProduct(file));
   const [names, lines] = [product.map(({ file }) => file), size(product)];
   const findings = [
@@ -240,12 +253,14 @@ function reviewCoverage(uncovered, { declared, hint, moved, policy, since, size 
     )),
   ];
   for (const entry of uncovered) {
-    const { file, previous } = entry;
-    const zone = sensitiveZone(file, policy.sensible) ?? (previous && sensitiveZone(previous, policy.sensible));
-    // En una pantalla, un retoque pequeño suele ser un color o un texto; en lógica, una línea ya importa.
-    const small = zone !== OWN_ZONE && PRESENTATION.test(file) && size([entry]) <= 10;
+    const { file } = entry;
+    const zone = zoneOf(entry, policy);
+    // Mover o reindentar no cambia nada (un binario sí está en `sizes`, con 0). En una pantalla, un retoque pequeño suele
+    // ser un color o un texto; en lógica, una línea ya importa.
+    const same = !sizes.has(file);
+    const small = same || (zone !== OWN_ZONE && PRESENTATION.test(file) && size([entry]) <= 10);
     findings.push(...when(zone, small
-      ? warn('GATE_SENSITIVE', `${file} tiene que ver con ${zone}. Son pocas líneas y lo dejo pasar.`, file)
+      ? warn('GATE_SENSITIVE', `${file} tiene que ver con ${zone}. ${same ? 'No cambió ninguna línea' : 'Son pocas líneas'} y lo dejo pasar.`, file)
       : fail('GATE_SENSITIVE', `${file} tiene que ver con ${zone}.`, `pide al agente que anote qué cambia y cómo se comprueba, en un cambio de ${CHANGES} con esa ruta en «## Alcance».${hint([file])}`, file)));
   }
   return findings;
@@ -269,11 +284,14 @@ function reviewProof({ invalid, file, manual, title }, tests, spec, prefix) {
   const cited = `(${file} :: ${title})`;
   if (!isTest(file)) return fail('GATE_CLOSURE', `${prefix} no cita un archivo de pruebas ${cited}.`, 'cita la prueba que lo comprueba.', spec);
   const { before = '', now } = tests(file);
-  const { names, off } = testShape(now);
+  const { checked, names, off } = testShape(now);
   if (off.includes(title) && !names.includes(title)) return fail('GATE_TEST_DISABLED', `${prefix} cita una prueba desactivada ${cited}.`, 'quita .skip, .todo o el .only de otra prueba, y haz que pase.', file);
   if (!names.includes(title)) return fail('GATE_CLOSURE', `${prefix} cita una prueba que no existe ${cited}.`, 'escribe la prueba, o copia su título exacto.', spec);
   const source = testSource(now, title);
-  return when(source && before.includes(source), warn('GATE_TEST_EXISTING', `PARA LA PERSONA: ${prefix} cita una prueba que ya existía y no cambió ${cited}. ¿De verdad comprueba lo que pediste?`, file));
+  return [
+    ...when(source && before.includes(source), warn('GATE_TEST_EXISTING', `PARA LA PERSONA: ${prefix} cita una prueba que ya existía y no cambió ${cited}. ¿De verdad comprueba lo que pediste?`, file)),
+    ...when(!checked.includes(title), warn('GATE_TEST_EMPTY', `PARA LA PERSONA: ${prefix} cita una prueba en la que no veo ninguna comprobación ${cited}. Puede estar vacía.`, file)),
+  ];
 }
 
 function reviewClosure({ id: change, proposal, requests, scenarios, unread }, tests) {
@@ -285,7 +303,7 @@ function reviewClosure({ id: change, proposal, requests, scenarios, unread }, te
       if (requests.findIndex((request) => request.id === id) < index) return problem(`${id} está repetido`, 'usa un número distinto para cada cosa pedida.');
       if (words === '') return problem(`${id} está vacío`, 'copia lo que pidió la persona.');
       const answered = dropped || scenarios.some((scenario) => scenario.requests.includes(id));
-      return when(!answered, problem(`${id} no tiene ningún escenario`, `escribe uno cuyo título termine en (${id}), o márcalo (descartado: motivo).`));
+      return when(!answered, problem(`${id} no tiene ningún escenario`, `escribe uno cuyo título termine en (${id}), o márcalo (descartado: motivo). Si solo quitas algo, nombra ${id} bajo el requisito de «## REMOVED Requirements».`));
     }),
     ...scenarios.flatMap(({ file, proofs, title }) => [
       ...when(proofs.length === 0, problem(`«${title}» no tiene prueba`, 'añade - **PRUEBA** `archivo` :: título, o - **PRUEBA** manual: qué.', file)),
@@ -294,17 +312,18 @@ function reviewClosure({ id: change, proposal, requests, scenarios, unread }, te
   ];
 }
 
+const CONFIRM = 'Si sí, haz el commit y únelo tú a la rama principal; si no, pide que lo devuelvan.';
+
 // Lo que pidió la persona no se borra ni se reescribe sin ella.
 function reviewRequests(change, before, after, file) {
-  const confirm = 'Si sí, haz el commit; si no, pide que lo devuelvan.';
   return [
     ...before.filter(({ id }) => !after.some((request) => request.id === id)).map(({ id, text }) => (
       ask('GATE_REQUEST_LOST', `Desapareció un pedido de «${change}»: ${text}.`, `pide que devuelvan ${id}. Si ya no lo quieres, que lo marquen (descartado: motivo).`, file)
     )),
     ...after.flatMap(({ dropped, id, text, words }) => {
       const old = before.find((request) => request.id === id);
-      if (old && old.words !== words) return [ask('GATE_REQUEST_CHANGED', `Cambió un pedido de «${change}»: decía ${old.text} y ahora dice ${text}.`, `¿lo cambiaste tú? ${confirm}`, file)];
-      return when(dropped && !old?.dropped, ask('GATE_REQUEST_DROPPED', `${change}: ${id} descartado: ${dropped}.`, `¿estás de acuerdo? ${confirm}`, file));
+      if (old && old.words !== words) return [ask('GATE_REQUEST_CHANGED', `Cambió un pedido de «${change}»: decía ${old.text} y ahora dice ${text}.`, `¿lo cambiaste tú? ${CONFIRM}`, file)];
+      return when(dropped && !old?.dropped, ask('GATE_REQUEST_DROPPED', `${change}: ${id} descartado: ${dropped}.`, `¿estás de acuerdo? ${CONFIRM}`, file));
     }),
   ];
 }
@@ -330,7 +349,7 @@ export function reviewManifest(file, ...texts) {
     ...when(added.length > 0, warn('GATE_DEPENDENCIES', `Dependencias nuevas: ${list(added, 12)}.`, file)),
     ...scripts.map((name) => (command(before, name) === undefined
       ? warn('GATE_SCRIPT_NEW', `Comando nuevo en ${file}: «${name}» corre ${command(after, name)}`, file)
-      : ask('GATE_SCRIPT_CHANGED', `En ${file} el comando «${name}» pasó de ${command(before, name)} a ${command(after, name) ?? 'nada'}.`, '¿sigue comprobando lo mismo? Si sí, haz el commit; si no, pide que lo devuelvan.', file))),
+      : ask('GATE_SCRIPT_CHANGED', `En ${file} el comando «${name}» pasó de ${command(before, name)} a ${command(after, name) ?? 'nada'}.`, `¿sigue comprobando lo mismo? ${CONFIRM}`, file))),
   ];
 }
 
@@ -410,7 +429,7 @@ export function reviewTests(tests) {
     const renamed = after.names.length >= before.names.length && after.checked.length >= before.checked.length;
     const report = (names, one, many) => when(names.length > 0, ask(
       'GATE_TEST_REDUCED', `${names.length === 1 ? one : many} ${list(names.map((name) => `«${name}»`), 3)} (${file}).`,
-      '¿fue a propósito? Si sí, haz el commit; si no, pide que lo devuelvan.', file,
+      `¿fue a propósito? ${CONFIRM}`, file,
     ));
     const lost = report(gone, 'Se quitó la prueba', 'Se quitaron las pruebas');
     return [
@@ -429,21 +448,24 @@ async function runScripts(root, minutes, changes) {
   const test = command(manifest, 'test');
   const byHand = changes.every(({ scenarios }) => scenarios.every(({ proofs }) => proofs.length > 0 && proofs.every(({ manual }) => manual)));
   const hollow = test !== undefined && (checksNothing(test) ? 'no comprueba nada' : hidesFailure(test) && 'esconde los fallos');
-  const report = (strict, code, text, action) => (strict ? fail(code, text, action, 'package.json') : warn(code, text, 'package.json'));
+  const report = (strict, code, text, action, blame = fail) => (strict ? blame(code, text, action, 'package.json') : warn(code, text, 'package.json'));
   const findings = [
-    ...when(test === undefined, report(!byHand, 'GATE_TEST_MISSING', 'Este proyecto no tiene pruebas automáticas. No inventes una: pregunta a la persona si quiere agregarlas.', 'si la persona no quiere, escribe en cada escenario - **PRUEBA** manual: qué se mira.')),
+    ...when(test === undefined, report(!byHand, 'GATE_TEST_MISSING', 'Este proyecto no tiene pruebas automáticas. No inventes una: pregunta a la persona si quiere agregarlas.', 'si la persona no quiere, escribe en cada escenario - **PRUEBA** manual: qué se mira.', ask)),
     ...when(hollow, report(changes.length > 0, 'GATE_TEST_HOLLOW', `El comando de pruebas ${hollow}: «${test}».`, 'pon el que corre las pruebas de verdad. Si no hay pruebas, quítalo y dilo.')),
   ];
+  const slashes = (text) => text.replace(/[\\/]+/g, '/'); // La huella no depende de en qué carpeta está el proyecto.
   let failures = [];
   const ran = ['typecheck', 'lint', 'test', 'build'].filter((name) => command(manifest, name) && !(name === 'test' && hollow));
+  // Con Yarn Plug'n'Play no hay `node_modules/.bin`: solo yarn encuentra los comandos del proyecto.
+  const [runner, quiet] = existsSync(path.join(root, '.pnp.cjs')) ? ['yarn run', 'yarn run'] : ['npm run', 'npm run -s'];
   for (const name of ran) {
-    const { failures: seen, status, tail, timedOut } = await runCommand(`npm run -s ${name}`, { cwd: root, timeoutMs: minutes * 60_000 });
+    const { failures: seen, status, tail, timedOut } = await runCommand(`${quiet} ${name}`, { cwd: root, timeoutMs: minutes * 60_000 });
     if (status === 0 && !timedOut) continue;
     const silent = tail.length === 0 ? ' No escribió nada.' : '';
     const failure = timedOut
-      ? fail('GATE_RUN_TIMEOUT', `npm run ${name} no terminó en ${minutes} min y lo corté.${silent}`, `busca qué se queda esperando; si de verdad tarda más, sube «minutos» en ${POLICY}.`)
-      : fail('GATE_RUN_FAILED', `npm run ${name} terminó con ${status ?? 'una interrupción'}.${silent}`, 'arréglalo y repite.');
-    failures = [...failures, name, ...seen]; // Con `push(...seen)`, miles de fallos desbordan la pila.
+      ? fail('GATE_RUN_TIMEOUT', `${runner} ${name} no terminó en ${minutes} min y lo corté.${silent}`, `busca qué se queda esperando; si de verdad tarda más, sube «minutos» en ${POLICY}: vale cuando ese cambio está en la rama principal.`)
+      : fail('GATE_RUN_FAILED', `${runner} ${name} terminó con ${status ?? 'una interrupción'}.${silent}`, 'arréglalo y repite.');
+    failures = [...failures, name, ...seen.map((line) => slashes(line).replaceAll(`${slashes(root)}/`, ''))]; // Con `push(...)`, miles de fallos desbordan la pila.
     findings.push({ ...failure, salida: tail });
   }
   return { failures, findings, ran };
@@ -455,7 +477,7 @@ function buildResult(findings, details = NOTHING, { failures = [], verdict } = {
   const fallas = findings.filter((item) => item.arregla);
   const settled = fallas.some((item) => item.arregla === 'persona') ? 'FALTA_PERSONA' : 'FALLA';
   const veredicto = verdict ?? (fallas.length > 0 ? settled : 'PASA');
-  const parts = [...fallas.map(({ archivo, codigo }) => `${codigo} ${archivo}`), ...new Set(failures)].sort();
+  const parts = [...fallas.map(({ archivo, codigo, texto }) => `${codigo} ${archivo} ${texto}`), ...new Set(failures)].sort();
   return {
     ...details,
     avisos: findings.filter((item) => !item.arregla),
@@ -479,28 +501,50 @@ function findSeeds(repository, mode, names) {
 }
 
 function measure(repository, mode, from, files) {
-  const sizes = countLines(repository, mode, from, files);
+  const sizes = countLines(repository, mode, from, files, isCode);
   // Lo que viene de una carpeta que no es producto cuenta entero.
   const outside = files.filter(({ previous }) => previous && !isProduct(previous)).map(({ file }) => file);
-  readFiles(repository, mode, outside).forEach((text, file) => sizes.set(file, countText(text)));
-  return (entries) => entries.reduce((sum, { file }) => sum + (sizes.get(file) ?? 0), 0);
+  readFiles(repository, mode, outside).forEach((text, file) => sizes.set(file, looksBinary(text) && !isCode(file) ? 0 : countText(text)));
+  return { size: (entries) => entries.reduce((sum, { file }) => sum + (sizes.get(file) ?? 0), 0), sizes };
 }
 
-// Lo que ya estaba y este trabajo quita o cambia: pruebas, comandos y pedidos.
-function reviewRemovals(repository, mode, commit, files, known) {
+// Lo que ya estaba y este trabajo quita o cambia: pruebas, comandos y pedidos. Un pedido cuenta desde que se anotó: si se
+// borró entre dos commits de la rama (`commit`..`head`), comparar solo los extremos no lo vería.
+function reviewRemovals(repository, mode, { commit, files, head = commit, known }) {
   const pairs = files.map(({ file, previous }) => ({ file, source: previous ?? file }))
     .filter(({ file, source }) => isTest(file) || isTest(source) || MANIFEST.test(file) || PROPOSAL.test(source));
-  const old = readBlobs(repository, commit, pairs.map(({ source }) => source));
+  const versions = committedVersions(repository, commit, head, CHANGES).filter(({ file }) => PROPOSAL.test(file));
+  const sources = [...new Set([...pairs.map(({ source }) => source), ...versions.map(({ file }) => file)])];
+  const at = (file) => `${commit}:${file}`;
+  const old = readBlobs(repository, null, [...sources.map(at), ...versions.map(({ blob }) => blob)]);
   const current = readFiles(repository, mode, pairs.map(({ file }) => file));
-  const texts = pairs.map(({ file, source }) => ({ after: current.get(file) ?? null, before: old.get(source) ?? null, file, source }));
+  const texts = pairs.map(({ file, source }) => ({ after: current.get(file) ?? null, before: old.get(at(source)) ?? null, file, source }));
   return [
     ...texts.filter(({ file }) => MANIFEST.test(file)).flatMap(({ after, before, file }) => reviewManifest(file, before, after)),
     ...reviewTests(texts.filter(({ file, source }) => isTest(file) || isTest(source))),
-    ...texts.filter(({ source }) => PROPOSAL.test(source)).flatMap(({ before, source }) => {
-      const id = source.match(PROPOSAL)[1];
-      return reviewRequests(id, parseProposal(before ?? '').requests, known.find((change) => change.id === id)?.requests ?? [], source);
+    ...sources.filter((file) => PROPOSAL.test(file)).flatMap((file) => {
+      const [, id] = file.match(PROPOSAL);
+      // De cada pedido vale la primera versión escrita. Descartarlo dentro de la rama también se dice.
+      const asked = [at(file), ...versions.filter((version) => version.file === file).map(({ blob }) => blob)]
+        .flatMap((name, index) => parseProposal(old.get(name) ?? '').requests.map((request) => ({ ...request, dropped: index === 0 && request.dropped })))
+        .filter((request, index, all) => request.words !== '' && all.findIndex((other) => other.words !== '' && other.id === request.id) === index);
+      const has = ({ requests }) => asked.every(({ words }) => requests.some((request) => request.words === words));
+      const change = known.find((item) => item.id === id) ?? (asked.length > 0 && known.find(has)); // El mismo cambio con otro nombre.
+      // El que otra rama ya archivó tampoco perdió nada.
+      if (!change && repository.git(['ls-files', '-z', '--', `${ARCHIVE}????-??-??-${id}/proposal.md`]).length > 0) return [];
+      return reviewRequests(id, asked, change ? change.requests : [], file);
     }),
   ];
+}
+
+// Lo que la persona anotó o cambió en la rama principal después de que salió esta rama.
+function reviewBehind(repository, { commit, name, tip }, { id, requests }) {
+  if (commit === tip) return [];
+  const file = `${CHANGES}${id}/proposal.md`;
+  const [before, now] = [commit, tip].map((revision) => parseProposal(readBlobs(repository, revision, [file]).get(file) ?? '').requests);
+  return now.filter(({ words }) => ![...before, ...requests].some((request) => request.words === words)).map(({ text }) => (
+    fail('GATE_REQUEST_BEHIND', `${name} tiene un pedido de «${id}» que tu rama no tiene: ${text}.`, `trae ${name} a tu rama con \`git merge ${name}\` y repite.`, file)
+  ));
 }
 
 async function review({ base: requested = null, changeId = null, closure = false, run = false, staged = false, targetRoot }) {
@@ -515,7 +559,7 @@ async function review({ base: requested = null, changeId = null, closure = false
   ));
   if (base === null) {
     if (!closure && !run && changeId === null) return buildResult([warn('GATE_FIRST_COMMIT', 'Primer commit: no hay nada con qué comparar.')]);
-    throw cannotCompare('GATE_FIRST_COMMIT', 'Todavía no hay ningún commit con qué comparar.', 'Haz el primer commit y repite.');
+    throw cannotCompare('GATE_FIRST_COMMIT', 'Todavía no hay ningún commit con qué comparar.', 'Crea uno vacío con `git commit --allow-empty --only -m inicio` y repite: así tu trabajo se compara con él.');
   }
 
   // `branch` es todo el trabajo de la rama; `pending`, lo que aún no tiene commit. --staged juzga solo su commit.
@@ -533,7 +577,7 @@ async function review({ base: requested = null, changeId = null, closure = false
   const known = readChanges(repository, mode, branch, base.commit);
   const asked = known.filter(({ id }) => id === changeId);
   if (changeId !== null && asked.length === 0) {
-    throw cannotCompare('GATE_CHANGE_MISSING', `No encuentro el cambio «${changeId}» en ${CHANGES}.`, `Cambios que veo: ${list(known.map(({ id }) => id)) || 'ninguno'}.`);
+    throw cannotCompare('GATE_CHANGE_MISSING', `No encuentro el cambio «${changeId}» en ${CHANGES}.`, `Cambios que veo: ${list(known.map(({ id }) => id)) || 'ninguno'}.${repository.nested ? ` PEOS está en ${repository.nested}, dentro de un repositorio mayor, y solo leo los de la raíz.` : ''}`);
   }
   // Un cambio cuenta solo si este trabajo lo actualiza: uno viejo no puede cubrir código que nadie anotó.
   const touched = ({ folder }) => branch.some(({ file }) => file.startsWith(folder));
@@ -544,8 +588,8 @@ async function review({ base: requested = null, changeId = null, closure = false
     ` «${change.id}» cubre esta ruta, pero ${touched(change) ? 'le falta un pedido o un escenario nuevo con título' : 'este trabajo no lo actualiza: marca en su tasks.md lo que avanzaste o anota ahí el pedido'}.`
   )).join('');
   const product = files.filter(({ file }) => isProduct(file));
-  const size = measure(repository, mode, from, files);
-  const total = mode === 'staged' && ahead ? measure(repository, mode, base.commit, branch)(branch.filter((entry) => isProduct(entry.file) && uncovered(entry))) : 0;
+  const { size, sizes } = measure(repository, mode, from, files);
+  const total = mode === 'staged' && ahead ? measure(repository, mode, base.commit, branch).size(branch.filter((entry) => isProduct(entry.file) && uncovered(entry))) : 0;
   // Un commit vacío o solo de documentación no tiene nada que cerrar. Para saber si un cambio terminó está --cambio.
   const nothing = closure && changeId === null && product.length === 0;
   const closing = closure && !nothing ? changes : asked;
@@ -558,10 +602,15 @@ async function review({ base: requested = null, changeId = null, closure = false
     ...when(invalid, warn('GATE_POLICY_INVALID', `${POLICY} de la rama base no es válido; uso ${policy.lineas} líneas y ninguna ruta propia (${invalid}).`, POLICY)),
     ...when(proposed.invalid, fail('GATE_POLICY_INVALID', `${POLICY} no es válido: ${proposed.invalid}.`, 'corrígelo antes de fusionar.', POLICY)),
     ...reviewCoverage(files.filter(uncovered), {
-      declared: covering.length > 0, hint, moved: files.some((entry) => entry.untracked) && files.some(({ status }) => status === 'D'), policy, since: mode === 'staged' ? 'En este commit hay' : `Desde ${base.name} cambiaron`, size,
+      declared: covering.length > 0, hint, moved: files.some((entry) => entry.untracked) && files.some(({ status }) => status === 'D'), policy, since: mode === 'staged' ? 'En este commit hay' : `Desde ${base.name} cambiaron`, size, sizes,
     }),
+    ...files.filter((entry) => !uncovered(entry) && zoneOf(entry, policy)).map((entry) => (
+      warn('GATE_SENSITIVE_COVERED', `PARA LA PERSONA: el alcance de ${list(covering.filter((change) => covers(change, entry.file)).map(({ id }) => `«${id}»`))} incluye ${entry.file}, que tiene que ver con ${zoneOf(entry, policy)}. ¿Lo pediste?`, entry.file)
+    )),
+    ...when(repository.nested, warn('GATE_NESTED', `PEOS está en ${repository.nested}, dentro de un repositorio mayor. Solo leo ${CHANGES} en la raíz del repositorio: los cambios de esa subcarpeta no cubren nada.`)),
     ...when(total > policy.lineas, warn('GATE_BRANCH_TOTAL', `En esta rama llevas ${total} de ${policy.lineas} líneas sin anotar; la CI lo pedirá al unir.`)),
     ...changes.flatMap(reviewScope),
+    ...(mode === 'staged' ? [] : changes).flatMap((change) => reviewBehind(repository, base, change)),
     // «No hay nada que revisar» no es «terminado», y escribir la propuesta no es hacer el trabajo.
     ...asked.filter((change) => !branch.some(({ file, previous }) => !file.startsWith(CHANGES) && (covers(change, file) || (previous && covers(change, previous)))))
       .map(({ id, proposal }) => fail('GATE_NO_WORK', `${id}: nada de su «## Alcance» cambió.`, 'haz el trabajo del cambio, o corrige las rutas de «## Alcance».', proposal)),
@@ -572,11 +621,11 @@ async function review({ base: requested = null, changeId = null, closure = false
   // Un .skip lo quita el agente; mientras siga ahí no se puede saber si además falta algo.
   const disabled = new Set(findings.filter(({ codigo }) => codigo === 'GATE_TEST_DISABLED').map(({ archivo }) => archivo));
   // Quitar una prueba o cambiar un comando a veces es legítimo: detiene el trabajo en curso, no el commit ni la CI.
-  // Lo que ya tiene commit se decidió, salvo un pedido que falta.
-  const undecided = mode === 'worktree' ? reviewRemovals(repository, mode, base.head, pending, known).filter(({ arregla }) => arregla) : [];
-  const decided = reviewRemovals(repository, mode, from, files, known)
+  // Lo que ya tiene commit se decidió, salvo un pedido perdido. Con --cambio pregunta un bucle, y su commit no decide nada.
+  const undecided = mode === 'worktree' ? reviewRemovals(repository, mode, { commit: base.head, files: pending, known }).filter(({ arregla }) => arregla) : [];
+  const decided = reviewRemovals(repository, mode, { commit: from, files, head: base.head, known })
     .filter(({ texto }) => !undecided.some((item) => item.texto === texto))
-    .map((item) => (mode === 'worktree' && item.codigo === 'GATE_REQUEST_LOST' ? item : forThePerson(item)));
+    .map((item) => (mode === 'worktree' && (changeId !== null || /^GATE_REQUEST_(?:LOST|CHANGED)$/.test(item.codigo)) ? item : forThePerson(item)));
   findings.push(...[...undecided, ...decided].filter(({ archivo }) => !disabled.has(archivo)));
 
   const control = files.filter(({ file, previous }) => CONTROL.some((pattern) => pattern.test(file) || pattern.test(previous))).map(({ file }) => file);

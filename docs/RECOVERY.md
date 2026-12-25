@@ -26,6 +26,11 @@ check es read-only en todos estos casos.
 Repite exactamente el comando y versión originales. Si blueprint, configuración o contenido planeado no
 cambiaron, el journal permite reanudar.
 
+Si el corte ocurrió antes de guardar el journal, la transacción no había escrito nada; `profile` pudo dejar
+declarado el perfil: repite la orden. La carpeta vacía puede quedarse donde está. Si hay respaldos sin journal,
+o el journal no se puede leer, la orden se detiene y dice cómo seguir. Esos respaldos no llevan el nombre del
+archivo original: para deshacer lo que quedó a medias usa Git.
+
 ## Cancelar la transacción
 
 ```sh
