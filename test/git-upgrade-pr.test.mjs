@@ -1,138 +1,107 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { writeFileSync } from 'node:fs';
+import { rm, utimes } from 'node:fs/promises';
+import path from 'node:path';
+import { test } from 'node:test';
 
-import { CONSTRUCTOR_VERSION } from '../src/constants.mjs';
+import { humanPlan } from '../src/cli.mjs';
+import { runUpgrade } from '../src/commands.mjs';
+import { STATE_RELATIVE_PATH } from '../src/constants.mjs';
 import { runUpgradePullRequest } from '../src/git-upgrade-pr.mjs';
+import { BRANCH, HAND, TIMEOUT, URL_PR, caught, failed, git, opsxTargets, photo, project, put, read, untouched } from './open-pr/helpers.mjs';
+import { CHANGES, OPSX_FILE } from './open-pr/small-upgrade.mjs';
 
-function result(status = 0, stdout = '', stderr = '') {
-  return { status, stdout, stderr };
-}
-
-function appliedResult() {
-  return {
-    command: 'upgrade',
-    mutationPerformed: true,
-    plan: {
-      operations: [
-        {
-          operation: 'update',
-          target: 'package.json',
-        },
-      ],
-      summary: {
-        stateUpdate: true,
-      },
-    },
-    status: 'APPLIED',
-    transaction: {
-      transactionId: 'tx-upgrade-fixture',
-    },
-  };
-}
+const planned = async (root) => [
+  STATE_RELATIVE_PATH,
+  ...(await runUpgrade({ check: true, targetRoot: root })).plan.operations
+    .filter(({ operation }) => ['create', 'delete', 'update'].includes(operation)).map(({ target }) => target),
+];
 
 test('--open-pr falla antes de mutar cuando gh no está autenticado', async () => {
-  let applied = false;
-  const calls = [];
-  const runner = (executable, args) => {
-    calls.push([executable, ...args]);
-    if (executable === 'git' && args[0] === 'status') return result();
-    if (executable === 'gh' && args[0] === 'auth') {
-      return result(1, '', 'not logged in');
-    }
-    return result();
-  };
-
-  await assert.rejects(
-    runUpgradePullRequest({
-      applyUpgrade: async () => {
-        applied = true;
-        return appliedResult();
-      },
-      runner,
+  for (const [result, code, advice] of [
+    [failed('not logged in'), 'UPGRADE_PR_GH_AUTH_REQUIRED', /gh auth login/],
+    [{ error: { code: 'ENOENT' }, status: null, stderr: '', stdout: '' }, 'UPGRADE_PR_GH_AUTH_REQUIRED_NOT_FOUND', /^Instálalo desde https:\/\/cli\.github\.com/],
+  ]) {
+    const calls = [];
+    const error = await caught(runUpgradePullRequest({
+      applyUpgrade: () => assert.fail('no debía actualizar'),
+      runner(...call) { calls.push(call); return result; },
       targetRoot: '/fixture',
-    }),
-    (error) => error.code === 'UPGRADE_PR_GH_AUTH_REQUIRED',
-  );
-  assert.equal(applied, false);
-  assert.equal(calls.some((call) => call.includes('switch')), false);
+    }));
+    assert.deepEqual([error.code, calls.length], [code, 1]);
+    assert.match(error.remediation, advice);
+    assert.match(error.remediation, / Tu carpeta no cambió\. No se publicó nada\.$/);
+  }
 });
 
-test('--open-pr crea una rama acotada y reutiliza un PR abierto', async () => {
-  const calls = [];
-  let statusCount = 0;
-  const runner = (executable, args) => {
-    calls.push([executable, ...args]);
-    if (executable === 'git' && args[0] === 'status') {
-      statusCount += 1;
-      return statusCount === 1
-        ? result()
-        : result(0, ' M package.json\n M .project-constructor/state.json\n?? .project-constructor/opsx-transactions/\n');
-    }
-    if (executable === 'gh' && args[0] === 'auth') return result();
-    if (executable === 'gh' && args[0] === 'repo') return result(0, 'main\n');
-    if (executable === 'git' && args[0] === 'show-ref') return result(1);
-    if (executable === 'gh' && args[0] === 'pr' && args[1] === 'list') {
-      return result(0, '[{"number":42,"url":"https://example.test/pr/42"}]\n');
-    }
-    return result();
-  };
 
-  const output = await runUpgradePullRequest({
-    applyUpgrade: async () => appliedResult(),
-    runner,
-    targetRoot: '/fixture',
-  });
+test('--open-pr abre el PR solo con los archivos del plan, también los de carpetas nuevas', TIMEOUT, async () => {
+  const world = await project(null, { real: true });
+  const plan = await planned(world.root);
+  assert.ok(plan.some((file) => file.startsWith('.githooks/')) && plan.includes('OPENCODE.md'));
+  await utimes(path.join(world.root, 'README.md'), 1, 1); // Con esto, mirar el estado reescribiría el índice.
+  const was = await photo(world.root);
+  // Lo que otro programa deje en la copia no entra.
+  const output = await world.upgrade({ breaks: (call, cwd) => { if (call.startsWith('git status')) writeFileSync(path.join(cwd, 'resto.txt'), ''); } });
+  assert.deepEqual([output.branch, output.baseBranch, output.pullRequest], [BRANCH, 'main', { created: true, url: URL_PR }]);
+  // OpenSpec está instalado en la carpeta de la persona: con eso basta para llevar también sus comandos.
+  assert.deepEqual(world.published(), [...plan, ...await opsxTargets(world.root)].sort());
+  await untouched(world, was);
+  assert.equal(world.calls.some(({ call }) => /merge|--force |--no-verify/.test(call.replace('worktree remove --force', ''))), false);
+  // En la carpeta de la persona solo se crea y se quita la copia.
+  assert.deepEqual(world.calls.filter(({ call, cwd }) => cwd === world.root && call.startsWith('git')).map(({ call }) => call.split(' ').slice(1, 3).join(' ')), ['worktree add', 'worktree remove']);
 
-  assert.equal(output.branch, `chore/project-os-v${CONSTRUCTOR_VERSION}`);
-  assert.equal(output.baseBranch, 'main');
-  assert.deepEqual(output.pullRequest, {
-    created: false,
-    number: 42,
-    url: 'https://example.test/pr/42',
-  });
-  assert.equal(
-    calls.some((call) => (
-      call[0] === 'git'
-      && call[1] === 'switch'
-      && call[2] === '-c'
-      && call[3] === `chore/project-os-v${CONSTRUCTOR_VERSION}`
-    )),
-    true,
-  );
-  assert.equal(calls.some((call) => call[0] === 'git' && call[1] === 'push'), true);
-  assert.deepEqual(calls.find((call) => call[1] === 'add').slice(3), ['package.json', '.project-constructor/state.json']);
-  assert.equal(calls.some((call) => call[0] === 'gh' && call[2] === 'create'), false);
-  assert.equal(calls.some((call) => call.includes('merge')), false);
+  const text = humanPlan(output);
+  assert.match(text, /\nTu carpeta no cambió: [^\n]+`git pull` y ejecuta `npm ci`\.\nFalta: revisar y fusionar https:\/\/example\.test\/pull\/7\n$/);
+  assert.doesNotMatch(text, /rollback|Transacción/);
+
+  // Repetirlo encuentra el mismo PR y no publica otra vez.
+  const again = await world.upgrade();
+  assert.deepEqual([again.pullRequest, again.mutationPerformed, world.pushes()], [{ created: false, number: 7, url: URL_PR }, false, 1]);
+  await untouched(world, was);
 });
 
-test('--open-pr bloquea una superficie no declarada antes de stage o push', async () => {
-  let statusCount = 0;
-  const calls = [];
-  const runner = (executable, args) => {
-    calls.push([executable, ...args]);
-    if (executable === 'git' && args[0] === 'status') {
-      statusCount += 1;
-      return statusCount === 1
-        ? result()
-        : result(0, ' M package.json\n M UNRELATED.md\n');
-    }
-    if (executable === 'gh' && args[0] === 'auth') return result();
-    if (executable === 'gh' && args[0] === 'repo') return result(0, 'main\n');
-    if (executable === 'git' && args[0] === 'show-ref') return result(1);
-    return result();
-  };
 
-  await assert.rejects(
-    runUpgradePullRequest({
-      applyUpgrade: async () => appliedResult(),
-      runner,
-      targetRoot: '/fixture',
-    }),
-    (error) => (
-      error.code === 'UPGRADE_PR_SCOPE_VIOLATION'
-      && error.details.includes('UNRELATED.md')
-    ),
-  );
-  assert.equal(calls.some((call) => call[0] === 'git' && call[1] === 'add'), false);
-  assert.equal(calls.some((call) => call[0] === 'git' && call[1] === 'push'), false);
+test('sin OpenSpec instalado abre el PR y dice qué hacer después de fusionarlo', TIMEOUT, async () => {
+  const world = await project(null, { real: true });
+  await rm(path.join(world.root, 'node_modules'), { recursive: true });
+  // Si la actualización se corta a la mitad, tampoco queda nada.
+  const halfway = await caught(world.upgrade({ injectFailureAfter: 3 }));
+  assert.equal(halfway.code, 'INJECTED_FAILURE');
+  // Lo que se borra con la copia no sirve de consejo.
+  assert.doesNotMatch(`${halfway.details} ${halfway.remediation}`, /project-os-copia-|--transaction|transaction=|reanudar|null/);
+  assert.match(halfway.remediation, HAND);
+  const { notices } = await world.upgrade();
+  assert.equal(world.published().includes('.claude/commands/opsx/apply.md'), false);
+  assert.match(notices.join('\n'), /^con el PR ya fusionado, sigue esto\. Los comandos de OpenSpec .*`npm ci.* Después ejecuta `node "node_modules\/[\w-]+\/bin\/project-os\.mjs" opsx-adapt --target \.`\.$/);
+  assert.doesNotMatch(notices.join('\n'), /project-os-copia-/);
+});
+
+
+test('una carpeta con otras mayúsculas no impide abrir el PR', TIMEOUT, async () => {
+  const world = await project((root) => put(root, 'Docs/guía.md', 'mío\n'));
+  await world.upgrade();
+  const lower = (names) => names.map((name) => name.toLowerCase()).sort();
+  assert.deepEqual(lower(world.published()), lower([STATE_RELATIVE_PATH, OPSX_FILE, ...Object.keys(CHANGES)]));
+});
+
+
+test('si GitHub tiene una versión más nueva de PEOS, o ninguna, lo dice y no escribe', TIMEOUT, async () => {
+  const world = await project(async (root) => {
+    const state = JSON.parse(await read(root, STATE_RELATIVE_PATH));
+    await put(root, STATE_RELATIVE_PATH, JSON.stringify({ ...state, packageVersion: '99.0.0' }));
+  }, { real: true });
+  const newer = await caught(world.upgrade());
+  assert.equal(newer.code, 'CLI_OUTDATED');
+  assert.equal(newer.remediation, 'Ejecuta `npx --yes create-project-engineering-os@99.0.0 upgrade --target . --apply --open-pr`. No se escribió nada. Tu carpeta no cambió. No se publicó nada.');
+
+  // PEOS está en la carpeta, pero nadie lo subió.
+  git(world.root, 'rm', '-rq', '--cached', '.project-constructor');
+  git(world.root, 'commit', '-qm', 'sin PEOS');
+  git(world.root, 'push', '-q', 'origin', 'main');
+  const was = await photo(world.root);
+  const none = await caught(world.upgrade());
+  assert.deepEqual([none.code, none.remediation], ['UPGRADE_PR_BASE_WITHOUT_PEOS', 'Si ya lo tienes en tu carpeta, súbelo a esa rama y repite el comando. Tu carpeta no cambió. No se publicó nada.']);
+  assert.equal(world.pushes(), 0);
+  await untouched(world, was);
 });

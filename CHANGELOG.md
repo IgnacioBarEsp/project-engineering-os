@@ -137,6 +137,11 @@
 - `opsx-adapt` ya no queda bloqueado si se corta antes de guardar su journal, y retira los temporales del corte.
   Si no puede revertir, no cambia nada y dice qué carpeta mover antes de repetir la orden. `opsx-check` y
   `doctor` ya no recomiendan `project-constructor`, que no existe (#251).
+- `upgrade --apply --open-pr` vuelve a abrir el PR desde 1.0.0: confundía una carpeta nueva, como `.githooks/`, con un
+  cambio ajeno al plan. Ahora lo prepara en una copia temporal, a partir de lo que hay en GitHub: tu carpeta, tus ramas y
+  tu trabajo a medias no cambian, termine bien o mal, y basta con repetir el comando. Si tu proyecto necesita pasos a
+  mano (pnpm, yarn, bun o herramientas aparte), da una sola orden que los hace (#269). Consulta
+  [qué hacer si falla](docs/RECOVERY.md#fallo-de---open-pr).
 - Cuatro cortes que dejaban el proyecto a medias (#253): repetir `bootstrap --adopt` ya no pide un commit por un temporal
   de PEOS; con un `rollback` cortado, `sync`, `upgrade` y `bootstrap` se detienen y dan el comando que lo termina, en vez
   de volver a aplicar lo que se revertía; si otra operación ya escribió encima de ese corte, `doctor` no pide deshacerlo y

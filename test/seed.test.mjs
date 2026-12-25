@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
@@ -119,9 +119,11 @@ test('el único workflow sembrado también revisa los archivos de PEOS, y un bor
   repo.write('AGENTS.md', `${intact}mío\n`);
   assert.notEqual(step('').status, 0, 'un archivo de PEOS editado');
   repo.write('AGENTS.md', intact);
-  const registry = '.project-os/debt/registry.json';
-  repo.write(registry, '{');
-  assert.notEqual(step('').status, 0, 'un registro de deuda roto');
+  assert.equal(step('').status, 0);
+  cpSync(path.join(packageRoot, 'test/debt/fixtures/threshold-reached/.project-os/debt'), path.join(repo.root, '.project-os/debt'), { recursive: true });
+  const debt = step('');
+  assert.match(debt.out, /Plan pausado/);
+  assert.notEqual(debt.status, 0, 'deuda por encima del límite');
 });
 
 const RETIRED = [

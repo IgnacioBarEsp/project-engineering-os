@@ -6,6 +6,20 @@ export function checkPinnedClient(content, expectedJobs) {
     ? [] : [`all ${expectedJobs} installation jobs must pin npm@${UPSTREAM_NPM_VERSION} with scripts disabled`];
 }
 
+// Without its tarball on both systems, or without its result in CI / required, a green CI says nothing about the product.
+export function checkAcceptanceJob(content, script) {
+  const job = content.match(/^  acceptance:\r?\n(?:(?: {4}.*)?\r?\n)+/m)?.[0] ?? '';
+  return /^        os: \[ubuntu-latest, windows-latest\]\r?$/m.test(job)
+    && /^        node: \["24\.x"\]\r?$/m.test(job) // Con un Node más nuevo no se prueba la actualización: la 1.0.0 no lo admite.
+    && /^        run: npm run acceptance\r?$/m.test(job)
+    && !/^ +(?:if|exclude):/m.test(job)
+    && /^node --test [^|&;]*\.\/scripts\/e2e\/acceptance\.mjs$/.test(script)
+    && /^    needs: \[.*\bacceptance\b.*\]\r?$/m.test(content)
+    && content.includes('ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}')
+    && content.includes('test "$ACCEPTANCE_RESULT" = "success"')
+    ? [] : ['CI / required must depend on the acceptance test of the packed release on Ubuntu and Windows'];
+}
+
 // PowerShell reports only the last exit code of a step, so the audit must close its own.
 export function checkCompanionReleaseAudit(content) {
   const audit = content.search(/^          npm run audit --prefix apps\/companion\s*\r?\n      - name:/m);
