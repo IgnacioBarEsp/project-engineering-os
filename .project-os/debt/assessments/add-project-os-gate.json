@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "flow": "add-project-os-gate",
+  "date": "2026-12-24",
+  "kind": "remediation",
+  "result": "clean",
+  "candidates": [],
+  "notes": "Sin deuda nueva. Los límites conocidos están declarados en design.md; correr dentro de Codex en Windows tiene dueño en #223."
+}
