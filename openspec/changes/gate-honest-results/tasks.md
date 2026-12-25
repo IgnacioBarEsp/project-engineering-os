@@ -1,0 +1,4 @@
+- [x] 1.1 Reproducir los cuatro fallos y escribir primero las pruebas que fallan.
+- [x] 1.2 Pruebas de subcarpetas, contradicción con el alcance, `noSensible` y `.prettierignore`.
+- [x] 1.3 Ayuda, guía, flujo sembrado y changelog.
+- [ ] 1.4 Mutaciones, tiempos, suite completa y controles.

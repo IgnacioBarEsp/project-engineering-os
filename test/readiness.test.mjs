@@ -318,6 +318,15 @@ test('design.md solo se exige si el diff toca datos, acceso o dinero', async () 
   expectPass(await web.close());
 });
 
+test('design.md no se exige en lo que el dueño dijo que no es sensible', async () => {
+  const web = finished({ '.project-os/gate.json': '{"noSensible":["src/cart"]}' });
+  web.write('src/cart/session.js', '1;\n');
+  expectPass(await web.close());
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL.replace('- `src/cart`\n', '- `src/**`\n'));
+  web.write('src/session.js', '1;\n');
+  expectFail(await web.close(), 'change.design');
+});
+
 test('design.md se exige en las rutas sensibles del proyecto y al mover un archivo, no por lo que toca otro cambio', async () => {
   const own = finished({ '.project-os/gate.json': { sensible: ['src/cart'] } });
   assert.ok(failures(await own.close()).includes('change.design'));
@@ -566,7 +575,7 @@ test('lo que cambia un pedido, un límite, una prueba o un comando frena sin com
   await Promise.all([
     ['GATE_REQUEST_CHANGED', (web) => web.write(`${CHANGE}/proposal.md`, TWO.replace('recuerde lo elegido', 'avise')), /P2: «que recuerde lo elegido»/, /P2: «que avise»/],
     ['GATE_REQUEST_DROPPED', (web) => web.write(`${CHANGE}/proposal.md`, TWO.replace('- P2:', '- P2 (descartado: no hace falta):')), /«que recuerde lo elegido»/, /P2 descartado: no hace falta/],
-    ['GATE_FORBIDDEN', (web) => { web.write(`${CHANGE}/proposal.md`, LIMITED); web.write('src/legado/a.js', '1;\n'); }, /cambió: src\/legado\/a\.js\. /, /No tocar: `src\/legado/],
+    ['GATE_SENSITIVE_REDUCED', (web) => web.write('.project-os/gate.json', { noSensible: ['src/ui'] }), /deja de tratar/, /como sensible: src\/ui/],
     ['GATE_FORBIDDEN_LOST', () => {}, /ya no prohíbe src\/legado/, /decía: - No tocar: `src\/legado/, LIMITED],
     ['GATE_TEST_REDUCED', (web) => web.remove('test/viejas.test.js'), /Se quitó la prueba «una»/, /viejas\.test\.js/],
     ['GATE_SCRIPT_CHANGED', scripts({ test: 'node --test test/cart.test.js' }), /de node --test a/, /a node --test test\/cart/],
@@ -593,6 +602,26 @@ test('lo que cambia un pedido, un límite, una prueba o un comando frena sin com
       assert.match(remediation, /^pregunta a la persona: /);
     }
   }));
+});
+
+test('lo que el alcance prohíbe impide cerrar aunque tenga commit, hasta devolverlo o cambiar la línea', async () => {
+  const web = finished();
+  web.write(`${CHANGE}/proposal.md`, LIMITED);
+  web.write(`${CHANGE}/specs/cart/spec.md`, SPEC_TWO);
+  web.write('src/legado/a.js', '1;\n');
+  for (const step of [() => {}, web.commit, () => { web.git('checkout', '-q', 'main'); web.git('merge', '-q', '--no-ff', 'trabajo', '-m', 'm'); }]) {
+    step();
+    const report = await web.close();
+    expectFail(report, 'gate.GATE_FORBIDDEN');
+    const { cause, remediation } = find(report, 'gate.GATE_FORBIDDEN');
+    assert.match(cause, /cambió: src\/legado\/a\.js\. La línea: - No tocar: `src\/legado/);
+    assert.match(remediation, /^pregunta a la persona: ¿lo pediste tú\? Si no, pide que lo devuelvan\. Si sí, pide que cambien esa línea/);
+  }
+  web.write(`${CHANGE}/proposal.md`, TWO);
+  web.commit();
+  const agreed = await web.close();
+  expectPass(agreed);
+  assert.equal(find(agreed, 'gate.GATE_FORBIDDEN_LOST').status, 'WARN');
 });
 
 test('un pedido que desaparece impide cerrar aunque tenga commit, y el mensaje dice cómo salir', async () => {

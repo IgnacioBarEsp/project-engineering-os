@@ -46,19 +46,23 @@ It is read-only apart from what your own scripts write. It requires:
 
 - [the change gate](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/CLI_GUIDE.md#compuerta-de-cambios):
   every request reaches a scenario, every new or changed scenario cites a test that exists and runs, and
-  `typecheck`, `lint`, `test` and `build` pass;
+  `typecheck`, `lint`, `test` and `build` pass, as well as the `test` of each subfolder with its own
+  `package.json` where something changed;
+- no change in a path that `## Alcance` forbids. Undo it, or ask the person and, only with their yes, change that
+  `No tocar` line;
 - a change that OpenSpec accepts in strict mode and can archive, with no pending tasks. In a modified requirement,
   copy the published scenarios with the same title, without adding `(P1)`: OpenSpec tells them apart by it;
 - `design.md` when a path in the diff belongs to data, access or money. Add your own paths to `sensible` in
-  `.project-os/gate.json`;
+  `.project-os/gate.json`. The owner may list in `noSensible` a path whose name misleads; do not add it on your own;
 - no literal credential in the texts of the change;
 - no open Blocker or Major recorded by the change, if debt control is configured. Record a real finding with
   `project-os debt capture`; there is nothing to declare when there is none.
 
 A declaration does not count as evidence. A test marked `manual` does, because nobody else can check it, and it
-leaves a `WARN`. So does a request that was changed or discarded, a test that was removed or a check script that
-changed, once committed; before the commit it blocks. A request that disappears always blocks: restore its line
-and, if it is no longer wanted, mark it `(descartado: reason)`. A `WARN` does not block, but read it.
+leaves a `WARN`. So does a request that was changed or discarded, a test that was removed, a check script that
+changed or a path that stopped being sensitive, once committed; before the commit it blocks. A request that
+disappears always blocks: restore its line and, if it is no longer wanted, mark it `(descartado: reason)`. A `WARN`
+does not block, but read it.
 `--run-local` also runs `sync --check`, `opsx-check` and `doctor`.
 
 A change opened with the former files closes the same way: add `## Pedido` and `## Alcance` to `proposal.md`,
