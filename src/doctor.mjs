@@ -10,7 +10,7 @@ import {
   result,
 } from "./report.mjs";
 import { toolchainRecovery } from "./adoption.mjs";
-import { CONSTRUCTOR_VERSION, PACKAGE_NAME, PACKAGE_ROOT } from "./constants.mjs";
+import { CONSTRUCTOR_VERSION, PACKAGE_NAME, PACKAGE_ROOT, WORKFLOW_RELATIVE_PATH } from "./constants.mjs";
 import {
   assertNoSymlinkEscape,
   normalizeRelativePath,
@@ -888,13 +888,7 @@ export async function collectDoctorReport({
       evidence: { manifest: "ausente" },
     }));
 
-  const ciCandidates = [
-    ".github/workflows/project-constructor.yml",
-    ".github/workflows/project-constructor.yaml",
-  ];
-  const ciPath = (
-    await Promise.all(ciCandidates.map(async (relative) => ((await exists(path.join(root, relative))) ? relative : null)))
-  ).find(Boolean);
+  const ciPath = await exists(path.join(root, WORKFLOW_RELATIVE_PATH)) ? WORKFLOW_RELATIVE_PATH : null;
   const ciContent = ciPath
     ? await readFile(path.join(root, ciPath), "utf8")
     : null;
@@ -906,14 +900,12 @@ export async function collectDoctorReport({
     result({
       id: "ci.configuration",
       profile: "harness-tooling",
-      status: ciPath ? "PASS" : location?.isolated ? "SKIP" : "FAIL",
-      summary: ciPath ? "CI del constructor declarada" : "Falta CI del constructor",
+      status: ciPath ? "PASS" : "FAIL",
+      summary: ciPath ? "CI de PEOS declarada" : "Falta la CI de PEOS",
       cause: ciPath
-        ? "Existe un workflow versionado del núcleo."
-        : location?.isolated
-          ? "El workflow del núcleo todavía no admite herramientas en una carpeta separada."
-          : "No se encontró el workflow esperado.",
-      remediation: "Recupera .github/workflows/project-constructor.yml desde el historial de Git.",
+        ? "Existe el workflow «Compuerta»."
+        : "No se encontró el workflow «Compuerta».",
+      remediation: `Recupera ${WORKFLOW_RELATIVE_PATH} desde el historial de Git.`,
       evidence: { workflow: ciPath ?? "ausente" },
     }),
   );

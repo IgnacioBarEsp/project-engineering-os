@@ -66,8 +66,9 @@ una tiene su propio receipt opt-in bajo `.project-constructor/evidence/`.
 
 ## Qué elegir
 
-`AGENTS.md` es el único archivo con instrucciones y pesa 5 KB como máximo al crearse. La matriz completa se
-consulta en `.project-os/harness-capabilities.json`; ningún agente la carga con sus instrucciones.
+`AGENTS.md` es el único archivo con instrucciones y pesa 5 KB como máximo al crearse. La matriz completa,
+con sus fuentes, está en [este repositorio](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/test/fixtures/harness-matrix/harness-capabilities.json); un proyecto no
+la recibe. Las reglas por ruta y las skills solo se escriben cuando el proyecto declara o activa una.
 
 - Claude Code recibe un `CLAUDE.md` que solo importa `AGENTS.md`. Desde v2.1.277 lo lee por su cuenta si no
   hay `CLAUDE.md` ni `CLAUDE.local.md` en la carpeta o por encima; el de usuario y el administrado no
@@ -75,7 +76,7 @@ consulta en `.project-os/harness-capabilities.json`; ningún agente la carga con
 - Codex recibe `AGENTS.md`, la skill compartida y `.codex/config.toml`. Codex solo lee el `config.toml` de
   proyecto en proyectos confiados: sin esa confianza el archivo existe y no se aplica.
 - Cursor lee `AGENTS.md` y recibe reglas por ruta, skill compartida y MCP. En la terminal carga además,
-  completos y en cada sesión, los `.claude/rules/*.md`: cuatro reglas cortas, 1,5 KB al crear el proyecto.
+  completos y en cada sesión, los `.claude/rules/*.md`. Un proyecto nuevo no trae ninguno.
 - GitHub Copilot lee `AGENTS.md` en la CLI, la nube, la revisión de código y VS Code. El chat de GitHub.com,
   Visual Studio, JetBrains, Xcode y Eclipse no lo lee, así que `.github/copilot-instructions.md` le pide
   abrirlo; no lo carga, y GitHub no documenta que lo siga. Por eso la celda es `generated`. Su MCP es `generated` porque las superficies
@@ -116,6 +117,15 @@ dicen que el proyecto está en arranque, corrígelas a mano.
 `.project-os/instructions.md` no se modifica. `AGENTS.md` toma de ahí solo lo que agregaste o cambiaste
 respecto de la guía de 1.0.0, y para reconocerla necesita que quede al menos la mitad: con menos, pasa el
 archivo entero. Puedes borrar de ese archivo el texto original cuando quieras.
+
+1.0.0 sembraba 90 archivos y ahora son 45 como máximo. `upgrade` se lleva los que ya no hacen falta: esquemas,
+copias del manifiesto y de la matriz, guías de `docs/engineering/`, plantillas, las reglas de ejemplo y la skill inactiva.
+Lo que hayas editado se queda y pasa a ser tuyo.
+
+**Si exiges controles en GitHub, mira esto antes de aplicar.** `.github/workflows/project-constructor.yml` también se va y
+lo que revisaba lo hace «Compuerta». Un control obligatorio que ya no corre deja tus PR esperando para siempre: en
+**Settings**, en **Branches** o en **Rules**, quita «Constructor advisory» y «Advisory signal contract» de los obligatorios y
+marca «Compuerta». El check te lo recuerda.
 
 También retira los esquemas, los ejemplos y la guía de readiness. `.project-os/readiness-policy.json` se queda,
 pero ya no se lee. Si lo borras, ejecuta después `node .project-constructor/project-os.mjs sync --target .`;

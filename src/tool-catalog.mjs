@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+
+import { PACKAGE_ROOT } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import {
   assertNoSymlinkEscape,
@@ -583,7 +586,7 @@ async function readLocalJson(root, relativePath, label) {
       'TOOL_CATALOG_INPUT_MISSING',
       `No se encontró ${label} en ${relativePath}.`,
       {
-        remediation: 'Ejecute bootstrap o sync para sembrar el catálogo, o indique una ruta local existente.',
+        remediation: 'Indique una ruta local existente.',
         cause: error,
       },
     );
@@ -625,9 +628,12 @@ export function assertLocalCandidatePath(candidate) {
 }
 
 export async function loadToolCatalog({ catalogPath = DEFAULT_TOOL_CATALOG_PATH, targetRoot }) {
-  const catalog = await readLocalJson(targetRoot, catalogPath, 'el catálogo de herramientas');
+  // Un proyecto ya no recibe el catálogo: si no tiene el suyo, vale el del paquete.
+  const packaged = catalogPath === DEFAULT_TOOL_CATALOG_PATH && !existsSync(resolveInside(targetRoot, catalogPath));
+  const [root, file] = packaged ? [PACKAGE_ROOT, 'blueprint/core/project-os/tool-catalog.json'] : [targetRoot, catalogPath];
+  const catalog = await readLocalJson(root, file, 'el catálogo de herramientas');
   const { failures, valid } = validateToolCatalog(catalog);
-  return { catalog, failures, path: catalogPath, valid };
+  return { catalog, failures, path: file, valid };
 }
 
 export async function runToolCatalog(options) {

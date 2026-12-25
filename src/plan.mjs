@@ -13,7 +13,6 @@ import {
   protectFromFormatters,
   verifyAdoptionGuards,
 } from './adoption.mjs';
-import { WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { assertWritableFile } from './preflight.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
@@ -32,6 +31,15 @@ import {
 import { isSuperseded } from './superseded-seeds.mjs';
 
 const LAUNCHER = /^\.project-constructor\/[^/]+\.mjs$/;
+// Lo que un agente carga solo. Una copia vieja aquí contradiría a AGENTS.md: si alguien la editó, decide esa persona.
+const AGENT_LOADED = /^(?:[A-Z]+\.md$|\.(?:agents|claude|codex|cursor|opencode)\/|\.github\/(?:copilot-)?instructions)/;
+// Semillas del proyecto que ya nadie lee. Se van solo si siguen como PEOS las dejó.
+const UNREAD_SEEDS = new Set([
+  '.project-os/harness-capabilities.json',
+  '.project-os/openspec-lock.json',
+  '.project-os/openspec-ownership.md',
+  '.project-os/tool-catalog.json',
+]);
 
 function countOccurrences(text, needle) {
   let count = 0;
@@ -624,20 +632,6 @@ async function planActiveEntry(planContext) {
   const stateRecord = launcher && planContext.stateRecord?.owner === 'project' ? null : planContext.stateRecord;
   const context = { ...planContext, entry: adoptedEntry(planContext.entry, stateRecord), stateRecord };
   const current = await readTargetFile(targetRoot, context.entry.target);
-  // Con las herramientas en su propia carpeta, el `npm ci` del workflow falla en la raíz.
-  if (
-    context.entry.target === WORKFLOW_RELATIVE_PATH && planContext.isolated
-    && !stateRecord && !current.exists && (adoption || planContext.previousState)
-  ) {
-    return makeItem({
-      after: null,
-      before: null,
-      entry: context.entry,
-      operation: 'preserve-missing',
-      reason: 'espera package-lock.json en la raíz',
-      stateRecord: null,
-    });
-  }
   // Un proyecto adoptado con la lista de hashes no recibió scripts: --adopt completa su package.json.
   const completes = context.entry.target === 'package.json' && stateRecord?.adopted === true;
   if (adoption && !launcher && (!stateRecord || completes)) {
@@ -672,8 +666,9 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
   };
   const current = await readTargetFile(targetRoot, target);
   const resumeOperation = resumeOperationFor(resumeJournal, target);
+  const intact = current.exists && matchesInstalledHash(current.content, record.owner === 'constructor' ? record.hash : record.sourceHash);
 
-  if (record.owner === 'constructor') {
+  if (record.owner === 'constructor' || (UNREAD_SEEDS.has(target) && (intact || !current.exists))) {
     if (!current.exists) {
       if (
         ['applied', 'pending'].includes(resumeOperation?.status)
@@ -699,7 +694,18 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
         tracked: false,
       });
     }
-    if (!matchesInstalledHash(current.content, record.hash)) {
+    if (!intact && !AGENT_LOADED.test(target)) {
+      return makeItem({
+        after: current.content,
+        before: current.content,
+        entry,
+        operation: 'orphan-preserve',
+        reason: 'la fuente retiró el archivo y tiene cambios tuyos: desde ahora es del proyecto',
+        stateRecord: null,
+        tracked: false,
+      });
+    }
+    if (!intact) {
       return makeItem({
         after: null,
         before: current.content,
@@ -771,7 +777,6 @@ export async function buildPlan({
       adoption,
       adoptionConsent,
       entry,
-      isolated: Boolean(configuration?.toolchainRoot),
       previousState,
       resumeJournal,
       stateRecord: previousState?.files?.[entry.target] ?? null,

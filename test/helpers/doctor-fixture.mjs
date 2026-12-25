@@ -132,6 +132,6 @@ export async function createHealthyDoctorFixture(t, { graphify = false, literalS
   });
   await json(root, '.project-os/debt/registry.json', { schemaVersion: 1, items: [] });
   await json(root, '.project-os/github/product-os.json', { labels: [], fields: [], statuses: [] });
-  await write(root, '.github/workflows/project-constructor.yml', 'name: Project Constructor\n');
+  await write(root, '.github/workflows/project-os-gate.yml', 'name: Compuerta\n');
   return root;
 }

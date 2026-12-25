@@ -11,8 +11,9 @@ La decisión de fondo —qué es universal, qué es condicional y qué no entra 
 Antes, el catálogo era prosa. Una recomendación no se podía auditar, fechar ni retirar sin editar texto, y
 nada impedía que una herramienta con licencia desconocida terminara presentada como aprobada.
 
-Ahora cada herramienta es una entrada versionada en `.project-os/tool-catalog.json`, validada contra
-`schema/tool-catalog.schema.json`.
+Ahora cada herramienta es una entrada versionada en
+[`tool-catalog.json`](../blueprint/core/project-os/tool-catalog.json), validada contra `schema/tool-catalog.schema.json`.
+Viaja en el paquete: un proyecto no lo recibe.
 
 ## Los cuatro estados
 
@@ -114,8 +115,8 @@ obliga a tocar configuración activa, porque el catálogo describe y no activa.
 
 ## Ownership
 
-`.project-os/tool-catalog.json` pertenece al proyecto consumidor tras el bootstrap: puede añadir, retirar y
-reevaluar entradas. El schema pertenece al upstream. Cada herramienta de terceros conserva su propia
+Si un proyecto quiere añadir, retirar o reevaluar entradas, copia el catálogo a `.project-os/tool-catalog.json`: desde
+entonces manda el suyo. El schema pertenece al upstream. Cada herramienta de terceros conserva su propia
 licencia y sus términos, que el catálogo cita con fecha sin apropiárselos. Consulta el
 [modelo de ownership](architecture/OWNERSHIP.md).
 

@@ -233,7 +233,6 @@ export function isolateToolchain(adoption, entries, configuration) {
   adoption.files[`${TOOLCHAIN_ROOT}/package-lock.json`] = seed('package-lock.json');
   adoption.notes.push(
     `Tu proyecto usa ${adoption.manager}: las herramientas de PEOS se instalan aparte, en ${TOOLCHAIN_ROOT}, con npm. No se escribe un package-lock.json en la raíz.`,
-    'No se agregó el workflow project-constructor de GitHub: espera package-lock.json en la raíz.',
   );
   return {
     configuration: { ...configuration, toolchainRoot: TOOLCHAIN_ROOT },
@@ -400,12 +399,11 @@ function assertUtf8(target, content) {
 
 // Lo que empieza a actuar por su cuenta en GitHub no debe descubrirse después.
 function activeSurfaces(created, { sharesDocs }) {
-  const templates = created.filter((target) => /^\.github\/(?:ISSUE_TEMPLATE\/|PULL_REQUEST)/.test(target));
   return [
     created.includes(WORKFLOW_RELATIVE_PATH)
-      ? 'GitHub ejecutará el workflow project-constructor en los PR que toquen archivos de PEOS o package.json.' : null,
-    templates.length > 0
-      ? 'Los issues y PR nuevos usarán las plantillas de PEOS, y GitHub dejará de ofrecer issues en blanco.' : null,
+      ? 'GitHub ejecutará el workflow Compuerta en cada PR y en cada push a la rama principal.' : null,
+    created.some((target) => target.startsWith('.github/ISSUE_TEMPLATE/'))
+      ? 'Al abrir un issue, GitHub ofrecerá las plantillas de PEOS.' : null,
     sharesDocs && created.some((target) => target.startsWith('docs/'))
       ? 'Si publicas un sitio desde docs/, también publicará docs/engineering/.' : null,
   ].filter(Boolean);

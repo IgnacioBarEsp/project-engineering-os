@@ -120,9 +120,15 @@ Sale con `2` si no pudo comprobar: falta la dirección, la web no responde, la p
 clics, contenido que aparece más tarde ni páginas tras iniciar sesión, y no reemplaza una revisión con teclado,
 con lector de pantalla ni en un teléfono real.
 
-También guarda las capturas en `.project-os/web-check/`, que Git ignora. Sirven para una lectura en frío: alguien
-sin contexto mira solo la imagen y dice para qué sirve la página. Los pasos están en
-`docs/engineering/EVIDENCE_PROFILES.md` de tu proyecto.
+También guarda las capturas en `.project-os/web-check/`, que Git ignora. Sirven para una lectura en frío de una
+pantalla nueva; no para juzgar colores o espacios:
+
+1. Da solo la imagen a alguien sin contexto: una persona, o un agente abierto en una carpeta vacía.
+2. Pregunta para qué sirve la página, qué haría después y qué no le queda claro.
+3. Repítelo con tres lectores que no vean las respuestas de los demás.
+4. Compara con lo que se pidió y mira primero las dudas que se repiten.
+
+Es una pista, no un control. No mandes a un servicio externo capturas con datos reales de personas.
 
 `freshness` combina la frescura del catálogo de herramientas con los recibos locales que tienen
 vencimiento. Indica si usó el catálogo del target o la semilla empaquetada. La salida puede mostrar una

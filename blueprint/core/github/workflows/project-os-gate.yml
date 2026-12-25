@@ -60,3 +60,13 @@ jobs:
           # ser trabajo a medias: se revisa el alcance y se corren las pruebas.
           CIERRE: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && '--cierre' || '' }}
           FORZADO: ${{ github.event.forced }}
+      # Que los archivos de PEOS sigan como se instalaron. Un cambio a medias solo se valida cuando el PR está listo.
+      - name: Revisar PEOS
+        run: |
+          node .project-constructor/project-os.mjs sync --check
+          node .project-constructor/project-os.mjs opsx-check
+          node .project-constructor/project-os.mjs doctor
+          node .project-constructor/project-os.mjs debt check
+          if [ -n "$CIERRE" ]; then node .project-constructor/openspec.mjs validate --changes --strict --no-interactive; fi
+        env:
+          CIERRE: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && '--cierre' || '' }}

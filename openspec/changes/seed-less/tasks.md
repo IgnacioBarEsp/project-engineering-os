@@ -1,0 +1,3 @@
+- [x] 1.1 Pruebas que fallan primero, manifiesto, workflow y `upgrade`.
+- [x] 1.2 Actualizar y revertir proyectos sembrados de verdad con 0.2.0, 0.5.0 y 1.0.0.
+- [x] 1.3 Documentos, mutaciones y controles del repositorio.

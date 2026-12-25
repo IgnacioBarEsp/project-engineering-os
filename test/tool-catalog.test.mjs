@@ -21,6 +21,7 @@ import {
   containsLiteralSecret,
   declaredUnknowns,
   entryFailures,
+  loadToolCatalog,
   resolveEntryState,
   runToolCatalog,
   TOOL_CATALOG_SCHEMA_VERSION,
@@ -418,9 +419,9 @@ test('evaluate rechaza una candidata que no cumple el contrato', async () => {
 
 test('retirar una entrada deja el catálogo y las lecturas de estado válidos', async () => {
   const root = await bootstrapTarget('withdraw');
-  const catalogRelative = '.project-os/tool-catalog.json';
-  const catalogAbsolute = path.join(root, ...catalogRelative.split('/'));
-  const catalog = await readJson(catalogAbsolute);
+  const catalogAbsolute = path.join(root, '.project-os', 'tool-catalog.json');
+  await assert.rejects(readFile(catalogAbsolute), { code: 'ENOENT' }, 'un proyecto nuevo no lo recibe');
+  const { catalog } = await loadToolCatalog({ targetRoot: root });
   const withdrawn = catalog.entries.find((entry) => entry.id === 'context7');
   assert.ok(withdrawn, 'la semilla debe contener context7');
 
@@ -439,10 +440,11 @@ test('retirar una entrada deja el catálogo y las lecturas de estado válidos', 
   assert.notEqual(doctor.exitCode, 2, doctor.stderr);
 });
 
-test('el catálogo sembrado sobrevive a una segunda ejecución sin drift', async () => {
+test('un catálogo propio sobrevive a una segunda ejecución sin drift', async () => {
   const root = await bootstrapTarget('idempotence');
   const catalogAbsolute = path.join(root, '.project-os', 'tool-catalog.json');
-  const first = await readFile(catalogAbsolute, 'utf8');
+  const first = await readFile(path.join(packageRoot, 'blueprint/core/project-os/tool-catalog.json'), 'utf8');
+  await writeFile(catalogAbsolute, first);
 
   const second = await run(process.execPath, [cli, 'sync', '--target', root, '--check', '--json']);
   assert.equal(second.exitCode, 0, second.stderr);

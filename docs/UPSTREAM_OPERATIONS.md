@@ -107,8 +107,8 @@ o `invalid` junto a las entradas de frescura del catálogo; devuelve código 0 c
 nunca ejecuta el comando de renovación. `npm run check` sí falla si el recibo expirado convierte
 `github.project` en un FAIL nuevo. El gate es local y offline.
 
-La semilla del catálogo se informa como `blueprint-seed` en el upstream porque este repositorio no consume
-`.project-os/tool-catalog.json`; en un consumer se informa `target`. La frescura de herramientas y la de
+El catálogo del paquete se informa como `blueprint-seed`; si el proyecto tiene el suyo en
+`.project-os/tool-catalog.json`, se informa `target`. La frescura de herramientas y la de
 recibos conservan sus estados separados. El catálogo futuro de decisiones con `reviewBy` y el workflow que
 abre issues corresponden a #158, no a este baseline.
 

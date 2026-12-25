@@ -61,7 +61,7 @@ async function files(root, relative = '') {
   return result;
 }
 
-// Un proyecto como lo dejó 1.0.0: las copias, la matriz y la guía viejas, con su hash en el estado.
+// Un proyecto como lo dejó 1.0.0: las copias y la guía viejas, con su hash en el estado.
 async function legacyProject(t, { instructions = retiredGuide, edit = async () => {} } = {}) {
   const root = await project(t);
   const statePath = path.join(root, '.project-constructor/state.json');
@@ -72,16 +72,6 @@ async function legacyProject(t, { instructions = retiredGuide, edit = async () =
     const hash = sha256(Buffer.from(generated));
     state.files[target] = { ...state.files['AGENTS.md'], id: `legacy-${target}`, hash, sourceHash: hash };
   }
-  const matrixPath = '.project-os/harness-capabilities.json';
-  const matrix = JSON.parse(await read(root, matrixPath));
-  const cell = (id, capability) => matrix.harnesses.find((harness) => harness.id === id).capabilities[capability];
-  cell('claude-code', 'pathRules').target = '.claude/rules/project-os.md';
-  cell('cursor', 'instructions').target = '.cursor/rules/project-os.mdc';
-  cell('cursor', 'pathRules').target = '.cursor/rules/project-os.mdc';
-  cell('github-copilot', 'pathRules').target = '.github/instructions/project-os.instructions.md';
-  cell('opencode', 'pathRules').target = '.opencode/project-os.md';
-  cell('opencode', 'profiles').target = '.opencode/project-os.md';
-  await put(root, matrixPath, JSON.stringify(matrix));
   await put(root, '.project-os/instructions.md', instructions);
   await writeFile(statePath, JSON.stringify(state));
   await edit(root);
@@ -116,16 +106,6 @@ test('ninguna instrucción llega dos veces al mismo agente', async (t) => {
   }
 });
 
-test('la matriz se consulta en JSON y no viaja en las instrucciones', async (t) => {
-  const root = await project(t);
-  const generated = JSON.parse(await read(root, '.project-constructor/generated/harness-capabilities.json'));
-  const cursor = generated.harnesses.find((harness) => harness.id === 'cursor');
-  assert.match(cursor.capabilities.mcp.verification.source, /^https:/);
-  const copilot = generated.harnesses.find((harness) => harness.id === 'github-copilot');
-  assert.ok(copilot.capabilities.mcp.verification.unsupportedSurfaces.includes('copilot-cloud-agent'));
-  assert.doesNotMatch(await read(root, 'AGENTS.md'), /fixture:|not-verified|no verificado/);
-});
-
 test('los enlaces y scripts que nombra AGENTS.md existen', async (t) => {
   const root = await project(t);
   const agents = await read(root, 'AGENTS.md');
@@ -147,7 +127,7 @@ const FIRST_DAY_ONLY = [
   /(?:todavía|aún) no\b|\bningun[oa]? todavía|por definirse/i,
 ];
 // Guías del primer día: se abren a propósito y su título lo dice.
-const FIRST_DAY_GUIDES = /^docs\/engineering\/(?:PROMPT_|RUNBOOK_BOOTSTRAP|GUIA_MANUAL)/;
+const FIRST_DAY_GUIDES = /^docs\/engineering\/PROMPT_/;
 
 const expired = (line) => FIRST_DAY_ONLY.some((pattern) => pattern.test(line));
 
@@ -156,7 +136,7 @@ test('lo sembrado no contiene frases conocidas que caducan cuando el proyecto ya
   const texts = Object.keys(await files(root)).filter((file) => (
     (/\.(?:md|mdc)$/.test(file) || file === 'openspec/config.yaml') && !FIRST_DAY_GUIDES.test(file)
   ));
-  assert.ok(texts.includes('AGENTS.md') && texts.includes('openspec/config.yaml') && texts.length > 15, texts.join(', '));
+  assert.ok(texts.includes('AGENTS.md') && texts.includes('openspec/config.yaml') && texts.length > 5, texts.join(', '));
   const found = [];
   for (const file of texts) {
     for (const [index, line] of (await read(root, file)).split('\n').entries()) {
@@ -250,6 +230,9 @@ test('los permisos del proyecto mandan y sus prohibiciones propias se nombran', 
 
 test('la skill de revisión no remite a una lista que AGENTS.md no tiene', async (t) => {
   const root = await project(t);
+  const skills = await read(root, '.project-os/skills.json');
+  await put(root, '.project-os/skills.json', skills.replace('"enabled": false', '"enabled": true'));
+  await runBootstrapOrSync({ command: 'sync', targetRoot: root });
   assert.match(await read(root, 'AGENTS.md'), /\*\*Revisión limpia\.\*\*/);
   for (const file of ['.claude/skills/project-os/SKILL.md', '.agents/skills/project-os/SKILL.md', '.project-os/skills.json']) {
     assert.doesNotMatch(await read(root, file), /checklist in AGENTS\.md/, file);

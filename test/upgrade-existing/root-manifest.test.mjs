@@ -51,12 +51,12 @@ test('si upgrade no puede empezar, imprime el comando que sigue', { timeout: 180
   await follow(root, await stops('UPGRADE_LOCKFILE_UNUSABLE'), `npm install -D -E ${ALL}`);
 
   // Un archivo de PEOS editado por su dueño: mover su versión basta, y se conserva.
-  const [governed, own] = ['.github/workflows/project-constructor.yml', '.github/workflows/mio.yml'];
+  const [governed, own] = ['.github/copilot-instructions.md', '.github/mio.md'];
   write(root, governed, `${snapshot(root)[governed]}# mi cambio\n`);
   const edited = snapshot(root);
   const refused = await peos(root, 'upgrade', '--apply');
   assert.equal(refused.code, 2, refused.out);
-  assert.match(refused.out, /project-constructor\.yml[\s\S]*Mueve tu versión a otro archivo y repite el comando/);
+  assert.match(refused.out, /copilot-instructions\.md[\s\S]*Mueve tu versión a otro archivo y repite el comando/);
   assert.deepEqual(snapshot(root), edited);
   renameSync(path.join(root, governed), path.join(root, own));
   assert.equal((await peos(root, 'upgrade', '--apply')).code, 0);

@@ -172,6 +172,7 @@ async function loadBlueprintAndConfiguration({
   };
 }
 
+const RETIRED_WORKFLOW = '.github/workflows/project-constructor.yml';
 const runFirst = ({ command }) => `Ejecuta \`${command}\` y repite el comando. No se escribió nada.`;
 
 // Con herramientas de otra versión, lo que se siembra pide comandos que ellas no conocen.
@@ -374,6 +375,7 @@ async function preparePlan({
   await assertFoldersAvailable(preflight.target, baseBlueprint.entries.map(({ target }) => target));
   let blueprint = await materializeHarnessBlueprint({
     baseBlueprint,
+    renews: upgradeIdentity || adopt,
     targetRoot: preflight.target,
   });
   const externalOwnership = await loadExternalOwnership(
@@ -434,6 +436,11 @@ async function preparePlan({
     resumeJournal: incompleteTransaction,
     targetRoot: preflight.target,
   });
+  if (plan.items.some(({ operation, target }) => target === RETIRED_WORKFLOW && ['delete', 'resume-applied'].includes(operation))) {
+    notices = [...notices, `${RETIRED_WORKFLOW} se borra: lo que revisaba lo hace ahora «Compuerta». Si en GitHub tienes «Constructor advisory» `
+      + 'o «Advisory signal contract» como control obligatorio, tus PR se quedarían esperándolo para siempre: en Settings, en Branches o en Rules, '
+      + 'quítalo de los obligatorios y marca «Compuerta».'];
+  }
   for (const target of upgradeTargets) {
     const item = plan.items.find((candidate) => candidate.target === target);
     if (item) {
@@ -576,6 +583,7 @@ export async function runBootstrapOrSync({
       incompleteTransaction: incomplete,
       mode: check ? 'check' : 'dry-run',
       mutationPerformed: false,
+      notices: prepared.notices,
       plan: reportedPlan,
       status: provenanceMismatch ? 'PROVENANCE_MISMATCH' : hasDrift ? 'DRIFT' : 'IN_SYNC',
     };
@@ -603,6 +611,7 @@ export async function runBootstrapOrSync({
     incompleteTransaction: null,
     mode: 'apply',
     mutationPerformed: transaction.transactionId !== null,
+    notices: prepared.notices,
     plan: planView,
     status: isInSync ? 'IN_SYNC' : 'APPLIED',
     transaction,

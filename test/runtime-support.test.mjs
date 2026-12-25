@@ -71,7 +71,6 @@ test('manifests, lockfiles and seeded metadata declare the enforced range', asyn
     'blueprint/core/package.json': (await readJson('blueprint/core/package.json')).engines.node,
     'blueprint/core/package-lock.json': seedLock.packages[''].engines.node,
     'blueprint/core/package-lock.json (core)': seedLock.packages[`node_modules/${name}`].engines.node,
-    'blueprint/core/project-os/openspec-lock.json': (await readJson('blueprint/core/project-os/openspec-lock.json')).nodeEngine,
     'src/blueprint.mjs': exactPackageEntry().engines.node,
   }, {
     'package.json': SUPPORTED_NODE_RANGE,
@@ -79,7 +78,6 @@ test('manifests, lockfiles and seeded metadata declare the enforced range', asyn
     'blueprint/core/package.json': SUPPORTED_NODE_RANGE,
     'blueprint/core/package-lock.json': SUPPORTED_NODE_RANGE,
     'blueprint/core/package-lock.json (core)': SUPPORTED_NODE_RANGE,
-    'blueprint/core/project-os/openspec-lock.json': SUPPORTED_NODE_RANGE,
     'src/blueprint.mjs': SUPPORTED_NODE_RANGE,
   });
 });
@@ -107,10 +105,7 @@ test('core CI runs every line on three systems and the seeded workflow runs the 
   const systems = '        os: [ubuntu-latest, windows-latest, macos-latest]';
   const expected = {
     '.github/workflows/ci.yml': [systems, `        node: ["${oldest}", "${recommended}", "${newest}"]`, '    steps:', ''],
-    'blueprint/core/github/workflows/project-constructor.yml': [
-      systems, `        node: ["${recommended}"]`, '        include:',
-      ...[oldest, newest].flatMap((node) => ['          - os: ubuntu-latest', `            node: "${node}"`]), '    env:', '',
-    ],
+    'blueprint/core/github/workflows/project-os-gate.yml': [`          node-version: ${recommended}`, ''],
   };
   for (const [workflow, lines] of Object.entries(expected)) {
     assert.ok((await read(workflow)).includes(lines.join('\n')), `${workflow} must run:\n${lines.join('\n')}`);
@@ -118,9 +113,6 @@ test('core CI runs every line on three systems and the seeded workflow runs the 
   const all = `${oldest}, ${recommended}, ${newest}`;
   const documented = {
     'docs/COMPATIBILITY.md': ['Ubuntu', 'Windows', 'macOS'].map((system) => `| ${system} | ${all} |`),
-    'blueprint/core/docs/engineering/COMPATIBILITY_MATRIX.md': [
-      `| Ubuntu | Node ${oldest}, ${recommended} and ${newest} |`, `| Windows | Node ${recommended} |`, `| macOS | Node ${recommended} |`,
-    ],
   };
   for (const [guide, rows] of Object.entries(documented)) {
     const text = await read(guide);

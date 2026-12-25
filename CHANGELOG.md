@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Un proyecto nuevo recibe 45 archivos como máximo, en vez de los 90 de 1.0.0, y un tercio de los KB: solo lo que lee la
+  persona, el agente o una herramienta en el camino normal. No trae reglas de ejemplo ni una skill inactiva; llegan
+  cuando el proyecto escribe o activa una (#287).
+- La CI sembrada es un solo trabajo. `project-constructor.yml` desaparece y «Compuerta» revisa también los archivos de
+  PEOS. **Si lo tienes como control obligatorio en GitHub, cámbialo por «Compuerta»**: `upgrade --check` lo avisa (#287).
+- `upgrade` se lleva lo retirado que nadie editó y deja lo que editaste, que pasa a ser tuyo. Consulta
+  [cómo actualizar](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100) (#287).
 - Un ajuste de hasta 80 líneas sin riesgo se hace sin papeleo, también un campo más que se guarda donde ya se guardaban
   los otros. Es riesgo lo que no se arregla devolviendo el código, y la guía sembrada lo dice una sola vez. El cierre ya
   no exige `tasks.md`; si existe, frena con cualquier tarea sin marcar o que no sepa leer, y `design.md` solo se pide
@@ -14,7 +21,7 @@
   chocan y conservan, cómo deshacerlo y qué falta, en unos 3 KB en vez de más de 200. `--diff` muestra también el
   contenido, y `--json` no cambia (#257).
 - `AGENTS.md` baja de 18,8 KB a menos de 5 KB y pasa a ser el único archivo con instrucciones. `CLAUDE.md` solo
-  lo importa. La matriz de capacidades queda en `.project-os/harness-capabilities.json`, y las instrucciones ya
+  lo importa. Las instrucciones ya
   no prohíben elegir framework. `.project-os/permissions.json` manda sobre ellas, y lo que tu proyecto prohíbe
   aparece nombrado (#237).
 - `upgrade` desde 1.0.0 retira las copias intactas para Cursor, OpenCode, Copilot y Claude Code, conserva las
