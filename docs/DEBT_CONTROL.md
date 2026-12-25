@@ -5,8 +5,8 @@ Primero verifica, después clasifica y solo entonces decide si el plan debe dete
 
 **Úsalo si:** estás cerrando un change, recibiste resultados de un scanner o un plan quedó pausado.
 
-Un warning, TODO o scanner es un candidato, no deuda verificada. Cada cierre SDD produce un assessment
-inmutable con resultado `clean` o candidatos clasificados.
+Un warning, TODO o scanner es un candidato, no deuda verificada. Un cierre con hallazgos los
+registra en un assessment inmutable; si no hubo, no hay nada que declarar.
 
 Categorías: `defect`, `technical-debt`, `external-risk`, `decision-required`, `optional-improvement`,
 `false-positive` y `duplicate`.

@@ -1,0 +1,114 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { CHANGES, CLI, SAFE_ID, openChanges, statusText } from '../blueprint/core/project-constructor/status-text.mjs';
+import { openRepository } from './gate-git.mjs';
+import { runGate } from './gate.mjs';
+import { needsActivation } from './hooks.mjs';
+
+// Lo que un agente necesita para seguir: qué se pidió, qué falta y qué se decidió. Qué falta lo dice la
+// compuerta; aquí no hay reglas. Informar nunca estorba: pase lo que pase sale con 0 y cuenta qué está roto.
+
+// Así empieza la compuerta lo que ninguna prueba decide.
+const FOR_THE_PERSON = /^(?:PARA LA PERSONA|SIN PROBAR POR MÁQUINA):/;
+
+// Desde dónde comparar para ver los cambios enteros. Quien trabaja en la rama principal mueve el punto de comparación
+// con cada commit y lo hecho deja de verse: ahí se compara desde antes del cambio. '' si no hace falta; null si no se puede.
+function startOf(git, base, ids) {
+  const ask = (...args) => git(args, { allowed: [0, 1, 128] }).toString('utf8').trim();
+  if (base && !`/${base.name}`.endsWith(`/${ask('symbolic-ref', '-q', '--short', 'HEAD')}`)) return '';
+  const starts = ids.map((id) => {
+    const added = ask('log', '-1', '--no-show-signature', '--diff-filter=A', '--format=%H', '--', `${CHANGES}/${id}/proposal.md`);
+    // Antes del primer commit no hay nada: si el cambio llegó ahí, se compara desde él.
+    return (added && ask('rev-parse', '-q', '--verify', `${added}^`)) || added || 'HEAD';
+  });
+  return ask('merge-base', '--octopus', ...starts).slice(0, 12) || null;
+}
+
+// `--cierre` solo revisa todo lo que toca la rama si además se nombra un cambio: sin código todavía, pasa.
+function gateOn(ids, start = '') {
+  const named = ids.find((id) => SAFE_ID.test(id)) ?? '<id>';
+  return `${CLI} gate ${start && `--base ${start} `}--cambio ${named}${ids.length > 1 ? ' --cierre' : ''}`;
+}
+
+function pendingTasks(root, id) {
+  const file = `${CHANGES}/${id}/tasks.md`;
+  let tasks;
+  try {
+    tasks = [...readFileSync(path.join(root, file), 'utf8').matchAll(/^[ \t]*[-*+] \[ \][ \t]+(\S.*)$/gm)];
+  } catch {
+    return []; // Un cambio pequeño puede no tener lista de tareas.
+  }
+  return tasks.length === 0 ? [] : [`${tasks.length} tarea(s) sin marcar en ${file}. La siguiente: ${tasks[0][1]}`];
+}
+
+async function describe(targetRoot, session) {
+  const repository = openRepository(targetRoot);
+  const { git, root } = repository;
+  const open = openChanges(root);
+  // Con un solo cambio abierto no hay duda de cuál es. Con varios, cuál se está trabajando lo dice la compuerta.
+  const single = open.length === 1;
+  let review = await runGate({ changeId: single ? open[0] : null, targetRoot });
+  const active = single ? open : open.filter((id) => review.cambios?.includes(id));
+  if (active.length > 0 && !single) review = await runGate({ changeId: active[0], closure: true, targetRoot });
+  const idle = open.filter((id) => !active.includes(id));
+
+  const nameable = active.some((id) => SAFE_ID.test(id));
+  const start = nameable ? startOf(git, review.base, active) : null;
+  const command = `${gateOn(active, start ?? '')} --run`;
+  const committed = start ? ' Haz commit antes: solo mira lo que ya lo tiene.' : '';
+
+  // «Nadie trabajó en él» no es algo que falte: tras un commit en la rama principal sale siempre.
+  const isMissing = ({ codigo }) => codigo !== 'GATE_NO_WORK';
+  const missing = [
+    ...review.fallas.filter(isMissing).map(({ accion, arregla, texto }) => {
+      // Esa opción es de la compuerta; `status` no la tiene.
+      const advice = accion.split(/(?<=\.)\s+/).filter((sentence) => !sentence.includes('--base')).join(' ');
+      const lead = review.veredicto === 'NO_EVALUADA' ? 'No pude comparar tu trabajo: ' : arregla === 'persona' && 'Decide la persona: ';
+      return `${lead || ''}${texto.replace(/\.$/, '')}${advice && ` → ${advice}`}`;
+    }),
+    // En la rama principal toda prueba con commit «ya existía»: ahí ese aviso no dice nada.
+    ...review.avisos.filter(({ codigo, texto }) => FOR_THE_PERSON.test(texto) && !(start && codigo === 'GATE_TEST_EXISTING')).map(({ texto }) => texto.replace(FOR_THE_PERSON, 'Falta que lo mire la persona:')),
+    ...active.flatMap((id) => pendingTasks(root, id)),
+  ];
+  if (active.length > 0 && !nameable) missing.push(`${active[0]}: renombra su carpeta con minúsculas, números y guiones, para poder nombrarlo en una orden.`);
+  if (missing.length === 0 && active.length > 0) missing.push(`Nada a la vista. Confírmalo con: ${command}.${committed}`);
+
+  let state = `Cambio${active.length > 1 ? 's' : ''} en vuelo: ${active.join(', ')} (${CHANGES}/).`
+    + (idle.length > 0 ? ` Siguen abiertos, sin trabajo en esta rama: ${idle.join(', ')}.` : '');
+  if (open.length === 0) {
+    state = 'No hay ningún cambio abierto.';
+  } else if (active.length === 0) {
+    state = `Cambios abiertos: ${open.join(', ')} (${CHANGES}/). Cualquiera puede ser el trabajo en curso: pregunta cuál toca.`;
+  } else if (single && !review.fallas.every(isMissing)) {
+    state = `Cambio abierto: ${active[0]} (${CHANGES}/). No veo código suyo fuera de la rama principal: falta hacerlo, o ya está ahí.`;
+  }
+
+  return {
+    avisos: [
+      ...review.avisos.filter(({ codigo }) => codigo === 'GATE_NESTED').map(({ texto }) => texto),
+      ...(needsActivation(repository) ? [`El commit no se revisa en esta copia. Falta ejecutar una vez, con el visto de la persona: ${CLI} hooks`] : []),
+    ],
+    cambios: active.length > 0 ? active : open,
+    estado: state,
+    falta: missing,
+    // La línea para repetir la pega la persona: no va en el texto que recibe el agente. Con 3 decide la persona, y
+    // repetir no lo cambia: también termina.
+    meta: session || start === null ? null : `/goal «${command}» sale con 0 o con 3, y su salida se ve aquí.${committed} Con 1, corrige y repite. Con 2, para y di por qué. `
+      + 'Con 3, para y muéstrame lo que tengo que decidir, con el antes y el después. Con 0, tu último mensaje nombra lo que tengo que mirar y las tareas sin marcar. '
+      + 'No cambies pruebas existentes ni .project-os. Para también a las 5 rondas o si la misma huella sale dos veces, y dime qué falta.',
+    root,
+    todo: active.length > 0 ? gateOn(active) : `${CLI} gate`,
+  };
+}
+
+export async function runStatus({ session = false, targetRoot }) {
+  let model;
+  try {
+    model = await describe(targetRoot, session);
+  } catch (error) {
+    const reason = [error.message, ...(error.details ?? []), error.remediation].filter(Boolean).join(' ');
+    model = { cambios: openChanges(targetRoot), estado: `No sé en qué vas. ${reason}` };
+  }
+  return { exitCode: 0, output: statusText(model.root ?? targetRoot, model) };
+}

@@ -1,0 +1,55 @@
+# Corre la compuerta de PEOS en cada PR y en cada push a la rama principal. Este archivo es tuyo: agrega los
+# servicios o variables que necesiten tus pruebas y, si tu rama principal tiene otro nombre, cámbialo abajo.
+# Para que un fallo impida fusionar, marca «Compuerta» como check obligatorio en la protección de la rama.
+name: Compuerta
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+# Un push nuevo a un PR cancela su revisión anterior. En la rama principal cada push se revisa entero.
+concurrency:
+  group: compuerta-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Compuerta
+    # El primer push de una rama no tiene con qué compararse.
+    if: ${{ !github.event.created }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+      # Si tu proyecto usa bun, agrega antes los pasos que lo preparan e instalan sus dependencias.
+      - name: Instalar
+        run: |
+          if [ -f package-lock.json ]; then npm ci
+          elif [ -f pnpm-lock.yaml ]; then corepack enable; pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then corepack enable; yarn install; fi
+          HERRAMIENTAS="$(node -p "require('./.project-constructor/config.json').toolchainRoot ?? ''")"
+          if [ -n "$HERRAMIENTAS" ]; then npm ci --ignore-scripts --prefix "$HERRAMIENTAS"; fi
+      - name: Revisar
+        run: |
+          if [ "$FORZADO" = true ]; then
+            echo "::warning title=Compuerta::Este push reescribió la rama y no hay con qué compararlo: no se revisó."
+            exit 0
+          fi
+          node .project-constructor/project-os.mjs gate --base "$BASE" $CIERRE --run
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          # Solo un PR listo para revisar tiene que estar terminado. Un borrador o un push a la rama principal puede
+          # ser trabajo a medias: se revisa el alcance y se corren las pruebas.
+          CIERRE: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && '--cierre' || '' }}
+          FORZADO: ${{ github.event.forced }}

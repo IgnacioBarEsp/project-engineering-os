@@ -24,12 +24,32 @@
   `"overrides": { "cross-spawn": "7.1.2" }` a su `package.json` y ejecuta `npm install`.
 - Nuevo comando `project-os gate`: falla si el código que ningún cambio cubre pasa de 80 líneas cambiadas o
   está en un archivo con nombre sensible, como `auth`, `db` o `pagos`, y con `--cierre` si un pedido no llega a
-  una prueba (#241). Todavía no se ejecuta solo; consulta
+  una prueba (#241). Consulta
   [qué revisa y qué no puede ver](docs/CLI_GUIDE.md#compuerta-de-cambios). Los proyectos nuevos reciben
   `.project-os/gate.json` y las reglas que piden `## Pedido` y `## Alcance`. En uno existente `upgrade` agrega
-  `gate.json`, pero no edita tu `openspec/config.yaml`: copia allí, desde
+  `gate.json`. Si editaste tu `openspec/config.yaml`, no lo cambia: copia allí, desde
   [la semilla](blueprint/core/openspec/config.yaml), las dos reglas de `proposal` que nombran `## Pedido` y
   `## Alcance` y las dos de `specs` que nombran `(P1)` y `**PRUEBA**`.
+- Nuevo comando `project-os status`: muestra en 2 KB qué se pidió y qué se decidió, como está escrito, y qué falta. Las
+  decisiones van en el nuevo `DECISIONES.md`, donde el agente anota también las reglas dichas de pasada. Claude Code,
+  Codex, Cursor, Copilot CLI y Antigravity lo reciben al empezar una sesión; Claude Code y Codex, también después de
+  compactar (#233).
+- La CI sembrada corre la compuerta en todo PR y en cada push a la rama principal, y `project-os hooks` la activa en
+  cada commit. Si ya usas otros hooks, como husky o lefthook, no los reemplaza: dice qué línea agregar. Consulta
+  [estado y hooks](docs/CLI_GUIDE.md#estado-y-hooks).
+- `upgrade` ya no se detiene si tu proyecto tiene un archivo propio donde PEOS estrena una semilla: conserva el tuyo y lo
+  dice (#233).
+- **BREAKING:** `readiness-check` deja de aceptar lo que alguien declara como evidencia (#231). Antes de proponer
+  pide cuatro datos (pedido, alcance, criterios y qué no), en un issue o en `proposal.md` con `--change`, sin
+  GitHub. Al cerrar corre `project-os gate --cambio <id> --run` y revisa OpenSpec, tareas y deuda
+  grave. Ya no pide `TLDR.md`, `brownfield-baseline.md`, `readiness.json` ni un assessment vacío, y `design.md`
+  solo si, según el nombre de la ruta, el cambio toca datos, acceso o dinero. En la rama principal compara desde
+  antes del cambio, y siempre dice contra qué. Falla si algún texto del cambio o del issue contiene una clave. En
+  `--json`, `WARN` reemplaza a `EXCEPTION`.
+- Un cambio abierto con el formato anterior se cierra al añadir `## Pedido` y `## Alcance` a `proposal.md`, y a
+  cada escenario su pedido y una línea `PRUEBA`. Los issues con los 16 campos siguen sirviendo. `upgrade`
+  renueva `openspec/config.yaml` y `.project-os/openspec-ownership.json` si no los editaste. Consulta
+  [qué queda de tu proyecto 1.0.0](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100).
 - `bootstrap --adopt` agrega PEOS a una web existente en un paso: suma a `package.json` lo que falta, conserva
   tu lock y el texto de tu `AGENTS.md`, y muestra cómo deshacerlo. Un proyecto con su propio `package.json`
   ya no recibe un `package-lock.json` ajeno por ninguna vía. Con pnpm, yarn o bun instala las herramientas en
@@ -60,6 +80,9 @@
   renueva, vale para lo capturado desde esta versión (#219).
 - `project-os debt` acepta `--target` igual que `--root`. Una opción desconocida, un valor vacío (salvo en
   `--labels`) o una carpeta que no existe termina con código 2; antes parecía sano (#219).
+- `opsx-adapt` ya no queda bloqueado si se corta antes de guardar su journal, y retira los temporales del corte.
+  Si no puede revertir, no cambia nada y dice qué carpeta mover antes de repetir la orden. `opsx-check` y
+  `doctor` ya no recomiendan `project-constructor`, que no existe (#251).
 
 ## 1.0.0 - 2026-09-23
 

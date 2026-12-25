@@ -151,7 +151,7 @@ Escala de veredictos:
 | `CLAUDE.md` | **Ya aplicado** | Una línea que importa `AGENTS.md`. Claude Code no lo lee solo si hay otro `CLAUDE.md` por encima o es anterior a v2.1.277. |
 | `opencode.json` | **No aplicar (forma de consumidor)** | Ruta no permitida por la allowlist. |
 | Los cinco adaptadores | **No aplicar (forma de consumidor)** | Mismo motivo, cinco raíces. Además el upstream ya demostró que el tooling de agentes crea directorios que la neutralidad rechaza: `.claude/worktrees/` hizo fallar `npm run check` durante este mismo trabajo. |
-| `skills.json` | **No aplicar (sin valor)** | Las tres skills están `enabled: false` por decisión. Sembrar la configuración sin activarlas no añade señal. |
+| `skills.json` | **No aplicar (sin valor)** | Las dos skills están `enabled: false` por decisión. Sembrar la configuración sin activarlas no añade señal. |
 | `mcp.json` | **No aplicar (sin valor)** | `servers: []` por decisión. Sembrar un catálogo vacío no cambia nada verificable. |
 | `permissions.json` | **No aplicar (forma de consumidor)** | Describe fronteras de un harness que aquí no se ejecuta. El catálogo de herramientas ya registró que `allowed-tools` no es una frontera portable. |
 

@@ -669,7 +669,7 @@ export async function collectDoctorReport({
       cause: parityHealthy
         ? "El plan read-only produjo cero drift y los hashes constructor-owned coinciden."
         : parityError ?? "Falta estado comprobable, el plan detectó drift o un hash administrado no coincide.",
-      remediation: "Ejecuta project-constructor sync --check para obtener el diff; resuelve fuentes o colisiones y después ejecuta sync explícitamente.",
+      remediation: "Ejecuta `npm run project-os:sync:check` para obtener el diff; resuelve fuentes o colisiones y después ejecuta sync explícitamente.",
       evidence: {
         checked: stateHashes.checked,
         mismatches: stateHashes.mismatches,
@@ -904,13 +904,13 @@ export async function collectDoctorReport({
       id: "ci.configuration",
       profile: "harness-tooling",
       status: ciPath ? "PASS" : location?.isolated ? "SKIP" : "FAIL",
-      summary: ciPath ? "CI advisory declarada" : "Falta CI del constructor",
+      summary: ciPath ? "CI del constructor declarada" : "Falta CI del constructor",
       cause: ciPath
         ? "Existe un workflow versionado del núcleo."
         : location?.isolated
           ? "El workflow del núcleo todavía no admite herramientas en una carpeta separada."
           : "No se encontró el workflow esperado.",
-      remediation: "Restaura el workflow advisory; no lo conviertas en blocking sin baseline y política explícita.",
+      remediation: "Recupera .github/workflows/project-constructor.yml desde el historial de Git.",
       evidence: { workflow: ciPath ?? "ausente" },
     }),
   );

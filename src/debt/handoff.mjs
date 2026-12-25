@@ -99,7 +99,7 @@ export function renderHandoff({ config, registry, evaluation, planId, repo = nul
     '',
     '## Rollback',
     '',
-    '- Cada subchange declara su rollback en readiness.json; revertir el PR correspondiente no borra el registro de deuda.',
+    '- Revertir el PR de un subchange no borra el registro de deuda.',
     '',
     '## Criterio de retorno',
     '',

@@ -37,6 +37,7 @@ import {
   readInstalledStateWithMigrations,
   stateNeedsWrite,
 } from './state.mjs';
+import { followOpsxContract, readOpsxContract, reviewSupersededSeeds } from './superseded-seeds.mjs';
 import {
   atomicWrite,
   executePlan,
@@ -269,6 +270,12 @@ async function materializeUpgradeIdentity({
     'package.json': Buffer.from(stableStringify(manifest), 'utf8'),
     'package-lock.json': Buffer.from(stableStringify(lock), 'utf8'),
   };
+  const { intact, notices } = await reviewSupersededSeeds(blueprint.entries, targetRoot);
+  for (const { content, raw, target } of intact.filter((seed) => previousState.files?.[seed.target])) {
+    targets.push(target);
+    current[target] = { raw };
+    desiredByTarget[target] = content;
+  }
   const entries = blueprint.entries.map((entry) => (
     targets.includes(entry.target)
       ? {
@@ -320,6 +327,7 @@ async function materializeUpgradeIdentity({
   }
   return {
     blueprint: { ...blueprint, entries },
+    notices,
     previousState: state,
     projectRecords,
     targets,
@@ -356,6 +364,7 @@ async function preparePlan({
   let previousState = stateResult.state;
   let upgradeProjectRecords = {};
   let upgradeTargets = [];
+  let notices = [];
   if (upgradeIdentity) {
     const upgrade = await materializeUpgradeIdentity({
       blueprint,
@@ -366,6 +375,7 @@ async function preparePlan({
     previousState = upgrade.previousState;
     upgradeProjectRecords = upgrade.projectRecords;
     upgradeTargets = upgrade.targets;
+    notices = upgrade.notices;
   }
   const incompleteTransaction = await findIncompleteTransaction(preflight.target);
   const adoption = adopt ? await startAdoption(preflight.target) : null;
@@ -434,6 +444,7 @@ async function preparePlan({
     configuration,
     externalOwnership,
     incompleteTransaction,
+    notices,
     plan,
     preflight,
     previousState,
@@ -631,6 +642,7 @@ export async function runUpgrade({
       migrations: prepared.plan.migrations,
       mode: 'check',
       mutationPerformed: false,
+      notices: prepared.notices,
       plan: { ...planView, hasDrift },
       rollback: incomplete
         ? `project-os rollback --target . --transaction ${incomplete}`
@@ -640,6 +652,8 @@ export async function runUpgrade({
     };
   }
   await assertPlanWritable(prepared.preflight.target, prepared.plan);
+  // Al reanudar, el contrato pudo cambiar antes del corte: no sirve para saber si hay que adaptar.
+  const opsxContract = prepared.incompleteTransaction ? '' : await readOpsxContract(prepared.preflight.target);
   const transaction = await executePlan({
     command: 'upgrade',
     injectFailureAfter,
@@ -647,6 +661,7 @@ export async function runUpgrade({
     resumeJournal: prepared.incompleteTransaction,
     targetRoot: prepared.preflight.target,
   });
+  const opsx = await followOpsxContract(opsxContract, prepared.preflight.target);
   return {
     command: 'upgrade',
     exitCode: EXIT_CODES.success,
@@ -654,7 +669,8 @@ export async function runUpgrade({
     migrations: prepared.plan.migrations,
     mode: 'apply',
     mutationPerformed: transaction.transactionId !== null,
-    plan: planView,
+    notices: [...prepared.notices, ...opsx.notices],
+    plan: { ...planView, operations: [...planView.operations, ...opsx.operations] },
     rollback: transaction.transactionId
       ? `project-os rollback --target . --transaction ${transaction.transactionId}`
       : null,
@@ -678,10 +694,12 @@ export async function runRollback({
       remediation: last ? `La última es: --transaction ${last}` : 'No hay ninguna operación de PEOS que revertir aquí.',
     });
   }
+  const opsxContract = await readOpsxContract(preflight.target);
   const result = await rollbackTransaction({
     targetRoot: preflight.target,
     transactionId,
   });
+  const { notices } = await followOpsxContract(opsxContract, preflight.target);
 
   // Los perfiles se declaran fuera de la transacción: revertirla no los desactiva.
   const [declared, applied] = await Promise.all([CONFIG_RELATIVE_PATH, STATE_RELATIVE_PATH].map(async (relative) => {
@@ -696,6 +714,7 @@ export async function runRollback({
     command: 'rollback',
     exitCode: EXIT_CODES.success,
     mutationPerformed: !result.wasAlreadyRolledBack,
+    notices,
     pendingProfiles,
     status: result.wasAlreadyRolledBack ? 'ALREADY_ROLLED_BACK' : 'ROLLED_BACK',
     ...result,

@@ -11,7 +11,8 @@ import {
   supportedNodeRemediation,
   unsupportedNodeCause,
 } from './runtime-support.mjs';
-import { adoptionText, readAdoptionConsent } from './adoption.mjs';
+import { CLI } from '../blueprint/core/project-constructor/status-text.mjs';
+import { adoptionText, nextSteps, readAdoptionConsent } from './adoption.mjs';
 import {
   onboardingPlanText,
   runOnboardingPlan,
@@ -27,6 +28,8 @@ import {
 import { runReadinessCheck } from './readiness.mjs';
 import { freshnessText, runFreshness } from './freshness.mjs';
 import { gateError, gateText, runGate } from './gate.mjs';
+import { releaseHooks, runHooks } from './hooks.mjs';
+import { runStatus } from './status.mjs';
 import {
   runToolCatalog,
   toolCatalogText,
@@ -43,9 +46,11 @@ Uso:
   project-os freshness [--target <ruta>] [--json]
   project-os opsx-adapt [--target <ruta>] [--json]
   project-os opsx-check [--target <ruta>] [--json]
-  project-os readiness-check --phase propose --issue <n> [--target <ruta>] [--json]
+  project-os readiness-check --phase propose (--issue <n>|--change <slug>) [--target <ruta>] [--json]
   project-os readiness-check --phase archive --change <slug> [--run-local] [--target <ruta>] [--json]
   project-os gate [--staged|--base <ref>] [--cierre] [--cambio <id>] [--run] [--target <ruta>] [--json]
+  project-os status [--sesion] [--target <ruta>]
+  project-os hooks [--target <ruta>]
   project-os rollback --target <ruta> --transaction <id> [--json]
   project-os github-plan [--target <ruta>] [--json]
   project-os tracker <plan|apply|verify|rollback> [opciones]
@@ -80,7 +85,12 @@ Sale con 0 si pasa, 1 si lo arregla el agente, 2 si no pudo comparar y 3 si falt
 Con --staged y --base los dos primeros son solo un aviso. No sabe si el código es bueno, si la prueba prueba
 algo ni si falta un pedido en la lista: eso lo revisa una persona.
 
-doctor, freshness, gate, github-plan, onboarding-plan, tool-catalog, opsx-check y readiness-check son read-only. opsx-adapt muta
+status: qué cambio está en vuelo, qué se pidió, qué falta y qué se decidió, en 2 KB. Siempre sale con 0.
+  --sesion       El texto que recibe el agente al abrir sesión: sin lo que solo puede hacer la persona.
+hooks: activa el pre-commit de este clon (core.hooksPath) y completa el hook de inicio de sesión. Se ejecuta una
+vez por clon. Si ya usas otros hooks no los toca: dice qué línea agregar y sale con 1.
+
+doctor, freshness, gate, status, github-plan, onboarding-plan, tool-catalog, opsx-check y readiness-check son read-only. opsx-adapt muta
 solo archivos generados por OpenSpec bajo su contrato separado. sync --check no escribe ni repara.
 tool-catalog describe herramientas sin activarlas y solo acepta rutas locales: no descarga contenido.
 freshness reporta pines y recibos con fecha; no contacta servicios ni ejecuta comandos de renovación.
@@ -120,6 +130,7 @@ function parseArguments(argv) {
     phase: null,
     run: false,
     runLocal: false,
+    session: false,
     staged: false,
     subcommand: null,
     targetRoot: process.cwd(),
@@ -227,6 +238,9 @@ function parseArguments(argv) {
       case '--run':
         options.run = true;
         break;
+      case '--sesion':
+        options.session = true;
+        break;
       case '--staged':
         options.staged = true;
         break;
@@ -244,11 +258,13 @@ function parseArguments(argv) {
     'freshness',
     'gate',
     'github-plan',
+    'hooks',
     'onboarding-plan',
     'opsx-adapt',
     'opsx-check',
     'readiness-check',
     'rollback',
+    'status',
     'sync',
     'tool-catalog',
     'upgrade',
@@ -312,6 +328,12 @@ function parseArguments(argv) {
       'CLI_GATE_SCOPE',
       '--base, --cambio, --cierre, --run y --staged solo están disponibles para gate.',
     );
+  }
+  if (options.json && ['hooks', 'status'].includes(command)) {
+    throw new ConstructorError('CLI_JSON_SCOPE', `${command} solo escribe texto: no tiene --json.`);
+  }
+  if (options.session && command !== 'status') {
+    throw new ConstructorError('CLI_SESSION_SCOPE', '--sesion solo está disponible para status.');
   }
   if (
     command !== 'onboarding-plan'
@@ -386,6 +408,10 @@ function humanPlan(result) {
   if (result.transaction?.transactionId) {
     lines.push(`Transacción: ${result.transaction.transactionId}`);
   }
+  const kept = (result.plan?.operations ?? []).filter(({ operation }) => operation === 'adopt').map(({ target }) => target);
+  if (kept.length > 0) lines.push(`Se conserva lo tuyo, sin cambios: ${kept.join(', ')}. Si alguno es de hooks, \`${CLI} hooks\` le suma lo de PEOS.`);
+  if (result.command === 'bootstrap' && result.mutationPerformed) lines.push(nextSteps('npm ci', 'npm run'));
+  lines.push(...(result.notices ?? []).map((notice) => `Falta un paso: ${notice}`));
   return `${lines.join('\n')}\n`;
 }
 
@@ -394,9 +420,11 @@ function humanRollback(result) {
     `[${result.status}] rollback`,
     `Transacción: ${result.transactionId}`,
     `Restauraciones: ${result.restored}`,
+    ...(result.hooksReleased ? ['Git vuelve a usar .git/hooks: core.hooksPath apuntaba a una carpeta que ya no existe.'] : []),
     ...result.pendingProfiles.map((id) => (
       `Falta decidir el perfil ${id}: el rollback no cambia los perfiles declarados. Ejecuta project-os profile enable ${id} para aplicarlo o project-os profile disable ${id} para quitarlo.`
     )),
+    ...result.notices.map((notice) => `Falta un paso: ${notice}`),
     '',
   ].join('\n');
 }
@@ -482,6 +510,7 @@ export async function runCli(argv = process.argv.slice(2)) {
         break;
       case 'rollback':
         result = await runRollback(parsed.options);
+        result.hooksReleased = releaseHooks(parsed.options.targetRoot);
         break;
       case 'github-plan':
         result = await runGithubPlan(parsed.options);
@@ -506,6 +535,12 @@ export async function runCli(argv = process.argv.slice(2)) {
         break;
       case 'gate':
         result = await runGate(parsed.options);
+        break;
+      case 'status':
+        result = await runStatus(parsed.options);
+        break;
+      case 'hooks':
+        result = runHooks(parsed.options);
         break;
       case 'readiness-check':
         result = await runReadinessCheck(parsed.options);

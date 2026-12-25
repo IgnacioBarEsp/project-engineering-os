@@ -10,6 +10,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -742,7 +743,7 @@ test("schemas JSON 2020-12 compilan en strict y validan artefactos reales", asyn
   const schemaFiles = (await readdir(installedSchemaRoot))
     .filter((file) => file.endsWith(".schema.json"))
     .sort();
-  assert.equal(schemaFiles.length, 10);
+  assert.equal(schemaFiles.length, 7);
 
   const ajv = new Ajv2020({ allErrors: true, strict: true });
   for (const schemaFile of schemaFiles) {
@@ -761,16 +762,7 @@ test("schemas JSON 2020-12 compilan en strict y validan artefactos reales", asyn
   const cases = [
     ["config.schema.json", ".project-constructor/config.json"],
     ["harness-capabilities.schema.json", ".project-os/harness-capabilities.json"],
-    [
-      "pre-propose-readiness.schema.json",
-      "docs/engineering/templates/pre-propose-readiness.example.json",
-    ],
     ["profiles.schema.json", ".project-os/profiles.json"],
-    ["readiness-policy.schema.json", ".project-os/readiness-policy.json"],
-    [
-      "readiness.schema.json",
-      "docs/engineering/templates/readiness.example.json",
-    ],
   ];
   for (const [schemaName, relative] of cases) {
     await assertConformsToSchema(
@@ -1570,6 +1562,140 @@ test("opsx-adapt revierte automáticamente un fallo inyectado y deja journal ter
   assert.equal(parseJson(check, "opsx-check tras recuperación").status, "PASS");
 });
 
+// Mata el proceso de verdad la vez número `turn` que va a dar nombre definitivo a un archivo terminado en `suffix`.
+function cutOpsxAdapt(target, suffix, turn = 1) {
+  const preload = `import fs from "node:fs/promises";
+    import { syncBuiltinESMExports } from "node:module";
+    const { rename } = fs;
+    let turn = 0;
+    fs.rename = (from, to) => (String(to).endsWith(${JSON.stringify(suffix)}) && (turn += 1) === ${turn}
+      ? process.kill(process.pid, "SIGKILL") : rename(from, to));
+    syncBuiltinESMExports();`;
+  return run(process.execPath, [
+    "--import", `data:text/javascript,${encodeURIComponent(preload)}`, sourceCli, "opsx-adapt", "--target", target,
+  ], { cwd: target });
+}
+
+const opsxAdvice = (transactionId) => (
+  `Mueva .project-constructor/opsx-transactions/${transactionId} fuera de .project-constructor/opsx-transactions y repita la misma orden.`
+);
+const temporaries = async (target) => (
+  (await readdir(target, { recursive: true })).filter((name) => /\.tmp$/.test(name) && !/opsx-transactions/.test(name))
+);
+
+async function transactionAdvice(target) {
+  const { checks } = parseJson(await runInstalled(target, "opsx-check"), "opsx-check con transacción rota");
+  const { remediation, status } = checks.find((item) => item.id === "opsx.transactions");
+  assert.equal(status, "FAIL");
+  return remediation;
+}
+
+test("opsx-adapt sigue tras un corte real anterior al journal, aunque ya hubiera copias", { timeout: 120_000 }, async () => {
+  const { generatedTargets, target } = await prepareOpsxFixture("opsx-cut-before-journal");
+  const beforeTargets = await targetHashes(target, generatedTargets);
+  const transactionRoot = path.join(target, ".project-constructor", "opsx-transactions");
+  for (const suffix of [".bak", "journal.json"]) {
+    const cut = await cutOpsxAdapt(target, suffix);
+    assert.equal(cut.stdout + cut.stderr, "");
+  }
+  const folders = await readdir(transactionRoot);
+  assert.equal(folders.length, 2);
+  for (const folder of folders) {
+    const names = await readdir(path.join(transactionRoot, folder));
+    assert.ok(names.includes("backups") && !names.includes("journal.json"));
+  }
+  assert.deepEqual(await targetHashes(target, generatedTargets), beforeTargets);
+
+  const pending = parseJson(await runInstalled(target, "opsx-check"), "opsx-check tras el corte");
+  assert.equal(pending.checks.find((item) => item.id === "opsx.transactions").status, "PASS");
+  const { bin } = await readJson(path.join(packageRoot, "package.json"));
+  const { scripts } = await readJson(path.join(target, "package.json"));
+  const failures = pending.checks.filter((item) => item.status === "FAIL");
+  assert.ok(failures.some((item) => item.id === "opsx.local-cli-references"));
+  for (const { remediation } of failures) {
+    const [, order, name, script] = remediation.match(/^Ejecute `((\S+) opsx-adapt --target \.)` \(.+`npm run (\S+)`\)\.$/);
+    assert.ok(bin[name]);
+    assert.equal(scripts[script], order);
+  }
+
+  // Una transacción incompleta real, entre carpetas sin journal más antiguas y más nuevas, no queda oculta.
+  // Se corta con varios archivos cambiados, y se vuelve a cortar mientras la siguiente ejecución los revierte.
+  await cutOpsxAdapt(target, "opsx-apply.md");
+  const partial = await targetHashes(target, generatedTargets);
+  assert.equal((await temporaries(target)).length, 1);
+  await cutOpsxAdapt(target, "journal.json", 2);
+  const reverting = await targetHashes(target, generatedTargets);
+  assert.notDeepEqual(reverting, partial);
+  assert.notDeepEqual(reverting, beforeTargets);
+  const [incomplete] = (await readdir(transactionRoot)).filter((folder) => !folders.includes(folder));
+  assert.equal((await readJson(path.join(transactionRoot, incomplete, "journal.json"))).status, "rolling-back");
+  await mkdir(path.join(transactionRoot, "9999999999999-vacia"));
+  assert.equal(await transactionAdvice(target), failures[0].remediation);
+  const retry = await runInstalled(target, "opsx-adapt");
+  assertSuccessfulConstructor(retry, "opsx-adapt tras el corte");
+  const retried = parseJson(retry, "opsx-adapt tras el corte");
+  assert.equal(retried.status, "APPLIED");
+  assert.deepEqual(retried.recoveredTransactions, [incomplete]);
+  assert.deepEqual(await temporaries(target), []);
+  assertSuccessfulConstructor(await runInstalled(target, "opsx-check"), "opsx-check tras repetir");
+  assert.deepEqual((await readdir(transactionRoot)).filter((folder) => folders.includes(folder)), folders);
+});
+
+test("si opsx-adapt no puede revertir, no cambia nada y seguir su consejo deja opsx-check en PASS", { timeout: 120_000 }, async () => {
+  const { generatedTargets, target } = await prepareOpsxFixture("opsx-unreadable-journal");
+  const beforeTargets = await targetHashes(target, generatedTargets);
+  await cutOpsxAdapt(target, "opsx-apply.md");
+  const partial = await targetHashes(target, generatedTargets);
+  assert.notDeepEqual(partial, beforeTargets);
+  assert.equal((await temporaries(target)).length, 1);
+  const relativeRoot = ".project-constructor/opsx-transactions";
+  const [transactionId] = await readdir(path.join(target, relativeRoot));
+  const journal = `${relativeRoot}/${transactionId}/journal.json`;
+  const valid = await readFile(path.join(target, journal), "utf8");
+  const stopped = async (code, remediation) => {
+    const files = await targetHashes(target, generatedTargets);
+    const response = await runInstalled(target, "opsx-adapt");
+    const payload = parseJson(response, `opsx-adapt con ${code}`);
+    assert.deepEqual([response.exitCode, payload.code, payload.remediation], [2, code, remediation]);
+    assert.deepEqual(await targetHashes(target, generatedTargets), files);
+  };
+
+  // Junto a una transacción más antigua con el journal roto, tampoco se revierte la incompleta.
+  await writeRelative(target, `${relativeRoot}/0-rota/journal.json`, "{");
+  await stopped("OPSX_TRANSACTION_CORRUPT", opsxAdvice("0-rota"));
+  await rm(path.join(target, relativeRoot, "0-rota"), { recursive: true });
+
+  for (const broken of [
+    '{"id":"',
+    "null",
+    JSON.stringify({ command: "opsx-adapt", id: transactionId, schemaVersion: "1.0.0", status: "completed" }),
+  ]) {
+    await writeRelative(target, journal, broken);
+    await stopped("OPSX_TRANSACTION_CORRUPT", opsxAdvice(transactionId));
+    assert.equal(await transactionAdvice(target), opsxAdvice(transactionId));
+  }
+
+  // Con el journal sano tampoco se puede revertir una copia dañada ni un archivo editado: mismo consejo.
+  await writeRelative(target, journal, valid);
+  const changed = generatedTargets.find((relative) => partial[relative] !== beforeTargets[relative]);
+  const { backup } = JSON.parse(valid).operations.find((operation) => operation.target === changed);
+  await writeRelative(target, backup, "copia dañada");
+  await stopped("OPSX_BACKUP_INVALID", opsxAdvice(transactionId));
+  await append(target, changed, "\nMi nota.\n");
+  await stopped("OPSX_ROLLBACK_CONFLICT", `${opsxAdvice(transactionId)} Su edición se conserva.`);
+
+  const folder = `${relativeRoot}/${transactionId}`;
+  await rename(path.join(target, folder), path.join(target, "apartada"));
+  assertSuccessfulConstructor(await runInstalled(target, "opsx-adapt"), "la misma orden tras el consejo");
+  assert.match(await readFile(path.join(target, changed), "utf8"), /\nMi nota\.\n/);
+  assert.deepEqual(await temporaries(target), []);
+  assertSuccessfulConstructor(await runInstalled(target, "opsx-check"), "opsx-check tras seguir el consejo");
+
+  await rm(path.join(target, relativeRoot), { recursive: true });
+  await writeRelative(target, relativeRoot, "no es una carpeta");
+  assert.match(await transactionAdvice(target), /^Compruebe que \S+ sea una carpeta/);
+});
+
 test("upgrade es determinista, preserva deuda y admite rollback explícito", { timeout: 120_000 }, async () => {
   const target = await cloneBaseline("upgrade-deterministic");
   const previousVersion = "0.0.9";
@@ -1658,6 +1784,83 @@ test("upgrade es determinista, preserva deuda y admite rollback explícito", { t
   );
   assert.equal((await readJson(path.join(target, stateRelative))).packageVersion, previousVersion);
   assert.deepEqual(await targetHashes(target, debtTargets), debtBefore);
+});
+
+// Los dos archivos tal como los dejó la 1.0.0 publicada, con los comandos de OpenSpec ya adaptados.
+async function prepareFormerSeeds(name) {
+  const { generatedTargets, target } = await prepareOpsxFixture(name);
+  const state = await readJson(path.join(target, stateRelative));
+  const seeds = { "openspec/config.yaml": "config.yaml", ".project-os/openspec-ownership.json": "openspec-ownership.json" };
+  for (const [relative, fixture] of Object.entries(seeds)) {
+    const content = (await readFile(path.join(packageRoot, "test/fixtures/seeds-1.0.0", fixture), "utf8")).replaceAll("\r\n", "\n");
+    await writeRelative(target, relative, content);
+    state.files[relative].hash = state.files[relative].sourceHash = hash(Buffer.from(content));
+  }
+  await writeRelative(target, stateRelative, JSON.stringify(state));
+  assertSuccessfulConstructor(await runInstalled(target, "opsx-adapt"), "opsx-adapt de 1.0.0");
+  const asksFor = async () => {
+    const texts = await Promise.all([...Object.keys(seeds), ...generatedTargets].map(async (relative) => (
+      [relative, await readFile(path.join(target, relative), "utf8")]
+    )));
+    return texts.filter(([, text]) => /TLDR|brownfield|readiness\.json/.test(text)).map(([relative]) => relative);
+  };
+  return { asksFor, target };
+}
+
+test("upgrade renueva las semillas intactas de 1.0.0 que piden lo retirado y rollback las devuelve", { timeout: 120_000 }, async () => {
+  const { asksFor, target } = await prepareFormerSeeds("upgrade-former-seeds");
+  const config = path.join(target, "openspec/config.yaml");
+  const former = await readFile(config, "utf8");
+  // Un clon de Windows cambia los fines de línea sin que nadie lo haya editado.
+  await writeFile(config, former.replaceAll("\n", "\r\n"));
+  const before = await asksFor();
+  assert.ok(before.includes("openspec/config.yaml") && before.includes(".claude/commands/opsx/propose.md"));
+
+  const applied = parseJson(await runInstalled(target, "upgrade", ["--apply"]), "upgrade con semillas de 1.0.0");
+  assert.deepEqual(applied.notices, []);
+  assert.deepEqual(await asksFor(), []);
+  assert.ok(applied.plan.operations.some(({ operation, target: file }) => operation === "update" && file === ".claude/commands/opsx/propose.md"));
+  assert.equal((await readJson(path.join(target, stateRelative))).files["openspec/config.yaml"].owner, "project");
+  assertSuccessfulConstructor(await runInstalled(target, "opsx-check"), "opsx-check tras upgrade");
+  assertSuccessfulConstructor(await runInstalled(target, "sync", ["--check"]), "sync --check tras upgrade");
+  assertSuccessfulConstructor(await runInstalled(target, "upgrade", ["--check"]), "upgrade --check convergente");
+
+  const rolledBack = await runInstalled(target, "rollback", ["--transaction", applied.transaction.transactionId]);
+  assertSuccessfulConstructor(rolledBack, "rollback de las semillas");
+  assert.deepEqual(await asksFor(), before);
+  assertSuccessfulConstructor(await runInstalled(target, "opsx-check"), "opsx-check tras rollback");
+});
+
+test("upgrade reanudado también pone al día los comandos de OpenSpec", { timeout: 120_000 }, async () => {
+  const { asksFor, target } = await prepareFormerSeeds("upgrade-former-seeds-resume");
+  const planned = parseJson(await runInstalled(target, "upgrade", ["--check"]), "upgrade --check con semillas de 1.0.0").plan.operations
+    .filter(({ operation }) => !/^(?:noop|preserve)/.test(operation));
+  const contract = ".project-os/openspec-ownership.json";
+  const interrupted = await runInstalled(target, "upgrade", ["--apply", "--inject-failure-after", String(planned.length)]);
+  assert.equal(parseJson(interrupted, "upgrade interrumpido").code, "INJECTED_FAILURE");
+  assert.ok(!(await asksFor()).includes(contract), "el corte llega después de cambiar el contrato");
+  assert.ok((await asksFor()).includes(".claude/commands/opsx/propose.md"));
+
+  const resumed = await runInstalled(target, "upgrade", ["--apply"]);
+  assertSuccessfulConstructor(resumed, "upgrade reanudado con semillas de 1.0.0");
+  assert.equal(parseJson(resumed, "upgrade reanudado con semillas de 1.0.0").transaction.resumed, true);
+  assert.deepEqual(await asksFor(), []);
+  assertSuccessfulConstructor(await runInstalled(target, "opsx-check"), "opsx-check tras reanudar");
+});
+
+test("upgrade no toca una semilla editada y dice al final qué quitarle", { timeout: 120_000 }, async () => {
+  const { target } = await prepareFormerSeeds("upgrade-edited-seeds");
+  await append(target, "openspec/config.yaml", "# mío\n");
+  await rm(path.join(target, "node_modules/@fission-ai"), { recursive: true });
+  const edited = await readFile(path.join(target, "openspec/config.yaml"), "utf8");
+  const text = (await run(process.execPath, [sourceCli, "upgrade", "--target", target, "--apply"], { cwd: target })).stdout.trim().split("\n").slice(-2);
+  assert.equal(await readFile(path.join(target, "openspec/config.yaml"), "utf8"), edited);
+  assert.match(text[0], /^Falta un paso: openspec\/config\.yaml .*línea 20 \(TLDR\.md, brownfield-baseline\.md, readiness metadata\); línea 21 \(Do not propose before [^)]*--issue <number>`\)\./);
+  assert.match(text[1], /^Falta un paso: .*«npx project-os opsx-adapt --target \.»\.$/);
+
+  // Al quitar esas reglas deja de avisar, aunque el resto siga siendo distinto.
+  await writeRelative(target, "openspec/config.yaml", edited.split("\n").filter((line) => !/TLDR|Do not propose before/.test(line)).join("\n"));
+  assert.deepEqual(parseJson(await runInstalled(target, "upgrade", ["--check"]), "upgrade --check").notices, []);
 });
 
 test("upgrade reanuda un fallo parcial sin tocar deuda", { timeout: 120_000 }, async () => {

@@ -648,7 +648,7 @@ async function restoreOperation(targetRoot, operation) {
 }
 
 // Un corte entre escribir y renombrar deja junto al destino el temporal de atomicWrite.
-async function removeTemporaries(targetRoot, { operations }) {
+export async function removeTemporaries(targetRoot, { operations }) {
   const targets = [STATE_RELATIVE_PATH, ...operations.map(({ target }) => target)];
   for (const folder of new Set(targets.map((target) => dirname(resolveInside(targetRoot, target))))) {
     for (const name of await readdir(folder).catch(() => [])) {

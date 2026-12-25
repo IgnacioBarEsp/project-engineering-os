@@ -43,7 +43,7 @@
       ],
       "start": "<!-- PROJECT_OS_MANAGED:PROPOSE:START -->",
       "end": "<!-- PROJECT_OS_MANAGED:PROPOSE:END -->",
-      "content": "### Project OS — DoR y artefactos humanos\n\nAntes de crear el change, confirma issue enriquecido e item del Project, alcance/no objetivos, dependencias, riesgos, evidencia, rollback, costos/licencias e intervenciones manuales. Ejecuta el gate DoR read-only configurado y no continúes ante FAIL. Después de proposal/design/specs/tasks, crea un único TLDR.md y brownfield-baseline.md acotado, además de readiness.json.",
+      "content": "### Project OS — cuatro datos antes de proponer\n\nEscribe en proposal.md `## Pedido`, `## Alcance`, `## Criterios` y `## Qué no`, ejecuta `npm run sdd:ready:propose -- --change <id>` y no continúes ante FAIL. Después, specs y tasks. design.md es opcional: si OpenSpec marca tasks como bloqueado por design, sigue sin él y no preguntes, salvo que el cambio toque datos, acceso o dinero, o que una decisión lo necesite.",
       "required": true
     },
     {
@@ -58,7 +58,7 @@
       ],
       "start": "<!-- PROJECT_OS_MANAGED:APPLY:START -->",
       "end": "<!-- PROJECT_OS_MANAGED:APPLY:END -->",
-      "content": "### Project OS — aplicación con evidencia\n\nImplementa tarea por tarea contra la spec aprobada. Marca [x] solo con evidencia verificable y actualiza TLDR.md o brownfield-baseline.md si cambia alcance, superficie, comportamiento o rollback. Si aparece una decisión material nueva, vuelve a NORMAL, actualiza los artefactos aprobados y después continúa.",
+      "content": "### Project OS — aplicación con evidencia\n\nImplementa tarea por tarea contra la spec aprobada. Marca [x] solo con evidencia verificable. Si cambia el alcance o aparece una decisión nueva, actualiza primero proposal.md y las specs, y dilo.",
       "required": true
     },
     {
@@ -73,7 +73,7 @@
       ],
       "start": "<!-- PROJECT_OS_MANAGED:ARCHIVE:START -->",
       "end": "<!-- PROJECT_OS_MANAGED:ARCHIVE:END -->",
-      "content": "### Project OS — DoD y revisión adversarial\n\nAntes de archivar, ejecuta el gate DoD/pre-archive read-only configurado, confirma readiness.json, tareas completas, evidencia proporcional, rollback y revisión adversarial independiente. No cierres con Blockers ni Majors, ni interpretes ausencia de checks como éxito. La CLI local de OpenSpec conserva ownership exclusivo de specs y del movimiento de archive.",
+      "content": "### Project OS — cierre comprobado\n\nAntes de archivar, y antes de fusionar, ejecuta `npm run sdd:ready:archive -- --change <id>` y corrige cada FAIL. Haz una revisión en contexto limpio y no cierres con Blockers ni Majors, ni interpretes ausencia de checks como éxito. La CLI local de OpenSpec conserva ownership exclusivo de specs y del movimiento de archive.",
       "required": true
     }
   ],

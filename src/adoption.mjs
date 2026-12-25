@@ -1,6 +1,7 @@
 import { isUtf8 } from 'node:buffer';
 import { lstat, open, readFile, readdir, realpath } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
+import { CLI } from '../blueprint/core/project-constructor/status-text.mjs';
 import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME, WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
@@ -347,6 +348,9 @@ function activeSurfaces(created, { sharesDocs }) {
   ].filter(Boolean);
 }
 
+export const nextSteps = (install, run) => `Falta: 1) ${install} 2) ${run} openspec:init 3) ${run} project-os:opsx:adapt 4) ${run} project-os:check `
+  + `5) ${CLI} hooks, una vez por clon: revisa cada commit 6) guarda todo con un commit.`;
+
 export function adoptionText({ adoption, dryRun = false, plan, transaction }) {
   const targets = (name) => plan.operations.filter((item) => item.operation === name).map((item) => item.target);
   const created = targets('create').filter((target) => target !== '.prettierignore');
@@ -379,7 +383,7 @@ export function adoptionText({ adoption, dryRun = false, plan, transaction }) {
     lines.push(
       '',
       'Revisa con `git status` y `git diff`.',
-      `Falta: 1) ${adoption.next} 2) ${run} openspec:init 3) ${run} project-os:opsx:adapt 4) ${run} project-os:check 5) guarda todo con un commit.`,
+      nextSteps(adoption.next, run),
       `Guía: ${DOCS}/EXISTING_PROJECTS.md`,
       `Para deshacer: npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} rollback --target . --transaction ${transaction.transactionId}`,
     );

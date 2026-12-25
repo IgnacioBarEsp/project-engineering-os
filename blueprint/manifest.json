@@ -19,6 +19,24 @@
       "required": true
     },
     {
+      "id": "project-os-status-text",
+      "source": "core/project-constructor/status-text.mjs",
+      "target": ".project-constructor/status-text.mjs",
+      "owner": "constructor",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
+      "id": "project-os-runner",
+      "source": "core/project-constructor/project-os.mjs",
+      "target": ".project-constructor/project-os.mjs",
+      "owner": "constructor",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
       "id": "claude-settings",
       "source": "core/harness/claude/settings.json",
       "target": ".claude/settings.json",
@@ -127,6 +145,51 @@
       "required": true
     },
     {
+      "id": "gate-ci",
+      "source": "core/github/workflows/project-os-gate.yml",
+      "target": ".github/workflows/project-os-gate.yml",
+      "owner": "project",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
+      "id": "codex-hooks",
+      "source": "core/harness/claude/settings.json",
+      "target": ".codex/hooks.json",
+      "owner": "project",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
+      "id": "antigravity-hooks",
+      "source": "core/harness/antigravity/hooks.json",
+      "target": ".agents/hooks.json",
+      "owner": "project",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
+      "id": "pre-commit",
+      "source": "core/githooks/pre-commit",
+      "target": ".githooks/pre-commit",
+      "owner": "project",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
+      "id": "decisions",
+      "source": "core/DECISIONES.md",
+      "target": "DECISIONES.md",
+      "owner": "project",
+      "mode": "text",
+      "lineEndings": "lf",
+      "required": true
+    },
+    {
       "id": "gitignore",
       "source": "core/gitignore",
       "target": ".gitignore",
@@ -220,33 +283,6 @@
       "id": "profiles-schema",
       "source": "schema/profiles.schema.json",
       "target": ".project-constructor/schema/profiles.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "pre-propose-readiness-schema",
-      "source": "schema/pre-propose-readiness.schema.json",
-      "target": ".project-constructor/schema/pre-propose-readiness.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "readiness-policy-schema",
-      "source": "schema/readiness-policy.schema.json",
-      "target": ".project-constructor/schema/readiness-policy.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "readiness-schema",
-      "source": "schema/readiness.schema.json",
-      "target": ".project-constructor/schema/readiness.schema.json",
       "owner": "constructor",
       "mode": "json",
       "lineEndings": "lf",
@@ -409,15 +445,6 @@
       "id": "permissions",
       "source": "core/project-os/permissions.json",
       "target": ".project-os/permissions.json",
-      "owner": "project",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "readiness-policy",
-      "source": "core/project-os/readiness-policy.json",
-      "target": ".project-os/readiness-policy.json",
       "owner": "project",
       "mode": "json",
       "lineEndings": "lf",
@@ -594,33 +621,6 @@
       "target": "docs/engineering/SDD_WORKFLOW.md",
       "owner": "constructor",
       "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "readiness-gates",
-      "source": "core/docs/engineering/READINESS_GATES.md",
-      "target": "docs/engineering/READINESS_GATES.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "pre-propose-readiness-example",
-      "source": "core/docs/engineering/templates/pre-propose-readiness.example.json",
-      "target": "docs/engineering/templates/pre-propose-readiness.example.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "readiness-example",
-      "source": "core/docs/engineering/templates/readiness.example.json",
-      "target": "docs/engineering/templates/readiness.example.json",
-      "owner": "constructor",
-      "mode": "json",
       "lineEndings": "lf",
       "required": true
     },

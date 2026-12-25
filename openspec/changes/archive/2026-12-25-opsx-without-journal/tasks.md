@@ -1,0 +1,3 @@
+- [x] 1.1 Ignorar la carpeta sin journal en `opsx-adapt` y `opsx-check`.
+- [x] 1.2 Dar un consejo que funcione cuando el journal no se puede leer.
+- [x] 1.3 Probar con cortes reales y siguiendo el consejo.
