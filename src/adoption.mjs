@@ -2,6 +2,7 @@ import { isUtf8 } from 'node:buffer';
 import { lstat, open, readFile, readdir, realpath } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 import { clean, CLI } from '../blueprint/core/project-constructor/status-text.mjs';
+import { inspectPeos, pinsVersion } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME, STATE_RELATIVE_PATH, WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
@@ -132,12 +133,14 @@ function detectManager(names, declared) {
   return /^(npm|pnpm|yarn|bun)@/.exec(declared)?.[1] ?? FOREIGN_LOCKS[foreign] ?? 'npm';
 }
 
+export const projectManager = async (targetRoot) => detectManager(await readdir(targetRoot), await readFile(resolve(targetRoot, 'package.json'), 'utf8')
+  .then((text) => JSON.parse(text).packageManager).catch(() => undefined));
+
 // Cómo restaurar las herramientas locales sin tocar el gestor de paquetes del proyecto.
 export async function toolchainRecovery(targetRoot, location) {
-  if (location?.isolated) return `Ejecuta \`npm ci --ignore-scripts --prefix ${location.relative}\` fuera del doctor.`;
+  if (location?.isolated) return `Ejecuta \`${inspectPeos(location).command}\` fuera del doctor.`;
   const names = await readdir(targetRoot);
-  const manager = detectManager(names, await readFile(resolve(targetRoot, 'package.json'), 'utf8')
-    .then((text) => JSON.parse(text).packageManager).catch(() => undefined));
+  const manager = await projectManager(targetRoot);
   if (manager !== 'npm') {
     return `Tu proyecto usa ${manager}: no ejecutes npm en la raíz. Instala las herramientas de PEOS aparte: ${DOCS}/ISOLATED_TOOLCHAIN.md`;
   }
@@ -150,6 +153,7 @@ export async function startAdoption(targetRoot) {
     ? parseManifest(await readFile(resolveInside(targetRoot, 'package.json')))
     : {};
   const manager = detectManager(names, own.packageManager);
+  const pinned = DEPENDENCY_FIELDS.map((field) => own[field]?.[PACKAGE_NAME]).find(Boolean);
   return {
     biome: names.find((name) => /^biome\.jsonc?$/.test(name)) ?? null,
     eslint: names.find((name) => /^eslint\.config\./.test(name)) ?? null,
@@ -160,6 +164,7 @@ export async function startAdoption(targetRoot) {
     notes: names.includes('.pnp.cjs')
       ? ['Tu proyecto usa Plug\'n\'Play: antes del paso 2, agrega pnpIgnorePatterns: ["./.project-os/**"] a .yarnrc.yml y ejecuta yarn install.']
       : [],
+    pinned: pinned && !pinsVersion(pinned, CONSTRUCTOR_VERSION) ? pinned : null,
     prettier: names.some((name) => /^\.prettier(?:rc|ignore)|^prettier\.config\./.test(name))
       || ['prettier' in own, ...DEPENDENCY_FIELDS.map((field) => 'prettier' in (own[field] ?? {}))].includes(true),
     sharesDocs: names.includes('docs'),
@@ -177,7 +182,7 @@ export function isolateToolchain(adoption, entries, configuration) {
   adoption.files[`${TOOLCHAIN_ROOT}/package-lock.json`] = seed('package-lock.json');
   adoption.notes.push(
     `Tu proyecto usa ${adoption.manager}: las herramientas de PEOS se instalan aparte, en ${TOOLCHAIN_ROOT}, con npm. No se escribe un package-lock.json en la raíz.`,
-    'No se agregó el workflow project-constructor de GitHub, y `project-os upgrade` todavía falla: esperan package-lock.json en la raíz.',
+    'No se agregó el workflow project-constructor de GitHub: espera package-lock.json en la raíz.',
   );
   return {
     configuration: { ...configuration, toolchainRoot: TOOLCHAIN_ROOT },
@@ -272,7 +277,7 @@ function adoptManifest(content, seedContent, adoption) {
   }
   for (const [name, version] of Object.entries(isolated ? {} : seed.devDependencies ?? {})) {
     if (!Object.hasOwn(direct, name)) additions.devDependencies[name] = version;
-    else if (direct[name] !== version) {
+    else if (direct[name] !== version && name !== PACKAGE_NAME) {
       adoption.notes.push(`Se conserva tu ${name} ${direct[name]}. PEOS se prueba con ${version}.`);
     }
   }
@@ -349,7 +354,7 @@ function activeSurfaces(created, { sharesDocs }) {
 }
 
 export const nextSteps = (install, run, { init = true, adapt = init } = {}) => `Falta: ${[
-  install,
+  ...(install ? [install] : []),
   ...(init ? [`${run} openspec:init`] : []),
   ...(adapt ? [`${run} project-os:opsx:adapt`] : []),
   `${run} project-os:check`,
@@ -362,11 +367,12 @@ export const DIFF_HINT = 'El contenido de los cambios sale con `--diff` (con `np
 export const REGISTRY = `También cambia ${STATE_RELATIVE_PATH}, el registro de PEOS.`;
 
 /** La orden sirve desde la misma carpeta donde se ejecutó este comando. */
-export function undoHint(transactionId, targetRoot = '.') {
+export function npxCommand(command, targetRoot = '.') {
   const typed = resolve(targetRoot) === process.cwd() ? '.' : targetRoot.replaceAll(sep, '/');
-  return `Para deshacer: npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} rollback --target ${
-    /^[\w./:-]+$/.test(typed) ? typed : `"${typed}"`} --transaction ${transactionId}`;
+  return `npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} ${command} --target ${/^[\w./:-]+$/.test(typed) ? typed : `"${typed}"`}`;
 }
+
+export const undoHint = (transactionId, targetRoot) => `Para deshacer: ${npxCommand('rollback', targetRoot)} --transaction ${transactionId}`;
 
 /** Sobre un corte no vale borrar ni adoptar: la transacción exige encontrar cada archivo como lo dejó. */
 export const cutAdvice = ({ command }) => `Se cortó \`${command === 'upgrade' ? 'upgrade --apply' : clean(command)}\`. `

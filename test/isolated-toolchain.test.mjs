@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import Ajv from 'ajv';
-import { inspectLocalPackage, readProjectManifest, resolveLocalToolchain, resolvePinnedOpenSpec, validateToolchainRoot } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { inspectLocalPackage, inspectPeos, readProjectManifest, resolveLocalToolchain, resolvePinnedOpenSpec, validateToolchainRoot } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { checkLocalOpenSpec } from '../src/opsx-check.mjs';
 import { runBootstrapOrSync } from '../src/commands.mjs';
 
@@ -184,4 +184,47 @@ test('metadata cannot impersonate a package through a link outside its selected 
   await mkdir(path.join(root, selected), { recursive: true });
   await symlink(path.join(outside, 'node_modules'), path.join(root, selected, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   assert.throws(() => inspectLocalPackage(resolveLocalToolchain(root), name, '1.6.0'), { code: 'TOOLCHAIN_PATH_UNSAFE' });
+});
+
+test('un solo cálculo dice qué PEOS está instalado y el comando que lo corrige', async t => {
+  const peos = 'create-project-engineering-os';
+  const root = await fixture(t);
+  const put = async (location, { declared, locked, installed, field = 'devDependencies' }) => {
+    const target = path.join(root, location);
+    await json(target, 'package.json', { [field]: { [peos]: declared } });
+    await json(target, 'package-lock.json', { packages: { [`node_modules/${peos}`]: { version: locked } } });
+    await json(target, `node_modules/${peos}/package.json`, { name: peos, version: installed });
+    await write(target, `node_modules/${peos}/bin/project-os.mjs`, '');
+  };
+  for (const isolated of [false, true]) {
+    const location = isolated ? selected : '.';
+    await json(root, '.project-constructor/config.json', isolated ? { toolchainRoot: selected } : {});
+    await json(root, '.project-constructor/state.json', { packageVersion: '1.10.0' });
+    const where = isolated ? ` --ignore-scripts --prefix "${selected}"` : '';
+    const [pin, restore] = [`npm install -D -E${where} ${peos}@1.10.0`, isolated ? `npm ci${where}` : 'npm install'];
+    for (const [state, command, outdated, ready] of [
+      [{ declared: '1.10.0', locked: '1.10.0', installed: '1.10.0' }, restore, false, true],
+      [{ declared: '^1.10.0', locked: '1.10.0', installed: '1.10.0' }, restore, false, true],
+      [{ declared: '~1.10.0', locked: '1.10.0', installed: '1.10.0', field: 'dependencies' }, restore, false, true],
+      [{ declared: '1.10.0', locked: '1.10.0', installed: '1.9.0' }, restore, true, false],
+      [{ declared: '1.10.0', locked: '1.9.0', installed: '1.10.0' }, pin, false, false],
+      [{ declared: '1.9.0', locked: '1.10.0', installed: '1.10.0' }, pin, false, false],
+      [{ declared: '*', locked: '1.10.0', installed: '1.11.0' }, pin, false, false],
+    ]) {
+      await put(location, state);
+      const tools = inspectPeos(resolveLocalToolchain(root));
+      assert.deepEqual([tools.command, tools.outdated, tools.ready, tools.installed], [command, outdated, ready, state.installed], JSON.stringify(state));
+      assert.equal(inspectLocalPackage(resolveLocalToolchain(root), peos, '1.10.0').ok, ready, JSON.stringify(state));
+    }
+    // Un registro ausente o alterado nunca llega al comando que alguien va a copiar.
+    for (const packageVersion of [undefined, 'latest', '1.0.0 && calc', '1.0.0`']) {
+      await json(root, '.project-constructor/state.json', { packageVersion });
+      const tools = inspectPeos(resolveLocalToolchain(root));
+      assert.deepEqual([tools.command, tools.outdated, tools.version], [restore, false, null]);
+    }
+    await write(root, '.project-constructor/state.json', '{');
+    await write(path.join(root, location), 'package.json', '{');
+    await rm(path.join(root, location, 'node_modules'), { recursive: true });
+    assert.deepEqual([inspectPeos(resolveLocalToolchain(root)).command, inspectPeos(resolveLocalToolchain(root)).installed], [restore, null]);
+  }
 });

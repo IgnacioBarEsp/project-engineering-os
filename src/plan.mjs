@@ -920,7 +920,7 @@ export async function assertPlanWritable(targetRoot, plan) {
         details: plan.conflicts.map((item) => `${item.target}: ${item.reason}`),
         remediation: plan.adoptionCandidates.length > 0
           ? 'Para agregar PEOS a un proyecto que ya existe, ejecuta bootstrap con --adopt.'
-          : 'Preserve el archivo como overlay, cambie el destino o resuelva/adopte explícitamente su ownership.',
+          : 'Mueve tu versión a otro archivo y repite el comando: PEOS vuelve a crear el suyo. Las reglas para tu agente van en `.project-os/instructions.md`.',
       },
     );
   }

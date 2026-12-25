@@ -370,7 +370,7 @@ test('un nombre con saltos de línea o colores no finge otra línea', TIMEOUT, a
 test('un PR ya abierto no pide otro commit', () => {
   // Los comandos de OpenSpec se renuevan después de la transacción: el resumen no los cuenta y la salida sí.
   const plan = { operations: [{ operation: 'update', target: '.claude/commands/opsx/apply.md' }], summary: { updates: 0 } };
-  const applied = { command: 'upgrade', mode: 'apply', mutationPerformed: true, plan, status: 'APPLIED' };
+  const applied = { command: 'upgrade', mode: 'apply', mutationPerformed: true, next: { install: 'npm ci', run: 'npm run' }, plan, status: 'APPLIED' };
   const text = humanPlan({ ...applied, pullRequest: { created: true, url: 'https://example.test/pull/1' } });
   assert.match(text, /\nFalta: revisar y fusionar https:\/\/example\.test\/pull\/1\n$/);
   assert.match(text, / update=1, [\s\S]*\nCambia \(1\):\n {2}\.claude\/commands\/opsx\/: apply\.md\n/);

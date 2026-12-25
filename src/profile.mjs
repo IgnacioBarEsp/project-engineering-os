@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { runBootstrapOrSync } from './commands.mjs';
 import { CONFIG_RELATIVE_PATH, DEFAULT_BLUEPRINT_ROOT, EXIT_CODES } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
-import { readJsonFile, stableStringify } from './json.mjs';
+import { formatLike, readJsonFile, stableStringify } from './json.mjs';
 import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
 
 const CATALOG_RELATIVE_PATH = '.project-os/profiles.json';
@@ -23,14 +23,6 @@ async function readProjectJson(root, relative) {
     });
   }
   return { absolute, relative, raw: await readFile(absolute), value };
-}
-
-/** Escribe el JSON con la sangría, los fines de línea y el final que ya tenía el archivo. */
-function formatLike(raw, value) {
-  const text = raw.toString('utf8');
-  const indent = text.match(/^[ \t]+(?=")/m)?.[0] ?? '';
-  const json = JSON.stringify(value, null, indent) + (text.endsWith('\n') ? '\n' : '');
-  return text.includes('\r\n') ? json.replaceAll('\n', '\r\n') : json;
 }
 
 /** Cambia los dos archivos que declaran perfiles y sincroniza; si sync no puede aplicar, los deja como estaban. */

@@ -62,8 +62,13 @@
 - `bootstrap --adopt` agrega PEOS a una web existente en un paso: suma a `package.json` lo que falta, conserva
   tu lock y el texto de tu `AGENTS.md`, y muestra cómo deshacerlo. Un proyecto con su propio `package.json`
   ya no recibe un `package-lock.json` ajeno por ninguna vía. Con pnpm, yarn o bun instala las herramientas en
-  `.project-os/toolchain/`; ahí `upgrade` todavía falla y no se agrega el workflow `project-constructor`,
-  porque esperan `package-lock.json` en la raíz (#234). Consulta la [guía](docs/EXISTING_PROJECTS.md).
+  `.project-os/toolchain/`; ahí no se agrega el workflow `project-constructor`, porque espera
+  `package-lock.json` en la raíz (#234). Consulta la [guía](docs/EXISTING_PROJECTS.md).
+- Actualizar un proyecto que ya tenía PEOS lo deja funcionando, o se detiene antes de escribir y dice el comando exacto
+  (#263). Con las herramientas en una carpeta aparte, `upgrade` sembraba comandos que la versión instalada no conocía y
+  terminaba en verde; `bootstrap --adopt` conservaba una versión vieja fijada. `sync --check` ya no aprueba un proyecto
+  con herramientas más viejas, `^x.y.z` de la misma versión no choca, `upgrade` no reordena `package.json` ni su lock,
+  `rollback` dice qué reinstalar, y `doctor` avisa, sin fallar, por un recibo de CI de otro workflow.
 - `rollback` ya no se detiene porque Git convirtió los fines de línea o ya devolvió el original, termina aunque
   se haya cortado y conserva las carpetas vacías que ya tenías. Sin `--transaction`, dice el id de la última. `doctor` deja de recomendar `npm ci` en proyectos con otro gestor (#234).
 - `gate`, `doctor` y `sync --check` dan el mismo resultado dentro del entorno cerrado de Codex en Windows que

@@ -262,7 +262,7 @@ test('con pnpm, yarn y bun las herramientas quedan aparte y la raíz no recibe n
     const before = await snapshot(root);
     const applied = await adopt(root);
     assert.equal(applied.adoption.next, `npm ci --ignore-scripts --prefix ${toolchain}`);
-    assert.match(applied.adoption.notes.join('\n'), new RegExp(`usa ${manager}:[\\s\\S]*No se agregó el workflow[\\s\\S]*upgrade`));
+    assert.match(applied.adoption.notes.join('\n'), new RegExp(`usa ${manager}:[\\s\\S]*No se agregó el workflow`));
     assert.equal((await snapshot(root))['.github/workflows/project-constructor.yml'], undefined, 'su npm ci fallaría en la raíz');
     assert.equal((await snapshot(root))['package-lock.json'], undefined);
     assert.deepEqual(JSON.parse(await read(root, 'package.json')).devDependencies, { vite: '^8.4.5' });
@@ -271,7 +271,7 @@ test('con pnpm, yarn y bun las herramientas quedan aparte y la raíz no recibe n
     const location = resolveLocalToolchain(root);
     assert.deepEqual([location.isolated, location.relative], [true, toolchain]);
     assert.deepEqual(JSON.parse(await read(root, `${toolchain}/package.json`)).devDependencies, seed.devDependencies);
-    assert.match(await toolchainRecovery(root, location), /--prefix \.project-os\/toolchain/);
+    assert.match(await toolchainRecovery(root, location), /`npm ci --ignore-scripts --prefix "\.project-os\/toolchain"`/);
     assert.equal(await check(root), 'IN_SYNC');
     await runRollback({ targetRoot: root, transactionId: applied.transaction.transactionId });
     assert.deepEqual(await snapshot(root), before);

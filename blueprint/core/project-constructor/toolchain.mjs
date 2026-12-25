@@ -1,12 +1,14 @@
 import { Buffer } from 'node:buffer';
-import { closeSync, existsSync, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
 export const PINNED_OPENSPEC_VERSION = '1.6.0';
 const CONFIG = '.project-constructor/config.json';
+const STATE = '.project-constructor/state.json';
+const PEOS = 'create-project-engineering-os';
 const PACKAGE_ENTRIES = Object.freeze({
   '@fission-ai/openspec': 'bin/openspec.js',
-  'create-project-engineering-os': 'bin/project-os.mjs',
+  [PEOS]: 'bin/project-os.mjs',
 });
 
 function fail(code, message) {
@@ -98,6 +100,25 @@ export function readProjectManifest(projectRoot) {
   return readJson(realpathSync(projectRoot), 'package.json');
 }
 
+// `npm install` guarda `^x.y.z`: con el lock en x.y.z es la misma versión.
+export const pinsVersion = (range, version) => range === version || range === `^${version}` || range === `~${version}`;
+
+const attempt = (read) => { try { return read(); } catch { return null; } };
+
+/** Qué PEOS está instalado y el comando que deja el de `expected`; por defecto, el que sembró este proyecto. */
+export function inspectPeos(location, expected = attempt(() => readJson(location.projectRoot, STATE).packageVersion)) {
+  const version = /^\d[\w.+-]*$/.test(expected) ? expected : null;
+  const { lockfile, manifest } = attempt(() => inspectLocalToolchain(location)) ?? {};
+  const declared = manifest?.devDependencies?.[PEOS] ?? manifest?.dependencies?.[PEOS];
+  const pinned = pinsVersion(declared, version) && lockfile?.packages?.[`node_modules/${PEOS}`]?.version === version;
+  const installed = attempt(() => JSON.parse(readFileSync(path.join(location.directory, 'node_modules', PEOS, 'package.json'), 'utf8')).version);
+  const where = location.isolated ? ` --ignore-scripts --prefix "${location.relative}"` : '';
+  // `npm ci` repite lo que diga el lock: con uno de otra versión hay que pedir la que toca.
+  const command = version && !pinned ? `npm install -D -E${where} ${PEOS}@${version}` : location.isolated ? `npm ci${where}` : 'npm install';
+  const outdated = Boolean(version && installed?.localeCompare(version, 'en', { numeric: true }) < 0);
+  return { command, installed, outdated, pinned, ready: pinned && installed === version, version };
+}
+
 export function inspectLocalPackage(location, packageName, expectedVersion) {
   const entry = PACKAGE_ENTRIES[packageName];
   if (!entry) fail('TOOLCHAIN_PACKAGE_INVALID', 'La herramienta no pertenece al contrato local permitido.');
@@ -108,7 +129,7 @@ export function inspectLocalPackage(location, packageName, expectedVersion) {
   const declared = manifest?.devDependencies?.[packageName] ?? manifest?.dependencies?.[packageName] ?? null;
   const locked = lockfile?.packages?.[relative]?.version ?? lockfile?.dependencies?.[packageName]?.version ?? null;
   const reasons = [];
-  if (declared !== expectedVersion) reasons.push(`manifest=${declared ?? '<missing>'}`);
+  if (!(packageName === PEOS ? pinsVersion(declared, expectedVersion) : declared === expectedVersion)) reasons.push(`manifest=${declared ?? '<missing>'}`);
   if (locked !== expectedVersion) reasons.push(`lockfile=${locked ?? '<missing>'}`);
   if (installed?.name !== packageName || installed?.version !== expectedVersion) reasons.push(`installed=${installed?.name ?? '<missing>'}@${installed?.version ?? '<missing>'}`);
   const entryPresent = existsSync(binary) && lstatSync(realpathSync(binary)).isFile();

@@ -66,4 +66,15 @@ comprobar que las versiones exactas están instaladas en la raíz. El cambio de 
 sobrescribe ni elimina ninguna carpeta. [Sync y rollback](RECOVERY.md) mantienen sus reglas de ownership;
 la configuración y los entornos pertenecen al consumidor. Adoptar con
 [una lista de hashes](EXISTING_PROJECTS.md) conserva los archivos existentes, pero no añade dependencias ni
-demuestra que las herramientas estén activas. `upgrade` todavía no actualiza esta carpeta.
+demuestra que las herramientas estén activas.
+
+## Actualizar
+
+PEOS no instala nada por su cuenta. Si esta carpeta tiene una versión anterior, `upgrade` se detiene antes de escribir
+con `TOOLCHAIN_OUTDATED` y da el comando que la pone al día, con tu carpeta y la versión exacta:
+
+```sh
+npm install -D -E --ignore-scripts --prefix ".project-os/toolchain" create-project-engineering-os@<versión>
+```
+
+Ejecútalo y repite `upgrade`. Tu `package.json` y tu lock solo cambian si también declaran PEOS.

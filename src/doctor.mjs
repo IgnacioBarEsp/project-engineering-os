@@ -329,7 +329,7 @@ async function evidenceReceipt(target, name, expectedConfigHash, { maxBytes, can
     };
   }
   if (receipt.configHash !== expectedConfigHash) {
-    return { state: "invalid", relative, cause: "El hash de configuración no coincide." };
+    return { state: "invalid", outdated: true, relative, cause: "El hash de configuración no coincide." };
   }
   if (receipt.expiresAt) {
     const expiresAt = Date.parse(receipt.expiresAt);
@@ -381,7 +381,9 @@ function receiptResult({
     status: missingStatus,
     summary: `${label} no ejecutado por el doctor`,
     cause: "No existe evidencia opt-in vigente; la configuración por sí sola no prueba operación.",
-    remediation: "Usa el runbook para ejecutar el smoke read-only separado y guardar su recibo redactado.",
+    remediation: receipt.outdated
+      ? `El recibo guardado es de otro workflow. Borra ${receipt.relative} o guarda uno nuevo.`
+      : "Usa el runbook para ejecutar el smoke read-only separado y guardar su recibo redactado.",
     evidence: { expectedReceipt: receipt.relative },
   });
 }
@@ -919,7 +921,8 @@ export async function collectDoctorReport({
     profile: "harness-tooling",
     label: "Ejecución CI local",
     missingStatus: "WARN",
-    receipt: ciReceipt,
+    // Un recibo de otro workflow no prueba nada, igual que no tenerlo: actualizar PEOS cambia el workflow.
+    receipt: ciReceipt.outdated ? { ...ciReceipt, state: "missing" } : ciReceipt,
   }));
 
   const requiredVariables = Array.isArray(config?.requiredEnvironmentVariables)
