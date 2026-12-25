@@ -64,7 +64,6 @@ export {
 export {
   collectReadinessReport,
   formatReadinessHuman,
-  readinessInternals,
   runReadinessCheck,
 } from './readiness.mjs';
 export {

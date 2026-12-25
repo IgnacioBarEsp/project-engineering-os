@@ -172,7 +172,7 @@ export async function runUpgradePullRequest({
         remediation: `Inspecciona la rama ${branch}; no se creó ni fusionó un PR.`,
         trim: false,
       },
-    ));
+    )).filter((relative) => !relative.startsWith('.project-constructor/opsx-transactions/')); // 1.0.0 no lo ignora en Git.
     const unexpected = changed.filter((relative) => !allowedPaths.has(relative));
     if (unexpected.length > 0) {
       throw new ConstructorError(

@@ -66,7 +66,7 @@ test('--open-pr crea una rama acotada y reutiliza un PR abierto', async () => {
       statusCount += 1;
       return statusCount === 1
         ? result()
-        : result(0, ' M package.json\n M .project-constructor/state.json\n');
+        : result(0, ' M package.json\n M .project-constructor/state.json\n?? .project-constructor/opsx-transactions/\n');
     }
     if (executable === 'gh' && args[0] === 'auth') return result();
     if (executable === 'gh' && args[0] === 'repo') return result(0, 'main\n');
@@ -100,6 +100,7 @@ test('--open-pr crea una rama acotada y reutiliza un PR abierto', async () => {
     true,
   );
   assert.equal(calls.some((call) => call[0] === 'git' && call[1] === 'push'), true);
+  assert.deepEqual(calls.find((call) => call[1] === 'add').slice(3), ['package.json', '.project-constructor/state.json']);
   assert.equal(calls.some((call) => call[0] === 'gh' && call[2] === 'create'), false);
   assert.equal(calls.some((call) => call.includes('merge')), false);
 });

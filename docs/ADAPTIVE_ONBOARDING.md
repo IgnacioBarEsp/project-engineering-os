@@ -340,7 +340,7 @@ Resultado: adopción incremental, sin bootstrap destructivo ni doble tracker.
 
 ## Desglose de implementación
 
-El spike se implementará en cambios separados. Cada uno necesita su propio DoR, spec y evidencia:
+El spike se implementará en cambios separados. Cada uno necesita su propio issue, spec y evidencia:
 
 1. [#30 — Clasificador y estado canónico](https://github.com/IgnacioBarEsp/project-engineering-os/issues/30):
    implementado en `main`, pendiente de release minor.

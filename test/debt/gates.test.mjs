@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -40,11 +40,11 @@ test('pre-propose: deuda transversal critica bloquea todos los planes', () => {
   assert.match(result.summary, /transversal critica/);
 });
 
-test('pre-archive: falla sin assessment y pasa con cierre clean', () => {
+test('pre-archive: sin hallazgos no hace falta assessment', () => {
   const root = tempCopy('refuted-candidates');
   const missing = preArchiveGate({ root, change: 'change-limpio', now: NOW });
-  assert.equal(missing[0].status, 'FAIL');
-  assert.match(missing[0].recovery, /capture/);
+  assert.deepEqual(missing.map(({ id, status }) => [id, status]), [['debt-assessment', 'PASS'], ['debt-gate', 'PASS']]);
+  assert.match(missing[0].summary, /no registro ningun hallazgo/);
 
   capture({ root, flow: 'change-limpio', input: readJson(root, 'input/assessment.json'), now: NOW });
   const results = preArchiveGate({ root, change: 'change-limpio', now: NOW });
@@ -77,6 +77,20 @@ test('pre-archive: un Blocker/Major confirmado del flujo bloquea el archive', ()
   const gate = results.find((entry) => entry.id === 'debt-gate');
   assert.equal(gate.status, 'FAIL');
   assert.match(gate.summary, /major/i);
+});
+
+test('pre-archive: borrar el assessment no esconde un Major abierto', () => {
+  const root = tempCopy('major-immediate');
+  const registry = readJson(root, '.project-os/debt/registry.json');
+  const { flow } = registry.items.find((item) => item.severity === 'major').occurrences[0];
+  rmSync(path.join(root, '.project-os/debt/assessments', `${flow}.json`), { force: true });
+  const [gate] = preArchiveGate({ root, change: flow, now: NOW });
+  assert.equal(gate.status, 'FAIL');
+  assert.match(gate.summary, /Falta el assessment/);
+
+  registry.items.filter(({ status }) => status === 'open').forEach((item) => Object.assign(item, { resolution: { evidence: 'corregido', flow: 'saneamiento' }, status: 'resolved' }));
+  writeFileSync(path.join(root, '.project-os/debt/registry.json'), JSON.stringify(registry));
+  assert.ok(preArchiveGate({ root, change: flow, now: NOW }).every(({ status }) => status === 'PASS'));
 });
 
 test('pre-archive: un feature puede capturar deuda preexistente; saneamiento no puede agregar deuda nueva', () => {

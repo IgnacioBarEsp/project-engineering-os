@@ -54,8 +54,7 @@ Orden mínimo:
 Tracking:
 
 - Usa .project-os/github/discovery-issues.json; busca duplicados antes de crear.
-- Conserva texto original y agrega Enriquecida con historia, criterios observables, dependencias, owner,
-  superficies, riesgos, evidencia, rollback y no objetivos.
+- Conserva el texto original y deja en cada issue pedido, alcance, criterios y qué no.
 - Crea o muta GitHub solo con autorización y autenticación. Entrevistas, OAuth y aprobaciones son gates
   manuales, no changes ficticios.
 
@@ -69,9 +68,9 @@ Cuando el discovery esté aprobado:
 5. Propón plan maestro con olas; materializa solo ola activa y siguiente.
 6. Detente para aprobación humana de arquitectura y perfiles.
 
-Toda escritura versionada usa issue/Project, enrich, pre-propose y change SDD con proposal, design, specs
-SHALL y WHEN/THEN, tasks, TLDR, brownfield baseline, readiness, evidencia, revisión adversarial y
-assessment de deuda. Antes de archive, el gate debe rechazar Blockers/Majors o candidatos sin clasificar.
+Todo cambio empieza con cuatro datos (pedido, alcance, criterios y qué no) y lleva proposal, specs con SHALL y
+WHEN/THEN, y tasks; design solo si toca datos, acceso o dinero, o si una decisión lo necesita. Se cierra con
+pruebas en verde y revisión en contexto limpio, sin Blockers ni Majors; lo que quede se registra como deuda.
 
 Al cerrar, pregunta si conviene continuar en este chat o generar un prompt excelente para uno nuevo.
 Recomienda chat nuevo si la implementación técnica excederá un change pequeño o el contexto está cargado.

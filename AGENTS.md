@@ -5,12 +5,12 @@ releases. Consumer repositories own their product, seed-once policy, overlays an
 
 For non-trivial changes:
 
-1. create and enrich an issue;
-2. pass Definition of Ready;
+1. write the request, scope, criteria and exclusions in an issue;
+2. pass `readiness-check --phase propose`;
 3. use the local fixed OpenSpec CLI;
 4. implement from an approved spec;
-5. add automated and manual evidence;
-6. run adversarial review and debt assessment;
+5. cite a test in every scenario and pass `readiness-check --phase archive`;
+6. run adversarial review and record the findings that remain as debt;
 7. archive through OpenSpec and merge through a protected pull request.
 
 Do not add product-specific frameworks, domains, providers, secrets, telemetry or paid services to the

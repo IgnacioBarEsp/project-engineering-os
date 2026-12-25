@@ -175,7 +175,7 @@
       "title": "[Plan Maestro] Crear blueprint y primer backlog",
       "story": "Como responsable del producto quiero convertir las decisiones aprobadas en olas y dependencias sin crear todos los issues por adelantado.",
       "observableCriteria": [
-        "El plan contiene visión, decisiones, riesgos, no objetivos, DoR, DoD y rollback.",
+        "El plan contiene visión, decisiones, riesgos, no objetivos y rollback.",
         "Las olas muestran dependencias y gates manuales.",
         "Solo la ola activa y la siguiente se materializan como issues."
       ],
@@ -198,8 +198,8 @@
       "title": "[Change] Primera entrega vertical verificable",
       "story": "Como equipo quiero entregar una rebanada vertical pequeña para validar arquitectura, flujo SDD y evidencia antes de ampliar el producto.",
       "observableCriteria": [
-        "Existe issue enriquecido y gate DoR aprobado.",
-        "El change completa propuesta, diseño, specs, tareas, QA, revisión adversarial y rollback.",
+        "El issue tiene pedido, alcance, criterios y qué no.",
+        "El change completa propuesta, specs con su prueba, tareas y revisión en contexto limpio.",
         "El pull request pasa checks reales y actualiza Project, issue y plan."
       ],
       "dependencies": [

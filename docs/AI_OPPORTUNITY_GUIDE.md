@@ -19,8 +19,8 @@ desperdicio ni que deba quitarse el control. Los resultados de tests tampoco sus
 
 ## Empezar desde cero
 
-En el día cero se puede describir el proceso instalado: propuesta desde un issue, validación de readiness,
-spec, implementación, verificación, assessment de deuda, archivo y PR. Cada equipo confirma la versión y
+En el día cero se puede describir el proceso instalado: los cuatro datos de entrada, spec,
+implementación, verificación, cierre comprobado, archivo y PR. Cada equipo confirma la versión y
 qué pasos están configurados. No se deduce que un comando exista solo porque aparece en un documento.
 
 La automatización puede comprobar estructura y contratos. El responsable conserva decisiones de alcance,
@@ -80,7 +80,7 @@ observaciones del equipo. No se calculan ahorros de tiempo, tokens o energía a 
 
 | Caso ilustrativo | Registro inicial | Qué permitiría revisarlo |
 | --- | --- | --- |
-| Proyecto nuevo | Capacidad: readiness comprueba campos. Hipótesis: ayudar a redactarlos reduce correcciones. Intervención: `reduce-friccion`, aprobación del responsable | Revisar una propuesta real y sus correcciones, conservando causas y contexto |
+| Proyecto nuevo | Capacidad: readiness comprueba que están los cuatro datos. Hipótesis: ayudar a redactarlos reduce correcciones. Intervención: `reduce-friccion`, aprobación del responsable | Revisar una propuesta real y sus correcciones, conservando causas y contexto |
 | Proceso con restricción de datos | Política del equipo: `prohibido` enviar información confidencial al asistente externo. Responsable: propietario de datos. Fallback: revisión local autorizada | Cambio explícito de política, nunca una sugerencia del modelo |
 | Tarea con contrato determinista | Hipótesis: `no-ia` en el chequeo; usar un validador repetible. Responsable: mantenedor. Fallback: revisión del contrato | Un defecto reproducible del validador o cambio del contrato |
 

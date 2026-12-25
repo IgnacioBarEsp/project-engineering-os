@@ -28,6 +28,3 @@ create hidden parallel guides.
 Every change should name the smallest relevant context and its owner. Product discovery may introduce a
 lightweight glossary, bounded contexts, entity owners, invariants and contracts. That work does not select
 deployment topology or implementation patterns by itself.
-
-Keep a change's brownfield baseline bounded to the touched surface. It is not an inventory of the entire
-repository.

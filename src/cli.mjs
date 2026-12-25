@@ -46,7 +46,7 @@ Uso:
   project-os freshness [--target <ruta>] [--json]
   project-os opsx-adapt [--target <ruta>] [--json]
   project-os opsx-check [--target <ruta>] [--json]
-  project-os readiness-check --phase propose --issue <n> [--target <ruta>] [--json]
+  project-os readiness-check --phase propose (--issue <n>|--change <slug>) [--target <ruta>] [--json]
   project-os readiness-check --phase archive --change <slug> [--run-local] [--target <ruta>] [--json]
   project-os gate [--staged|--base <ref>] [--cierre] [--cambio <id>] [--run] [--target <ruta>] [--json]
   project-os status [--sesion] [--target <ruta>]
@@ -411,6 +411,7 @@ function humanPlan(result) {
   const kept = (result.plan?.operations ?? []).filter(({ operation }) => operation === 'adopt').map(({ target }) => target);
   if (kept.length > 0) lines.push(`Se conserva lo tuyo, sin cambios: ${kept.join(', ')}. Si alguno es de hooks, \`${CLI} hooks\` le suma lo de PEOS.`);
   if (result.command === 'bootstrap' && result.mutationPerformed) lines.push(nextSteps('npm ci', 'npm run'));
+  lines.push(...(result.notices ?? []).map((notice) => `Falta un paso: ${notice}`));
   return `${lines.join('\n')}\n`;
 }
 
@@ -423,6 +424,7 @@ function humanRollback(result) {
     ...result.pendingProfiles.map((id) => (
       `Falta decidir el perfil ${id}: el rollback no cambia los perfiles declarados. Ejecuta project-os profile enable ${id} para aplicarlo o project-os profile disable ${id} para quitarlo.`
     )),
+    ...result.notices.map((notice) => `Falta un paso: ${notice}`),
     '',
   ].join('\n');
 }
