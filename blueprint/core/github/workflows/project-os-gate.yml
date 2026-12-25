@@ -35,10 +35,17 @@ jobs:
       # Si tu proyecto usa bun, agrega antes los pasos que lo preparan e instalan sus dependencias.
       - name: Instalar
         run: |
-          if [ -f package-lock.json ]; then npm ci
-          elif [ -f pnpm-lock.yaml ]; then corepack enable; pnpm install --frozen-lockfile
-          elif [ -f yarn.lock ]; then corepack enable; yarn install; fi
           HERRAMIENTAS="$(node -p "require('./.project-constructor/config.json').toolchainRoot ?? ''")"
+          instalar() {
+            if [ -f package-lock.json ]; then npm ci
+            elif [ -f pnpm-lock.yaml ]; then corepack enable; pnpm install --frozen-lockfile
+            elif [ -f yarn.lock ]; then corepack enable; yarn install; fi
+          }
+          instalar
+          # Y cada subcarpeta con su propio lock, como site/. Las herramientas de PEOS van aparte, sin sus scripts.
+          git -c core.quotePath=false ls-files '*/package-lock.json' '*/pnpm-lock.yaml' '*/yarn.lock' \
+            ":!${HERRAMIENTAS:-.project-os}" ':(exclude,glob)**/node_modules/**' ':(exclude,glob)**/fixture*/**' |
+            while IFS= read -r CANDADO; do (cd "$(dirname "$CANDADO")" && instalar < /dev/null); done
           if [ -n "$HERRAMIENTAS" ]; then npm ci --ignore-scripts --prefix "$HERRAMIENTAS"; fi
       - name: Revisar
         run: |
