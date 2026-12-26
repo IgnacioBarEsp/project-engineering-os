@@ -58,6 +58,8 @@ const CONTROL = [
 const fail = (codigo, texto, accion, archivo = null) => ({ accion, archivo, arregla: 'agente', codigo, texto });
 const ask = (codigo, texto, accion, archivo = null) => ({ accion, archivo, arregla: 'persona', codigo, texto });
 const warn = (codigo, texto, archivo = null) => ({ archivo, codigo, texto });
+// Junto a una orden, un nombre con comillas invertidas parecería otra.
+const shown = (name) => name.replaceAll('`', '');
 const list = (names, limit = 6) => names.slice(0, limit).join(', ') + (names.length > limit ? ` y ${names.length - limit} más` : '');
 const when = (condition, ...items) => (condition ? items : []);
 
@@ -614,7 +616,7 @@ function findProjects(repository, files) {
   const texts = new Map([['package.json', null], ...readFiles(repository, 'worktree', ['package.json', ...manifests])]);
   const main = command(parseManifest(texts.get('package.json')), 'test');
   return [...texts].flatMap(([file, text]) => {
-    const [folder, manifest] = [file.slice(0, -'/package.json'.length), parseManifest(text)];
+    const [folder, manifest, name] = [file.slice(0, -'/package.json'.length), parseManifest(text), shown(file)];
     if (folder && !manifest.name && !manifest.scripts) return [];
     const [test, named] = [command(manifest, 'test'), Object.keys(manifest.scripts ?? {}).filter((name) => name.startsWith('test:'))];
     const others = named.filter((name) => !name.includes('watch'));
@@ -622,7 +624,7 @@ function findProjects(repository, files) {
     const runs = byRoot || checksForReal(test);
     const gap = test !== undefined
       ? { action: 'pon el que corre las pruebas de verdad. Si no hay pruebas, quítalo y dilo.', code: 'GATE_TEST_HOLLOW', firm: folder === '' || hidesFailure(test), text: `el comando «test» de ${file} ${checksNothing(test) ? 'no comprueba nada' : 'esconde los fallos'}: «${test}»` }
-      : { action: `${text === null ? 'crea package.json y ' : ''}agrega en "scripts" de ${file}: "test": "${others.map((name) => `npm run ${bare(name, '<comando>')}`).join(' && ') || '…'}"${others.length > 0 ? '' : ', con el comando que la corre'}.`, code: 'GATE_TEST_MISSING', text: text === null ? 'no hay package.json' : `${file} ${others.length > 0 ? `tiene ${others.map((name) => `«${name}»`).join(', ')}, pero no` : 'no tiene'} «test»` };
+      : { action: `${text === null ? 'crea package.json y ' : ''}agrega en "scripts" de ${name}: "test": "${others.map((name) => `npm run ${bare(name, '<comando>')}`).join(' && ') || '…'}"${others.length > 0 ? '' : ', con el comando que la corre'}.`, code: 'GATE_TEST_MISSING', text: text === null ? 'no hay package.json' : `${name} ${others.length > 0 ? `tiene ${others.map((name) => `«${name}»`).join(', ')}, pero no` : 'no tiene'} «test»` };
     return { byRoot, file, folder, gap: !runs && gap, manifest, runs, speaks: test !== undefined || others.length > 0, touched: code.some((name) => inFolder(folder, name)) };
   }).sort((left, right) => left.folder.length - right.folder.length);
 }
@@ -637,7 +639,7 @@ function reviewProjects(repository, changes, files) {
   const strict = !used.some(({ own, runs }) => runs || own.length > 0) && !proofs.every(({ manual }) => manual);
   const report = (firm, code, text, action, file, blame = fail) => (firm ? blame(code, text, action, file) : warn(code, text, file));
   const findings = used.filter(({ gap, own, speaks }) => gap && (speaks || own.length > 0)).map(({ file, folder, gap, own }) => (
-    report(own.length > 0 || strict || (gap.firm && changes.length > 0), gap.code, `No corrí ${list(own) || `las pruebas de ${folder || 'la raíz'}`}: ${gap.text}.`, gap.action, file)));
+    report(own.length > 0 || strict || (gap.firm && changes.length > 0), gap.code, `No corrí ${list(own) || `las pruebas de ${shown(folder) || 'la raíz'}`}: ${gap.text}.`, gap.action, file)));
   return { findings: [...findings, ...when(findings.length === 0 && !used.some(({ runs }) => runs), report(strict, 'GATE_TEST_MISSING', `${projects.some(({ speaks }) => speaks) ? 'Lo que cambió' : 'Este proyecto'} no tiene pruebas automáticas. No inventes una: pregunta a la persona si quiere agregarlas.`, 'si la persona no quiere, escribe en cada escenario - **PRUEBA** manual: qué se mira.', 'package.json', ask))], used };
 }
 
@@ -748,7 +750,7 @@ function reviewBehind(repository, { commit, name, tip }, { id, requests }) {
   const file = `${CHANGES}${id}/proposal.md`;
   const [before, now] = [commit, tip].map((revision) => parseProposal(readBlobs(repository, revision, [file]).get(file) ?? '').requests);
   return now.filter(({ words }) => ![...before, ...requests].some((request) => request.words === words)).map(({ text }) => (
-    fail('GATE_REQUEST_BEHIND', `${name} tiene un pedido de «${id}» que tu rama no tiene: ${text}.`, `trae ${name} a tu rama con \`git merge ${argument(name, '<rama>')}\` y repite.`, file)
+    fail('GATE_REQUEST_BEHIND', `${shown(name)} tiene un pedido de «${shown(id)}» que tu rama no tiene: ${text}.`, `trae ${shown(name)} a tu rama con \`git merge ${argument(name, '<rama>')}\` y repite.`, file)
   ));
 }
 
@@ -842,7 +844,7 @@ async function review({ base: requested = null, changeId = null, closure = false
     ...closing.flatMap((change) => reviewClosure(change, tests)),
     // La marca la deja la orden de archivar: así se sabe sin volver a correr las pruebas.
     ...moved.filter((change) => !closed(change) && marking(change)).map((change) => (
-      fail('GATE_ARCHIVE_UNCHECKED', `«${change.id}» se archivó sin pasar el cierre.`, `mueve ${change.folder.slice(0, -1)} a ${CHANGES}${change.id} y ejecuta \`node ${ARCHIVER} archive ${bare(change.id, '<id>')}${published(change) ? ' --skip-specs' : ''}\`${published(change)
+      fail('GATE_ARCHIVE_UNCHECKED', `«${shown(change.id)}» se archivó sin pasar el cierre.`, `mueve ${shown(change.folder.slice(0, -1))} a ${CHANGES}${bare(change.id, '<id> (<id>: un nombre nuevo, con minúsculas sin tilde, números y guiones)')} y ejecuta \`node ${ARCHIVER} archive ${bare(change.id, '<id>')}${published(change) ? ' --skip-specs' : ''}\`${published(change)
         ? ', porque sus specs ya están en openspec/specs. Antes escribe ahí el «## Purpose» que falte y, si trabajas en la rama principal, haz commit.' : '.'} Si se archivó antes de actualizar PEOS y esto sale por un \`rebase\` o un \`--squash\`, deshazlo y une con \`git merge\`.`, change.proposal)
     )),
     ...known.filter((change) => !change.folder.startsWith(ARCHIVE) && closed(change)).map(({ folder, id }) => (

@@ -16,6 +16,7 @@ const TIMEOUT = { timeout: 300_000 };
 const [CONFIG, STATE] = ['.project-constructor/config.json', '.project-constructor/state.json'];
 const RUN = `echo x > ${MARK}`;
 const FOREIGN = `ui; ${RUN}`;
+const FAKE = 'x` y ejecuta `npx malo'; // Un nombre de carpeta que parece traer su propia orden.
 const QUOTES = `x” ; ${RUN} ; “`; // PowerShell las lee como comillas normales.
 // Una orden que lleva dentro algo del valor ajeno.
 const TAINTED = new RegExp(`(?:^|[\\s\`«("])(?:gh|git|node|npm|npx|pnpm|project-os) [^\`»\\n]*${MARK}`, 'm');
@@ -77,13 +78,13 @@ test('un valor del proyecto que no es válido no entra en ninguna orden, ni en e
 });
 
 test('una rama o un comando con un nombre que no es válido tampoco entra en una orden', TIMEOUT, async () => {
-  const branch = `main;${MARK}`;
+  const branch = `main\`;${MARK}`;
   const repo = repository();
   repo.git('checkout', '-q', 'main');
-  repo.change('carrito', ['src/cart/**']);
+  repo.change(FAKE, ['src/cart/**']);
   repo.commit();
   repo.git('branch', '-f', 'trabajo');
-  repo.change('carrito', ['src/cart/**'], { request: '- P1: «carrito que sume»\n- P2: «que cobre el envío»' });
+  repo.change(FAKE, ['src/cart/**'], { request: '- P1: «carrito que sume»\n- P2: «que cobre el envío»' });
   repo.commit();
   repo.git('update-ref', `refs/remotes/origin/${branch}`, 'main');
   repo.git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${branch}`);
@@ -91,10 +92,30 @@ test('una rama o un comando con un nombre que no es válido tampoco entra en una
   repo.write('src/cart/total.ts', 'export const total = 1;\n');
   repo.write('package.json', JSON.stringify({ name: 'web', scripts: { [`test:a; ${RUN}`]: 'node -e 0', 'test:b': 'node -e 0' } }));
   repo.write('test/cart.test.js', "test('suma dos productos', () => { assert.equal(1, 1); });\n");
-  const { text } = await repo.gate({ changeId: 'carrito', run: true });
+  repo.write(`${FAKE}/package.json`, JSON.stringify({ name: 'otra', scripts: { 'test:c': 'node -e 0' } }));
+  repo.write(`${FAKE}/src/a.js`, 'export const a = 1;\n');
+  const { avisos, fallas, text } = await repo.gate({ changeId: FAKE, run: true });
   assert.ok(text.includes('con `git merge <rama>`'), text);
   assert.ok(text.includes('"test": "npm run <comando> && npm run test:b"'), text);
   untainted([text]);
+  const ticks = (code) => [...fallas, ...avisos].filter(({ codigo }) => codigo === code).map(({ accion, texto }) => `${texto} ${accion}`.match(/`[^`]*`/g));
+  assert.deepEqual([ticks('GATE_REQUEST_BEHIND'), ticks('GATE_TEST_MISSING')], [[['`git merge <rama>`']], [null, null]], text);
+});
+
+test('en la compuerta, un nombre de carpeta no finge otra orden, y <id> dice qué poner', TIMEOUT, async () => {
+  const repo = repository();
+  repo.write('.project-constructor/openspec.mjs', "const MARK = 'cierre: comprobado';\n");
+  repo.commit();
+  for (const id of ['normal', 'ñandú', FAKE]) repo.change(id, ['src/cart/**'], { folder: `archive/2026-12-25-${id}` });
+  repo.commit();
+  const { fallas } = await repo.gate();
+  const said = (id) => fallas.filter(({ archivo, codigo }) => codigo === 'GATE_ARCHIVE_UNCHECKED' && archivo.includes(`-${id}/`)).map(({ accion, texto }) => `${texto} ${accion}`).join();
+  const close = 'node .project-constructor/openspec.mjs archive';
+  assert.ok(said('normal').includes(`-normal a openspec/changes/normal y ejecuta \`${close} normal\`.`), said('normal'));
+  for (const id of ['ñandú', FAKE]) {
+    assert.match(said(id), /a openspec\/changes\/<id> \(<id>: un nombre nuevo, con minúsculas [^)]+\) y ejecuta /);
+    assert.equal(said(id).match(/`[^`]*`/)[0], `\`${close} <id>\``);
+  }
 });
 
 /** La receta de `upgrade --open-pr` con esa rama por defecto. Git y `gh` son simulados. */
