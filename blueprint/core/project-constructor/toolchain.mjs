@@ -111,13 +111,18 @@ export function resolveLocalToolchain(projectRoot) {
   return { projectRoot: root, directory, relative, isolated: Boolean(declared), configuration: config, manager: declared ? 'npm' : projectManager(root) };
 }
 
+/** Lo que pide una entrada de un lock, como `[nombre, rango]`. */
+export const requestsOf = (entry) => ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
+  .flatMap((field) => Object.entries(entry[field] ?? {}));
+
 // Un lock ilegible vale como ausente: instalar lo rehace. Solo se lee el de npm.
 export function inspectLocalToolchain({ isolated, manager, projectRoot, relative }) {
   const folder = isolated ? `${relative}/` : '';
-  return {
-    manifest: readJson(projectRoot, `${folder}package.json`),
-    lockfile: manager === 'npm' ? attempt(() => readJson(projectRoot, `${folder}package-lock.json`)) : null,
-  };
+  const lockfile = manager === 'npm' ? attempt(() => readJson(projectRoot, `${folder}package-lock.json`)) : null;
+  // npm tampoco entiende una entrada que no es un objeto, ni una versión o un rango que no es texto.
+  const sound = attempt(() => Object.values(lockfile.packages ?? {})
+    .every((entry) => [['', entry.version ?? ''], ...requestsOf(entry)].every(([, text]) => typeof text === 'string')));
+  return { manifest: readJson(projectRoot, `${folder}package.json`), lockfile: sound ? lockfile : null };
 }
 
 export function readProjectManifest(projectRoot) {
@@ -132,19 +137,20 @@ export const isOlder = (version, other) => VERSION.test(version) && VERSION.test
 /** Qué herramientas hay y el comando que deja todas las que PEOS fija, escrito para ejecutarse en `from`. */
 export function inspectTools(location, expected = attempt(() => readJson(location.projectRoot, STATE).packageVersion), from = process.cwd()) {
   const version = VERSION.test(expected) ? expected : null;
-  const { manifest } = inspectLocalToolchain(location);
+  const { lockfile, manifest } = inspectLocalToolchain(location);
   const installed = attempt(() => JSON.parse(readFileSync(path.join(location.directory, 'node_modules', PEOS, 'package.json'), 'utf8')).version);
   // En la raíz de un proyecto con herramientas aparte, solo PEOS es asunto nuestro.
   const wanted = version === null ? [] : [[PEOS, version], ...(location.product ? [] : [[OPENSPEC, PINNED_OPENSPEC_VERSION]])];
   const tools = wanted.map(([name, exact]) => ({ exact, name, ...attempt(() => inspectLocalPackage(location, name, exact)) }));
   const loose = tools.filter(({ pinned }) => !pinned).map(({ exact, name }) => `${name}@${exact}`);
   const { isolated, manager } = location;
+  const locked = manager === 'npm' && existsSync(path.join(location.directory, 'package-lock.json'));
   // `npm install` cambiaría el lock, y con él ya no se podría revertir.
-  const verb = loose.length > 0 ? `${manager === 'npm' ? 'install' : 'add'} -D -E`
-    : manager === 'npm' && existsSync(path.join(location.directory, 'package-lock.json')) ? 'ci' : 'install';
+  const verb = loose.length > 0 ? `${manager === 'npm' ? 'install' : 'add'} -D -E` : locked ? 'ci' : 'install';
   const folder = path.relative(realpathSync(from), location.directory).replaceAll(path.sep, '/');
   const option = { npm: '--prefix', pnpm: '--dir' }[manager] ?? '--cwd';
   return {
+    broken: locked && !lockfile ? path.posix.join(location.relative, 'package-lock.json') : null,
     command: [manager, verb, ...(isolated ? ['--ignore-scripts'] : []), ...(folder ? [`${option} ${quoted(folder, '<carpeta>')}`] : []), ...loose].join(' '),
     declared: manifest?.devDependencies?.[PEOS] ?? manifest?.dependencies?.[PEOS] ?? null,
     installed,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
-import { rm, utimes } from 'node:fs/promises';
+import { readFile, rm, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 
@@ -59,6 +59,30 @@ test('--open-pr abre el PR solo con los archivos del plan, también los de carpe
   const again = await world.upgrade();
   assert.deepEqual([again.pullRequest, again.mutationPerformed, world.pushes()], [{ created: false, number: 7, url: URL_PR }, false, 1]);
   await untouched(world, was);
+});
+
+
+test('el PR lleva las versiones corregidas, y lo que dice vale en la carpeta de la persona', TIMEOUT, async () => {
+  const world = await project(async (root) => {
+    const [owner, lock] = [JSON.parse(await read(root, 'package.json')), JSON.parse(await read(root, 'package-lock.json'))];
+    delete owner.overrides;
+    owner.dependencies = lock.packages[''].dependencies = { zod: '^4.4.3' };
+    lock.packages['node_modules/cross-spawn'].version = '7.0.6';
+    lock.packages['node_modules/zod'].version = '4.4.3';
+    await put(root, 'package.json', JSON.stringify(owner));
+    await put(root, 'package-lock.json', JSON.stringify(lock));
+  }, { real: true });
+  const was = await photo(world.root);
+  const text = humanPlan(await world.upgrade());
+  await untouched(world, was);
+  const { packages } = JSON.parse(await readFile(new URL('../blueprint/core/package-lock.json', import.meta.url), 'utf8'));
+  const [spawn, zod] = ['cross-spawn', 'zod'].map((name) => packages[`node_modules/${name}`].version);
+  const [owner, lock] = ['package.json', 'package-lock.json'].map((file) => JSON.parse(git(world.root, 'show', `origin/${BRANCH}:${file}`)));
+  assert.deepEqual(owner.overrides, { '@fission-ai/openspec': { 'cross-spawn': spawn } });
+  assert.deepEqual(['cross-spawn', 'zod', '@fission-ai/openspec/node_modules/zod'].map((name) => lock.packages[`node_modules/${name}`].version), [spawn, '4.4.3', zod]);
+  assert.ok(text.includes(`OpenSpec pasa a usar cross-spawn ${spawn} (antes 7.0.6) y zod ${zod} (antes 4.4.3).`), text);
+  assert.ok(text.includes(`Cuando quieras corregir el tuyo: \`npm install zod@${zod}\`.`), text);
+  assert.doesNotMatch(text, /project-os-copia-/);
 });
 
 

@@ -126,6 +126,26 @@ sin eso, `sync --check` falla.
 OpenSpec de tus agentes. Si los editaste, no los toca: al final dice qué líneas quitar. `rollback` lo devuelve todo. Si
 después cambiaste alguno de esos comandos, se queda como lo dejaste y la salida lo nombra.
 
+### Avisos de seguridad al actualizar
+
+OpenSpec 1.6.0 usa `cross-spawn` y `zod`, y las versiones que instalaba PEOS 1.0.0 tienen avisos de seguridad: `npm audit`
+da 1 alto y 2 críticos. Un proyecto nuevo recibe las corregidas, y con `upgrade --apply` el tuyo también. No hay que
+ejecutar `npm audit fix`, y PEOS no consulta ningún servicio de avisos: las versiones vienen dentro del paquete.
+
+- **Con npm**, `upgrade` cambia esas dos entradas en `package-lock.json` y agrega a `package.json` un `overrides` que solo
+  vale dentro de OpenSpec. Lo hace donde estén las herramientas: en la raíz o en su carpeta aparte. Las instala el
+  `npm ci` que pide al final. Si otro paquete instalado, como ESLint, comparte la copia y la acepta, también usa la nueva.
+- **Lo que tú fijaste no cambia.** Si tu `package.json`, o el de un workspace, pide una de las dos, conservas la tuya y
+  OpenSpec recibe su propia copia. Si tu `overrides` se la fija a OpenSpec, tampoco se toca. En los dos casos la salida
+  dice cuál queda y el comando que la corrige. Ejecútalo con la actualización ya guardada en un commit: cambia los mismos
+  archivos, y después `rollback` se niega a deshacerla.
+- **Con pnpm, yarn o bun** en la raíz, PEOS no edita su configuración. Si OpenSpec tiene instalada una versión con avisos,
+  la salida trae las líneas que faltan y el archivo donde van: con pnpm depende de la versión, porque la 9 solo las lee en
+  `package.json` y la 11 solo en `pnpm-workspace.yaml`. Si ya tienes ese bloque, suma solo las líneas de dentro.
+  Con bun, comprueba después la versión instalada: la 1.3.5 ignora esas líneas con un aviso; la 1.4.5 las aplica.
+
+`rollback` devuelve los dos archivos. Después, el comando que imprime reinstala lo de antes, con sus avisos.
+
 La skill se instala **dos veces, no cinco**: `.claude/skills/project-os/SKILL.md` para Claude Code y
 `.agents/skills/project-os/SKILL.md` para Codex, Cursor, Copilot y OpenCode, que documentan esa ubicación
 compartida. Instalar una copia por proveedor duplicaría el mismo contenido en agentes que leen varias rutas.

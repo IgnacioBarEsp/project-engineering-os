@@ -413,7 +413,7 @@ function activeSurfaces(created, { sharesDocs }) {
 }
 
 export const nextSteps = (targetRoot, install, run, { init = true, adapt = init } = {}) => `${isHere(targetRoot) ? 'Falta:' : 'En la carpeta del proyecto: falta'} ${[
-  ...(install ? [install] : []),
+  ...[install ?? []].flat(),
   ...(init ? [`${run} openspec:init`] : []),
   ...(adapt ? [`${run} project-os:opsx:adapt`] : []),
   `${run} project-os:check`,
