@@ -467,14 +467,21 @@ test('upgrade deja lo que algo tuyo nombra, dice quién lo nombra y desde entonc
 });
 
 test('una regla tuya que manda leer una guía la conserva, y si la búsqueda no termina no se borra nada (P1)', TIMEOUT, async (t) => {
-  const guides = ['docs/engineering/README.md', 'docs/engineering/SOURCES_OF_TRUTH.md'];
+  const guides = ['docs/engineering/README.md', 'docs/engineering/SOURCES_OF_TRUTH.md', 'docs/engineering/GUIA_MANUAL_USUARIO.md'];
   const repo = await former([...RETIRED, ...guides]);
-  // La guía que sembró 1.0.0 nombra esas dos, y la persona solo añadió una línea.
+  // PEOS las nombró en lo que sembró hasta 1.0.0, y la persona solo añadió una línea a cada archivo.
   const seeded = readFileSync(path.join(packageRoot, 'blueprint/core/project-os/retired/instructions-1.0.0.md'), 'utf8');
-  for (const guide of guides) assert.ok(seeded.includes(guide), guide);
+  const config = fixture('config.yaml');
+  for (const guide of guides) assert.ok(`${seeded}${README}`.includes(guide), guide);
+  assert.ok(config.includes(guides[0]));
   repo.write('.project-os/instructions.md', `${seeded}\n- Los precios van en pesos.\n`);
+  repo.write('README.md', `${README}\nTienda de discos.\r\n`);
+  repo.write('openspec/config.yaml', `${config}\n# mío\n`);
   repo.write(RULES, JSON.stringify({ rules: [{ globs: ['src/pagos/**'], id: 'pagos', instructions: ['Lee docs/engineering/TOOLS_POLICY.md antes.'] }], schemaVersion: repo.json(RULES).schemaVersion }));
-  const ruled = reasonsOf(await runUpgrade({ check: true, targetRoot: repo.root }));
+  const checked = await runUpgrade({ check: true, targetRoot: repo.root });
+  const ruled = reasonsOf(checked);
+  // Se van, y dice qué líneas quedan nombrándolas.
+  assert.match(checked.notices.join('\n'), /^Algo tuyo nombra lo que PEOS borra: .*docs\/engineering\/README\.md \(en openspec\/config\.yaml y 2 más\)/m);
   assert.match(ruled['docs/engineering/TOOLS_POLICY.md'], /^lo nombra .*path-rules\.json/);
   for (const file of [RETIRED[4], ...guides]) assert.equal(ruled[file], undefined, file);
 

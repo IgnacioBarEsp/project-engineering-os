@@ -766,8 +766,7 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
 
 /** Cómo quedará un archivo que PEOS administra, o nulo si se va o es una semilla intacta: nada de eso lo escribió la persona. */
 export const contentAfter = (items, previousState) => (file) => {
-  // Sus instrucciones pueden traer la guía que sembró 1.0.0. A AGENTS.md llega solo lo que escribió la persona.
-  const item = items.find(({ target }) => target === (file === PROJECT_OS_SOURCES.instructions ? 'AGENTS.md' : file));
+  const item = items.find(({ target }) => target === file);
   return item && matchesInstalledHash(item.desiredContent ?? '', previousState?.files?.[file]?.sourceHash) ? null : item?.desiredContent;
 };
 
@@ -837,15 +836,15 @@ export async function buildPlan({
   const missing = items.filter(({ operation, target }) => forgiveIgnored && operation === 'create' && previousState?.files?.[target]);
   const excluded = missing.length > 0 ? gitIgnoredTargets(targetRoot, missing.map(({ target }) => target)) : [];
   for (const item of missing) if (excluded.includes(item.target)) Object.assign(item, { diff: null, material: false, operation: 'preserve-missing' });
-  // Lo retirado se borra, salvo que algo de la persona lo nombre o no se pueda saber: borrarlo podría romper sus controles. Se
+  // Lo retirado se borra, salvo que algo de la persona lo use o no se pueda saber: borrarlo podría romper sus controles. Se
   // van siempre las instrucciones viejas y el workflow, que seguirían actuando.
   const leaving = items.filter(({ desiredContent, operation }) => desiredContent === null && ['delete', 'resume-applied'].includes(operation));
   const leavesAnyway = (target) => target === RETIRED_WORKFLOW || AGENT_LOADED.test(target);
   const mentions = leaving.length === 0 ? new Map()
     : findMentions(targetRoot, leaving.map(({ target }) => target), { contentOf: contentAfter(items, previousState), leavesAnyway });
   for (const item of leaving) {
-    if (item.operation === 'delete' && !leavesAnyway(item.target) && (!mentions || mentions.has(item.target))) {
-      const reason = mentions ? `lo nombra ${mentions.get(item.target).join(', ')}` : 'no se pudo saber si algo tuyo lo usa';
+    if (item.operation === 'delete' && (mentions ? mentions.get(item.target)?.used : !leavesAnyway(item.target))) {
+      const reason = mentions ? `lo nombra ${mentions.get(item.target).files.join(', ')}` : 'no se pudo saber si algo tuyo lo usa';
       Object.assign(item, { afterHash: item.beforeHash, diff: null, material: false, operation: 'orphan-preserve', reason });
     }
   }

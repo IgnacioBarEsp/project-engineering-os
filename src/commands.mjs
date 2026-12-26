@@ -215,7 +215,7 @@ const some = (list) => `${list.slice(0, 3).join('; ')}${list.length > 3 ? `; y $
 function mentionNotices(targetRoot, { mentions }, gone) {
   if (!mentions) return ['revisa cuando quieras lo que PEOS ya no usa: la búsqueda de qué archivos tuyos lo nombran tardó demasiado, así que se queda. Ahora es tuyo: bórralo si ya no te sirve.'];
   const [stays, leaves] = [false, true].map((left) => [...mentions].filter(([target]) => gone.includes(target) === left)
-    .map(([target, files]) => `${target} (en ${files[0]}${files.length > 1 ? ` y ${files.length - 1} más` : ''})`));
+    .map(([target, { files }]) => `${target} (en ${files[0]}${files.length > 1 ? ` y ${files.length - 1} más` : ''})`));
   return [
     ...(stays.length > 0 ? [`revisa cuando quieras lo que PEOS ya no usa y se queda porque algo tuyo lo nombra: ${some(stays)}. Ahora es tuyo: bórralo si ya no te sirve.`] : []),
     ...(leaves.length > 0 ? [`Algo tuyo nombra lo que PEOS borra: ${some(leaves)}. Cambia esas líneas. `
