@@ -514,7 +514,8 @@ test('en Windows la CI corre las dos mitades de la suite con cada Node', async (
     [half, ''],
     [half, half.replace('2/2', '1/2')],
     ['node: ["22.22.0", "24.x", "26.x"]', 'node: ["22.22.0", "24.x", "26.x", "28.x"]'],
-    ['        os: [ubuntu-latest, macos-latest]\n', '        os: [ubuntu-latest]\n'],
+    ['["ubuntu-latest", "macos-latest"]', '["ubuntu-latest"]'],
+    ["github.event_name == 'pull_request' && '[\"ubuntu-latest\"]'", "github.event_name == 'push' && '[\"ubuntu-latest\"]'"],
     ['--test-shard={0}', '--test-name-pattern={0}'],
     ['  matrix:\n    name', '  matrix:\n    if: false\n    name'],
   ]) {

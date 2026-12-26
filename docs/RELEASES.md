@@ -40,8 +40,8 @@ Los pasos marcados **Mantenedor** son solo de quien mantiene el proyecto: nadie 
    `npm run check:docs`: nombran cada sitio que falta y el valor esperado. Repite hasta que pasen. La prosa no la mira
    ningún control: búscala con `git grep -nF "<versión anterior>" -- README.md docs`.
 4. Integra ese PR y no integres nada más hasta terminar: el workflow toma sus herramientas de `main`.
-5. Comprueba ese commit antes del tag, que no se puede mover ni borrar: `CI / required` en verde en `main` y
-   `node scripts/validate-release.mjs --tag v<versión>`.
+5. Comprueba ese commit antes del tag, que no se puede mover ni borrar: `CI / required` en verde en `main`, la
+   única corrida que incluye macOS, y `node scripts/validate-release.mjs --tag v<versión>`.
 6. **Mantenedor:** da el sí a publicar. Cubre los pasos 7 y 8: la Release de GitHub sale sin otra aprobación.
 7. Crea el tag. Hace falta permiso de administración en el repositorio:
    `git tag -a v<versión> <commit> -m "v<versión>"` y `git push origin v<versión>`.

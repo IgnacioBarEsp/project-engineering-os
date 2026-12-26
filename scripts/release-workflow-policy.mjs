@@ -14,11 +14,11 @@ export function checkTestMatrix(content, script) {
   const wanted = nodes.flatMap((node) => ['1/2', '2/2'].map((part) => `          - { os: windows-latest, node: "${node}", part: "${part}" }`));
   return nodes.length > 0
     && halves.join() === wanted.join()
-    && /^        os: \[ubuntu-latest, macos-latest\]\r?$/m.test(job)
+    && job.split(/\r?\n/).includes(`        os: \${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}`)
     && /^        run: npm run check\$\{\{ matrix\.part && format\(' -- --test-shard=\{0\}', matrix\.part\) \}\}\r?$/m.test(job)
     && !/^ +(?:if|exclude):/m.test(job)
     && /&& node --test$/.test(script)
-    ? [] : ['every Node version must run the whole suite on Ubuntu and macOS, and both halves of it on Windows'];
+    ? [] : ['every Node version must run the whole suite on Ubuntu, both halves of it on Windows, and all of it on macOS on main'];
 }
 
 // Without its tarball on both systems, or without its result in CI / required, a green CI says nothing about the product.
