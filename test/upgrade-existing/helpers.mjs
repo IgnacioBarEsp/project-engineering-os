@@ -66,27 +66,32 @@ export const snapshot = (root, folder = '') => Object.assign({}, ...readdirSync(
   return entry.isDirectory() ? snapshot(root, file) : { [file]: readFileSync(path.join(root, file), 'latin1') };
 }));
 
+const packages = [];
+/** Agrega un paquete al registro local, o lo cambia, y devuelve su huella. */
+export function publish(name, version, { bin = 'bin/nada.js', content = '', dependencies = {} } = {}) {
+  const folder = path.join(workspace, 'registro', name, version);
+  mkdirSync(path.join(folder, 'package/bin'), { recursive: true });
+  const manifest = { name, version, bin: { [path.parse(bin).name]: bin }, dependencies };
+  writeFileSync(path.join(folder, 'package/package.json'), JSON.stringify(manifest));
+  writeFileSync(path.join(folder, 'package', bin), content);
+  assert.equal(spawnSync('tar', ['-czf', 'package.tgz', 'package'], { cwd: folder }).status, 0);
+  const tarball = readFileSync(path.join(folder, 'package.tgz'));
+  const integrity = `sha512-${createHash('sha512').update(tarball).digest('base64')}`;
+  const known = packages.findIndex((item) => item.name === name && item.version === version);
+  packages.splice(known < 0 ? packages.length : known, 1, { integrity, manifest, name, tarball, version });
+  return integrity;
+}
+
 // npm contra un registro local con dos versiones: la vieja no conoce los comandos nuevos y da todo por bueno.
 // Y con un OpenSpec que solo existe: aquí importa que esté instalado, no lo que hace.
 before(async () => {
-  const registry = path.join(workspace, 'registro');
   const old = `const [command] = process.argv.slice(2);
 if (command === 'sync') console.log('[IN_SYNC] sync');
 else { console.error('[FAIL] COMMAND_UNKNOWN: Comando desconocido: ' + command); process.exitCode = 2; }
 `;
-  const packages = [
-    [PEOS, NEW, 'bin/project-os.mjs', `await import(${JSON.stringify(pathToFileURL(path.join(packageRoot, 'bin/project-os.mjs')).href)});\n`],
-    [PEOS, OLD, 'bin/project-os.mjs', old],
-    [OPENSPEC, SPEC, 'bin/openspec.js', ''],
-    [OPENSPEC, '1.5.0', 'bin/openspec.js', ''],
-  ].map(([name, version, bin, content]) => {
-    const folder = path.join(registry, name, version);
-    mkdirSync(path.join(folder, 'package/bin'), { recursive: true });
-    writeFileSync(path.join(folder, 'package/package.json'), JSON.stringify({ name, version, bin: { [path.parse(bin).name]: bin } }));
-    writeFileSync(path.join(folder, 'package', bin), content);
-    assert.equal(spawnSync('tar', ['-czf', 'package.tgz', 'package'], { cwd: folder }).status, 0);
-    return { bin, name, tarball: readFileSync(path.join(folder, 'package.tgz')), version };
-  });
+  publish(PEOS, NEW, { bin: 'bin/project-os.mjs', content: `await import(${JSON.stringify(pathToFileURL(path.join(packageRoot, 'bin/project-os.mjs')).href)});\n` });
+  publish(PEOS, OLD, { bin: 'bin/project-os.mjs', content: old });
+  for (const version of [SPEC, '1.5.0']) publish(OPENSPEC, version, { bin: 'bin/openspec.js' });
   server = createServer((request, response) => {
     const url = decodeURIComponent(request.url);
     const file = packages.find(({ name, version }) => url === `/${name}/-/${path.posix.basename(name)}-${version}.tgz`);
@@ -96,11 +101,8 @@ else { console.error('[FAIL] COMMAND_UNKNOWN: Comando desconocido: ' + command);
     return response.end(JSON.stringify({
       name: found[0].name,
       'dist-tags': { latest: found[0].version },
-      versions: Object.fromEntries(found.map(({ bin, name, tarball, version }) => [version, {
-        name, version, bin: { [path.parse(bin).name]: bin }, dist: {
-          integrity: `sha512-${createHash('sha512').update(tarball).digest('base64')}`,
-          tarball: `http://127.0.0.1:${server.address().port}/${name}/-/${path.posix.basename(name)}-${version}.tgz`,
-        },
+      versions: Object.fromEntries(found.map(({ integrity, manifest: own, name, version }) => [version, {
+        ...own, dist: { integrity, tarball: `http://127.0.0.1:${server.address().port}/${name}/-/${path.posix.basename(name)}-${version}.tgz` },
       }])),
     }));
   });

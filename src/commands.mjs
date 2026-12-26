@@ -37,6 +37,7 @@ import {
   preflightTarget,
 } from './preflight.mjs';
 import { inspectLocalToolchain, inspectTools, isOlder, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { secureTools } from './safe-openspec.mjs';
 import { matchesInstalledHash, readInstalledStateWithMigrations, stateNeedsWrite } from './state.mjs';
 import { followOpsxContract, readOpsxContract, restoreOpsxFiles, reviewSupersededSeeds } from './superseded-seeds.mjs';
 import {
@@ -217,14 +218,15 @@ function mentionNotices(targetRoot, { items }, gone, previousState) {
   return files.length === 0 ? [] : [`${lines.join('; ')}${files.length > 3 ? `; y ${files.length - 3} archivo${files.length > 4 ? 's' : ''} más` : ''}. PEOS ya no lo usa y lo borra: cambia esas líneas. `
     + `Para recuperarlo: \`git checkout HEAD -- ${files[0][1]}\`, o con HEAD~1 si ya guardaste la actualización en un commit.`];
 }
-const runFirst = ({ command }) => `Ejecuta \`${command}\` y repite el comando. No se escribió nada.`;
+// Con un lock que no se entiende npm también puede fallar: primero se quita.
+const runFirst = ({ broken, command }) => `${broken ? `Recupera ${broken} con Git, o bórralo. Después ejecuta` : 'Ejecuta'} \`${command}\` y repite el comando. No se escribió nada.`;
 
 // Con herramientas de otra versión, lo que se siembra pide comandos que ellas no conocen.
 function assertTools(location, accepts) {
   const tools = inspectTools(location, CONSTRUCTOR_VERSION);
   if (accepts(tools)) return;
   throw new ConstructorError('TOOLCHAIN_OUTDATED', `Las herramientas de PEOS en ${location.isolated ? location.relative : 'este proyecto'} no están listas: falta fijar o instalar ${
-    tools.missing.join(' y ')}.`, { remediation: runFirst(tools) });
+    (tools.missing.length > 0 ? tools.missing : tools.loose).join(' y ')}.`, { remediation: runFirst(tools) });
 }
 
 // Con un comando más viejo que el proyecto, actualizar sería retroceder.
@@ -316,6 +318,7 @@ function reinstallAfterRollback(targetRoot) {
 
 async function materializeUpgradeIdentity({
   blueprint,
+  from,
   previousState,
   targetRoot,
 }) {
@@ -331,11 +334,19 @@ async function materializeUpgradeIdentity({
   const location = resolveLocalToolchain(targetRoot);
   const identity = await pinRootIdentity({ location, previousState, targetRoot });
   // En la raíz con npm, upgrade fija PEOS y después basta `npm ci`; lo demás tiene que estar fijado de antes.
-  assertTools(location, ({ loose, ready }) => ready || (
+  // Un lock de npm 6 puede estar completo, pero ahí no se puede fijar nada.
+  assertTools(location, ({ loose, ready }) => (ready && loose.length === 0) || (
     !location.isolated && location.manager === 'npm' && loose.every((tool) => tool.startsWith(PACKAGE_NAME))));
+  const security = await secureTools({
+    from,
+    identity,
+    location,
+    seedLock: blueprint.entries.find(({ target }) => target === 'package-lock.json').content,
+    targetRoot,
+  });
   const { intact, notices } = await reviewSupersededSeeds(blueprint.entries, targetRoot);
   const rewrites = [
-    ...identity,
+    ...security.identity,
     ...intact.filter((seed) => previousState.files?.[seed.target]),
   ];
   const targets = rewrites.map(({ target }) => target);
@@ -392,9 +403,10 @@ async function materializeUpgradeIdentity({
   }
   return {
     blueprint: { ...blueprint, entries },
-    notices,
+    notices: [...security.notices, ...notices],
     previousState: state,
     projectRecords,
+    security,
     targets,
   };
 }
@@ -404,6 +416,7 @@ async function preparePlan({
   adoptProjectSeeds = [],
   blueprintRoot,
   forgiveIgnored = false,
+  from,
   readOnly,
   targetRoot,
   upgradeIdentity = false,
@@ -451,9 +464,11 @@ async function preparePlan({
   let upgradeProjectRecords = {};
   let upgradeTargets = [];
   let notices = [];
+  let security = {};
   if (upgradeIdentity) {
     const upgrade = await materializeUpgradeIdentity({
       blueprint,
+      from,
       previousState,
       targetRoot: preflight.target,
     });
@@ -461,7 +476,7 @@ async function preparePlan({
     previousState = upgrade.previousState;
     upgradeProjectRecords = upgrade.projectRecords;
     upgradeTargets = upgrade.targets;
-    notices = upgrade.notices;
+    ({ notices, security } = upgrade);
   }
   if (adoption?.pinned && adoption.manager === 'npm' && !previousState) {
     throw new ConstructorError('ADOPTION_VERSION_PINNED', `Tu package.json fija PEOS ${adoption.pinned} y hace falta ${CONSTRUCTOR_VERSION}.`, {
@@ -483,6 +498,7 @@ async function preparePlan({
     adoptProjectSeeds,
     blueprint,
     configuration,
+    files: security.files,
     previousState,
     forgiveIgnored,
     stateMigrations: stateResult.migrations,
@@ -547,6 +563,7 @@ async function preparePlan({
     plan,
     preflight,
     previousState,
+    security,
     stateMigrations: stateResult.migrations,
     upgradeTargets,
   };
@@ -728,6 +745,7 @@ export async function runUpgrade({
   }
   const prepared = await preparePlan({
     blueprintRoot: resolve(blueprintRoot),
+    from: toolsRoot === targetRoot ? undefined : targetRoot, // La copia del PR se borra: las órdenes valen en la carpeta de la persona.
     readOnly: check,
     targetRoot: resolve(targetRoot),
     upgradeIdentity: true,
@@ -749,6 +767,7 @@ export async function runUpgrade({
       rollback: incomplete
         ? `project-os rollback --target . --transaction ${incomplete}`
         : 'La aplicación creará un journal con rollback explícito.',
+      secured: prepared.security.secured,
       status: hasDrift ? 'DRIFT' : 'IN_SYNC',
       targetVersion: CONSTRUCTOR_VERSION,
     };
@@ -766,8 +785,13 @@ export async function runUpgrade({
   });
   const opsx = await followOpsxContract(opsxContract, prepared.preflight.target, toolsRoot);
   await hideTransactions(prepared.preflight.target); // El .gitignore que sembró 1.0.0 no cubre las de OpenSpec.
-  const root = productRoot(resolveLocalToolchain(prepared.preflight.target));
-  const { command: install, declared, ready } = inspectTools(root, CONSTRUCTOR_VERSION, root.projectRoot);
+  const location = resolveLocalToolchain(prepared.preflight.target);
+  const root = productRoot(location);
+  const { command, declared, ready } = inspectTools(root, CONSTRUCTOR_VERSION, root.projectRoot);
+  const install = new Set([
+    ...(prepared.security.secured.length > 0 ? [inspectTools(location, CONSTRUCTOR_VERSION, root.projectRoot).command] : []),
+    ...(declared && !ready ? [command] : []),
+  ]);
   return {
     command: 'upgrade',
     exitCode: EXIT_CODES.success,
@@ -775,8 +799,9 @@ export async function runUpgrade({
     migrations: prepared.plan.migrations,
     mode: 'apply',
     mutationPerformed: transaction.transactionId !== null,
-    next: { init: opsx.init, install: declared && !ready ? install : null, run: `${root.manager} run` },
+    next: { init: opsx.init, install: [...install], run: `${root.manager} run` },
     notices: [...prepared.notices, ...opsx.notices],
+    secured: prepared.security.secured,
     plan: { ...planView, operations: [...planView.operations, ...opsx.operations] },
     rollback: transaction.transactionId
       ? `project-os rollback --target . --transaction ${transaction.transactionId}`
