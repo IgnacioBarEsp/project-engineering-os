@@ -396,6 +396,7 @@ test('upgrade deja lo que algo tuyo nombra, dice quién lo nombra y desde entonc
     'tests/varias-lineas.mjs': [engineering('ROLLBACK.md'), "read(join(\n  'docs',\n  'engineering',\n  'ROLLBACK.md',\n));\n"],
     'tests/constante.mjs': [engineering('READINESS_GATES.md'), "const GUIAS = 'docs/engineering';\nread(`${GUIAS}/READINESS_GATES.md`);\n"],
     'tests/comun.mjs': [engineering('README.md'), "read(join('docs/engineering', 'README.md'));\n"],
+    'salida/guardado.mjs': [engineering('COMPATIBILITY_MATRIX.md'), "read('docs/engineering/COMPATIBILITY_MATRIX.md');\n"],
     'tests/sin-guardar.mjs': [engineering('EVIDENCE_PROFILES.md'), "read('docs/engineering/EVIDENCE_PROFILES.md');\n"],
   };
   // La guía que se queda enlaza otras dos: se quedan también, o el enlace quedaría roto.
@@ -428,6 +429,7 @@ test('upgrade deja lo que algo tuyo nombra, dice quién lo nombra y desde entonc
   repo.write('salida/registro.txt', `${unnamed}\n`);
   for (const [file, [, text]] of Object.entries(yours)) if (!file.includes('sin-guardar')) repo.write(file, text);
   repo.git('add', '-A');
+  repo.git('add', '-f', 'salida/guardado.mjs'); // Está en una carpeta ignorada, pero guardado en Git.
   repo.git('commit', '-qm', 'antes');
   repo.write('tests/sin-guardar.mjs', yours['tests/sin-guardar.mjs'][1]);
   const before = files(repo);
@@ -516,7 +518,7 @@ test('las instrucciones viejas y el workflow se van aunque algo tuyo los nombre,
   assert.equal((await repo.sync({ check: true })).status, 'IN_SYNC');
 });
 
-test('con muchos archivos que lo nombran el aviso sigue siendo corto, y sin Git no hay aviso ni error', TIMEOUT, async () => {
+test('con muchos archivos que lo nombran el aviso sigue siendo corto, y uno que no se puede leer no detiene nada', TIMEOUT, async () => {
   const repo = await former();
   for (let index = 0; index < 300; index += 1) repo.write(`docs/notas/${index}.md`, `${RETIRED.join('\n')}\n`);
   repo.write('.github/workflows/mio.yml', `# ${RETIRED[6]}\n`);
@@ -527,6 +529,8 @@ test('con muchos archivos que lo nombran el aviso sigue siendo corto, y sin Git 
   assert.ok(said.length === 2 && said.every((text) => Buffer.byteLength(text) < 700), said.join('\n'));
   assert.ok(said.join().includes(`${RETIRED[6]} (en .github/workflows/mio.yml y 300 más)`), said.join('\n'));
   assert.equal(findMentions(path.join(workspace, 'no existe'), RETIRED).size, 0);
+  // Un archivo que no cabe en memoria: no se puede saber.
+  assert.equal(findMentions(repo.root, RETIRED, { contentOf: () => ({ toString() { throw new RangeError('enorme'); } }) }), null);
 });
 
 test('sync con una versión nueva avisa igual de que el workflow se va', TIMEOUT, async () => {

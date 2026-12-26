@@ -25,15 +25,14 @@
 - **PRUEBA** `test/seed.test.mjs` :: upgrade renueva el README que nadie editó, y todos sus enlaces existen
 
 #### Scenario: A file of the person names something that is deleted (P1)
-- **WHEN** a script, test, workflow, `package.json`, path rule or document that Git does not ignore names a retired file, from the root or from its own folder, or anything but a Markdown document names it alone, as in `join(FOLDER, 'guide.md')`
+- **WHEN** a script, test, workflow, `package.json`, path rule or document, saved in Git or not ignored by it, names a retired file, from the root or from its own folder, or anything but a Markdown document names it alone, as in `join(FOLDER, 'guide.md')`; a common name such as `README.md` or `config.yml` also needs its folder in the same file
 - **THEN** that file and the retired files it links keep their bytes and stop being managed, the plan says which files name it, and editing or deleting it later is not drift
 - **AND** a later check does not advise deleting them
-- **AND** without Git the upgrade continues as if nothing named them
 - **PRUEBA** `test/seed.test.mjs` :: upgrade deja lo que algo tuyo nombra, dice quién lo nombra y desde entonces es tuyo (P1)
-- **PRUEBA** `test/seed.test.mjs` :: con muchos archivos que lo nombran el aviso sigue siendo corto, y sin Git no hay aviso ni error
+- **PRUEBA** `test/seed.test.mjs` :: con muchos archivos que lo nombran el aviso sigue siendo corto, y uno que no se puede leer no detiene nada
 
 #### Scenario: The search does not finish (P1)
-- **WHEN** Git takes too long to say which files name what is retired
+- **WHEN** Git takes too long to say which files name what is retired, or one of them cannot be read
 - **THEN** every retired file stays except the ones that would keep acting, and one notice says why
 - **PRUEBA** `test/seed.test.mjs` :: una regla tuya que manda leer una guía la conserva, y si la búsqueda no termina no se borra nada (P1)
 

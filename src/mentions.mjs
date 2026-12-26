@@ -25,19 +25,27 @@ function reader(file, content) {
  * Qué archivos de la persona nombran cada ruta, primero lo que puede dejar de funcionar y después los textos, y si la usan
  * de verdad: no la usa quien solo conserva una línea que sembró PEOS, ni se queda lo que `leavesAnyway`.
  * `contentOf` da cómo quedará un archivo que PEOS administra, o nulo si no cuenta. Una ruta que se queda también cuenta: sus
- * enlaces siguen ahí. Sin Git no encuentra nada; si la búsqueda no termina, nulo.
+ * enlaces siguen ahí. Si la búsqueda no termina, nulo.
  */
 export function findMentions(targetRoot, targets, { contentOf = () => undefined, leavesAnyway = () => false } = {}) {
-  const { error, stdout } = run('git', ['-C', targetRoot, '-c', 'grep.fullName=false', 'grep', '-IilzF', '--untracked', '--no-color', '--no-recurse-submodules',
+  // `--untracked` se salta lo guardado en Git que además coincide con .gitignore: se busca también sin él.
+  const search = (...extra) => run('git', ['-C', targetRoot, '-c', 'grep.fullName=false', 'grep', '-IilzF', ...extra, '--no-color', '--no-recurse-submodules',
     ...new Set(targets.map((target) => `-e${posix.basename(target)}`)), '--', '.', ':!openspec/changes/archive'], { maxBuffer: 2 ** 26, ...SEARCH });
-  if (error && error.code !== 'ENOENT') return null;
-  const files = stdout.split('\0').filter(Boolean);
+  const results = [search('--untracked'), search()];
+  if (results.some(({ error }) => error)) return null;
+  const files = [...new Set(results.flatMap(({ stdout }) => stdout.split('\0').filter(Boolean)))];
   const found = new Map();
   const pending = files.filter((file) => !targets.includes(file) && !PEOS_FOLDER.test(file) && contentOf(file) !== null);
   for (const file of pending) {
-    const content = String(contentOf(file) ?? readFileSync(join(targetRoot, file)));
-    const names = reader(file, content);
-    const uses = reader(file, content.split('\n').filter((line) => !SEEDED_LINES.has(line.trim())).join('\n'));
+    let names;
+    let uses;
+    try {
+      const content = String(contentOf(file) ?? readFileSync(join(targetRoot, file)));
+      names = reader(file, content);
+      uses = reader(file, content.split('\n').filter((line) => !SEEDED_LINES.has(line.trim())).join('\n'));
+    } catch {
+      return null; // Enorme o bloqueado: no se puede saber.
+    }
     for (const target of targets) {
       if (target === file || (targets.includes(file) && leavesAnyway(target)) || !names(target)) continue;
       const mention = found.get(target) ?? { files: [], used: false };

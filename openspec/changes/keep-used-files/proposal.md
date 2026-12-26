@@ -23,4 +23,4 @@ Refs [#307](https://github.com/IgnacioBarEsp/project-engineering-os/issues/307),
 - En copias de los dos proyectos, sus controles dan lo mismo antes y después.
 
 ## Qué no
-- Adivinar usos que no están escritos: un comodín, la carpeta entera, un `require` sin la extensión o un archivo que Git ignora o trata como binario.
+- Adivinar usos que no están escritos: un comodín, la carpeta entera, un `require` sin la extensión un archivo que Git ignora o trata como binario, un submódulo u otro repositorio dentro de este.
