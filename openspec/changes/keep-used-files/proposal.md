@@ -8,11 +8,13 @@ Refs [#307](https://github.com/IgnacioBarEsp/project-engineering-os/issues/307),
 - P1: que actualizar no rompa lo que ya funcionaba en un proyecto real
 
 ## Alcance
-- `src/plan.mjs`, `src/commands.mjs`, `src/preflight.mjs`, `test/seed.test.mjs`
+- `src/mentions.mjs`, `src/plan.mjs`, `src/commands.mjs`, `src/preflight.mjs`, `test/seed.test.mjs`
 - `docs/COMPATIBILITY.md`, `CHANGELOG.md`
 
 ## What Changes
 - Un archivo retirado que nombra algo de la persona se queda y deja de ser de PEOS, como ya pasaba con lo editado.
+- También se quedan las guías retiradas que ese archivo enlaza: si no, el enlace quedaría roto.
+- Si la búsqueda no termina, no se borra nada por si acaso.
 - Las instrucciones que un agente carga solo y el workflow viejo se van igual, con el aviso de siempre.
 
 ## Criterios
@@ -21,5 +23,4 @@ Refs [#307](https://github.com/IgnacioBarEsp/project-engineering-os/issues/307),
 - En copias de los dos proyectos, sus controles dan lo mismo antes y después.
 
 ## Qué no
-- Adivinar usos que no están escritos en un archivo versionado.
-- Seguir los enlaces de un archivo que se queda.
+- Adivinar usos que no están escritos: un comodín, la carpeta entera, un `require` sin la extensión o un archivo que Git ignora o trata como binario.

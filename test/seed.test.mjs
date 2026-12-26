@@ -10,7 +10,7 @@ import { runBootstrapOrSync, runRollback, runUpgrade } from '../src/commands.mjs
 import { collectDoctorReport } from '../src/doctor.mjs';
 import { sha256 } from '../src/hash.mjs';
 import { runOpsxCheck } from '../src/opsx-check.mjs';
-import { findMentions } from '../src/preflight.mjs';
+import { findMentions, SEARCH } from '../src/mentions.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const workspace = realpathSync(mkdtempSync(path.join(tmpdir(), 'peos semilla ')));
@@ -382,53 +382,105 @@ test('upgrade deja lo retirado que la persona editó, desde ahora suyo, y no avi
   assert.deepEqual(files(repo), before);
 });
 
+const STAYS = 'revisa cuando quieras lo que PEOS ya no usa y se queda porque algo tuyo lo nombra: ';
+const reasonsOf = ({ plan }) => Object.fromEntries(plan.operations.filter(({ operation }) => operation === 'orphan-preserve').map(({ reason, target }) => [target, reason]));
+
 test('upgrade deja lo que algo tuyo nombra, dice quién lo nombra y desde entonces es tuyo (P1)', TIMEOUT, async () => {
-  const [guide, tools, schema, matrix] = ['docs/engineering/RUNBOOK_BOOTSTRAP.md', 'docs/engineering/TOOLS_POLICY.md', '.project-constructor/schema/state.schema.json', '.project-os/harness-capabilities.json'];
-  const repo = await former([...RETIRED, guide]);
+  const engineering = (name) => `docs/engineering/${name}`;
+  const [schema, matrix, catalog, manifest] = ['.project-constructor/schema/state.schema.json', '.project-os/harness-capabilities.json', '.project-os/tool-catalog.json', '.project-constructor/manifest.json'];
+  // Cada archivo tuyo lo nombra a su manera.
+  const yours = {
+    'docs/año nuevo.md': [engineering('RUNBOOK_BOOTSTRAP.md'), 'Mira [la guía](engineering/RUNBOOK_BOOTSTRAP.md#uso) y [otra](engineering/TOOLS_POLICY.md).\n'],
+    'tools/ver.ps1': [engineering('TOOLS_POLICY.md'), 'type Docs\\Engineering\\tools_policy.md\r\n'],
+    'tests/una-linea.mjs': [matrix, "read(path.join(root, '.project-os', 'harness-capabilities.json'));\n"],
+    'tests/varias-lineas.mjs': [engineering('ROLLBACK.md'), "read(join(\n  'docs',\n  'engineering',\n  'ROLLBACK.md',\n));\n"],
+    'tests/constante.mjs': [engineering('READINESS_GATES.md'), "const GUIAS = 'docs/engineering';\nread(`${GUIAS}/READINESS_GATES.md`);\n"],
+    'tests/comun.mjs': [engineering('README.md'), "read(join('docs/engineering', 'README.md'));\n"],
+    'tests/sin-guardar.mjs': [engineering('EVIDENCE_PROFILES.md'), "read('docs/engineering/EVIDENCE_PROFILES.md');\n"],
+  };
+  // La guía que se queda enlaza otras dos: se quedan también, o el enlace quedaría roto.
+  const [linked, further] = [engineering('SOURCES_OF_TRUTH.md'), engineering('PROMPT_ROUTER_INICIO.md')];
+  const repo = await former([...RETIRED.filter((file) => file !== engineering('TOOLS_POLICY.md')), ...Object.values(yours).map(([target]) => target).filter((file) => file !== matrix), linked, further, 'OPENCODE.md']);
+  const state = repo.json(STATE);
+  const retire = (file, text) => {
+    repo.write(file, text);
+    state.files[file] = { ...state.files[file], hash: sha256(Buffer.from(text)), sourceHash: sha256(Buffer.from(text)) };
+  };
+  retire(engineering('README.md'), '[fuentes](SOURCES_OF_TRUTH.md) y OPENCODE.md\n');
+  retire(linked, '[inicio](PROMPT_ROUTER_INICIO.md)\n');
+  // PEOS reescribe este, pero tu línea sigue.
   const { scripts, ...rest } = repo.json('package.json');
-  repo.write('package.json', JSON.stringify({ ...rest, scripts: { ...scripts, esquema: `node -e "require('./${schema}')"` } }, null, 2));
-  repo.write('docs/año nuevo.md', 'Mira [la guía](engineering/RUNBOOK_BOOTSTRAP.md#uso) y [las herramientas](engineering/TOOLS_POLICY.md).\n');
-  repo.write('tools/ver.ps1', 'type docs\\engineering\\TOOLS_POLICY.md\r\n');
-  repo.write('tests/matriz.mjs', "read(path.join(root, '.project-os', 'harness-capabilities.json'));\n");
-  const [catalog, manifest] = ['.project-os/tool-catalog.json', '.project-constructor/manifest.json'];
+  repo.write('package.json', JSON.stringify({ ...rest, files: [schema], scripts }));
   repo.write('.project-os/instructions.md', `${repo.read('.project-os/instructions.md')}\nMira ${manifest} y ${catalog}.\n`);
   // Este también lo nombra, pero sigue como PEOS lo sembró: no es texto de la persona.
-  const [seed, state] = ['docs/semilla.md', repo.json(STATE)];
-  const unnamed = RETIRED.find((file) => file.endsWith('.schema.json') && file !== schema);
-  repo.write(seed, `${unnamed}\r\n`);
-  const hash = sha256(Buffer.from(`${unnamed}\n`));
-  state.files[seed] = { ...state.files['.project-os/readiness-policy.json'], hash, id: seed, sourceHash: hash };
+  const unnamed = RETIRED.find((file) => file.endsWith('config.schema.json'));
+  state.files['docs/semilla.md'] = { ...state.files['.project-os/readiness-policy.json'], id: 'docs/semilla.md' };
+  retire('docs/semilla.md', `${unnamed}\n`);
+  repo.write('docs/semilla.md', `${unnamed}\r\n`);
   repo.write(STATE, JSON.stringify(state));
-  // No lo nombran: otro archivo que se llama igual, uno sin guardar, la historia ya archivada y los registros de PEOS.
+  // No lo nombran: otro archivo que se llama igual, uno que Git ignora, la historia ya archivada y los registros de PEOS.
+  const common = RETIRED.find((file) => file.endsWith('/config.yml'));
   repo.write('otra/leer.md', `[x](${path.basename(unnamed)})\n`);
+  repo.write('otra/leer.mjs', "read('config.yml');\n");
   repo.write('openspec/changes/archive/2026-01-01-viejo/proposal.md', `${unnamed}\n`);
   repo.write('.project-os/debt/assessments/viejo.json', `["${unnamed}"]\n`);
+  repo.write('.gitignore', `${repo.read('.gitignore') ?? ''}\nsalida/\n`);
+  repo.write('salida/registro.txt', `${unnamed}\n`);
+  for (const [file, [, text]] of Object.entries(yours)) if (!file.includes('sin-guardar')) repo.write(file, text);
   repo.git('add', '-A');
   repo.git('commit', '-qm', 'antes');
-  repo.write('sin-guardar.md', `${unnamed}\n`);
+  repo.write('tests/sin-guardar.mjs', yours['tests/sin-guardar.mjs'][1]);
   const before = files(repo);
 
-  const stays = ({ notices }) => notices.filter((notice) => notice.startsWith('PEOS ya no usa esto, pero algo tuyo lo nombra'));
+  const stays = ({ notices }) => notices.filter((notice) => notice.startsWith(STAYS));
   const checked = await runUpgrade({ check: true, targetRoot: repo.root });
   const [notice] = stays(checked);
-  assert.match(notice, /; y 3 más\. Desde ahora es tuyo: bórralo cuando nada lo nombre\.$/);
-  const reasons = Object.fromEntries(checked.plan.operations.filter(({ operation }) => operation === 'orphan-preserve').map(({ reason, target }) => [target, reason]));
-  assert.deepEqual([guide, tools, schema, matrix].map((file) => reasons[file]),
-    ['lo nombra docs/año nuevo.md', 'lo nombra tools/ver.ps1, docs/año nuevo.md', 'lo nombra package.json', 'lo nombra tests/matriz.mjs']);
-  for (const file of [catalog, manifest]) assert.equal(reasons[file], 'lo nombra .project-os/instructions.md');
-  assert.ok(!checked.notices.join().includes('ya nada lo lee'), 'no pide borrar lo que algo tuyo nombra');
+  assert.match(notice, /; y \d+ más\. Ahora es tuyo: bórralo si ya no te sirve\.$/);
+  const expected = {
+    ...Object.fromEntries(Object.entries(yours).map(([file, [target]]) => [target, `lo nombra ${file}`])),
+    // Primero lo que puede dejar de funcionar.
+    [engineering('TOOLS_POLICY.md')]: 'lo nombra tools/ver.ps1, docs/año nuevo.md',
+    [schema]: 'lo nombra package.json',
+    [manifest]: 'lo nombra .project-os/instructions.md',
+    [catalog]: 'lo nombra .project-os/instructions.md',
+    [linked]: `lo nombra ${engineering('README.md')}`,
+    [further]: `lo nombra ${linked}`,
+  };
+  const reasons = reasonsOf(checked);
+  assert.ok(!checked.notices.join().includes('OPENCODE.md'), 'lo nombra una guía de PEOS, no la persona');
+  assert.deepEqual(Object.fromEntries(Object.keys(expected).map((file) => [file, reasons[file]])), expected);
   const applied = await runUpgrade({ apply: true, targetRoot: repo.root });
   assert.deepEqual(stays(applied), [notice]);
-  for (const file of [guide, tools, schema, matrix]) {
-    assert.equal(repo.read(file), 'como lo dejó PEOS\n');
+  const after = files(repo);
+  for (const file of Object.keys(expected)) {
+    assert.equal(after[file], before[file]);
     assert.equal(repo.json(STATE).files[file], undefined, `${file} ya no es de PEOS`);
   }
-  assert.equal(existsSync(path.join(repo.root, unnamed)), false);
-  rmSync(path.join(repo.root, guide));
+  for (const file of [unnamed, common]) assert.equal(existsSync(path.join(repo.root, file)), false, file);
+  // La siguiente revisión tampoco pide borrar lo que se usa.
+  for (const { notices } of [checked, applied, await runUpgrade({ check: true, targetRoot: repo.root })]) assert.ok(!notices.join().includes('ya nada lo lee'), notices.join('\n'));
+  rmSync(path.join(repo.root, linked));
   assert.equal((await repo.sync({ check: true })).status, 'IN_SYNC');
-  repo.write(guide, 'como lo dejó PEOS\n');
+  repo.write(linked, before[linked]);
   await runRollback({ targetRoot: repo.root, transactionId: applied.transaction.transactionId });
   assert.deepEqual(files(repo), before);
+});
+
+test('una regla tuya que manda leer una guía la conserva, y si la búsqueda no termina no se borra nada (P1)', TIMEOUT, async (t) => {
+  const repo = await former();
+  repo.write(RULES, JSON.stringify({ rules: [{ globs: ['src/pagos/**'], id: 'pagos', instructions: ['Lee docs/engineering/TOOLS_POLICY.md antes.'] }], schemaVersion: repo.json(RULES).schemaVersion }));
+  const ruled = reasonsOf(await runUpgrade({ check: true, targetRoot: repo.root }));
+  assert.match(ruled['docs/engineering/TOOLS_POLICY.md'], /^lo nombra .*path-rules\.json/);
+  assert.equal(ruled[RETIRED[4]], undefined);
+
+  const { timeout } = SEARCH;
+  t.after(() => { SEARCH.timeout = timeout; });
+  SEARCH.timeout = 1;
+  const slow = await runUpgrade({ check: true, targetRoot: repo.root });
+  for (const file of RETIRED.slice(1)) assert.equal(reasonsOf(slow)[file], 'no se pudo saber si algo tuyo lo usa', file);
+  assert.ok(slow.plan.operations.some(({ operation, target }) => target === OLD_WORKFLOW && operation === 'delete'));
+  assert.equal(slow.notices.filter((notice) => notice.includes('tardó demasiado')).length, 1);
+  assert.ok(!slow.notices.join().includes('ya nada lo lee'));
 });
 
 test('las instrucciones viejas y el workflow se van aunque algo tuyo los nombre, y dice cómo recuperarlos (P1)', TIMEOUT, async () => {
@@ -437,10 +489,15 @@ test('las instrucciones viejas y el workflow se van aunque algo tuyo los nombre,
   repo.write('leer.md', `${copy} y ${OLD_WORKFLOW}\n`);
   repo.git('add', '-A');
   repo.git('commit', '-qm', 'antes');
-  const { notices } = await runUpgrade({ apply: true, targetRoot: repo.root });
-  for (const file of [copy, OLD_WORKFLOW]) assert.equal(existsSync(path.join(repo.root, file)), false, file);
-  const [notice] = notices.filter((text) => text.startsWith('Algo tuyo nombra lo que PEOS borra: '));
+  const warns = ({ notices }) => notices.filter((text) => text.startsWith('Algo tuyo nombra lo que PEOS borra: '));
+  const checked = await runUpgrade({ check: true, targetRoot: repo.root });
+  const [notice] = warns(checked);
   for (const file of [copy, OLD_WORKFLOW]) assert.ok(notice.includes(`${file} (en leer.md)`), notice);
+  // Si se corta después de borrarlos, al repetir lo sigue diciendo.
+  await assert.rejects(runUpgrade({ apply: true, injectFailureAfter: checked.plan.operations.filter(({ diff }) => diff).length - 1, targetRoot: repo.root }));
+  for (const file of [copy, OLD_WORKFLOW]) assert.equal(existsSync(path.join(repo.root, file)), false, file);
+  assert.deepEqual(warns(await runUpgrade({ apply: true, targetRoot: repo.root })), [notice]);
+  for (const file of [copy, OLD_WORKFLOW]) assert.equal(existsSync(path.join(repo.root, file)), false, file);
   // Lo que dice que hagas funciona, y desde entonces es tuyo.
   const [, ...command] = notice.match(/ Para recuperarlo, en la carpeta del proyecto: `git (checkout HEAD -- \S+)`, o con HEAD~1 /)[1].split(' ');
   repo.git('checkout', ...command);
@@ -454,10 +511,10 @@ test('con muchos archivos que lo nombran el aviso sigue siendo corto, y sin Git 
   repo.git('add', '-A');
   repo.git('commit', '-qm', 'antes');
   const { notices } = await runUpgrade({ check: true, targetRoot: repo.root });
-  const said = notices.filter((text) => text.includes('algo tuyo lo nombra') || text.startsWith('Algo tuyo nombra'));
-  assert.ok(said.length > 0 && said.every((text) => Buffer.byteLength(text) < 700), said.join('\n'));
+  const said = notices.filter((text) => text.startsWith(STAYS) || text.startsWith('Algo tuyo nombra'));
+  assert.ok(said.length === 2 && said.every((text) => Buffer.byteLength(text) < 700), said.join('\n'));
   assert.ok(said.join().includes(`${RETIRED[6]} (en .github/workflows/mio.yml y 300 más)`), said.join('\n'));
-  assert.deepEqual(findMentions(path.join(workspace, 'no existe'), RETIRED), []);
+  assert.equal(findMentions(path.join(workspace, 'no existe'), RETIRED).size, 0);
 });
 
 test('sync con una versión nueva avisa igual de que el workflow se va', TIMEOUT, async () => {

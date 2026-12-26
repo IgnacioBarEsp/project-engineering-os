@@ -176,19 +176,3 @@ export function hasOwnFiles(targetRoot, seeded) {
   const { stdout } = run('git', ['-C', targetRoot, 'ls-files', '-zco', '--exclude-standard'], { maxBuffer: 2 ** 26 });
   return stdout.split('\0').some((file) => file && !/^(?:\.|(?:README|LICEN[CS]|COPYING)[^/]*$)/i.test(file) && !seeded.includes(file));
 }
-
-// Ahí escribe PEOS: registros, índices y copias. De la persona solo son sus instrucciones.
-const PEOS_FOLDER = /^\.project-(?:constructor|os)\/(?!instructions\.md$)/;
-
-/** Cada línea de un archivo versionado que nombra una de esas rutas, desde la raíz o desde su carpeta. Sin Git, o si tarda, lo que alcance a ver. */
-export function findMentions(targetRoot, targets) {
-  const { stdout } = run('git', ['-C', targetRoot, '-c', 'grep.fullName=false', 'grep', '-IzF', '--no-color', '--no-line-number', '--no-column', '--no-recurse-submodules',
-    ...new Set(targets.map((target) => `-e${posix.basename(target)}`)), '--', '.', ':!openspec/changes/archive'], { maxBuffer: 2 ** 26, timeout: 5_000 });
-  return stdout.split('\n').flatMap((line) => {
-    const [file, text = ''] = line.split('\0');
-    if (PEOS_FOLDER.test(file)) return [];
-    const plain = text.replaceAll(/\\+|['"`],\s*['"`]/g, '/'); // También `join('docs', 'guia.md')`.
-    const near = new Set(plain.split(/[^\w./-]+/).map((word) => posix.join(posix.dirname(file), word)));
-    return targets.filter((target) => plain.includes(target) || near.has(target)).map((target) => ({ file, target, text: text.trim() }));
-  });
-}

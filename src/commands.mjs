@@ -25,10 +25,12 @@ import { isHere, order, undoOrder } from './order.mjs';
 import {
   assertPlanWritable,
   buildPlan,
+  contentAfter,
   publicPlan,
   RETIRED_WORKFLOW,
 } from './plan.mjs';
 import { currentScripts, DOCS, isolateToolchain, normalizeAdoptionConsent, startAdoption } from './adoption.mjs';
+import { findMentions } from './mentions.mjs';
 import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
 import {
   assertCleanForAdoption,
@@ -190,14 +192,17 @@ const LEFT_BEHIND = [
 ];
 
 /** Una línea si queda algo de los comandos retirados. PEOS no quita lo que es de la persona: le dice qué sobra. */
-function retiredNotices(targetRoot, { items }, gone) {
+function retiredNotices(targetRoot, { items, mentions }, gone, previousState) {
   const { scripts } = JSON.parse(items.find(({ target }) => target === 'package.json')?.desiredContent || '{}');
   const retired = (script) => String(script).split(/\s+/).some((word, index, words) => RETIRED.has(word) && /project-os(?:\.mjs)?"?$/.test(words[index - 1]));
   const calls = Object.keys(scripts ?? {}).filter((name) => retired(scripts[name]));
-  const left = LEFT_BEHIND.filter((file) => !gone.includes(file) && existsSync(resolve(targetRoot, file)));
+  const left = LEFT_BEHIND.filter((file) => !gone.includes(file) && !mentions?.has(file) && existsSync(resolve(targetRoot, file)));
+  // Lo que se quedó en otra actualización porque algo lo nombra se sigue usando.
+  const used = left.length > 0 ? findMentions(targetRoot, left, { contentOf: contentAfter(items, previousState) }) : null;
+  const unused = used ? left.filter((file) => !used.has(file)) : [];
   const steps = [
     ...(calls.length > 0 ? [`quita de package.json ${calls.join(' y ')}: PEOS retiró lo que llaman`] : []),
-    ...(left.length > 0 ? [`si quieres, borra ${left.join(', ')}: ya nada lo lee, y PEOS no borra lo tuyo`] : []),
+    ...(unused.length > 0 ? [`si quieres, borra ${unused.join(', ')}: ya nada lo lee, y PEOS no borra lo tuyo`] : []),
   ];
   return steps.length > 0 ? [`${steps.join('; ')}.`] : [];
 }
@@ -208,10 +213,11 @@ const some = (list) => `${list.slice(0, 3).join('; ')}${list.length > 3 ? `; y $
 
 /** Qué se queda porque algo de la persona lo nombra, y qué se va aunque lo nombre. */
 function mentionNotices(targetRoot, { mentions }, gone) {
+  if (!mentions) return ['revisa cuando quieras lo que PEOS ya no usa: la búsqueda de qué archivos tuyos lo nombran tardó demasiado, así que se queda. Ahora es tuyo: bórralo si ya no te sirve.'];
   const [stays, leaves] = [false, true].map((left) => [...mentions].filter(([target]) => gone.includes(target) === left)
     .map(([target, files]) => `${target} (en ${files[0]}${files.length > 1 ? ` y ${files.length - 1} más` : ''})`));
   return [
-    ...(stays.length > 0 ? [`PEOS ya no usa esto, pero algo tuyo lo nombra y por eso se queda: ${some(stays)}. Desde ahora es tuyo: bórralo cuando nada lo nombre.`] : []),
+    ...(stays.length > 0 ? [`revisa cuando quieras lo que PEOS ya no usa y se queda porque algo tuyo lo nombra: ${some(stays)}. Ahora es tuyo: bórralo si ya no te sirve.`] : []),
     ...(leaves.length > 0 ? [`Algo tuyo nombra lo que PEOS borra: ${some(leaves)}. Cambia esas líneas. `
       + `Para recuperarlo${isHere(targetRoot) ? '' : ', en la carpeta del proyecto'}: \`git checkout HEAD -- ${argument([...mentions.keys()].find((target) => gone.includes(target)), '<archivo>')}\`, o con HEAD~1 si ya guardaste la actualización en un commit.`] : []),
   ];
@@ -503,7 +509,7 @@ async function preparePlan({
     targetRoot: preflight.target,
   });
   const gone = plan.items.filter(({ desiredContent, operation }) => desiredContent === null && ['delete', 'resume-applied'].includes(operation)).map(({ target }) => target);
-  notices = [...notices, ...mentionNotices(preflight.target, plan, gone), ...(upgradeIdentity ? retiredNotices(preflight.target, plan, [...gone, ...plan.mentions.keys()]) : [])];
+  notices = [...notices, ...mentionNotices(preflight.target, plan, gone), ...(upgradeIdentity ? retiredNotices(preflight.target, plan, gone, previousState) : [])];
   if (gone.includes(RETIRED_WORKFLOW)) {
     notices = [...notices, `${RETIRED_WORKFLOW} se borra: ahora lo hace «Compuerta». Si en GitHub tienes «Constructor advisory» `
       + 'o «Advisory signal contract» como control obligatorio, tus PR lo esperarían para siempre: en Settings, en Branches o en Rules, '

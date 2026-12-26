@@ -15,7 +15,8 @@ import {
 } from './adoption.mjs';
 import { BOARD_RELATIVE_PATH, STORIES_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
-import { assertLinksWritable, assertWritableFile, findMentions, gitIgnoredTargets } from './preflight.mjs';
+import { assertLinksWritable, assertWritableFile, gitIgnoredTargets } from './preflight.mjs';
+import { findMentions } from './mentions.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
 import { sortJson } from './json.mjs';
 import { order } from './order.mjs';
@@ -763,17 +764,11 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
   });
 }
 
-/** Qué archivos de la persona nombran cada ruta que se va: primero lo que puede dejar de funcionar, y después los textos. */
-function personMentions(targetRoot, items, leaving, previousState) {
-  const found = new Map();
-  for (const { file, target, text } of leaving.length > 0 ? findMentions(targetRoot, leaving.map((item) => item.target)) : []) {
-    const item = items.find((entry) => entry.target === file);
-    // Lo que esta actualización borra o reescribe ya no lo nombra, y lo que sigue como PEOS lo sembró no es de la persona.
-    const seeded = item && matchesInstalledHash(item.desiredContent ?? '', previousState.files[file]?.sourceHash);
-    if (!item || (!seeded && item.desiredContent?.includes(text))) found.set(target, (found.get(target) ?? new Set()).add(file));
-  }
-  return new Map([...found].map(([target, names]) => [target, [...names].sort((left, right) => left.endsWith('.md') - right.endsWith('.md'))]));
-}
+/** Cómo quedará un archivo que PEOS administra, o nulo si se va o sigue como PEOS lo sembró: nada de eso lo escribió la persona. */
+export const contentAfter = (items, previousState) => (file) => {
+  const item = items.find(({ target }) => target === file);
+  return item && matchesInstalledHash(item.desiredContent ?? '', previousState?.files?.[file]?.sourceHash) ? null : item?.desiredContent;
+};
 
 export async function buildPlan({
   adoption = null,
@@ -841,14 +836,16 @@ export async function buildPlan({
   const missing = items.filter(({ operation, target }) => forgiveIgnored && operation === 'create' && previousState?.files?.[target]);
   const excluded = missing.length > 0 ? gitIgnoredTargets(targetRoot, missing.map(({ target }) => target)) : [];
   for (const item of missing) if (excluded.includes(item.target)) Object.assign(item, { diff: null, material: false, operation: 'preserve-missing' });
-  // Lo retirado se borra, salvo que algo de la persona lo nombre: borrarlo podría romper sus controles. Se van siempre las
-  // instrucciones viejas y el workflow, que seguirían actuando.
-  const leaving = items.filter(({ desiredContent, operation }) => desiredContent === null && operation === 'delete');
-  const mentions = personMentions(targetRoot, items, leaving, previousState);
+  // Lo retirado se borra, salvo que algo de la persona lo nombre o no se pueda saber: borrarlo podría romper sus controles. Se
+  // van siempre las instrucciones viejas y el workflow, que seguirían actuando.
+  const leaving = items.filter(({ desiredContent, operation }) => desiredContent === null && ['delete', 'resume-applied'].includes(operation));
+  const leavesAnyway = (target) => target === RETIRED_WORKFLOW || AGENT_LOADED.test(target);
+  const mentions = leaving.length === 0 ? new Map()
+    : findMentions(targetRoot, leaving.map(({ target }) => target), { contentOf: contentAfter(items, previousState), leavesAnyway });
   for (const item of leaving) {
-    const names = mentions.get(item.target);
-    if (names && item.target !== RETIRED_WORKFLOW && !AGENT_LOADED.test(item.target)) {
-      Object.assign(item, { afterHash: item.beforeHash, diff: null, material: false, operation: 'orphan-preserve', reason: `lo nombra ${names.join(', ')}` });
+    if (item.operation === 'delete' && !leavesAnyway(item.target) && (!mentions || mentions.has(item.target))) {
+      const reason = mentions ? `lo nombra ${mentions.get(item.target).join(', ')}` : 'no se pudo saber si algo tuyo lo usa';
+      Object.assign(item, { afterHash: item.beforeHash, diff: null, material: false, operation: 'orphan-preserve', reason });
     }
   }
   const files = {};

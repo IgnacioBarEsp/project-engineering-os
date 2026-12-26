@@ -1,0 +1,45 @@
+import { readFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
+
+import { run } from '../blueprint/core/project-constructor/run.mjs';
+
+// Ahí escribe PEOS: registros, índices y copias. De la persona solo son sus instrucciones y sus reglas.
+const PEOS_FOLDER = /^\.project-(?:constructor|os)\/(?!(?:instructions\.md|path-rules\.json)$)/;
+export const SEARCH = { timeout: 20_000 };
+// Nombres que tiene cualquier proyecto: solos no dicen de qué archivo hablan.
+const COMMON = /^(?:config\.yml|manifest\.json|readme\.md|skill\.md)$/;
+
+/** Dice si ese texto nombra una ruta: entera, desde su carpeta o, si no es un documento, solo por su nombre, como `join(GUIAS, 'uso.md')`. */
+function reader(file, content) {
+  const plain = content.toLowerCase();
+  const near = new Set(plain.split(/[^\w./-]+/).map((word) => posix.join(posix.dirname(file.toLowerCase()), word)));
+  const names = new Set(file.endsWith('.md') ? [] : plain.split(/[^\w.-]+|\.(?!\w)/));
+  return (target) => {
+    const [name, folder] = target.toLowerCase().split('/').reverse();
+    return plain.includes(target.toLowerCase()) || near.has(target.toLowerCase()) || (names.has(name) && (!COMMON.test(name) || names.has(folder)));
+  };
+}
+
+/**
+ * Qué archivos de la persona nombran cada ruta: primero lo que puede dejar de funcionar, y después los textos.
+ * `contentOf` da cómo quedará un archivo que PEOS administra, o nulo si no cuenta. Una ruta que se queda también cuenta: sus
+ * enlaces siguen ahí. Sin Git no encuentra nada; si la búsqueda no termina, nulo.
+ */
+export function findMentions(targetRoot, targets, { contentOf = () => undefined, leavesAnyway = () => false } = {}) {
+  const { error, stdout } = run('git', ['-C', targetRoot, '-c', 'grep.fullName=false', 'grep', '-IilzF', '--untracked', '--no-color', '--no-recurse-submodules',
+    ...new Set(targets.map((target) => `-e${posix.basename(target)}`)), '--', '.', ':!openspec/changes/archive'], { maxBuffer: 2 ** 26, ...SEARCH });
+  if (error && error.code !== 'ENOENT') return null;
+  const files = stdout.split('\0').filter(Boolean);
+  const found = new Map();
+  const pending = files.filter((file) => !targets.includes(file) && !PEOS_FOLDER.test(file) && contentOf(file) !== null);
+  for (const file of pending) {
+    const names = reader(file, String(contentOf(file) ?? readFileSync(join(targetRoot, file))));
+    for (const target of targets) {
+      if (target === file || (targets.includes(file) && leavesAnyway(target)) || !names(target)) continue;
+      if (!found.has(target) && !leavesAnyway(target) && files.includes(target)) pending.push(target);
+      found.set(target, [...found.get(target) ?? [], file]);
+    }
+  }
+  for (const names of found.values()) names.sort((left, right) => left.endsWith('.md') - right.endsWith('.md'));
+  return found;
+}
