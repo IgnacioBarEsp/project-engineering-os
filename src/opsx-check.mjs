@@ -581,11 +581,21 @@ function replaceArchiveSteps(text, command) {
   return official ? `${text.slice(0, start)}${archiveStep(command)}${text.slice(end)}` : text;
 }
 
-/** Los archivos que siguen enseñando a mover la carpeta: con cambios de la persona, o de un flujo opcional de OpenSpec. */
-export async function findArchivedByHand(targetRoot) {
+async function findAgentFiles(targetRoot, needle) {
   const paths = (await Array.fromAsync(glob('.*/{commands,prompts,skills}/**/*.md', { cwd: targetRoot }))).map((path) => path.replaceAll('\\', '/')).sort();
   const texts = await Promise.all(paths.map((path) => readFile(resolveInside(targetRoot, path), 'utf8').catch(() => '')));
-  return paths.filter((_, index) => texts[index].includes('mv "<changeRoot>"'));
+  return paths.filter((_, index) => texts[index].includes(needle));
+}
+
+/** Los archivos que siguen enseñando a mover la carpeta: con cambios de la persona, o de un flujo opcional de OpenSpec. */
+export const findArchivedByHand = (targetRoot) => findAgentFiles(targetRoot, 'mv "<changeRoot>"');
+/** Los que `opsx-adapt` cambió y no sabe devolver: los que enseñan a cerrar y las skills que este contrato no nombra. */
+export async function findIrreversible(targetRoot) {
+  const closing = await findAgentFiles(targetRoot, archiveStep('').split('\n')[0]);
+  if (closing.length === 0) return []; // No se había adaptado nada.
+  const { matchers } = await loadOpsxContract(targetRoot).catch(() => ({ matchers: [] })); // El de 0.1.x ya no se puede leer.
+  return (await findAgentFiles(targetRoot, LOCAL_OPEN_SPEC))
+    .filter((path) => closing.includes(path) || (path.includes('/openspec-') && !matchers.some((matcher) => matcher.test(path))));
 }
 
 export const archivedByHandAdvice = (paths) => `estos archivos aún mueven la carpeta de un cambio a mano, y la compuerta lo rechaza: ${paths.join(', ')}. No los toqué: alguien los editó, son de un flujo opcional o openspec-ownership.json no los nombra. Cambia ahí esos pasos por \`${LOCAL_OPEN_SPEC} archive <id>\`.`;

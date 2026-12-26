@@ -1673,7 +1673,10 @@ test("si opsx-adapt no puede revertir, no cambia nada y seguir su consejo deja o
   const { backup } = JSON.parse(valid).operations.find((operation) => operation.target === changed);
   await writeRelative(target, backup, "copia dañada");
   await stopped("OPSX_BACKUP_INVALID", opsxAdvice(transactionId));
-  await append(target, changed, "\nMi nota.\n");
+  const halfway = await readFile(path.join(target, changed), "utf8");
+  await rm(path.join(target, changed));
+  assert.equal(parseJson(await runInstalled(target, "opsx-adapt"), "opsx-adapt con uno borrado").code, "OPSX_ROLLBACK_CONFLICT");
+  await writeRelative(target, changed, `${halfway}\nMi nota.\n`);
   await stopped("OPSX_ROLLBACK_CONFLICT", `${opsxAdvice(transactionId)} Su edición se conserva.`);
 
   const folder = `${relativeRoot}/${transactionId}`;

@@ -842,7 +842,7 @@ async function review({ base: requested = null, changeId = null, closure = false
     // La marca la deja la orden de archivar: así se sabe sin volver a correr las pruebas.
     ...moved.filter((change) => !closed(change) && marking(change)).map((change) => (
       fail('GATE_ARCHIVE_UNCHECKED', `«${change.id}» se archivó sin pasar el cierre.`, `mueve ${change.folder.slice(0, -1)} a ${CHANGES}${change.id} y ejecuta \`node ${ARCHIVER} archive ${change.id}${published(change)
-        ? ' --skip-specs`, porque sus specs ya están en openspec/specs. Antes escribe ahí el «## Purpose» que falte y, si trabajas en la rama principal, haz commit.' : '`.'}`, change.proposal)
+        ? ' --skip-specs`, porque sus specs ya están en openspec/specs. Antes escribe ahí el «## Purpose» que falte y, si trabajas en la rama principal, haz commit.' : '`.'} Si se archivó antes de actualizar PEOS y esto sale por un \`rebase\` o un \`--squash\`, deshazlo y une con \`git merge\`.`, change.proposal)
     )),
     ...known.filter((change) => !change.folder.startsWith(ARCHIVE) && closed(change)).map(({ folder, id }) => (
       warn('GATE_ARCHIVE_REOPENED', `«${id}» sigue abierto y dice «${CLOSED}», de cuando se cerró. Borra esa línea de ${folder}.openspec.yaml.`, `${folder}.openspec.yaml`)
