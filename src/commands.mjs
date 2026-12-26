@@ -34,11 +34,11 @@ import {
   preflightTarget,
 } from './preflight.mjs';
 import { inspectLocalToolchain, inspectTools, isOlder, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { secureTools } from './safe-openspec.mjs';
 import {
   readInstalledStateWithMigrations,
   stateNeedsWrite,
 } from './state.mjs';
-import { secureTools } from './safe-openspec.mjs';
 import { followOpsxContract, readOpsxContract, reviewSupersededSeeds } from './superseded-seeds.mjs';
 import {
   atomicWrite,
@@ -272,6 +272,7 @@ function reinstallAfterRollback(targetRoot) {
 
 async function materializeUpgradeIdentity({
   blueprint,
+  from,
   previousState,
   targetRoot,
 }) {
@@ -291,6 +292,7 @@ async function materializeUpgradeIdentity({
   assertTools(location, ({ loose, ready }) => (ready && loose.length === 0) || (
     !location.isolated && location.manager === 'npm' && loose.every((tool) => tool.startsWith(PACKAGE_NAME))));
   const security = await secureTools({
+    from,
     identity,
     location,
     seedLock: blueprint.entries.find(({ target }) => target === 'package-lock.json').content,
@@ -367,6 +369,7 @@ async function preparePlan({
   adopt = false,
   adoptProjectSeeds = [],
   blueprintRoot,
+  from,
   readOnly,
   targetRoot,
   upgradeIdentity = false,
@@ -410,6 +413,7 @@ async function preparePlan({
   if (upgradeIdentity) {
     const upgrade = await materializeUpgradeIdentity({
       blueprint,
+      from,
       previousState,
       targetRoot: preflight.target,
     });
@@ -673,6 +677,7 @@ export async function runUpgrade({
   }
   const prepared = await preparePlan({
     blueprintRoot: resolve(blueprintRoot),
+    from: toolsRoot === targetRoot ? undefined : targetRoot, // La copia del PR se borra: las órdenes valen en la carpeta de la persona.
     readOnly: check,
     targetRoot: resolve(targetRoot),
     upgradeIdentity: true,
@@ -727,11 +732,11 @@ export async function runUpgrade({
     mutationPerformed: transaction.transactionId !== null,
     next: { init: opsx.init, install: [...install], run: `${root.manager} run` },
     notices: [...prepared.notices, ...opsx.notices],
+    secured: prepared.security.secured,
     plan: { ...planView, operations: [...planView.operations, ...opsx.operations] },
     rollback: transaction.transactionId
       ? `project-os rollback --target . --transaction ${transaction.transactionId}`
       : null,
-    secured: prepared.security.secured,
     status: transaction.transactionId === null ? 'IN_SYNC' : 'APPLIED',
     targetVersion: CONSTRUCTOR_VERSION,
     transaction,

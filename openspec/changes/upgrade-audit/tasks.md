@@ -3,4 +3,4 @@
 - [x] 1.3 `src/safe-openspec.mjs` y su paso por el plan, la transacción y la salida de `upgrade`.
 - [x] 1.4 Mutaciones y ensayo real siguiendo solo lo que imprime la salida: npm en la raíz, carpeta aparte, una web con ESLint y pnpm.
 - [ ] 1.5 Revisión adversarial en contexto limpio.
-- [ ] 1.6 Paso 6b de `scripts/e2e/acceptance.mjs`, cuando esa prueba esté en `main`.
+- [x] 1.6 Unión con `main`: `--open-pr`, cortes y los pasos 6b y 6c de `scripts/e2e/acceptance.mjs`, que comparan lo instalado con un proyecto nuevo.

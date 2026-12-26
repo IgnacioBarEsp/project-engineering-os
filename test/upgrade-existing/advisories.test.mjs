@@ -85,6 +85,14 @@ test('con las herramientas aparte se corrige esa carpeta y no la raíz', { timeo
     return error.remediation.includes(` ${PEOS}@${NEW} ${OPENSPEC}@${SPEC}\``);
   });
   assert.deepEqual(snapshot(root), old);
+  // La orden lleva la carpeta. Del lock no sale nada que pueda pasar por otra orden.
+  for (const [entry, said] of [
+    [{ '': { ...lock.packages[''], dependencies: { zod: '^4.4.3' } } }, /lo pide tu package\.json\. .*: `npm install --ignore-scripts --prefix "[^"]+\/\.project-os\/toolchain" zod@[\d.]+`\.$/],
+    [{ 'node_modules/malo\u001b[2J`; echo hola': { dependencies: { zod: '4.4.3' } } }, /lo pide otro paquete\. OpenSpec ya usa [\d.]+\.$/],
+  ]) {
+    write(root, `${TOOLS}/package-lock.json`, { ...lock, packages: { ...lock.packages, ...entry } });
+    assert.match((await runUpgrade({ blueprintRoot: blueprint, check: true, targetRoot: root })).notices[0], said);
+  }
   write(root, `${TOOLS}/package-lock.json`, lock);
   const original = snapshot(root);
   assert.deepEqual(copies(root, TOOLS), FORMER);
@@ -107,6 +115,8 @@ test('lo que fijó la persona no cambia y la salida lo dice', { timeout: 180_000
   await npm(root, 'install zod@4.4.3');
   await save(root);
   const own = json(root, 'package.json');
+  const elsewhere = await runUpgrade({ blueprintRoot: blueprint, check: true, targetRoot: root });
+  for (const said of [/`npm install --prefix "[^"]*mi proyecto[^"]*"`\.$/m, /`npm install --prefix "[^"]*mi proyecto[^"]*" zod@[\d.]+`\.$/m]) assert.match(elsewhere.notices.join('\n'), said);
   const applied = await upgrade(root, '--apply');
   assert.equal(applied.code, 0, applied.out);
   assert.deepEqual(json(root, 'package.json'), own);

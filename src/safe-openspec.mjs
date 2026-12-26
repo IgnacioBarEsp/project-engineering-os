@@ -4,8 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { clean } from '../blueprint/core/project-constructor/status-text.mjs';
-import { isOlder } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { inspectTools, isOlder } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { formatLike } from './json.mjs';
 import { resolveInside } from './paths.mjs';
 
@@ -79,32 +78,36 @@ function installedVersion(directory, name) {
 }
 
 const list = (items) => items.join(' y ');
+// El nombre sale del lock del proyecto: solo se muestra si es de los que admite npm. Las versiones ya las filtra `isOlder`.
+const shown = (user) => /^[\w.@/~-]{1,214}$/.exec(user.split('node_modules/').at(-1))?.[0] ?? 'otro paquete';
 
-function keptNotice({ found, name, user, version }, prefix) {
+function keptNotice({ found, name, user, version }, install) {
   if (user === 'overrides') {
     return `tu \`overrides\` deja a OpenSpec con ${name} ${found}, que tiene avisos de seguridad, y no lo cambié. `
-      + `Si puedes, pon ahí ${version} y ejecuta \`npm install${prefix}\`.`;
+      + `Si puedes, pon ahí ${version} y ejecuta \`${install}\`.`;
   }
   return `${name} ${found} tiene avisos de seguridad y no lo cambié, porque lo pide ${
-    user === '' ? 'tu package.json' : clean(user.split('node_modules/').at(-1))}. OpenSpec ya usa ${version}.${
-    user === '' ? ` Cuando quieras corregir el tuyo: \`npm install${prefix} ${name}@${version}\`.` : ''}`;
+    user === '' ? 'tu package.json' : shown(user)}. OpenSpec ya usa ${version}.${
+    user === '' ? ` Cuando quieras corregir el tuyo: \`${install} ${name}@${version}\`.` : ''}`;
 }
 
-function otherManagerNotice(manager, old) {
+function otherManagerNotice(manager, old, install) {
   const add = manager === 'pnpm'
     ? `a pnpm-workspace.yaml:\noverrides:\n${old.map(({ name, version }) => `  '${OPENSPEC}>${name}': ${version}`).join('\n')}\n`
     : `a package.json:\n"resolutions": { ${old.map(({ name, version }) => `"${OPENSPEC}/${name}": "${version}"`).join(', ')} }\n`;
   return `OpenSpec usa ${list(old.map(({ found, name }) => `${name} ${found}`))}, con avisos de seguridad que PEOS no puede quitar `
-    + `cuando instala ${manager}. Agrega esto ${add}y ejecuta \`${manager} install\`.`;
+    + `cuando instala ${manager}. Agrega esto ${add}y ejecuta \`${install}\`.`;
 }
 
 /** Los archivos de las herramientas ya corregidos, o qué hacer si los lleva otro gestor. */
-export async function secureTools({ identity, location, seedLock, targetRoot }) {
+export async function secureTools({ from, identity, location, seedLock, targetRoot }) {
   const seed = JSON.parse(seedLock.toString('utf8')).packages;
   const installed = CORRECTED.map((name) => ({ found: installedVersion(location.directory, name), name, version: seed[`node_modules/${name}`].version }));
+  // Vale en la carpeta donde se ejecutó, como las demás. Sin versión pedida, solo dice cómo instalar.
+  const install = inspectTools(location, null, from).command.replace(/^npm ci/, 'npm install');
   if (location.manager !== 'npm') {
     const old = installed.filter(({ found, version }) => isOlder(found, version));
-    return { files: {}, identity, notices: old.length > 0 ? [otherManagerNotice(location.manager, old)] : [], secured: [] };
+    return { files: {}, identity, notices: old.length > 0 ? [otherManagerNotice(location.manager, old, install)] : [], secured: [] };
   }
   const folder = location.isolated ? `${location.relative}/` : '';
   const current = await Promise.all(['package.json', 'package-lock.json'].map(async (file) => (
@@ -119,7 +122,7 @@ export async function secureTools({ identity, location, seedLock, targetRoot }) 
     // Estos dos no están en el estado; van siempre, para poder reanudar si ya se escribieron.
     files: location.isolated ? Object.fromEntries(next.map(({ content, raw, target }) => [target, () => content ?? raw])) : {},
     identity: location.isolated ? identity : next.filter(({ content }) => content),
-    notices: kept.map((item) => keptNotice(item, location.isolated ? ` --prefix "${location.relative}"` : '')),
+    notices: kept.map((item) => keptNotice(item, install)),
     // También lo que ya decía el lock y falta instalar: pasa al reanudar, o al repetir sin haber hecho `npm ci`.
     secured: installed.map(({ found, name }) => ({
       found: secured.find((item) => item.name === name)?.found ?? found, name, version: packages[copyFor(packages, HOME, name)]?.version,

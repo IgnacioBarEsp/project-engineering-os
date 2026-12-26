@@ -21,6 +21,11 @@
 - **PRUEBA** `test/upgrade-existing/advisories.test.mjs` :: lo que fijó la persona no cambia y la salida lo dice
 - **PRUEBA** `test/safe-openspec.test.mjs` :: lo que dice overrides manda
 
+#### Scenario: The upgrade is published as a pull request (P1)
+- **WHEN** `upgrade --apply --open-pr` runs on a project with the older versions
+- **THEN** the pull request carries the corrected versions, and what the output asks for works in the person's folder, not in the temporary copy
+- **PRUEBA** `test/git-upgrade-pr.test.mjs` :: el PR lleva las versiones corregidas, y lo que dice vale en la carpeta de la persona
+
 #### Scenario: Another manager installs the tools (P1)
 - **WHEN** pnpm, yarn or bun installed an OpenSpec with an older version of them
 - **THEN** upgrade finishes, changes none of their files and prints what to add and where, only while it is needed
