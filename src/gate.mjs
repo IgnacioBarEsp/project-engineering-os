@@ -3,8 +3,8 @@ import path from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
 import {
-  FULL_HISTORY, cannotCompare, changedFiles, commitLog, committedVersions, countLines, countText, findBase, looksBinary, openRepository,
-  pendingFiles, readBlobs, readFiles, runCommand, splitNul,
+  FULL_HISTORY, cannotCompare, changedFiles, commitLog, committedVersions, countLines, countText, findBase, isInside, listChanges, listFiles, looksBinary,
+  openRepository, pendingFiles, readBlobs, readFiles, runCommand, splitNul,
 } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
 import { BLOCKED_ADVICE } from '../blueprint/core/project-constructor/run.mjs';
@@ -256,16 +256,18 @@ export function parseScenarios(text = '') {
   }));
 }
 
+const isNote = (file) => file.startsWith(CHANGES) && /\/(?:proposal|spec)\.md$/.test(file);
+const publishedAs = (file) => file.replace(/^.*?(?=\/specs\/)/, 'openspec');
+const openFiles = (repository, mode) => (mode === 'base' ? splitNul(repository.git(['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', CHANGES])) : listFiles(repository, mode).tracked)
+  .filter((file) => !file.startsWith(ARCHIVE));
+
 // Los cambios abiertos y los que se archivan aquí: ampliar uno archivado antes no declara nada.
 function readChanges(repository, mode, branch, base) {
-  const tracked = repository.git(mode === 'base' ? ['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', CHANGES] : ['ls-files', '-z', '--', CHANGES]);
   const arrived = branch.filter(({ previous, status }) => 'AR'.includes(status) && !previous?.startsWith(ARCHIVE)).map(({ file }) => file);
-  const contents = readFiles(repository, mode, [...splitNul(tracked).filter((file) => !file.startsWith(ARCHIVE)), ...arrived]
-    .filter((file) => file.startsWith(CHANGES) && /\/(?:proposal|spec)\.md$/.test(file)));
+  const contents = readFiles(repository, mode, [...openFiles(repository, mode), ...arrived].filter(isNote));
   const files = [...contents.keys()].sort();
   // OpenSpec obliga a copiar enteros los requisitos que se modifican: un escenario igual al publicado no es de este cambio.
-  const published = (file) => file.replace(/^.*?(?=\/specs\/)/, 'openspec');
-  const old = readBlobs(repository, base, files.map(published)); // De una propuesta, la versión de la rama principal.
+  const old = readBlobs(repository, base, files.map(publishedAs)); // De una propuesta, la versión de la rama principal.
   return files.filter((file) => file.endsWith('/proposal.md')).map((proposal) => {
     const folder = proposal.slice(0, -'proposal.md'.length);
     return {
@@ -275,7 +277,7 @@ function readChanges(repository, mode, branch, base) {
       proposal,
       ...parseProposal(contents.get(proposal)),
       scenarios: files.filter((file) => file.startsWith(`${folder}specs/`)).flatMap((file) => {
-        const copied = parseScenarios(old.get(published(file))).map(({ body }) => body);
+        const copied = parseScenarios(old.get(publishedAs(file))).map(({ body }) => body);
         return parseScenarios(contents.get(file)).filter(({ body }) => !copied.includes(body)).map((scenario) => ({ ...scenario, file }));
       }),
     };
@@ -348,8 +350,8 @@ function reviewCoverage(uncovered, { declared, hint, moved, policy, since, size,
 const contains = (outer, inner) => matchesScope(outer, normalizeScope(inner).replaceAll('**', '\0/\0'));
 
 // Una ruta prohibida que no existe, o que Git ignora, no la vigila nadie, y la persona cree que sí.
-function reviewBlind(repository, { forbidden, id, proposal }, names) {
-  const present = forbidden.length > 0 ? [...names, ...splitNul(repository.git(['ls-files', '-z']))] : [];
+function reviewBlind(repository, mode, { forbidden, id, proposal }, names) {
+  const present = forbidden.length > 0 ? [...names, ...listFiles(repository, mode).tracked] : [];
   const lost = [...new Set(forbidden.map(({ path }) => normalizeScope(path)))].filter((path) => !present.some((name) => matchesScope(path, name)));
   const ignored = lost.length > 0 ? splitNul(repository.git(['check-ignore', '-z', '--stdin'], { allowed: [0, 1, 128], input: lost.join('\0') })) : [];
   return lost.map((path) => warn('GATE_SCOPE_IGNORED', `${id}: prohíbes ${path}, pero ${ignored.includes(path) ? 'Git lo ignora y no puedo vigilarlo' : 'ningún archivo coincide: revisa la ruta y sus mayúsculas'}.`, proposal));
@@ -735,7 +737,7 @@ function reviewRemovals(repository, mode, { commit, files, head = commit, known 
       const has = ({ requests }) => asked.every(({ words }) => requests.some((request) => request.words === words));
       const change = known.find((item) => item.id === id) ?? (asked.length > 0 && known.find(has)); // El mismo cambio con otro nombre.
       // El que otra rama ya archivó tampoco perdió nada.
-      if (!change && repository.git(['ls-files', '-z', '--', `${ARCHIVE}????-??-??-${id}/proposal.md`]).length > 0) return [];
+      if (!change && listFiles(repository, mode).tracked.some((name) => name.startsWith(ARCHIVE) && /^.{4}-..-..$/.test(name.slice(ARCHIVE.length, ARCHIVE.length + 10)) && name.slice(ARCHIVE.length + 10) === `-${id}/proposal.md`)) return [];
       return [...reviewRequests(id, asked, change ? change.requests : [], file), ...reviewLimits(id, past, change, file)];
     }),
   ];
@@ -751,16 +753,34 @@ function reviewBehind(repository, { commit, name, tip }, { id, requests }) {
   ));
 }
 
-async function review({ base: requested = null, changeId = null, closure = false, policy: given = null, run = false, staged = false, targetRoot }) {
+// Pide de una vez los textos que esta revisión va a leer de los commits y del índice: arrancar Git cuesta más que leer de más. No
+// decide nada: lo que falte en esta lista se pide después.
+function readTogether(repository, mode, { commit, head, tip }) {
+  const revisions = [repository.branches.get(repository.main), tip, commit, ...{ base: ['HEAD'], staged: [head, ''], worktree: [head] }[mode]];
+  const touched = (mode === 'base' ? [commit] : [commit, head]).flatMap((from) => listChanges(repository, mode, from)).flatMap(({ file, previous }) => [file, previous ?? file]);
+  const notes = [...openFiles(repository, mode), ...touched].filter(isNote);
+  const cited = mode === 'worktree' ? [...readFiles(repository, mode, notes).values()].flatMap((text) => [...text.matchAll(/`([^`\n]+)`\s*::/g)]) : [];
+  const names = [
+    POLICY, '.project-constructor/state.json', ...notes, ...notes.map(publishedAs), ...notes.map((file) => file.replace(/proposal\.md$/, '.openspec.yaml')),
+    ...touched.filter((file) => isTest(file) || MANIFEST.test(file)), ...cited.map(([, file]) => normalizeScope(file)),
+  ].filter(isInside);
+  const versions = mode === 'staged' ? [] : committedVersions(repository, commit, head, CHANGES).filter(({ file }) => PROPOSAL.test(file));
+  readBlobs(repository, null, [...new Set([...revisions.flatMap((revision) => names.map((name) => `${revision}:${name}`)), ...versions.map(({ blob }) => blob)])]);
+}
+
+async function review({ base: requested = null, changeId = null, closure = false, policy: given = null, repository: opened, run = false, staged = false, targetRoot }) {
   if (staged && requested !== null) {
     throw cannotCompare('GATE_MODE_CONFLICT', '--staged y --base no van juntos.', 'Usa --staged al hacer commit y --base en la CI.');
   }
   const mode = requested !== null ? 'base' : staged ? 'staged' : 'worktree';
-  const repository = openRepository(targetRoot);
+  const repository = opened ?? openRepository(targetRoot);
   const policyAt = (commit) => readBlobs(repository, commit, [POLICY]).get(POLICY);
-  const base = findBase(repository, requested, (commit) => (
-    readPolicy(policyAt(commit) ?? readFiles(repository, 'worktree', [POLICY]).get(POLICY)).policy.rama
-  ));
+  const saved = readFiles(repository, 'worktree', [POLICY]).get(POLICY);
+  // Cuál es la rama principal lo dice la política que está en ella. Casi siempre es la que dice la carpeta: así se lee todo junto.
+  try {
+    readTogether(repository, mode, findBase(repository, requested, () => readPolicy(saved).policy.rama));
+  } catch { /* Sin base, o si algo falla, lo dice quien lo pida después. */ }
+  const base = findBase(repository, requested, (commit) => readPolicy(policyAt(commit) ?? saved).policy.rama);
   if (base === null) {
     if (!closure && !run && changeId === null) return buildResult([warn('GATE_FIRST_COMMIT', 'Primer commit: no hay nada con qué comparar.')]);
     throw cannotCompare('GATE_FIRST_COMMIT', 'Todavía no hay ningún commit con qué comparar.', 'Crea uno vacío con `git commit --allow-empty --only -m inicio` y repite: así tu trabajo se compara con él.');
@@ -833,7 +853,7 @@ async function review({ base: requested = null, changeId = null, closure = false
     ...known.flatMap((change) => reviewForbidden(change, covering, barred.filter((name) => loose(name) || late(name)), !changes.includes(change))),
     ...when(repository.nested, warn('GATE_NESTED', `PEOS está en ${repository.nested}, dentro de un repositorio mayor. Solo leo ${CHANGES} en la raíz del repositorio: los cambios de esa subcarpeta no cubren nada.`)),
     ...when(total > policy.lineas, warn('GATE_BRANCH_TOTAL', `En esta rama llevas ${total} de ${policy.lineas} líneas sin anotar; la CI lo pedirá al unir.`)),
-    ...changes.flatMap((change) => [...reviewScope(change), ...reviewBlind(repository, change, names)]),
+    ...changes.flatMap((change) => [...reviewScope(change), ...reviewBlind(repository, mode, change, names)]),
     ...(mode === 'staged' ? [] : changes).flatMap((change) => reviewBehind(repository, base, change)),
     // «No hay nada que revisar» no es «terminado», y escribir la propuesta no es hacer el trabajo.
     ...asked.filter((change) => !branch.some(({ file, previous }) => !file.startsWith(CHANGES) && (covers(change, file) || (previous && covers(change, previous)))))

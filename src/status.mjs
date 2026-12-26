@@ -14,15 +14,15 @@ const FOR_THE_PERSON = /^(?:PARA LA PERSONA|SIN PROBAR POR MÁQUINA):/;
 
 // Desde dónde comparar para ver los cambios enteros. Quien trabaja en la rama principal mueve el punto de comparación
 // con cada commit y lo hecho deja de verse: ahí se compara desde antes del cambio. '' si no hace falta; null si no se puede.
-function startOf(git, base, ids) {
+function startOf({ current, git, head }, base, ids) {
   const ask = (...args) => git(args, { allowed: [0, 1, 128] }).toString('utf8').trim();
-  if (base && !`/${base.name}`.endsWith(`/${ask('symbolic-ref', '-q', '--short', 'HEAD')}`)) return '';
+  if (base && !`/${base.name}`.endsWith(current.replace('refs/heads', '') || '/')) return '';
   const starts = ids.map((id) => {
-    const added = ask('log', '-1', '--no-show-signature', '--diff-filter=A', '--format=%H', '--', `${CHANGES}/${id}/proposal.md`);
+    const [added, parent] = ask('log', '-1', '--no-show-signature', '--diff-filter=A', '--format=%H %P', '--', `${CHANGES}/${id}/proposal.md`).split(' ');
     // Antes del primer commit no hay nada: si el cambio llegó ahí, se compara desde él.
-    return (added && ask('rev-parse', '-q', '--verify', `${added}^`)) || added || 'HEAD';
+    return parent || added || head;
   });
-  return ask('merge-base', '--octopus', ...starts).slice(0, 12) || null;
+  return (starts.length > 1 ? ask('merge-base', '--octopus', ...starts) : starts[0]).slice(0, 12) || null;
 }
 
 // `--cierre` solo revisa todo lo que toca la rama si además se nombra un cambio: sin código todavía, pasa.
@@ -50,13 +50,13 @@ async function describe(targetRoot, session) {
   const open = openChanges(root);
   // Con un solo cambio abierto no hay duda de cuál es. Con varios, cuál se está trabajando lo dice la compuerta.
   const single = open.length === 1;
-  let review = await runGate({ changeId: single ? open[0] : null, targetRoot });
+  let review = await runGate({ changeId: single ? open[0] : null, repository });
   const active = single ? open : open.filter((id) => review.cambios?.includes(id));
-  if (active.length > 0 && !single) review = await runGate({ changeId: active[0], closure: true, targetRoot });
+  if (active.length > 0 && !single) review = await runGate({ changeId: active[0], closure: true, repository });
   const idle = open.filter((id) => !active.includes(id));
 
   const nameable = active.some((id) => SAFE_ID.test(id));
-  const start = nameable ? startOf(git, review.base, active) : null;
+  const start = nameable ? startOf(repository, review.base, active) : null;
   const command = `${gateOn(active, start ?? '')} --run`;
   const committed = start ? ' Haz commit antes: solo mira lo que ya lo tiene.' : '';
 
