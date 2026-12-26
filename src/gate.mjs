@@ -737,7 +737,7 @@ function reviewRemovals(repository, mode, { commit, files, head = commit, known 
       const has = ({ requests }) => asked.every(({ words }) => requests.some((request) => request.words === words));
       const change = known.find((item) => item.id === id) ?? (asked.length > 0 && known.find(has)); // El mismo cambio con otro nombre.
       // El que otra rama ya archivó tampoco perdió nada.
-      if (!change && listFiles(repository, mode).tracked.some((name) => name.startsWith(ARCHIVE) && name.slice(ARCHIVE.length + 11) === `${id}/proposal.md`)) return [];
+      if (!change && listFiles(repository, mode).tracked.some((name) => name.startsWith(ARCHIVE) && name.slice(ARCHIVE.length + 10) === `-${id}/proposal.md`)) return [];
       return [...reviewRequests(id, asked, change ? change.requests : [], file), ...reviewLimits(id, past, change, file)];
     }),
   ];

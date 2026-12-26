@@ -99,6 +99,16 @@ test('con varios cambios abiertos, status no repite en la segunda revisión lo q
   assert.match(two.result, /^Cambios en vuelo: carrito, otro/);
   assert.ok(two.count <= one.count, two.list);
   assert.equal(await status(repo, 'src/cart'), two.result, 'desde una subcarpeta dice lo mismo');
+  // En la rama principal se compara desde antes del primero que llegó, aunque no sea el primero de la lista.
+  repo.git('checkout', '-q', 'main');
+  const before = repo.git('rev-parse', '--short=12', 'HEAD');
+  for (const id of ['otro', 'carrito']) {
+    repo.git('add', `openspec/changes/${id}`);
+    repo.git('commit', '-qm', id);
+  }
+  repo.change('carrito', ['src/cart/**', 'src/mas/**']);
+  repo.change('otro', ['src/otro/**', 'src/mas/**']);
+  assert.ok((await status(repo)).includes(`gate --base ${before} --cambio carrito`));
 });
 
 test('lo que cambia entre dos revisiones del mismo proceso se ve en la siguiente', async () => {
@@ -132,6 +142,14 @@ test('lo que cambia entre dos revisiones del mismo proceso se ve en la siguiente
   expect(await repo.gate(), 'FALLA', /src\/pagos\/cobro\.js/);
   repo.git('merge', '--abort');
   expect(await repo.gate(), 'PASA');
+  // Si lo que se trae es la rama principal, su código no es de esta rama. Con --base solo cuenta lo que ya tiene commit.
+  repo.git('branch', '-f', 'main', 'otra');
+  const { base, fallas } = await repo.gate({ base: 'main' });
+  repo.git('merge', '-q', '--no-ff', '--no-commit', 'main');
+  assert.doesNotMatch((await repo.gate()).text, /cobro/);
+  const during = await repo.gate({ base: 'main' });
+  assert.deepEqual([during.base, during.fallas], [base, fallas]);
+  repo.git('merge', '--abort');
 
   repo.write('.project-os/gate.json', '{"lineas":5}\n'); // El límite de la rama principal.
   repo.commit();
@@ -157,15 +175,37 @@ test('un nombre con salto de línea no estropea la lectura de los demás', async
   expect(await repo.gate({ base: 'main' }), 'PASA', /cambios: zapato/);
 });
 
-test('en main sin ningún commit propio, status no propone una orden que no sirve', async () => {
+test('sabe en qué rama está: en la principal, en una recién creada, en ninguna o en una sin commits', async () => {
   const repo = used(repository({ branch: 'main' }));
   repo.commit();
-  repo.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const unseen = async () => (await repo.gate()).avisos.some(({ codigo }) => codigo === 'GATE_COMMITTED_UNSEEN');
+  assert.equal(await unseen(), true, 'en la principal, lo que ya tiene commit no se ve');
+  repo.git('checkout', '-qb', 'trabajo');
+  assert.equal(await unseen(), false);
+  repo.git('checkout', '-q', 'main');
   repo.change('carrito', ['src/cart/**']);
   repo.write('src/cart/a.js', lines(3));
-  assert.match(await status(repo), /\/goal /);
+  assert.match(await status(repo), /\/goal .* gate --base \w+ --cambio carrito --run/);
+  repo.git('checkout', '-q', '--detach');
+  assert.match(await status(repo), /\/goal .* gate --cambio carrito --run/);
+  repo.git('checkout', '-q', 'main');
+  repo.git('branch', '-m', 'main', 'unica'); // Si solo hay una rama, esa es la principal.
+  repo.git('branch', '-D', 'trabajo');
+  expect(await repo.gate(), 'PASA', /contra unica/);
+  repo.git('branch', '-m', 'unica', 'main');
+  repo.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   repo.git('update-ref', '-d', 'HEAD');
   assert.doesNotMatch(await status(repo), /\/goal /);
+});
+
+test('un pedido borrado no se da por archivado porque otro cambio tenga un nombre parecido', async () => {
+  const repo = used(repository({ branch: 'main' }));
+  repo.change('carrito', ['src/cart/**']);
+  repo.write('openspec/changes/archive/2026-01-02-otro-carrito/proposal.md', '## Pedido\n- P1: «algo»\n');
+  repo.commit();
+  repo.git('checkout', '-qb', 'trabajo');
+  repo.git('rm', '-rq', 'openspec/changes/carrito');
+  expect(await repo.gate(), 'FALTA_PERSONA', /«carrito que sume»/);
 });
 
 test('lo que cambia a mitad del cierre lo ve la compuerta', async () => {
