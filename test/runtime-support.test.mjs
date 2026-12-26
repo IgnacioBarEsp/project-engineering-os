@@ -104,11 +104,14 @@ test('no tracked or new file states another range', async () => {
 test('core CI runs every line on three systems and the seeded workflow runs the recommended one', async () => {
   const [oldest, recommended, newest] = SUPPORTED_NODE_RANGE.split(' || ')
     .map((line, index) => (index === 0 ? line.slice(1) : `${line.slice(1).split('.')[0]}.x`));
-  const systems = '        os: [ubuntu-latest, windows-latest, macos-latest]';
   const expected = {
-    '.github/workflows/ci.yml': [systems, `        node: ["${oldest}", "${recommended}", "${newest}"]`, '    steps:', ''],
+    '.github/workflows/ci.yml': [
+      '        os: [ubuntu-latest, macos-latest]', `        node: ["${oldest}", "${recommended}", "${newest}"]`, '        include:',
+      ...[oldest, recommended, newest].flatMap((node) => ['1/2', '2/2'].map((part) => `          - { os: windows-latest, node: "${node}", part: "${part}" }`)),
+      '    steps:', '',
+    ],
     'blueprint/core/github/workflows/project-constructor.yml': [
-      systems, `        node: ["${recommended}"]`, '        include:',
+      '        os: [ubuntu-latest, windows-latest, macos-latest]', `        node: ["${recommended}"]`, '        include:',
       ...[oldest, newest].flatMap((node) => ['          - os: ubuntu-latest', `            node: "${node}"`]), '    env:', '',
     ],
   };

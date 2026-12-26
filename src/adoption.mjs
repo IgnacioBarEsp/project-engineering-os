@@ -140,7 +140,7 @@ const OPENSPEC_FILES = [
 ];
 const OPENSPEC_FOLDERS = [...['claude', 'codebuddy', 'crush', 'gemini', 'lingma', 'qoder'].map((name) => `.${name}/commands/openspec`), '.cospec/openspec/commands'];
 // En los demás, `opsx-adapt` solo cambia las llamadas a `openspec`.
-const ADAPTED_FILES = ['.claude/commands/opsx/*.md', '{.cursor,.opencode}/commands/opsx-*.md', '.github/prompts/opsx-*.prompt.md', '.codex/skills/openspec-*/SKILL.md'];
+const ADAPTED_FILES = ['.claude/commands/opsx/*.md', '{.cursor,.opencode}/commands/opsx-*.md', '.github/prompts/opsx-*.prompt.md', '.*/skills/openspec-*/SKILL.md'];
 const OPENSPEC_MARKED = ['AGENTS', 'CLAUDE', 'CLINE', 'CODEBUDDY', 'COSTRICT', 'IFLOW', 'QODER', 'QWEN'].map((name) => `${name}.md`);
 const OPENSPEC_BLOCK = { end: '<!-- OPENSPEC:END -->', start: '<!-- OPENSPEC:START -->' };
 const SESSION_HOOKS = ['.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json'];

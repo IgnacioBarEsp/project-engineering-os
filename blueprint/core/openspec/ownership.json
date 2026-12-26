@@ -18,7 +18,7 @@
   },
   "generatedGlobs": [
     ".claude/commands/opsx/*.md",
-    ".codex/skills/openspec-*/SKILL.md",
+    ".*/skills/openspec-*/SKILL.md",
     ".cursor/commands/opsx-*.md",
     ".github/prompts/opsx-*.prompt.md",
     ".opencode/commands/opsx-*.md"
@@ -73,7 +73,7 @@
       ],
       "start": "<!-- PROJECT_OS_MANAGED:ARCHIVE:START -->",
       "end": "<!-- PROJECT_OS_MANAGED:ARCHIVE:END -->",
-      "content": "### Project OS — cierre comprobado\n\nAntes de archivar, y antes de fusionar, ejecuta `npm run sdd:ready:archive -- --change <id>` y corrige cada FAIL. Haz una revisión en contexto limpio y no cierres con Blockers ni Majors, ni interpretes ausencia de checks como éxito. La CLI local de OpenSpec conserva ownership exclusivo de specs y del movimiento de archive.",
+      "content": "### Project OS — archivar es cerrar\n\nUn cambio solo se archiva con `node ./.project-constructor/openspec.mjs archive <id>`. No cierres con Blockers ni Majors, ni interpretes ausencia de checks como éxito.",
       "required": true
     }
   ],

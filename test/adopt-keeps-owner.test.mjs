@@ -403,35 +403,14 @@ test('una regla agregada al final de DECISIONES.md llega como vigente', TIMEOUT,
   for (const text of ask()) assert.match(text, /\n## Vigentes\n- La carpeta legado no se toca\.\n## Rechazadas\n- Firebase\.\n/);
 });
 
-test('la orden sembrada para archivar termina sin terminal y anuncia el Purpose', TIMEOUT, () => {
-  const repo = project({ 'package.json': '{"name":"web"}\n' });
+test('una spec de antes de PEOS sin Purpose no se da por cerrada hasta escribirlo', TIMEOUT, () => {
+  const repo = project({ 'openspec/specs/vieja/spec.md': spec(''), 'package.json': '{"name":"web"}\n' });
   adopt(repo);
   install(repo);
-  const taught = readdirSync(path.join(packageRoot, 'blueprint/core'), { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .flatMap((entry) => readFileSync(path.join(entry.parentPath, entry.name), 'utf8').match(/node \S*openspec\.mjs archive .*/g) ?? []);
-  assert.deepEqual([...new Set(taught)], ['node .project-constructor/openspec.mjs archive <id> --yes']);
-  const [, after_] = repo.read('docs/engineering/SDD_WORKFLOW.md').split(taught[0]);
-  assert.match(after_, /`openspec\/specs\/<capability>\/spec\.md`/);
-  assert.match(after_, /## Purpose/);
-
-  const change = (id, capability) => {
-    repo.write(`openspec/changes/${id}/proposal.md`, '## Why\nHace falta avisar a la persona cuando algo falla, y hoy nadie lo hace.\n\n## What Changes\n- Avisa.\n');
-    repo.write(`openspec/changes/${id}/tasks.md`, '- [x] 1.1 Avisar\n');
-    repo.write(`openspec/changes/${id}/specs/${capability}/spec.md`, '## ADDED Requirements\n\n### Requirement: Avisar\nEl sistema SHALL avisar.\n\n#### Scenario: Falla\n- **WHEN** falla\n- **THEN** avisa\n');
-    return repo.node(...taught[0].replace('<id>', id).split(' ').slice(1));
-  };
-  const { out, status } = change('avisar', 'avisos');
-  assert.equal(status, 0, out);
-  assert.equal(existsSync(path.join(repo.root, 'openspec/changes/avisar')), false);
-  assert.match(repo.read('openspec/specs/avisos/spec.md'), /TBD - created by archiving/, 'por eso hay que anunciarlo');
-
-  // Sobre una spec de antes sin Purpose, OpenSpec no archiva: la guía pide escribirlo primero.
-  repo.write('openspec/specs/vieja/spec.md', spec('').replace('cobrar.\n', 'cobrar.\n\n#### Scenario: Cobra\n- **WHEN** cobra\n- **THEN** cobra\n'));
-  change('tocar', 'vieja');
-  assert.ok(existsSync(path.join(repo.root, 'openspec/changes/tocar')), 'no se archivó');
-  assert.match(repo.read('docs/engineering/SDD_WORKFLOW.md').split(taught[0])[0], /has no `## Purpose`, write it before archiving/);
-  repo.write('openspec/specs/vieja/spec.md', repo.read('openspec/specs/vieja/spec.md').replace('## Requirements', '## Purpose\nDefine qué se cobra y cuándo.\n\n## Requirements'));
-  assert.equal(change('tocar', 'vieja').status, 0);
-  assert.equal(existsSync(path.join(repo.root, 'openspec/changes/tocar')), false);
+  repo.write('openspec/changes/tocar/proposal.md', '## Pedido\n- P1: «avisar»\n');
+  repo.write('openspec/changes/tocar/specs/vieja/spec.md', '## Purpose\nAvisa.\n\n## ADDED Requirements\n\n### Requirement: Avisar\nEl sistema SHALL avisar.\n\n#### Scenario: Falla (P1)\n- **WHEN** falla\n- **THEN** avisa\n');
+  const asked = () => /\[FAIL\] change\.purpose: openspec\/specs\/vieja\/spec\.md/.test(repo.peos('readiness-check', '--phase', 'archive', '--change', 'tocar').stdout);
+  assert.equal(asked(), true);
+  repo.write('openspec/specs/vieja/spec.md', spec('## Purpose\nDefine qué se cobra y cuándo.\n\n'));
+  assert.equal(asked(), false);
 });

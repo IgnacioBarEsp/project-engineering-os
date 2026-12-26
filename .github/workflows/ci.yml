@@ -17,14 +17,22 @@ concurrency:
 
 jobs:
   matrix:
-    name: CI / ${{ matrix.os }} / Node ${{ matrix.node }}
+    name: CI / ${{ matrix.os }} / Node ${{ matrix.node }}${{ matrix.part && format(' / {0}', matrix.part) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Some Windows machines take twice as long as others, and the whole suite does not fit: each job runs half of it.
+        os: [ubuntu-latest, macos-latest]
         node: ["22.22.0", "24.x", "26.x"]
+        include:
+          - { os: windows-latest, node: "22.22.0", part: "1/2" }
+          - { os: windows-latest, node: "22.22.0", part: "2/2" }
+          - { os: windows-latest, node: "24.x", part: "1/2" }
+          - { os: windows-latest, node: "24.x", part: "2/2" }
+          - { os: windows-latest, node: "26.x", part: "1/2" }
+          - { os: windows-latest, node: "26.x", part: "2/2" }
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,7 +46,7 @@ jobs:
       - name: Install
         run: npm ci --ignore-scripts
       - name: Validate
-        run: npm run check
+        run: npm run check${{ matrix.part && format(' -- --test-shard={0}', matrix.part) }}
       - name: Tarball fixture
         run: npm run fixture
       - name: Isolated toolchain fixture

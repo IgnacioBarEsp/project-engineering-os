@@ -123,7 +123,8 @@ sin eso, `sync --check` falla.
 
 `openspec/config.yaml` y `.project-os/openspec-ownership.json` pedían `TLDR.md`, `brownfield-baseline.md` y
 `readiness.json`, que ya no hacen falta. Si no los editaste, `upgrade` los renueva junto con los comandos de
-OpenSpec de tus agentes. Si los editaste, no los toca: al final dice qué líneas quitar. `rollback` lo devuelve todo.
+OpenSpec de tus agentes. Si los editaste, no los toca: al final dice qué líneas quitar. `rollback` lo devuelve todo. Si
+después cambiaste alguno de esos comandos, se queda como lo dejaste y la salida lo nombra.
 
 ### Avisos de seguridad al actualizar
 

@@ -8,7 +8,7 @@ export const SPECS_ROOT = 'openspec/specs';
 // reinstala en silencio la deuda que el Issue #25 ya había cerrado para las specs históricas.
 const ARCHIVE_PLACEHOLDER = /TBD\s*-\s*created by archiving/i;
 const PLACEHOLDER_OPENING = /^(?:TBD|TODO|PENDING)\b/i;
-const HEADING = /^##\s+(.+?)\s*$/;
+const HEADING = /^##\s+(.+)/;
 const PURPOSE_HEADING = 'Purpose';
 
 const WRITE_PURPOSE = 'Escriba bajo `## Purpose` una o dos frases que declaren qué contrato observable posee'
@@ -45,8 +45,8 @@ export function specPurposeRecovery(failure) {
   }
 }
 
-function purposeBody(content) {
-  const lines = content.replace(/\r\n/g, '\n').split('\n');
+export function purposeBody(content) {
+  const lines = content.split('\n').map((line) => line.trim()); // También quita el BOM con que guarda PowerShell 5.1.
   const start = lines.findIndex((line) => HEADING.exec(line)?.[1] === PURPOSE_HEADING);
   if (start < 0) return null;
   const rest = lines.slice(start + 1);

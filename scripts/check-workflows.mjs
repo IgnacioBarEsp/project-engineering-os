@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   checkAcceptanceJob, checkCompanionReleaseAudit, checkReleaseWorkflow, checkPinnedClient, checkPublishedVerificationWorkflow,
+  checkTestMatrix,
 } from './release-workflow-policy.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,7 +39,8 @@ const companionReleaseWorkflow = await readFile(path.join(root, '.github', 'work
 const publishedWorkflow = await readFile(path.join(root, '.github', 'workflows', 'verify-published.yml'), 'utf8');
 failures.push(...checkPublishedVerificationWorkflow(publishedWorkflow)
   .map((message) => `.github/workflows/verify-published.yml: ${message}`));
-failures.push(...[...checkPinnedClient(ciWorkflow, 5), ...checkAcceptanceJob(ciWorkflow, scripts.acceptance)].map((message) => `.github/workflows/ci.yml: ${message}`));
+failures.push(...[...checkPinnedClient(ciWorkflow, 5), ...checkAcceptanceJob(ciWorkflow, scripts.acceptance),
+  ...checkTestMatrix(ciWorkflow, scripts.check)].map((message) => `.github/workflows/ci.yml: ${message}`));
 if (
   !ciWorkflow.includes('dependency-audit:')
   || !ciWorkflow.includes('run: npm run check:audit')

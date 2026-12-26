@@ -20,6 +20,5 @@ Do not treat skipped, cancelled, absent, or not-applicable evidence as passed.
 
 ## SDD closure
 
-- [ ] `npm run sdd:ready:archive -- --change <id>` passed and its warnings were read.
 - [ ] A clean-context review left no open Blockers or Majors.
-- [ ] The change was archived with the local OpenSpec.
+- [ ] `node .project-constructor/openspec.mjs archive <id>` archived the change and its warnings were read.
