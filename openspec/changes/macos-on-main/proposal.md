@@ -6,18 +6,23 @@ Quitar macOS no acorta la corrida: van a la vez y lo que más tarda es Windows. 
 
 Linux se queda en cada PR: la revisión que PEOS siembra en un proyecto corre en GitHub sobre Ubuntu, también para quien solo trabaja en Windows.
 
+Otro freno de la misma clase: un cambio del núcleo que ajusta una prueba del Companion queda bloqueado por los avisos de sus librerías ([PR 288](https://github.com/IgnacioBarEsp/project-engineering-os/pull/288)). Esa carpeta no va en el instalador, y el empaquetado la rechaza.
+
 Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291), parte de [#223](https://github.com/IgnacioBarEsp/project-engineering-os/issues/223). El mantenedor delegó la ejecución e integración de los arreglos del núcleo de #223 el 24 de diciembre de 2026. No aprobó el texto de esta especificación.
 
 ## Pedido
 
 - P1: «quitarlo o tomarlo en cuenta mas bien en el futuro y que avances mas rapido»
+- P2: «Haz lo que sea mejor, te doy mi si, para avanzar más rápido», a la pregunta «¿Dejo que un cambio solo en las pruebas del Companion no quede frenado por sus avisos?»
 
 ## Alcance
 
 - `.github/workflows/ci.yml`
 - `scripts/release-workflow-policy.mjs`
+- `scripts/check-companion-audit.mjs`
 - `test/runtime-support.test.mjs`
 - `test/supply-chain.test.mjs`
+- `test/companion-audit.test.mjs`
 - `docs/COMPATIBILITY.md`
 - `docs/RELEASES.md`
 
@@ -27,11 +32,13 @@ Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291),
 - Cada commit de `main` la corre también en macOS, con las tres versiones de Node, y su fallo pone `CI / required` en rojo.
 - `check:workflows` falla si macOS deja de correr en `main`.
 - La guía de publicación dice que ese verde incluye macOS, y la de compatibilidad, cuándo se prueba.
+- Un cambio que del Companion solo toca `apps/companion/qa` muestra el aviso de sus librerías y no falla; cualquier otro archivo de la app sigue fallando.
 
 ## What Changes
 
 - La matriz de la suite y la del Companion eligen los sistemas según el evento: un PR no incluye macOS; un commit de `main`, sí.
 - `check:workflows` exige esa línea exacta.
+- La auditoría del Companion no cuenta sus pruebas como parte de la app. La de su publicación no cambia.
 - Nada cambia en los trabajos de Windows ni en `CI / required`.
 
 ## Qué no
@@ -39,6 +46,7 @@ Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291),
 - Quitar Linux o versiones de Node.
 - Dejar de decir que macOS está soportado.
 - Tocar los workflows que PEOS siembra en los proyectos.
+- Aceptar o silenciar los avisos del Companion: siguen a la vista y frenan la app y sus Releases.
 
 ## Impact
 

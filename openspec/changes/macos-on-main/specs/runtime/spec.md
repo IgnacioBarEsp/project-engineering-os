@@ -7,11 +7,18 @@ The upstream core and generated consumer SHALL declare the identical Node engine
 - **WHEN** the root package, generated package, doctor, CLI and compatibility guidance are inspected
 - **THEN** they agree on `^22.22.0 || ^24.18.0 || ^26.13.0`
 - **AND** core CI runs Node 22.22.0, 24 and 26 on Ubuntu and Windows in a pull request and on all three operating systems on `main`, and the generated consumer workflow runs Node 24 on all three and Node 22.22.0 and 26 on Ubuntu
+- **PRUEBA** `test/runtime-support.test.mjs` :: manifests, lockfiles and seeded metadata declare the enforced range
+- **PRUEBA** `test/runtime-support.test.mjs` :: core CI runs every line on three systems and the seeded workflow runs the recommended one
+
+#### Scenario: A pull request does not wait for macOS (P1)
+- **WHEN** core CI runs for a pull request
+- **THEN** the suite runs on Ubuntu and Windows with every supported Node line and on no macOS machine
+- **PRUEBA** `test/runtime-support.test.mjs` :: core CI runs every line on three systems and the seeded workflow runs the recommended one
 
 #### Scenario: macOS stops running on main
 - **WHEN** the core CI matrix no longer includes macOS for a commit of `main`, or misses a Node line or a half of the Windows suite
 - **THEN** `check:workflows` fails and says which systems every Node line must run on
-- **AND** `test/supply-chain.test.mjs` proves it for each of those omissions
+- **PRUEBA** `test/supply-chain.test.mjs` :: en Windows la CI corre las dos mitades de la suite con cada Node
 
 #### Scenario: An active file declares a different range
 - **WHEN** a file outside the historical records, the app and the tests states a range other than the one the runtime check enforces
