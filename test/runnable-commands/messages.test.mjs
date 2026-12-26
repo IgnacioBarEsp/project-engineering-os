@@ -54,6 +54,7 @@ test('una operación cortada da la orden que deshace la última, igual en el tex
   cpSync(path.join(folder, id), path.join(folder, 'tx-0'), { recursive: true });
   write(folder, 'tx-0/journal.json', { ...json(folder, 'tx-0/journal.json'), id: 'tx-0' });
   assert.deepEqual((await says(['sync', '--check'])).found, [undo]);
+  await says(['doctor'], undo);
   rmSync(path.join(folder, 'tx-0'), { recursive: true });
   await paste(root, undo, 0);
   assert.deepEqual(snapshot(root), edited);

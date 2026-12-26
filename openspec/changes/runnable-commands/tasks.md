@@ -1,5 +1,5 @@
-- [ ] 1.1 Reproducir cada mensaje en proyectos sembrados.
-- [ ] 1.2 Pruebas que fallan primero.
-- [ ] 1.3 Una sola función escribe la orden y la usan todos los mensajes.
-- [ ] 1.4 Changelog.
-- [ ] 1.5 Mutaciones y prueba real con las herramientas en la raíz y aparte.
+- [x] 1.1 Reproducir cada mensaje en proyectos sembrados.
+- [x] 1.2 Pruebas que fallan primero.
+- [x] 1.3 Una sola función escribe la orden y la usan todos los mensajes.
+- [x] 1.4 Changelog.
+- [x] 1.5 Mutaciones y prueba real con las herramientas en la raíz y aparte.

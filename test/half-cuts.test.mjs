@@ -247,7 +247,7 @@ test('si la operación que escribió encima también se cortó, primero se termi
   cut(root, ['rollback', '--transaction', id], 'journal.json', 9);
   save(root);
   const later = await writeOver(root, id, () => cut(root, ['bootstrap', '--adopt'], 'journal.json', 4));
-  assert.match(cli(root, ['rollback']).output, new RegExp(`La última es: --transaction ${later}\\n`));
+  assert.match(cli(root, ['rollback']).output, new RegExp(`La última se deshace con: npx .+ rollback --target .+ --transaction ${later}\\n`));
   ok(cli(root, ['rollback', '--transaction', later]));
   assert.match(cli(root, ['rollback']).output, new RegExp(`ROLLBACK_INCOMPLETE[^]*--transaction ${id}\\n`));
   ok(cli(root, ['rollback', '--transaction', id]));
@@ -272,7 +272,7 @@ async function assertLaterSurvives(t, adoptionCut) {
   assert.equal(await doctor(root), 'PASS');
   const refused = cli(root, ['rollback', '--transaction', id]);
   assert.equal(refused.status, 2);
-  assert.match(refused.output, new RegExp(`^\\[FAIL\\] ROLLBACK_CONFLICT: PEOS hizo otra operación después[^]*rollback --transaction ${later} `));
+  assert.match(refused.output, new RegExp(`^\\[FAIL\\] ROLLBACK_CONFLICT: PEOS hizo otra operación después[^]*rollback --target .+ --transaction ${later}\` `));
   assert.deepEqual(await snapshot(root), after);
 
   // En el orden que dice el mensaje, vuelve todo.

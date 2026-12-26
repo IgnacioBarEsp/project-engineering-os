@@ -11,7 +11,6 @@ import {
 } from "./report.mjs";
 import { toolchainRecovery } from "./adoption.mjs";
 import { CONSTRUCTOR_VERSION, PACKAGE_NAME, PACKAGE_ROOT } from "./constants.mjs";
-import { order, undoOrder } from "./order.mjs";
 import {
   assertNoSymlinkEscape,
   normalizeRelativePath,
@@ -19,6 +18,7 @@ import {
   resolveInside,
 } from "./paths.mjs";
 import { start } from "../blueprint/core/project-constructor/run.mjs";
+import { order, undoOrder } from "./order.mjs";
 import {
   isSupportedNode,
   SUPPORTED_NODE_RANGE,
