@@ -6,9 +6,11 @@ el tablero: lo haces tú en GitHub, o tu agente con tu permiso.
 **Úsalo si:** quieres configurar GitHub Projects, protección de ramas o entender por qué un issue está
 bloqueado.
 
-En tu proyecto PEOS no instala columnas ni etiquetas: usa las que quieras, o ninguna. Lo único que envía a
-GitHub es la deuda, y solo cuando ejecutas `debt sync`: un issue por plan en pausa. Si no la quieres allí,
-pon `"mode": "off"` dentro de `github` en `.project-os/debt/config.json`.
+En tu proyecto PEOS no instala columnas ni etiquetas: usa las que quieras. Lo único que envía a GitHub es la
+deuda, y solo cuando ejecutas `debt sync`: un issue por plan en pausa. Para eso sí hace falta una etiqueta en
+tu repositorio, y se crea una vez: `gh label create debt-remediation`. Si no quieres la deuda allí, pon
+`"mode": "off"` dentro de `github` en `.project-os/debt/config.json`. Si antes la apagaste borrando
+`.project-os/github/product-os.json`, sigue apagada; `"mode": "required"` la enciende.
 
 Este repositorio sí tiene las suyas, en
 [`.project-os/repository-governance.json`](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/.project-os/repository-governance.json):

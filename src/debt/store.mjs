@@ -47,7 +47,7 @@ export function isConfigured(root) {
   return existsSync(configPath(root));
 }
 
-function readJson(file, label, recovery) {
+export function readJson(file, label, recovery) {
   let raw;
   try {
     raw = readFileSync(file, 'utf8');

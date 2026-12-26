@@ -13,8 +13,8 @@
 - `upgrade` se lleva también lo que usaban esos comandos: el catálogo, los dos archivos de `.project-os/github/`, el prompt
   router y las plantillas de issue `discovery.yml` y `epic.yml`. Lo editado se queda, y una línea dice qué órdenes de
   `package.json` ya no llaman a nada y qué archivos tuyos ya nadie lee (#286).
-- `debt sync` ya no depende de `product-os.json` para enviar la deuda. Si lo habías borrado para no enviarla, pon
-  `"mode": "off"` dentro de `github` en `.project-os/debt/config.json`. `doctor` no pide un tablero a quien no lo tiene (#286).
+- `debt sync` ya no depende de `product-os.json` para enviar la deuda. Si lo habías borrado para no enviarla, sigue
+  apagada al actualizar hasta que pongas `"mode": "required"` dentro de `github` en `.project-os/debt/config.json`. `doctor` no pide un tablero a quien no lo tiene (#286).
 - Un proyecto nuevo recibe 45 archivos como máximo, en vez de los 90 de 1.0.0, y un tercio de los KB: solo lo que lee la
   persona, el agente o una herramienta en el camino normal. No trae reglas de ejemplo ni una skill inactiva; llegan
   cuando el proyecto escribe o activa una (#287).

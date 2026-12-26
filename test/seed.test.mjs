@@ -103,7 +103,8 @@ test('ningún texto manda a una orden ni a una guía que el proyecto no tiene', 
       if (!/\.(?:mjs|md|json|ya?ml)$/.test(file) || file.includes('retired')) continue;
       const text = readFileSync(path.join(packageRoot, folder, file), 'utf8');
       for (const [, name] of text.matchAll(/npm run ([a-z][\w:-]*)/g)) assert.ok(name in scripts, `${folder}/${file}: npm run ${name}`);
-      for (const [guide] of text.matchAll(/docs\/engineering\/\w+\.md/g)) assert.ok(repo.read(guide), `${folder}/${file}: ${guide}`);
+      // El router ya no existe: `upgrade` lo nombra para decir que el editado se puede borrar.
+      for (const [guide] of text.matchAll(/docs\/engineering\/\w+\.md/g)) assert.ok((file === 'commands.mjs' && guide.endsWith('PROMPT_ROUTER_INICIO.md')) || repo.read(guide), `${folder}/${file}: ${guide}`);
     }
   }
 });

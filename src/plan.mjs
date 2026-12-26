@@ -13,6 +13,7 @@ import {
   protectFromFormatters,
   verifyAdoptionGuards,
 } from './adoption.mjs';
+import { BOARD_RELATIVE_PATH, STORIES_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { assertLinksWritable, assertWritableFile, gitIgnoredTargets } from './preflight.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
@@ -32,15 +33,15 @@ import { PROJECT_OS_SOURCES } from './harness.mjs';
 import { OPSX_CONTRACT_PATH } from './opsx-check.mjs';
 import { isSuperseded } from './superseded-seeds.mjs';
 
-export const STORIES = '.project-os/historias.md';
 const LAUNCHER = /^\.project-constructor\/[^/]+\.mjs$/;
 // Lo que un agente carga solo. Una copia vieja aquí contradiría a AGENTS.md: si alguien la editó, decide esa persona.
 const AGENT_LOADED = /^(?:[A-Z]+\.md$|\.(?:agents|claude|codex|cursor|opencode)\/|\.github\/(?:copilot-)?instructions)/;
 // Semillas del proyecto que ya nadie lee. Se van solo si siguen como PEOS las dejó.
 const UNREAD_SEEDS = new Set([
   '.project-os/github/discovery-issues.json',
-  '.project-os/github/product-os.json',
+  BOARD_RELATIVE_PATH,
   '.project-os/harness-capabilities.json',
+  STORIES_RELATIVE_PATH,
   '.project-os/openspec-lock.json',
   '.project-os/openspec-ownership.md',
   '.project-os/tool-catalog.json',
@@ -319,18 +320,18 @@ async function planProjectEntry({
   }
 
   // Adoptar no siembra ni registra el lock ni el README que faltan: son del proyecto. Que `npm install` o la
-  // persona los creen después no es deriva. Las historias para empezar tampoco: ese proyecto ya empezó.
+  // persona los creen después no es deriva.
   if (
-    ['README.md', 'package-lock.json', STORIES].includes(entry.target) && !stateRecord && !adoptionConsent?.has(entry.target)
+    ['README.md', 'package-lock.json'].includes(entry.target) && !stateRecord && !adoptionConsent?.has(entry.target)
     && (previousState || (!current.exists
-      && (adoption || (entry.target !== 'README.md' && adoptionConsent?.has('package.json')))))
+      && (adoption || (entry.target === 'package-lock.json' && adoptionConsent?.has('package.json')))))
   ) {
     return makeItem({
       after: current.content,
       before: current.content,
       entry,
       operation: current.exists ? 'preserve' : 'preserve-missing',
-      reason: entry.target === STORIES ? 'solo sirve para empezar un proyecto vacío' : 'lo crea y lo mantiene el proyecto',
+      reason: 'lo crea y lo mantiene el proyecto',
       stateRecord: null,
     });
   }
@@ -704,7 +705,8 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
         entry,
         operation: 'stale-absent',
         reason: 'la ruta retirada ya no existe',
-        stateRecord: null,
+        // Borrar el tablero apagaba el envío de la deuda. `debt sync` lo mira aquí para no encenderlo solo.
+        stateRecord: target === BOARD_RELATIVE_PATH ? { ...record, hash: null } : null,
         tracked: false,
       });
     }

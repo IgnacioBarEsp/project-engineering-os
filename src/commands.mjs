@@ -11,6 +11,7 @@ import {
   OPSX_TRANSACTIONS_RELATIVE_PATH,
   PACKAGE_NAME,
   STATE_RELATIVE_PATH,
+  STORIES_RELATIVE_PATH,
   TRANSACTIONS_RELATIVE_PATH,
 } from './constants.mjs';
 import { exactPackageEntry, loadBlueprint } from './blueprint.mjs';
@@ -24,7 +25,6 @@ import {
   assertPlanWritable,
   buildPlan,
   publicPlan,
-  STORIES,
 } from './plan.mjs';
 import { currentScripts, DOCS, isolateToolchain, normalizeAdoptionConsent, npxCommand, startAdoption } from './adoption.mjs';
 import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
@@ -33,6 +33,7 @@ import {
   assertFoldersAvailable,
   findMentions,
   gitIgnoredTargets,
+  hasOwnFiles,
   preflightTarget,
 } from './preflight.mjs';
 import { inspectLocalToolchain, inspectTools, isOlder, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
@@ -181,8 +182,8 @@ export const RETIRED = new Map([
 ]);
 // Lo que esos comandos dejaban en el proyecto. Ya nada lo lee.
 const LEFT_BEHIND = [
-  '.project-os/github/discovery-issues.json', '.project-os/onboarding-state.json', '.project-os/tool-catalog.json',
-  '.project-os/tracker-request.json', '.project-os/tracker-transactions',
+  '.project-os/github/discovery-issues.json', '.project-os/onboarding-answers.json', '.project-os/onboarding-state.json',
+  '.project-os/tool-catalog.json', '.project-os/tracker-request.json', '.project-os/tracker-transactions', 'docs/engineering/PROMPT_ROUTER_INICIO.md',
 ];
 
 /** Una línea si queda algo de los comandos retirados. PEOS no quita lo que es de la persona: le dice qué sobra. */
@@ -420,12 +421,16 @@ async function preparePlan({
   await assertFoldersAvailable(preflight.target, baseBlueprint.entries.map(({ target }) => target));
   const stateResult = await readInstalledStateWithMigrations(preflight.target);
   let previousState = stateResult.state;
-  const adopts = adopt || normalizeAdoptionConsent(adoptProjectSeeds).some(({ target }) => target === 'package.json');
+  // Las recibe un proyecto que no ha empezado, y `AGENTS.md` las nombra mientras la persona no las borre.
+  const stories = previousState
+    ? STORIES_RELATIVE_PATH in previousState.files && (existsSync(resolveInside(preflight.target, STORIES_RELATIVE_PATH))
+      || gitIgnoredTargets(preflight.target, [STORIES_RELATIVE_PATH]).length > 0)
+    : !adopt && !normalizeAdoptionConsent(adoptProjectSeeds).some(({ target }) => target === 'package.json')
+      && !hasOwnFiles(preflight.target, baseBlueprint.entries.map(({ target }) => target));
   let blueprint = await materializeHarnessBlueprint({
     baseBlueprint,
     renews: upgradeIdentity || adopt,
-    // `AGENTS.md` solo nombra las historias donde están: las recibe un proyecto nuevo, no el que ya empezó.
-    stories: previousState ? STORIES in previousState.files : !adopts || existsSync(resolveInside(preflight.target, STORIES)),
+    stories,
     targetRoot: preflight.target,
   });
   const externalOwnership = await loadExternalOwnership(

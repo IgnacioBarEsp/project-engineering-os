@@ -4,7 +4,7 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { PACKAGE_ROOT } from './constants.mjs';
+import { PACKAGE_ROOT, STORIES_RELATIVE_PATH } from './constants.mjs';
 import { packageDistributionEntries } from './distribution.mjs';
 import { ConstructorError } from './errors.mjs';
 import { pathRuleEntries, validatePathRule } from './path-rules.mjs';
@@ -665,7 +665,7 @@ function tokenValue(tokenId, target, canonical) {
         : '\n5. Si eres Codex, OpenCode o Antigravity: las reglas de `.project-os/path-rules.json` para esos archivos.';
     case 'stories:md':
       return canonical.stories
-        ? '\n\nSi solo hay archivos de PEOS, antes de programar lee `.project-os/historias.md` y propón dos o tres.'
+        ? '\n\nSi solo hay archivos de PEOS, antes de programar lee `' + STORIES_RELATIVE_PATH + '` y propón dos o tres.'
         : '';
     case 'permissions:toml':
       return tomlPermissions(canonical.permissions);
@@ -827,7 +827,7 @@ export async function materializeHarnessBlueprint({
   const active = canonical.skills.some(({ enabled }) => enabled);
   const renderedEntries = [
     ...baseBlueprint.entries
-      .filter(({ source }) => active || source !== SKILL_SHELL)
+      .filter(({ source, target }) => (active || source !== SKILL_SHELL) && (stories || target !== STORIES_RELATIVE_PATH))
       .map((entry) => renderShell(entry, canonical)),
     ...pathRuleEntries(canonical.pathRules),
   ];

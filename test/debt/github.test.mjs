@@ -73,6 +73,25 @@ test('un proyecto con PEOS sigue enviando su deuda sin el manifiesto del tablero
   assert.equal(resolveMode({ github: { mode: 'off' } }, root), 'off');
 });
 
+test('quien borró el manifiesto del tablero no envía su deuda hasta que escriba el modo (P1)', () => {
+  const root = tempCopy('github-required');
+  const { config, evaluation, registry } = checkState({ root, now: NOW });
+  const set = (mode) => ({ ...config, github: { ...config.github, mode, projectManifest: '.project-os/github/product-os.json' } });
+  mkdirSync(path.join(root, '.project-constructor'), { recursive: true });
+  // `null`: un `sync` posterior ya lo anotó. Con huella: lo acaba de borrar.
+  for (const hash of [null, 'a'.repeat(64)]) {
+    writeFileSync(path.join(root, '.project-constructor/state.json'), JSON.stringify({ files: { '.project-os/github/product-os.json': { hash } } }), 'utf8');
+    const { checks, mode } = syncGithub({ root, config: set('auto'), evaluation, registry, runner: () => { throw new Error('no debe llamarse'); } });
+    assert.equal(mode, 'off');
+    assert.equal(checks.length, 1);
+    assert.equal(checks[0].status, 'SKIP');
+    assert.match(checks[0].summary, /apagado.*"mode": "required".*\.project-os\/debt\/config\.json/);
+    const { calls, runner } = makeMockGithub();
+    syncGithub({ root, config: set('required'), evaluation, registry, runner });
+    assert.ok(calls.some((call) => call.includes('create')));
+  }
+});
+
 test('modo off reporta SKIP y no invoca gh', () => {
   const root = tempCopy('github-off');
   const state = checkState({ root, now: NOW });

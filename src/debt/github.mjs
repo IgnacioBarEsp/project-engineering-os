@@ -7,11 +7,11 @@ import {
   NO_NEW_DEBT_RULE,
   PLAN_MARKER_PREFIX,
 } from './constants.mjs';
-import { STATE_RELATIVE_PATH } from '../constants.mjs';
+import { BOARD_RELATIVE_PATH, STATE_RELATIVE_PATH } from '../constants.mjs';
 import { run } from '../../blueprint/core/project-constructor/run.mjs';
 import { unitsFor } from './policy.mjs';
 import { sanitize } from './report.mjs';
-import { loadRegistry, registryPath, writeJsonAtomic } from './store.mjs';
+import { loadRegistry, readJson, registryPath, writeJsonAtomic } from './store.mjs';
 
 // Runner por defecto: gh sin shell. Los tests inyectan un runner simulado; ninguna ruta concatena
 // strings hacia un interprete, asi que el contenido de issues y registry es siempre dato inerte.
@@ -33,12 +33,15 @@ function inert(value) {
 
 // El modo auto envia la deuda en un proyecto con PEOS. Nunca adivina por red. Hasta 1.0.0 miraba el manifiesto del
 // tablero, que ya no se siembra: su nombre sigue en la configuracion de esos proyectos y no debe apagar el envio.
-const BOARD = '.project-os/github/product-os.json';
+// Quien lo borro si lo apago: el registro de PEOS lo recuerda, y sigue apagado hasta que la persona escriba el modo.
 export function resolveMode(config, root) {
-  const { mode, projectManifest = BOARD } = config.github;
+  const { mode, projectManifest = BOARD_RELATIVE_PATH } = config.github;
   if (mode !== 'auto') return mode;
-  const signs = projectManifest === BOARD ? [BOARD, STATE_RELATIVE_PATH] : [projectManifest];
-  return signs.some((file) => existsSync(path.join(root, ...file.split('/')))) ? 'required' : 'off';
+  const state = path.join(root, STATE_RELATIVE_PATH);
+  if (existsSync(path.join(root, projectManifest))) return 'required';
+  if (projectManifest !== BOARD_RELATIVE_PATH || !existsSync(state)) return 'off';
+  const { files = {} } = readJson(state, 'state.json', `Recuperalo con \`git checkout HEAD -- ${STATE_RELATIVE_PATH}\`.`);
+  return BOARD_RELATIVE_PATH in files ? 'off' : 'required';
 }
 
 function severityRank(severity) {
@@ -144,7 +147,7 @@ export function syncGithub({ root, config, registry, evaluation, runner = defaul
   const mode = resolveMode(config, root);
   const checks = [];
   if (mode === 'off') {
-    checks.push({ id: 'github-sync', status: 'SKIP', summary: 'github.mode=off: se conserva solo el registro local.' });
+    checks.push({ id: 'github-sync', status: 'SKIP', summary: 'Envio a GitHub apagado: la deuda queda solo en este proyecto. Para encenderlo, pon "mode": "required" dentro de "github" en .project-os/debt/config.json.' });
     return { mode, checks, mutatedRegistry: false };
   }
 

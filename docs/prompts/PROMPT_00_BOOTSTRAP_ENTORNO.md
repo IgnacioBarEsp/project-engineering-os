@@ -41,8 +41,9 @@ framework, base de datos, cloud, UI ni por el producto completo.
    npm run project-os:bootstrap
    npm run project-os:check
 7. Comprueba un segundo run sin drift, cinco harnesses, OpenSpec fijado, política/registro de deuda
-   válidos y vacíos, documentación encontrable y ausencia de decisiones de producto. Si el proyecto es nuevo,
-   también las diez historias de `.project-os/historias.md`; uno que ya tenía código no las recibe.
+   válidos y vacíos, documentación encontrable y ausencia de decisiones de producto. Desde la
+   1.1.0, si el proyecto es nuevo, también las diez historias de `.project-os/historias.md`; uno que ya tenía
+   código no las recibe.
 8. Revisa los gates SDD y Debt Control Loop. No inventes issue/change durante el bootstrap. No crees
    recursos GitHub, autentiques servicios, cambies branch protection o publiques nada sin autorización.
 9. Presenta PASS/FAIL/WARN/SKIP con causa y recuperación, transaction ID, versión exacta, archivos

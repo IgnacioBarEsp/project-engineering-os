@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import * as api from '../src/index.mjs';
 import { HELP } from '../src/cli.mjs';
 import { runBootstrapOrSync, runRollback, runUpgrade } from '../src/commands.mjs';
+import { resolveMode } from '../src/debt/index.mjs';
 import { sha256 } from '../src/hash.mjs';
 
 const SEEDED = 'como lo dejó PEOS\n';
@@ -102,6 +103,8 @@ test('de lo retirado no quedan código, ayuda, exports ni archivos sembrados (P1
 
 test('en un proyecto nuevo AGENTS.md lleva a las historias y dice qué hacer con ellas (P2)', async (t) => {
   const root = folder(t);
+  // Con esto nace un repositorio, y lo oculto es de las herramientas: todavía no empezó.
+  for (const file of ['LICENSE', '.gitattributes', '.claude/settings.local.json']) put(root, file, '{}\n');
   await runBootstrapOrSync({ command: 'bootstrap', targetRoot: root });
   const start = read(root, 'AGENTS.md').split('## Flujo')[0];
   const lines = start.split('\n').filter((line) => line.includes(STORIES));
@@ -134,6 +137,7 @@ test('las diez historias se leen, dicen cómo se sabrá que quedaron bien y en q
   // Es del proyecto: quien la borra o la reescribe no la ve volver.
   rmSync(path.join(root, STORIES));
   await runBootstrapOrSync({ command: 'sync', targetRoot: root });
+  assert.doesNotMatch(read(root, 'AGENTS.md'), /historias\.md/);
   assert.equal((await runBootstrapOrSync({ check: true, command: 'sync', targetRoot: root })).plan.hasDrift, false);
   await runUpgrade({ apply: true, targetRoot: root });
   assert.equal(existsSync(path.join(root, STORIES)), false);
@@ -158,9 +162,17 @@ test('las historias no aparecen al adoptar un proyecto con código ni al actuali
     command: 'bootstrap', targetRoot: consented,
   });
 
+  // Ni si ya había algo suyo, aunque no use `--adopt`.
+  const started = await Promise.all(['index.html', 'main.py', 'docs/plan.md'].map(async (file) => {
+    const root = folder(t);
+    put(root, file, 'mío\n');
+    await runBootstrapOrSync({ command: 'bootstrap', targetRoot: root });
+    return root;
+  }));
+
   const upgraded = await project(t);
   await runUpgrade({ apply: true, targetRoot: upgraded });
-  for (const root of [adopted, consented, upgraded]) {
+  for (const root of [adopted, consented, ...started, upgraded]) {
     assert.equal(existsSync(path.join(root, STORIES)), false);
     // Y nada de lo que sí recibe manda a leer un archivo que no tiene.
     assert.deepEqual(Object.entries(snapshot(root)).filter(([, text]) => text.includes('historias.md')).map(([file]) => file), []);
@@ -182,15 +194,40 @@ test('al actualizar se va lo que nadie tocó y rollback lo devuelve byte a byte 
   assert.deepEqual(snapshot(root), before);
 });
 
+test('quien apagó el envío de deuda borrando el tablero lo sigue teniendo apagado al actualizar (P1)', async (t) => {
+  const mode = (root) => resolveMode({ github: { mode: 'auto', projectManifest: BOARD } }, root);
+  const kept = await project(t);
+  await runUpgrade({ apply: true, targetRoot: kept });
+  assert.equal(existsSync(path.join(kept, BOARD)), false);
+  assert.equal(mode(kept), 'required');
+  for (const noted of [false, true]) {
+    const root = await project(t);
+    rmSync(path.join(root, BOARD));
+    if (noted) {
+      const state = JSON.parse(read(root, STATE));
+      state.files[BOARD].hash = null;
+      put(root, STATE, JSON.stringify(state));
+    }
+    assert.equal(mode(root), 'off');
+    await runUpgrade({ apply: true, targetRoot: root });
+    await runBootstrapOrSync({ command: 'sync', targetRoot: root });
+    assert.equal(mode(root), 'off');
+    assert.equal((await runBootstrapOrSync({ check: true, command: 'sync', targetRoot: root })).plan.hasDrift, false);
+  }
+  const fresh = folder(t);
+  await runBootstrapOrSync({ command: 'bootstrap', targetRoot: fresh });
+  assert.equal(mode(fresh), 'required');
+});
+
 test('al actualizar se queda lo que la persona editó o creó, y una línea dice qué sobra (P1)', async (t) => {
   const root = await project(t);
-  const own = ['.project-os/onboarding-state.json', '.project-os/tracker-request.json'];
+  const own = ['.project-os/onboarding-answers.json', '.project-os/onboarding-state.json', '.project-os/tracker-request.json'];
   for (const file of [...GONE, ...own]) put(root, file, '{"mio":true}\n');
   // Se parecen, pero no llaman a un comando retirado.
   const manifest = JSON.parse(read(root, 'package.json'));
   Object.assign(manifest.scripts, { mio: 'node .project-constructor/project-os.mjs tracker plan', otro: 'mi-tracker freshness', suyo: 'project-os status' });
   put(root, 'package.json', JSON.stringify(manifest));
-  const line = `quita de package.json project-os:github-plan y mio: PEOS retiró lo que llaman; si quieres, borra ${ISSUES}, ${own[0]}, ${CATALOG}, ${own[1]}: ya nada lo lee, y PEOS no borra lo tuyo.`;
+  const line = `quita de package.json project-os:github-plan y mio: PEOS retiró lo que llaman; si quieres, borra ${ISSUES}, ${own[0]}, ${own[1]}, ${CATALOG}, ${own[2]}, ${ROUTER}: ya nada lo lee, y PEOS no borra lo tuyo.`;
   const before = snapshot(root);
   assert.deepEqual((await runUpgrade({ check: true, targetRoot: root })).notices, [line]);
   assert.deepEqual((await runUpgrade({ apply: true, targetRoot: root })).notices.filter((notice) => notice === line), [line]);

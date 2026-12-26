@@ -2,7 +2,7 @@
 
 ### Requirement: A new project starts from user stories in the person's words
 
-`bootstrap` SHALL seed `.project-os/historias.md`, owned by the project, with ten starting stories in plain words. Each one SHALL say for whom, for what, how to know it went well and whether it ends in a decision or in something built. `AGENTS.md` SHALL send the agent there only while the folder holds nothing but PEOS files: propose two or three. The file SHALL tell it to choose the ones that fit, rewrite them in the person's words and ask what is missing. A decision SHALL end as a line in `DECISIONES.md`, without a change; something built SHALL follow the normal flow. A project that already started SHALL NOT receive the stories, and nothing it receives SHALL name them. There SHALL be no command, questionnaire or state file for this.
+`bootstrap` SHALL seed `.project-os/historias.md`, owned by the project, with ten starting stories in plain words. Each one SHALL say for whom, for what, how to know it went well and whether it ends in a decision or in something built. `AGENTS.md` SHALL send the agent there only while the folder holds nothing but PEOS files: propose two or three. The file SHALL tell it to choose the ones that fit, rewrite them in the person's words and ask what is missing. A decision SHALL end as a line in `DECISIONES.md`, without a change; something built SHALL follow the normal flow. A project that already started SHALL NOT receive the stories, and nothing it receives SHALL name them. It started when it has a visible file that is not from PEOS, a README or a license. After the person deletes the stories, the next `sync` SHALL stop naming them. There SHALL be no command, questionnaire or state file for this.
 
 #### Scenario: Empty folder (P2)
 - **WHEN** a person bootstraps an empty folder
@@ -12,11 +12,11 @@
 
 #### Scenario: The ten stories can be read and used (P2)
 - **WHEN** the agent or the person opens the file
-- **THEN** the ten are there, without company jargon, and deleting the file does not bring it back
+- **THEN** the ten are there, without company jargon, and after deleting the file the next `sync` neither brings it back nor names it
 - **PRUEBA** `test/retired-features.test.mjs` :: las diez historias se leen, dicen cómo se sabrá que quedaron bien y en qué terminan (P2)
 
 #### Scenario: Project that already started (P2)
-- **WHEN** a project with code is adopted, or an installed one is upgraded
+- **WHEN** a project with code is adopted, or bootstrapped without `--adopt`, or an installed one is upgraded
 - **THEN** the stories are not added, no file it receives names them and a second check reports no drift
 - **PRUEBA** `test/retired-features.test.mjs` :: las historias no aparecen al adoptar un proyecto con código ni al actualizar (P2)
 - **PRUEBA** `scripts/e2e/acceptance.mjs` :: 6b conserva sus reglas, su perfil, su hook, su workflow y sus dependencias
