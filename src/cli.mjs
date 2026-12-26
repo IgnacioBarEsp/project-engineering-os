@@ -481,14 +481,16 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
     lines.push(`Transacción: ${transactionId}`);
     if (plans) lines.push(undoHint(transactionId, targetRoot), REVIEW);
   }
-  if (result.secured?.length > 0 && result.status !== 'IN_SYNC') {
-    lines.push(`Por seguridad, OpenSpec pasa a usar ${result.secured.map(({ found, name, version }) => `${name} ${version} (antes ${found})`).join(' y ')}.`);
+  // Al día pero sin instalar: solo --apply puede decir cómo sigue.
+  const secured = result.next || result.status !== 'IN_SYNC' ? result.secured ?? [] : [];
+  if (secured.length > 0) {
+    lines.push(`Por seguridad, OpenSpec pasa a usar ${secured.map(({ found, name, version }) => `${name} ${version} (antes ${found})`).join(' y ')}.`);
   }
   const kept = targets('adopt');
   if (kept.length > 0) lines.push(`Se conserva lo tuyo, sin cambios: ${kept.join(', ')}. Si alguno es de hooks, \`${CLI} hooks\` le suma lo de PEOS.`);
   if (result.pullRequest) lines.push(`Falta: revisar y fusionar ${result.pullRequest.url}`);
   else if (result.command === 'bootstrap' && result.mutationPerformed) lines.push(nextSteps('npm ci', 'npm run'));
-  else if (result.command === 'upgrade' && result.mutationPerformed) {
+  else if (result.command === 'upgrade' && result.next && (result.mutationPerformed || secured.length > 0)) {
     const adapt = (result.notices ?? []).some((notice) => notice.startsWith(OPSX_PENDING));
     lines.push(nextSteps(result.next.install, result.next.run, { init: result.next.init, adapt }));
   }

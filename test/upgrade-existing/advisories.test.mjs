@@ -166,6 +166,11 @@ test('un corte se reanuda y rollback devuelve cada byte', { timeout: 180_000 }, 
     assert.equal(resumed.code, 0, resumed.out);
     assert.ok(resumed.out.includes(SAID), resumed.out);
     assert.ok(resumed.out.includes('Falta: 1) npm ci '), resumed.out);
+    // Al repetir sin haber instalado ya no cambia nada, pero lo sigue pidiendo.
+    const again = await upgrade(root, '--apply');
+    assert.match(again.out, /IN_SYNC[^]*Falta: 1\) npm ci /);
+    assert.ok(again.out.includes(SAID), again.out);
+    assert.doesNotMatch((await upgrade(root, '--check')).out, /Por seguridad|Falta/);
     assert.deepEqual(json(root, `${folder}package.json`).overrides, { [OPENSPEC]: { 'cross-spawn': FIXED['cross-spawn'] } });
     const reverted = await peos(root, 'rollback', '--transaction', /Transacción: (\S+)/.exec(resumed.out)[1]);
     assert.equal(reverted.code, 0, reverted.out);
