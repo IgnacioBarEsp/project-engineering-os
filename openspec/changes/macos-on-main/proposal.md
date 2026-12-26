@@ -8,7 +8,7 @@ Linux se queda en cada PR: la revisión que PEOS siembra en un proyecto corre en
 
 Otro freno de la misma clase: un cambio del núcleo que ajusta una prueba del Companion queda bloqueado por los avisos de sus librerías ([PR 288](https://github.com/IgnacioBarEsp/project-engineering-os/pull/288)). Esa carpeta no va en el instalador, y el empaquetado la rechaza.
 
-Y uno más: el cierre de este repositorio corta la suite a los 10 minutos. Con el equipo libre tarda entre 7 y 9, y dos cierres seguidos de este mismo cambio se cortaron sin ninguna prueba rota.
+Y uno más: cuatro cierres de este mismo cambio se cortaron a los 10 minutos sin ninguna prueba rota. `test/archive-closes.test.mjs` corre sus 18 pruebas en fila: 381 s de los 644 s de su mitad en Windows, y hasta 811 s en el equipo del mantenedor. Se reparte en cuatro archivos, como en [#278](https://github.com/IgnacioBarEsp/project-engineering-os/issues/278).
 
 Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291), parte de [#223](https://github.com/IgnacioBarEsp/project-engineering-os/issues/223). El mantenedor delegó la ejecución e integración de los arreglos del núcleo de #223 el 24 de diciembre de 2026. No aprobó el texto de esta especificación.
 
@@ -21,7 +21,8 @@ Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291),
 
 - `.github/workflows/ci.yml`
 - `.github/workflows/release.yml`
-- `.project-os/gate.json`
+- `test/archive-closes/**`
+- `test/archive-closes.test.mjs`
 - `scripts/release-workflow-policy.mjs`
 - `scripts/check-companion-audit.mjs`
 - `test/runtime-support.test.mjs`
@@ -38,7 +39,7 @@ Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291),
 - Publicar se detiene antes de empaquetar si el commit del tag no tiene en verde su corrida de `main`.
 - La guía de publicación dice que ese verde incluye macOS, y la de compatibilidad, cuándo se prueba.
 - Un cambio que del Companion solo toca `apps/companion/qa` muestra el aviso de sus librerías y no falla; cualquier otro archivo de la app sigue fallando.
-- El cierre de este repositorio espera la suite hasta 20 minutos. Lo que se siembra en los proyectos sigue en 10.
+- Las 18 pruebas de archivar conservan su título y su cuerpo, en cuatro archivos que corren a la vez.
 
 ## What Changes
 
@@ -46,7 +47,7 @@ Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291),
 - `check:workflows` exige esa línea exacta y que la CI corra en cada commit de `main`.
 - `release.yml` pregunta a GitHub por esa corrida. Hasta ahora solo lo pedía la guía: la revisión lo encontró.
 - La auditoría del Companion no cuenta sus pruebas como parte de la app. La de su publicación no cambia.
-- `.project-os/gate.json` de este repositorio, solo con `minutos`.
+- `test/archive-closes.test.mjs` pasa a `test/archive-closes/`, y las specs publicadas citan el archivo nuevo.
 - Nada cambia en los trabajos de Windows ni en `CI / required`.
 
 ## Qué no
