@@ -39,6 +39,9 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Validate
         run: npm run check
+        env:
+          # On Windows, the default folder is on a much slower drive. The fixtures below still use it: other drive, short name.
+          TEMP: ${{ runner.temp }}
       - name: Tarball fixture
         run: npm run fixture
       - name: Isolated toolchain fixture
