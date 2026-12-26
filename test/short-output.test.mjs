@@ -199,7 +199,7 @@ test('upgrade nombra todo lo que crea, cambia, borra y conserva en menos de 4 KB
     assert.deepEqual(stdout.match(/^Estado: .*$/gm).map((line) => line.split(' ')[1]), ['packageVersion']);
     assert.match(stdout, REGISTRY);
   }
-  assert.equal(cli(root, 'upgrade', '--check').stdout.split('\n').length, 5, 'sin cambios no lista nada');
+  assert.equal(cli(root, 'upgrade', '--check').stdout.split('\n').length, 2, 'al día, una línea');
 });
 
 test('un archivo gobernado que alguien editó sale con su nombre y con una forma de recuperarlo que funciona', TIMEOUT, async () => {
