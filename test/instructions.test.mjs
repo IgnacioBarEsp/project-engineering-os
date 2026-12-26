@@ -9,6 +9,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 
 import { runBootstrapOrSync, runRollback, runUpgrade } from '../src/commands.mjs';
 import { sha256 } from '../src/hash.mjs';
+import { runProfile } from '../src/profile.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const blueprint = path.join(packageRoot, 'blueprint');
@@ -104,6 +105,28 @@ test('ninguna instrucción llega dos veces al mismo agente', async (t) => {
       }
     }
   }
+});
+
+test('cada agente recibe la regla de hablar breve antes que el resto de la guía, en 450 bytes o menos (P1)', async (t) => {
+  const root = await project(t);
+  for (const [agent, loaded] of Object.entries(ALWAYS_LOADED)) {
+    const received = (await Promise.all(loaded.map((file) => read(root, file)))).join('\n');
+    const [, rule, ...others] = received.split(/^(?=## )/m);
+    assert.match(rule, /^## Cómo hablas\n/, agent);
+    assert.ok(others.every((section) => !section.startsWith('## Cómo hablas')), `${agent} la recibe una sola vez`);
+    assert.ok(Buffer.byteLength(rule.trim()) <= 450, `${agent}: ${Buffer.byteLength(rule.trim())} bytes`);
+    // Siempre, también quien no lee la guía; claro cuando importa; y solo lo quita la persona.
+    for (const part of [/^- Breve siempre; díselo a tus subagentes/m, /frases completas.*preguntas, permisos, riesgos, lo irreversible y el mensaje final/, /Lo quita solo la persona \(«explícame más»\); para siempre, en `instructions\.md`/]) assert.match(rule, part, agent);
+  }
+});
+
+test('pedir que explique siempre queda escrito, llega al final y manda sobre la guía (P3)', async (t) => {
+  const root = await project(t);
+  await put(root, '.project-os/instructions.md', 'Explícame siempre cada paso con detalle.\n');
+  await runBootstrapOrSync({ command: 'sync', targetRoot: root });
+  const agents = await read(root, 'AGENTS.md');
+  assert.match(agents, /Las reglas de este proyecto están al final y mandan; cámbialas en `\.project-os\/instructions\.md`/);
+  assert.ok(agents.endsWith('## Reglas de este proyecto\n\nExplícame siempre cada paso con detalle.\n'));
 });
 
 test('los enlaces y scripts que nombra AGENTS.md existen', async (t) => {
@@ -219,12 +242,14 @@ test('los permisos del proyecto mandan y sus prohibiciones propias se nombran', 
   assert.match(seeded, /`\.project-os\/permissions\.json`[^\n]*manda ese archivo/);
   assert.doesNotMatch(seeded, /Prohibido en este proyecto/);
   // La evidencia se pide por lo que toca el cambio, no por todos los perfiles activos.
-  assert.match(await read(root, 'AGENTS.md'), /solo de los perfiles activos que el cambio toque: /);
+  assert.doesNotMatch(await read(root, 'AGENTS.md'), /perfiles activos/, 'los del núcleo los comprueba PEOS');
   const file = '.project-os/permissions.json';
   const permissions = JSON.parse(await read(root, file));
   permissions.rules.push({ id: 'deny-own', effect: 'deny', commands: ['git:push', 'db:migrate-production', 'git:push-force'], reason: 'Solo la persona.' });
   await put(root, file, JSON.stringify(permissions));
   await runBootstrapOrSync({ command: 'sync', targetRoot: root });
+  await runProfile({ active: true, id: 'ui', targetRoot: root });
+  assert.match(await read(root, 'AGENTS.md'), /\n- [^\n]*solo de los perfiles activos que el cambio toque: ui\.\n- Al terminar/);
   // git:push-force ya venía prohibido: solo se nombra lo que agregó el proyecto.
   assert.match(await never(), /\n- Prohibido en este proyecto, aunque arriba diga que preguntes: `db:migrate-production`, `git:push`\.\n/);
 });

@@ -10,7 +10,7 @@ import { changedFiles, findBase, openRepository, readBlobs, readFiles, splitNul 
 import { clearUp, matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, readTasks, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
 import { order } from './order.mjs';
-import { redact } from './report.mjs';
+import { needsAttention, redact } from './report.mjs';
 import { classifySpecPurpose, purposeBody, specPurposePath } from './spec-purpose.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
 
@@ -69,10 +69,10 @@ function createReport(phase, results) {
 export function formatReadinessHuman({ counts, phase, results, verdict }) {
   return `${[
     `Project OS readiness · ${phase} · ${verdict} · PASS ${counts.PASS} · FAIL ${counts.FAIL} · WARN ${counts.WARN}`,
-    ...results.flatMap(({ cause, evidence, id, remediation, status }) => [
+    ...results.filter(needsAttention).flatMap(({ cause, evidence, id, remediation, status }) => [
       `[${status}] ${id}: ${cause}`,
       ...(evidence.salida ?? []).map((line) => `      | ${line}`),
-      ...(status === 'PASS' ? [] : [`      Qué hacer: ${remediation}`]),
+      `      Qué hacer: ${remediation}`,
     ]),
   ].join('\n')}\n`;
 }

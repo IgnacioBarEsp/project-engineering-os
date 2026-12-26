@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Tu agente trabaja en breve, sin instalar nada (#295): no saluda, no narra y no repite lo que ya se ve. Escribe en frases
+  completas cuando pregunta, pide permiso, avisa de un riesgo y al terminar. Se lo quitas con «explícame más», o para
+  siempre en `.project-os/instructions.md`. Llega a un proyecto existente con `upgrade`.
+- Con todo en verde, cada control de PEOS dice una línea: `doctor` pasa de 176 a 13 en un proyecto nuevo, y son sus dos
+  avisos. Un aviso o un fallo sale entero, y `--json` y los códigos de salida no cambian. **Si un script tuyo lee las
+  líneas `[PASS]` del texto, pásalo a `--json`** (#295).
+- `AGENTS.md` pide evidencia de perfiles solo cuando activaste alguno (#295).
 - **BREAKING:** se retiran cinco comandos que no hacían falta para trabajar: `onboarding-plan`, `tracker`, `github-plan`,
   `tool-catalog` y `freshness` (#286). Quien los escriba, también desde un script viejo de `package.json`, lee qué usar en
   su lugar y recibe código 2. Desaparecen de la API `runGithubPlan`, `runOnboardingPlan` y todo lo de onboarding, y

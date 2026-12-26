@@ -95,7 +95,7 @@ const seedOf = (source) => readFileSync(path.join(DEFAULT_BLUEPRINT_ROOT, 'core'
 function completeSession(root, managed, file, source) {
   const current = read(root, file);
   const seed = seedOf(`harness/${source}`);
-  if (current?.includes(SESSION)) return { done: true, text: `Sesión: ${file} ya entrega el pedido al agente.` };
+  if (current?.includes(SESSION)) return { done: true, text: null };
   // Un archivo que PEOS gestiona y nadie editó se completa con sync; escribirlo aquí lo volvería un conflicto.
   const { hash, owner } = managed[file] ?? {};
   const intact = current === null ? owner !== 'project' : owner === 'constructor' && matchesInstalledHash(Buffer.from(current), hash);
@@ -125,5 +125,5 @@ export function runHooks({ targetRoot }) {
     completeSession(root, managed, '.codex/hooks.json', 'claude/settings.json'),
     completeSession(root, managed, '.agents/hooks.json', 'antigravity/hooks.json'),
   ];
-  return { exitCode: steps.every(({ done }) => done) ? 0 : 1, output: `${steps.map(({ text }) => text).join('\n')}\n` };
+  return { exitCode: steps.every(({ done }) => done) ? 0 : 1, output: `${steps.flatMap(({ text }) => text ?? []).join('\n')}\n` };
 }

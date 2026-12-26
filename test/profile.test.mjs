@@ -245,7 +245,7 @@ test('un perfil sin comprobación automática queda SKIP y nunca PASS', async (t
   assert.match(entry.cause, /no puede verificar/);
 
   const report = await collectDoctorReport({ target: root });
-  assert.equal(formatHuman(report).split('\n')[2], 'Activos sin comprobar: auth-security');
+  assert.equal(formatHuman(report).split('\n')[1], 'Activos sin comprobar: auth-security');
   assert.equal(cli(root, 'profile', 'disable', 'auth-security').code, 0);
   assert.doesNotMatch(formatHuman(await collectDoctorReport({ target: root })), /Activos sin comprobar/);
 });

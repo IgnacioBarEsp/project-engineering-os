@@ -327,6 +327,9 @@ revisar, porque ningún hook de Git arranca ahí; los revisa la CI.
 
 ## Resultados y códigos de salida
 
+Con todo en verde, cada control dice una línea. Un aviso o un fallo sale entero, con qué hacer. Lo que un control dio
+por bueno, uno por uno, está en `--json`.
+
 `bootstrap`, `sync` y `upgrade` dicen qué archivos crean, cambian, borran y conservan, cuáles chocan y por qué,
 cómo deshacerlo y qué falta. Tras un corte dicen también qué comando se cortó, qué alcanzó a hacer y
 [cómo salir](RECOVERY.md#ejecución-interrumpida). No imprimen el contenido: para verlo antes de escribir, agrega

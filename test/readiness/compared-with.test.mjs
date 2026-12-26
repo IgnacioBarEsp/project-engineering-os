@@ -20,7 +20,7 @@ test('en la rama principal se compara desde que empezó el cambio y nadie elige 
   const cli = (...args) => spawnSync(process.execPath, [path.join(PACKAGE_ROOT, 'bin/project-os.mjs'), 'readiness-check', '--target', web.root, '--phase', 'archive', '--change', 'carrito', ...args], { encoding: 'utf8' });
   const closed = cli();
   assert.equal(closed.status, 0, closed.stdout + closed.stderr);
-  assert.ok(closed.stdout.includes(`[PASS] change.base: Comparo con ${start}`), closed.stdout);
+  assert.ok(cli('--json').stdout.includes(`"Comparo con ${start}`), 'el detalle de lo que pasa está en --json');
   assert.match(cli('--base', 'HEAD~1').stderr, /CLI_GATE_SCOPE/);
   // La rama ya fusionada y sin trabajo nuevo da lo mismo.
   web.git('checkout', '-q', 'trabajo');
