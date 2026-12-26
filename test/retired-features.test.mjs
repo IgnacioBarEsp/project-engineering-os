@@ -177,7 +177,7 @@ test('al actualizar se queda lo que la persona editó o creó, y una línea dice
   const manifest = JSON.parse(read(root, 'package.json'));
   Object.assign(manifest.scripts, { mio: 'node .project-constructor/project-os.mjs tracker plan', otro: 'mi-tracker freshness', suyo: 'project-os status' });
   put(root, 'package.json', JSON.stringify(manifest));
-  const line = `quita de package.json project-os:github-plan y mio: PEOS retiró lo que llaman; si quieres, borra ${ISSUES}, ${own[0]}, ${CATALOG}, ${own[1]}, ${ROUTER}: ya nada lo lee, y PEOS no borra lo tuyo.`;
+  const line = `quita de package.json project-os:github-plan y mio: PEOS retiró lo que llaman; si quieres, borra ${ISSUES}, ${own[0]}, ${CATALOG}, ${own[1]}: ya nada lo lee, y PEOS no borra lo tuyo.`;
   const before = snapshot(root);
   assert.deepEqual((await runUpgrade({ check: true, targetRoot: root })).notices, [line]);
   assert.deepEqual((await runUpgrade({ apply: true, targetRoot: root })).notices.filter((notice) => notice === line), [line]);

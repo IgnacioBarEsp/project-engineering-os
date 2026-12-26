@@ -181,7 +181,7 @@ export const RETIRED = new Map([
 // Lo que esos comandos dejaban en el proyecto. Ya nada lo lee.
 const LEFT_BEHIND = [
   '.project-os/github/discovery-issues.json', '.project-os/onboarding-state.json', '.project-os/tool-catalog.json',
-  '.project-os/tracker-request.json', '.project-os/tracker-transactions', 'docs/engineering/PROMPT_ROUTER_INICIO.md',
+  '.project-os/tracker-request.json', '.project-os/tracker-transactions',
 ];
 
 /** Una línea si queda algo de los comandos retirados. PEOS no quita lo que es de la persona: le dice qué sobra. */
