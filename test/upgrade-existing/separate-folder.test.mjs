@@ -93,8 +93,7 @@ test('con las herramientas aparte, los avisos sobre una semilla editada nombran 
   const applied = await peos(root, 'upgrade', '--apply');
   assert.equal(applied.code, 0, applied.out);
   assert.doesNotMatch(applied.out, /npx project-os/);
-  const [, command, bin] = /Después ejecuta `(node "([^"]+)" opsx-adapt --target \.)`/.exec(applied.out);
-  assert.equal(bin, `${TOOLS}/node_modules/${PEOS}/bin/project-os.mjs`);
+  const [, command] = /Después ejecuta `(node \.project-constructor\/project-os\.mjs opsx-adapt)`/.exec(applied.out);
   assert.doesNotMatch((await execute(root, command, [], { shell: true })).out, /Cannot find module/);
   const [, template] = new RegExp(`está en ${TOOLS}/node_modules/${PEOS}/(\\S+\\.json)\\.`).exec(applied.out);
   assert.ok(existsSync(path.join(packageRoot, template)), template);
@@ -109,7 +108,7 @@ test('el comando impreso vale en la carpeta donde se ejecutó', { timeout: 180_0
   const applied = await peos(elsewhere, 'upgrade', '--target', target, '--apply');
   assert.equal(applied.code, 0, applied.out);
   assert.deepEqual(readdirSync(elsewhere), []);
-  // Los pasos que quedan son todos para la carpeta del proyecto, y así van escritos.
+  // Los pasos que quedan son todos para la carpeta del proyecto, y lo dice.
   const plain = await project();
-  assert.match((await peos(elsewhere, 'upgrade', '--target', `../${path.basename(plain)}`, '--apply')).out, /Falta: 1\) npm ci 2\) npm run/);
+  assert.match((await peos(elsewhere, 'upgrade', '--target', `../${path.basename(plain)}`, '--apply')).out, /\nEn la carpeta del proyecto: falta 1\) npm ci 2\) npm run/);
 });

@@ -8,6 +8,7 @@ import {
   REGISTRY_FILE,
   REGISTRY_SCHEMA_VERSION,
 } from './constants.mjs';
+import { order } from '../order.mjs';
 import { formatErrors, validateConfig, validateRegistry } from './schema.mjs';
 
 export class DebtError extends Error {
@@ -94,7 +95,7 @@ export function loadAssessment(root, flow, { optional = false } = {}) {
   if (!existsSync(file)) {
     if (optional) return null;
     throw new DebtError(`No existe assessment para el flujo '${flow}'.`, {
-      recovery: `Captura el cierre con: project-os debt capture --flow ${flow} --input <archivo>.`,
+      recovery: `Captura el cierre con \`${order('debt capture --input <archivo.json> --flow <flujo>', root, { flujo: flow })}\`, donde <archivo.json> es el assessment que escribiste.`,
     });
   }
   return readJson(file, `assessments/${flow}.json`, 'Restaura el assessment desde el control de versiones.');

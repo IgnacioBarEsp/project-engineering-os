@@ -23,7 +23,7 @@ export async function within(shell, work) {
 }
 
 // El bash de Git, y no el de WSL que Windows trae en System32.
-const bash = () => (WINDOWS ? path.join(run('git', ['--exec-path'], {}).stdout.trim(), '../../../bin/bash.exe') : 'bash');
+export const bash = () => (WINDOWS ? path.join(run('git', ['--exec-path'], {}).stdout.trim(), '../../../bin/bash.exe') : 'bash');
 const NPX = (real) => `
 import { appendFileSync } from 'node:fs';
 if (process.env.NPX_FALLA) { console.error('npx no pudo'); process.exit(1); }

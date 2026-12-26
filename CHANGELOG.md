@@ -40,6 +40,8 @@
 - `bootstrap`, `sync` y `upgrade` ya no imprimen el contenido de cada archivo: dicen cuáles crean, cambian, borran,
   chocan y conservan, cómo deshacerlo y qué falta, en unos 3 KB en vez de más de 200. `--diff` muestra también el
   contenido, y `--json` no cambia (#257).
+- La compuerta, `status` y el cierre tardan menos, sobre todo en Windows: en cada revisión le hacen a Git cada pregunta
+  una sola vez y leen juntos los textos de los commits. No se guarda nada para la siguiente (#302).
 - `AGENTS.md` baja de 18,8 KB a menos de 5 KB y pasa a ser el único archivo con instrucciones. `CLAUDE.md` solo
   lo importa. Las instrucciones ya
   no prohíben elegir framework. `.project-os/permissions.json` manda sobre ellas, y lo que tu proyecto prohíbe
@@ -115,6 +117,12 @@
   con herramientas más viejas, `^x.y.z` de la misma versión no choca, `upgrade` no reordena `package.json` ni su lock,
   `rollback` dice qué reinstalar, y `doctor` avisa, sin fallar, por un recibo de CI de otro workflow. Vale desde 0.1.x,
   con pnpm, yarn o bun en la raíz y con un lock dañado; un comando más viejo que el proyecto ya no lo baja de versión.
+- Las órdenes que imprime PEOS se pueden copiar y pegar (#283). Muchos mensajes mandaban ejecutar `project-os …`, que fuera de
+  los scripts de npm no existe, también el que dice cómo deshacer una actualización. Ahora dan
+  `node .project-constructor/project-os.mjs …` o, si el proyecto está en otra carpeta o ese lanzador falta, quedó a medias
+  o correría otra versión, `npx --yes create-project-engineering-os@<versión> …`, que necesita internet. `--json` lleva las
+  mismas: `bootstrap` y `sync` suman ahí `rollback`, y `profile enable`, `next`. Lo que viene del proyecto se valida antes
+  de entrar en una orden.
 - Antes de los pasos que faltan, `bootstrap --adopt` nombra cada archivo tuyo que van a reescribir o borrar, como tus
   comandos de OpenSpec o tus hooks, y da las órdenes de Git que los devuelven. También avisa si `CLAUDE.md` repite
   `AGENTS.md` (#265).

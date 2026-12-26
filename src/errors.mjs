@@ -29,7 +29,7 @@ export function asConstructorError(error) {
   return new ConstructorError('UNEXPECTED_ERROR', error?.message ?? String(error), {
     exitCode: EXIT_CODES.transaction,
     remediation:
-      'Revise el journal de la transacción y ejecute rollback o reintente después de resolver la causa.',
+      'Repite el mismo comando: si algo quedó a medias, lo retoma o dice cómo deshacerlo.',
     cause: error,
   });
 }

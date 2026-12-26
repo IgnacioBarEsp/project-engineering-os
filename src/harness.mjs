@@ -14,6 +14,7 @@ import {
   sha256Json,
 } from './hash.mjs';
 import { sortJson, stableStringify } from './json.mjs';
+import { order } from './order.mjs';
 import {
   assertNoSymlinkEscape,
   resolveInside,
@@ -818,7 +819,7 @@ export async function materializeHarnessBlueprint({
         remediation:
           `Ejecute ${[...new Set([...configuredProfiles, ...canonical.profiles.active])]
             .filter((id) => configuredProfiles.includes(id) !== canonical.profiles.active.includes(id))
-            .map((id) => `project-os profile enable ${id} o project-os profile disable ${id}`)
+            .map((id) => `\`${order('profile enable <perfil>', targetRoot, { perfil: id })}\` o \`${order('profile disable <perfil>', targetRoot, { perfil: id })}\``)
             .join('; ')}. Cualquiera de los dos deja ambos archivos de acuerdo.`,
       },
     );

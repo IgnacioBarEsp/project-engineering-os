@@ -3,12 +3,13 @@ import path from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
 import {
-  FULL_HISTORY, cannotCompare, changedFiles, commitLog, committedVersions, countLines, countText, findBase, looksBinary, openRepository,
-  pendingFiles, readBlobs, readFiles, runCommand, splitNul,
+  FULL_HISTORY, cannotCompare, changedFiles, commitLog, committedVersions, countLines, countText, findBase, isInside, listChanges, listFiles, looksBinary,
+  openRepository, pendingFiles, readBlobs, readFiles, runCommand, splitNul,
 } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
+import { order } from './order.mjs';
 import { BLOCKED_ADVICE } from '../blueprint/core/project-constructor/run.mjs';
-import { CLI } from '../blueprint/core/project-constructor/status-text.mjs';
+import { argument, bare } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 // La regla: el código que ningún pedido declarado cubre debe caber en `lineas` y no tocar zona sensible.
 // Todo se calcula del diff de git; nadie lo declara. docs/CLI_GUIDE.md dice lo que esto no puede ver.
@@ -57,6 +58,8 @@ const CONTROL = [
 const fail = (codigo, texto, accion, archivo = null) => ({ accion, archivo, arregla: 'agente', codigo, texto });
 const ask = (codigo, texto, accion, archivo = null) => ({ accion, archivo, arregla: 'persona', codigo, texto });
 const warn = (codigo, texto, archivo = null) => ({ archivo, codigo, texto });
+// Junto a una orden, un nombre con comillas invertidas parecería otra.
+const shown = (name) => name.replaceAll('`', '');
 const list = (names, limit = 6) => names.slice(0, limit).join(', ') + (names.length > limit ? ` y ${names.length - limit} más` : '');
 const when = (condition, ...items) => (condition ? items : []);
 
@@ -256,16 +259,18 @@ export function parseScenarios(text = '') {
   }));
 }
 
+const isNote = (file) => file.startsWith(CHANGES) && /\/(?:proposal|spec)\.md$/.test(file);
+const publishedAs = (file) => file.replace(/^.*?(?=\/specs\/)/, 'openspec');
+const openFiles = (repository, mode) => (mode === 'base' ? splitNul(repository.git(['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', CHANGES])) : listFiles(repository, mode).tracked)
+  .filter((file) => !file.startsWith(ARCHIVE));
+
 // Los cambios abiertos y los que se archivan aquí: ampliar uno archivado antes no declara nada.
 function readChanges(repository, mode, branch, base) {
-  const tracked = repository.git(mode === 'base' ? ['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', CHANGES] : ['ls-files', '-z', '--', CHANGES]);
   const arrived = branch.filter(({ previous, status }) => 'AR'.includes(status) && !previous?.startsWith(ARCHIVE)).map(({ file }) => file);
-  const contents = readFiles(repository, mode, [...splitNul(tracked).filter((file) => !file.startsWith(ARCHIVE)), ...arrived]
-    .filter((file) => file.startsWith(CHANGES) && /\/(?:proposal|spec)\.md$/.test(file)));
+  const contents = readFiles(repository, mode, [...openFiles(repository, mode), ...arrived].filter(isNote));
   const files = [...contents.keys()].sort();
   // OpenSpec obliga a copiar enteros los requisitos que se modifican: un escenario igual al publicado no es de este cambio.
-  const published = (file) => file.replace(/^.*?(?=\/specs\/)/, 'openspec');
-  const old = readBlobs(repository, base, files.map(published)); // De una propuesta, la versión de la rama principal.
+  const old = readBlobs(repository, base, files.map(publishedAs)); // De una propuesta, la versión de la rama principal.
   return files.filter((file) => file.endsWith('/proposal.md')).map((proposal) => {
     const folder = proposal.slice(0, -'proposal.md'.length);
     return {
@@ -275,7 +280,7 @@ function readChanges(repository, mode, branch, base) {
       proposal,
       ...parseProposal(contents.get(proposal)),
       scenarios: files.filter((file) => file.startsWith(`${folder}specs/`)).flatMap((file) => {
-        const copied = parseScenarios(old.get(published(file))).map(({ body }) => body);
+        const copied = parseScenarios(old.get(publishedAs(file))).map(({ body }) => body);
         return parseScenarios(contents.get(file)).filter(({ body }) => !copied.includes(body)).map((scenario) => ({ ...scenario, file }));
       }),
     };
@@ -348,8 +353,8 @@ function reviewCoverage(uncovered, { declared, hint, moved, policy, since, size,
 const contains = (outer, inner) => matchesScope(outer, normalizeScope(inner).replaceAll('**', '\0/\0'));
 
 // Una ruta prohibida que no existe, o que Git ignora, no la vigila nadie, y la persona cree que sí.
-function reviewBlind(repository, { forbidden, id, proposal }, names) {
-  const present = forbidden.length > 0 ? [...names, ...splitNul(repository.git(['ls-files', '-z']))] : [];
+function reviewBlind(repository, mode, { forbidden, id, proposal }, names) {
+  const present = forbidden.length > 0 ? [...names, ...listFiles(repository, mode).tracked] : [];
   const lost = [...new Set(forbidden.map(({ path }) => normalizeScope(path)))].filter((path) => !present.some((name) => matchesScope(path, name)));
   const ignored = lost.length > 0 ? splitNul(repository.git(['check-ignore', '-z', '--stdin'], { allowed: [0, 1, 128], input: lost.join('\0') })) : [];
   return lost.map((path) => warn('GATE_SCOPE_IGNORED', `${id}: prohíbes ${path}, pero ${ignored.includes(path) ? 'Git lo ignora y no puedo vigilarlo' : 'ningún archivo coincide: revisa la ruta y sus mayúsculas'}.`, proposal));
@@ -613,7 +618,7 @@ function findProjects(repository, files) {
   const texts = new Map([['package.json', null], ...readFiles(repository, 'worktree', ['package.json', ...manifests])]);
   const main = command(parseManifest(texts.get('package.json')), 'test');
   return [...texts].flatMap(([file, text]) => {
-    const [folder, manifest] = [file.slice(0, -'/package.json'.length), parseManifest(text)];
+    const [folder, manifest, name] = [file.slice(0, -'/package.json'.length), parseManifest(text), shown(file)];
     if (folder && !manifest.name && !manifest.scripts) return [];
     const [test, named] = [command(manifest, 'test'), Object.keys(manifest.scripts ?? {}).filter((name) => name.startsWith('test:'))];
     const others = named.filter((name) => !name.includes('watch'));
@@ -621,7 +626,7 @@ function findProjects(repository, files) {
     const runs = byRoot || checksForReal(test);
     const gap = test !== undefined
       ? { action: 'pon el que corre las pruebas de verdad. Si no hay pruebas, quítalo y dilo.', code: 'GATE_TEST_HOLLOW', firm: folder === '' || hidesFailure(test), text: `el comando «test» de ${file} ${checksNothing(test) ? 'no comprueba nada' : 'esconde los fallos'}: «${test}»` }
-      : { action: `${text === null ? 'crea package.json y ' : ''}agrega en "scripts" de ${file}: "test": "${others.map((name) => `npm run ${name}`).join(' && ') || '…'}"${others.length > 0 ? '' : ', con el comando que la corre'}.`, code: 'GATE_TEST_MISSING', text: text === null ? 'no hay package.json' : `${file} ${others.length > 0 ? `tiene ${others.map((name) => `«${name}»`).join(', ')}, pero no` : 'no tiene'} «test»` };
+      : { action: `${text === null ? 'crea package.json y ' : ''}agrega en "scripts" de ${name}: "test": "${others.map((name) => `npm run ${bare(name, '<comando>')}`).join(' && ') || '…'}"${others.length > 0 ? '' : ', con el comando que la corre'}.`, code: 'GATE_TEST_MISSING', text: text === null ? 'no hay package.json' : `${name} ${others.length > 0 ? `tiene ${others.map((name) => `«${name}»`).join(', ')}, pero no` : 'no tiene'} «test»` };
     return { byRoot, file, folder, gap: !runs && gap, manifest, runs, speaks: test !== undefined || others.length > 0, touched: code.some((name) => inFolder(folder, name)) };
   }).sort((left, right) => left.folder.length - right.folder.length);
 }
@@ -636,7 +641,7 @@ function reviewProjects(repository, changes, files) {
   const strict = !used.some(({ own, runs }) => runs || own.length > 0) && !proofs.every(({ manual }) => manual);
   const report = (firm, code, text, action, file, blame = fail) => (firm ? blame(code, text, action, file) : warn(code, text, file));
   const findings = used.filter(({ gap, own, speaks }) => gap && (speaks || own.length > 0)).map(({ file, folder, gap, own }) => (
-    report(own.length > 0 || strict || (gap.firm && changes.length > 0), gap.code, `No corrí ${list(own) || `las pruebas de ${folder || 'la raíz'}`}: ${gap.text}.`, gap.action, file)));
+    report(own.length > 0 || strict || (gap.firm && changes.length > 0), gap.code, `No corrí ${list(own) || `las pruebas de ${shown(folder) || 'la raíz'}`}: ${gap.text}.`, gap.action, file)));
   return { findings: [...findings, ...when(findings.length === 0 && !used.some(({ runs }) => runs), report(strict, 'GATE_TEST_MISSING', `${projects.some(({ speaks }) => speaks) ? 'Lo que cambió' : 'Este proyecto'} no tiene pruebas automáticas. No inventes una: pregunta a la persona si quiere agregarlas.`, 'si la persona no quiere, escribe en cada escenario - **PRUEBA** manual: qué se mira.', 'package.json', ask))], used };
 }
 
@@ -741,7 +746,7 @@ function reviewRemovals(repository, mode, { commit, files, head = commit, known 
       const has = ({ requests }) => asked.every(({ words }) => requests.some((request) => request.words === words));
       const change = known.find((item) => item.id === id) ?? (asked.length > 0 && known.find(has)); // El mismo cambio con otro nombre.
       // El que otra rama ya archivó tampoco perdió nada.
-      if (!change && repository.git(['ls-files', '-z', '--', `${ARCHIVE}????-??-??-${id}/proposal.md`]).length > 0) return [];
+      if (!change && listFiles(repository, mode).tracked.some((name) => name.startsWith(ARCHIVE) && /^.{4}-..-..$/.test(name.slice(ARCHIVE.length, ARCHIVE.length + 10)) && name.slice(ARCHIVE.length + 10) === `-${id}/proposal.md`)) return [];
       return [...reviewRequests(id, asked, change ? change.requests : [], file), ...reviewLimits(id, past, change, file)];
     }),
   ];
@@ -753,20 +758,38 @@ function reviewBehind(repository, { commit, name, tip }, { id, requests }) {
   const file = `${CHANGES}${id}/proposal.md`;
   const [before, now] = [commit, tip].map((revision) => parseProposal(readBlobs(repository, revision, [file]).get(file) ?? '').requests);
   return now.filter(({ words }) => ![...before, ...requests].some((request) => request.words === words)).map(({ text }) => (
-    fail('GATE_REQUEST_BEHIND', `${name} tiene un pedido de «${id}» que tu rama no tiene: ${text}.`, `trae ${name} a tu rama con \`git merge ${name}\` y repite.`, file)
+    fail('GATE_REQUEST_BEHIND', `${shown(name)} tiene un pedido de «${shown(id)}» que tu rama no tiene: ${text}.`, `trae ${shown(name)} a tu rama con \`git merge ${argument(name, '<rama>')}\` y repite.`, file)
   ));
 }
 
-async function review({ base: requested = null, changeId = null, closure = false, policy: given = null, run = false, staged = false, targetRoot }) {
+// Pide de una vez los textos que esta revisión va a leer de los commits y del índice: arrancar Git cuesta más que leer de más. No
+// decide nada: lo que falte en esta lista se pide después.
+function readTogether(repository, mode, { commit, head, tip }) {
+  const revisions = [repository.branches.get(repository.main), tip, commit, ...{ base: ['HEAD'], staged: [head, ''], worktree: [head] }[mode]];
+  const touched = (mode === 'base' ? [commit] : [commit, head]).flatMap((from) => listChanges(repository, mode, from)).flatMap(({ file, previous }) => [file, previous ?? file]);
+  const notes = [...openFiles(repository, mode), ...touched].filter(isNote);
+  const cited = mode === 'worktree' ? [...readFiles(repository, mode, notes).values()].flatMap((text) => [...text.matchAll(/`([^`\n]+)`\s*::/g)]) : [];
+  const names = [
+    POLICY, '.project-constructor/state.json', ...notes, ...notes.map(publishedAs), ...notes.map((file) => file.replace(/proposal\.md$/, '.openspec.yaml')),
+    ...touched.filter((file) => isTest(file) || MANIFEST.test(file)), ...cited.map(([, file]) => normalizeScope(file)),
+  ].filter(isInside);
+  const versions = mode === 'staged' ? [] : committedVersions(repository, commit, head, CHANGES).filter(({ file }) => PROPOSAL.test(file));
+  readBlobs(repository, null, [...new Set([...revisions.flatMap((revision) => names.map((name) => `${revision}:${name}`)), ...versions.map(({ blob }) => blob)])]);
+}
+
+async function review({ base: requested = null, changeId = null, closure = false, policy: given = null, repository: opened, run = false, staged = false, targetRoot }) {
   if (staged && requested !== null) {
     throw cannotCompare('GATE_MODE_CONFLICT', '--staged y --base no van juntos.', 'Usa --staged al hacer commit y --base en la CI.');
   }
   const mode = requested !== null ? 'base' : staged ? 'staged' : 'worktree';
-  const repository = openRepository(targetRoot);
+  const repository = opened ?? openRepository(targetRoot);
   const policyAt = (commit) => readBlobs(repository, commit, [POLICY]).get(POLICY);
-  const base = findBase(repository, requested, (commit) => (
-    readPolicy(policyAt(commit) ?? readFiles(repository, 'worktree', [POLICY]).get(POLICY)).policy.rama
-  ));
+  const saved = readFiles(repository, 'worktree', [POLICY]).get(POLICY);
+  // Cuál es la rama principal lo dice la política que está en ella. Casi siempre es la que dice la carpeta: así se lee todo junto.
+  try {
+    readTogether(repository, mode, findBase(repository, requested, () => readPolicy(saved).policy.rama));
+  } catch { /* Sin base, o si algo falla, lo dice quien lo pida después. */ }
+  const base = findBase(repository, requested, (commit) => readPolicy(policyAt(commit) ?? saved).policy.rama);
   if (base === null) {
     if (!closure && !run && changeId === null) return buildResult([warn('GATE_FIRST_COMMIT', 'Primer commit: no hay nada con qué comparar.')]);
     throw cannotCompare('GATE_FIRST_COMMIT', 'Todavía no hay ningún commit con qué comparar.', 'Crea uno vacío con `git commit --allow-empty --only -m inicio` y repite: así tu trabajo se compara con él.');
@@ -839,7 +862,7 @@ async function review({ base: requested = null, changeId = null, closure = false
     ...known.flatMap((change) => reviewForbidden(change, covering, barred.filter((name) => loose(name) || late(name)), !changes.includes(change))),
     ...when(repository.nested, warn('GATE_NESTED', `PEOS está en ${repository.nested}, dentro de un repositorio mayor. Solo leo ${CHANGES} en la raíz del repositorio: los cambios de esa subcarpeta no cubren nada.`)),
     ...when(total > policy.lineas, warn('GATE_BRANCH_TOTAL', `En esta rama llevas ${total} de ${policy.lineas} líneas sin anotar; la CI lo pedirá al unir.`)),
-    ...changes.flatMap((change) => [...reviewScope(change), ...reviewBlind(repository, change, names)]),
+    ...changes.flatMap((change) => [...reviewScope(change), ...reviewBlind(repository, mode, change, names)]),
     ...(mode === 'staged' ? [] : changes).flatMap((change) => reviewBehind(repository, base, change)),
     // «No hay nada que revisar» no es «terminado», y escribir la propuesta no es hacer el trabajo.
     ...asked.filter((change) => !branch.some(({ file, previous }) => !file.startsWith(CHANGES) && (covers(change, file) || (previous && covers(change, previous)))))
@@ -847,8 +870,8 @@ async function review({ base: requested = null, changeId = null, closure = false
     ...closing.flatMap((change) => reviewClosure(change, tests)),
     // La marca la deja la orden de archivar: así se sabe sin volver a correr las pruebas.
     ...moved.filter((change) => !closed(change) && marking(change)).map((change) => (
-      fail('GATE_ARCHIVE_UNCHECKED', `«${change.id}» se archivó sin pasar el cierre.`, `mueve ${change.folder.slice(0, -1)} a ${CHANGES}${change.id} y ejecuta \`node ${ARCHIVER} archive ${change.id}${published(change)
-        ? ' --skip-specs`, porque sus specs ya están en openspec/specs. Antes escribe ahí el «## Purpose» que falte y, si trabajas en la rama principal, haz commit.' : '`.'} Si se archivó antes de actualizar PEOS y esto sale por un \`rebase\` o un \`--squash\`, deshazlo y une con \`git merge\`.`, change.proposal)
+      fail('GATE_ARCHIVE_UNCHECKED', `«${shown(change.id)}» se archivó sin pasar el cierre.`, `mueve ${shown(change.folder.slice(0, -1))} a ${CHANGES}${bare(change.id, '<id> (<id>: un nombre nuevo, con minúsculas sin tilde, números y guiones)')} y ejecuta \`node ${ARCHIVER} archive ${bare(change.id, '<id>')}${published(change) ? ' --skip-specs' : ''}\`${published(change)
+        ? ', porque sus specs ya están en openspec/specs. Antes escribe ahí el «## Purpose» que falte y, si trabajas en la rama principal, haz commit.' : '.'} Si se archivó antes de actualizar PEOS y esto sale por un \`rebase\` o un \`--squash\`, deshazlo y une con \`git merge\`.`, change.proposal)
     )),
     ...known.filter((change) => !change.folder.startsWith(ARCHIVE) && closed(change)).map(({ folder, id }) => (
       warn('GATE_ARCHIVE_REOPENED', `«${id}» sigue abierto y dice «${CLOSED}», de cuando se cerró. Borra esa línea de ${folder}.openspec.yaml.`, `${folder}.openspec.yaml`)
@@ -874,7 +897,7 @@ async function review({ base: requested = null, changeId = null, closure = false
   const execution = run && !skip ? await runScripts(repository, policy.minutos, changes, files) : { findings: [], ran: [] };
   findings.push(
     ...when(control.length > 0, warn('GATE_CONTROL', `CONTROL MODIFICADO: ${list(control)}. Revísalo antes de fusionar.`, control[0])),
-    ...when(unseen, warn('GATE_COMMITTED_UNSEEN', `Estás en ${base.name}, sin remoto: solo miro lo que no tiene commit.${previous ? ` Para revisar el último commit: ${CLI} gate --base HEAD~1` : ''}`)),
+    ...when(unseen, warn('GATE_COMMITTED_UNSEEN', `Estás en ${base.name}, sin remoto: solo miro lo que no tiene commit.${previous ? ` Para revisar el último commit: ${order('gate --base HEAD~1', repository.root)}` : ''}`)),
     ...when(dirty.some((entry) => mode === 'base' || entry[1] !== ' '), warn('GATE_UNCOMMITTED', `Hay trabajo sin commit y esta revisión no lo mira${run ? ', aunque los comandos corrieron con él' : ''}.`)),
     ...when(skip, warn('GATE_RUN_SKIPPED', 'No cambió código: no corrí ningún comando.')),
     ...execution.findings,

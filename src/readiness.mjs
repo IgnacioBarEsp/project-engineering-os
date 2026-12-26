@@ -2,13 +2,14 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { resolvePinnedOpenSpec } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { argument, resolvePinnedOpenSpec } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { EXIT_CODES } from './constants.mjs';
 import { preArchiveGate } from './debt/gates.mjs';
 import { isConfigured as debtConfigured } from './debt/store.mjs';
 import { changedFiles, findBase, openRepository, readBlobs, readFiles, splitNul } from './gate-git.mjs';
 import { clearUp, matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, readTasks, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
+import { order } from './order.mjs';
 import { redact } from './report.mjs';
 import { classifySpecPurpose, purposeBody, specPurposePath } from './spec-purpose.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
@@ -21,7 +22,7 @@ const CHANGE_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const GATE_POLICY = '.project-os/gate.json';
 // Puede ser legítimo y lo decide la persona: sin commit detiene el cierre; con commit, avisa.
 const ASKS_PERSON = new Set(['GATE_FORBIDDEN_LOST', 'GATE_REQUEST_CHANGED', 'GATE_REQUEST_DROPPED', 'GATE_SCRIPT_CHANGED', 'GATE_SENSITIVE_REDUCED', 'GATE_TEST_REDUCED']);
-const LOCAL_CONTROLS = { sync: ['--check', '--diff'], 'opsx-check': [], doctor: [] };
+const LOCAL_CONTROLS = ['sync --check --diff', 'opsx-check', 'doctor'];
 
 // Los issues anteriores a la 1.1 llevan un bloque JSON de 16 campos; de ahí salen los datos que no estén en un título.
 const FORMER_BLOCK = /<!-- project-os-readiness:pre-propose\s([\s\S]*?)project-os-readiness:pre-propose -->/;
@@ -248,9 +249,8 @@ function inspectWork(root, folder) {
     ));
     if (main === null) return null;
     const pending = splitNul(repository.git(['status', '--porcelain', '--no-renames', '--untracked-files=all', '-z'])).map((line) => line.slice(3));
-    const branch = repository.git(['symbolic-ref', '-q', 'HEAD'], { allowed: [0, 1] }).toString('utf8').trim();
     // En una rama se compara con el punto donde salió. En la principal, o si ya se unió, con lo que había antes del cambio.
-    const merged = branch === `refs/heads/${main.name.replace(/^origin\//, '')}` || (pending.length === 0 && main.commit === main.head);
+    const merged = repository.current === `refs/heads/${main.name.replace(/^origin\//, '')}` || (pending.length === 0 && main.commit === main.head);
     const file = `${folder}/proposal.md`;
     // El commit que trajo la propuesta por primera vez y el anterior.
     const [first, parent] = repository.git(['log', '--format=%H %P', '--', file]).toString('utf8').trim().split('\n').at(-1).split(' ');
@@ -258,6 +258,7 @@ function inspectWork(root, folder) {
     const hidden = merged && first !== '' && !parent && repository.shallow;
     const before = merged && !hidden ? parent ?? first : '';
     const start = before && before !== main.head ? before : null;
+    if (start) readBlobs(repository, null, [start, main.head, main.tip].flatMap((commit) => [`${commit}:${file}`, `${commit}:${GATE_POLICY}`]));
     const requestsAt = (commit) => parseProposal(readBlobs(repository, commit, [file]).get(file) ?? '').requests;
     return {
       // Con `start`, la compuerta no mira la punta de la principal: lo que la persona anotó allí se busca aquí.
@@ -395,7 +396,7 @@ async function archiveReport({ change, root, runLocal, runner }) {
       results.push(fail('change.uncommitted', 'En la rama principal solo reviso lo que tiene commit, y hay trabajo sin guardar.', 'Haz commit o apártalo, y repite.'));
     }
     results.push(...work.behind.map(({ text }) => (
-      fail('gate.GATE_REQUEST_BEHIND', `${work.main} tiene un pedido de «${change}» que aquí falta: ${text}.`, `trae ${work.main} con \`git merge ${work.main}\` y repite.`)
+      fail('gate.GATE_REQUEST_BEHIND', `${work.main} tiene un pedido de «${change}» que aquí falta: ${text}.`, `trae ${work.main} con \`git merge ${argument(work.main, '<rama>')}\` y repite.`)
     )));
   }
   if (debtConfigured(root)) {
@@ -403,11 +404,12 @@ async function archiveReport({ change, root, runLocal, runner }) {
       (status === 'FAIL' ? fail : pass)(`debt.${id}`, summary, recovery ?? undefined)
     )));
   }
-  for (const [command, options] of Object.entries(runLocal ? LOCAL_CONTROLS : {})) {
+  for (const control of runLocal ? LOCAL_CONTROLS : []) {
+    const [command, ...options] = control.split(' ');
     const result = await runner(process.execPath, [RUNTIME_BIN, command, '--target', root, ...options], { cwd: root });
     results.push(result.status === 0
       ? pass(`local.${command}`, `${command} pasa.`)
-      : fail(`local.${command}`, `${command} falla.`, `Ejecuta project-os ${command} y corrige lo que indica.`, { salida: failingLines(result) }));
+      : fail(`local.${command}`, `${command} falla.`, `Ejecuta \`${order(control, root)}\` y corrige lo que indica.`, { salida: failingLines(result) }));
   }
 
   // Las pruebas pueden tardar: solo corren si lo demás ya está bien.

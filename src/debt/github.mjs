@@ -9,6 +9,7 @@ import {
 } from './constants.mjs';
 import { BOARD_RELATIVE_PATH, STATE_RELATIVE_PATH } from '../constants.mjs';
 import { run } from '../../blueprint/core/project-constructor/run.mjs';
+import { order } from '../order.mjs';
 import { unitsFor } from './policy.mjs';
 import { sanitize } from './report.mjs';
 import { loadRegistry, readJson, registryPath, writeJsonAtomic } from './store.mjs';
@@ -220,7 +221,7 @@ export function syncGithub({ root, config, registry, evaluation, runner = defaul
       }
       log(`plan ${plan.id}: issue ${issueUrl ?? 'sin url'}`);
     } catch (error) {
-      checks.push(degrade(error.message, 'Revisa autenticacion/permisos de gh y reintenta project-os debt sync.'));
+      checks.push(degrade(error.message, `Revisa autenticacion/permisos de gh y ejecuta \`${order('debt sync', root)}\`.`));
     }
   }
 
@@ -230,7 +231,7 @@ export function syncGithub({ root, config, registry, evaluation, runner = defaul
       id: 'github-refs',
       status: 'WARN',
       summary: 'Hay referencias de issue nuevas sin persistir en registry.json (ejecucion post-merge sobre rama protegida).',
-      recovery: 'Ejecuta npm run debt:sync desde una rama de trabajo para persistir los backrefs via PR.',
+      recovery: `Ejecuta \`${order('debt sync', root)}\` desde una rama de trabajo para persistir los backrefs via PR.`,
     });
   }
   return { mode, checks, mutatedRegistry };

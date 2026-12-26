@@ -16,12 +16,20 @@ const range = (mode, from) => ({ base: [from, 'HEAD'], staged: ['--cached', from
 
 export const cannotCompare = (code, message, remediation, details = []) => new ConstructorError(code, message, { details, remediation });
 
+// Cada pregunta se hace una vez por repositorio abierto, y cada revisión abre el suyo: lo que cambie después lo ve la siguiente.
+// Quien corra algo que pueda cambiar el proyecto, como sus pruebas, lo abre otra vez antes de volver a preguntar.
 function createGit(cwd) {
+  const asked = new Map();
   return (args, { allowed = [0], input, message = `git ${args[0]} no terminó bien.` } = {}) => {
+    const question = JSON.stringify([args, allowed, input]);
+    if (asked.has(question)) return asked.get(question);
     const { error, status, stderr, stdout } = run('git', ['--no-optional-locks', '-c', 'core.quotePath=false', ...args], {
       cwd, encoding: null, input, maxBuffer: 2 ** 29,
     });
-    if (!error && allowed.includes(status)) return stdout;
+    if (!error && allowed.includes(status)) {
+      asked.set(question, stdout);
+      return stdout;
+    }
     const said = stderr.toString('utf8').trim();
     // Un entorno cerrado puede dejar leer `.git` y no escribir en ella.
     const denied = /Permission denied|Operation not permitted|Read-only file system/.test(said);
@@ -33,40 +41,54 @@ function createGit(cwd) {
 
 export const splitNul = (output) => output.toString('utf8').split('\0').filter(Boolean);
 
+const MAIN = ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master', 'refs/heads/main', 'refs/heads/master'];
+
+// Dónde está el repositorio y en qué momento: sus ramas, la actual (`current`), HEAD, la fusión en curso y `fork`, de dónde
+// salió este trabajo de la rama `main`.
 export function openRepository(target) {
   const cwd = path.resolve(target);
   if (!existsSync(cwd)) throw cannotCompare('GATE_TARGET_MISSING', `No existe la carpeta ${cwd}.`, 'Corrige --target.');
-  const [root, shallow, inside] = createGit(cwd)(
-    ['rev-parse', '--show-toplevel', '--is-shallow-repository', '--show-prefix'], { message: `No puedo leer un repositorio de Git en ${cwd}.` },
-  ).toString('utf8').split('\n');
-  // `nested`: PEOS está en una subcarpeta de un repositorio mayor.
-  const nested = inside && existsSync(path.join(cwd, 'openspec')) ? inside : null;
-  return { blobs: new Map(), git: createGit(root), nested, root, shallow: shallow === 'true' };
+  const ask = (...args) => createGit(cwd)(args, { message: `No puedo leer un repositorio de Git en ${cwd}.` }).toString('utf8').split('\n');
+  // Con nombre completo: una etiqueta llamada `main` tiene prioridad sobre la rama y permitiría compararse consigo mismo.
+  const refs = ask('for-each-ref', '--format=%(refname) %(objectname) %(symref) %(HEAD)', 'refs/heads', 'refs/remotes').map((line) => line.split(' '));
+  const branches = new Map(refs);
+  const local = [...branches.keys()].filter((name) => name.startsWith('refs/heads/'));
+  const main = MAIN.find((name) => branches.has(name)) ?? (local.length === 1 ? local[0] : undefined);
+  // `--revs-only` calla desde lo primero que no existe: HEAD sin commits, o una fusión que no hay. `a...b` escribe los dos
+  // y, con `^`, su punto en común.
+  const [root, shallow, inside, hooks, common, head, , , ...rest] = ask('rev-parse', '--show-toplevel', '--is-shallow-repository', '--show-prefix',
+    '--git-path', 'hooks', '--git-common-dir', '--revs-only', 'HEAD', `${branches.get(main) ?? 'HEAD'}...HEAD`, 'MERGE_HEAD');
+  return {
+    blobs: new Map(),
+    branches,
+    current: refs.find(([, , , mark]) => mark === '*')?.[0] ?? (head ? '' : ask('symbolic-ref', 'HEAD')[0]), // Sin commits, la rama aún no existe.
+    fork: rest.find((line) => line.startsWith('^'))?.slice(1) ?? '',
+    git: createGit(root),
+    head,
+    hooks: inside ? null : [hooks, common], // Desde una subcarpeta son rutas relativas a ella.
+    main,
+    merging: rest.filter((line) => /^\w/.test(line)),
+    nested: inside && existsSync(path.join(cwd, 'openspec')) ? inside : null, // PEOS está en una subcarpeta de un repositorio mayor.
+    refs,
+    root,
+    shallow: shallow === 'true',
+  };
 }
 
 // `commit` es el punto de comparación y `tip`, la punta de la rama base. Devuelve null en un repo sin commits.
 // `mainBranch` dice si el proyecto declaró otra rama principal, a partir del commit de la que se encontró.
-export function findBase({ git, shallow }, requested, mainBranch) {
+export function findBase({ branches, current, fork, git, head, main, merging: others, refs, shallow }, requested, mainBranch) {
   const stop = (code, message, remediation) => (
     shallow ? cannotCompare(code, `${message} Este clon es superficial.`, `${FULL_HISTORY} ${remediation}`) : cannotCompare(code, message, remediation)
   );
-  // Con nombre completo: una etiqueta llamada `main` tiene prioridad sobre la rama y permitiría compararse consigo mismo.
-  const refs = git(['for-each-ref', '--format=%(refname) %(objectname) %(symref)', 'refs/heads', 'refs/remotes'])
-    .toString('utf8').split('\n').map((line) => line.split(' '));
-  const branches = new Map(refs);
   const pick = (...names) => names.find((name) => branches.has(name));
   const commitOf = (name) => git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${name}^{commit}`], { allowed: [0, 1, 128] })
     .toString('utf8').trim() || null;
-  const local = [...branches.keys()].filter((name) => name.startsWith('refs/heads/'));
-  let found = requested === null
-    ? pick('refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master', 'refs/heads/main', 'refs/heads/master')
-      ?? (local.length === 1 ? local[0] : undefined)
-    : pick(`refs/remotes/${requested}`, `refs/heads/${requested}`) ?? requested;
+  let found = requested === null ? main : pick(`refs/remotes/${requested}`, `refs/heads/${requested}`) ?? requested;
   const declared = requested === null ? mainBranch(branches.get(found)) : null;
   if (declared) found = pick(`refs/remotes/origin/${declared}`, `refs/heads/${declared}`);
   found = refs.find(([name]) => name === found)?.[2] || found; // Que diga `origin/main`, no `origin/HEAD`.
   const tip = branches.get(found) ?? (requested && commitOf(requested));
-  const head = commitOf('HEAD');
   if (!tip && !head && !requested && !declared) return null;
   if (!tip && (requested || declared)) {
     throw stop('GATE_BASE_MISSING', `No encuentro «${requested || declared}» en este clon.`, 'Comprueba el nombre, o trae la rama con `git fetch origin`.');
@@ -78,15 +100,16 @@ export function findBase({ git, shallow }, requested, mainBranch) {
   if (!head) return { commit: tip, head: tip, merging: [], name, tip };
 
   // En mitad de una fusión la base buena es la del resultado, no la de la rama sola.
-  const merging = [requested === null && commitOf('MERGE_HEAD')].filter(Boolean);
-  const commit = git(['merge-base', tip, head, ...merging], { allowed: [0, 1] }).toString('utf8').trim();
+  const merging = requested === null ? others : [];
+  const commit = fork && merging.length === 0 && tip === branches.get(main) ? fork
+    : git(['merge-base', tip, head, ...merging], { allowed: [0, 1] }).toString('utf8').trim();
   if (commit === '') {
     throw stop('GATE_NO_COMMON_HISTORY', `HEAD y ${name} no tienen historia común.`, 'Elige con --base una rama de la que salga este trabajo.');
   }
   if (requested !== null && commit === head) {
     throw cannotCompare('GATE_NOTHING_TO_COMPARE', 'Todavía no hay commits nuevos que revisar en esta rama.', 'Haz el commit, o quita --base para revisar tu carpeta. En un push a la rama principal pasa el commit anterior; en GitHub Actions, --base ${{ github.event.before }}.');
   }
-  const onItself = tip === head && git(['symbolic-ref', '-q', 'HEAD'], { allowed: [0, 1] }).toString('utf8').trim() === found;
+  const onItself = tip === head && current === found;
   return { commit, head, merging, name, onItself, tip };
 }
 
@@ -102,13 +125,24 @@ export function parseDiff(raw) {
   return files;
 }
 
-export function changedFiles({ git, root }, mode, from) {
-  const untracked = mode === 'worktree' ? splitNul(git(['ls-files', '-z', '--others', '--exclude-standard'])) : [];
-  const files = [
+// Los archivos del índice y, si se revisa la carpeta, los que aún no se agregan: en una sola pregunta, con su letra delante.
+export function listFiles({ git }, mode) {
+  const lines = splitNul(git(['ls-files', '-z', '-t', '--cached', ...(mode === 'worktree' ? ['--others', '--exclude-standard'] : [])]));
+  const [tracked, untracked] = [false, true].map((isNew) => lines.filter((line) => line.startsWith('?') === isNew).map((line) => line.slice(2)));
+  return { tracked, untracked };
+}
+
+export function listChanges({ git, root }, mode, from) {
+  const untracked = mode === 'worktree' ? listFiles({ git }, mode).untracked : [];
+  return [
     ...parseDiff(git([...DIFF, '--raw', '-z', '--ignore-cr-at-eol', ...range(mode, from), '--']).toString('utf8')),
     // Con barra final lista git un repositorio dentro de otro.
     ...untracked.map((file) => ({ file, previous: null, repository: file.endsWith('/'), status: 'A', untracked: path.join(root, file) })),
   ];
+}
+
+export function changedFiles(repository, mode, from) {
+  const files = listChanges(repository, mode, from);
   const strange = files.find(({ file }) => /["\\\p{Cc}\uFFFD]/u.test(file));
   if (strange) {
     throw cannotCompare('GATE_PATH_UNREADABLE', `El nombre de «${strange.file}» tiene caracteres que no puedo medir.`, 'Renómbralo.');
@@ -220,9 +254,12 @@ export function readBlobs({ blobs, git }, revision, files) {
   return new Map(files.map((file) => [file, blobs.get(key(file))]).filter(([, text]) => text !== null));
 }
 
+// Una ruta de fuera haría fallar la lectura de todas las demás.
+export const isInside = (file) => !path.isAbsolute(file) && !/(?:^|\/)\.\.(?:\/|$)|\n/.test(file);
+
 // Se lee lo mismo que se revisa: un alcance sin guardar no puede cubrir un commit que no lo incluye.
 export function readFiles(repository, mode, files) {
-  const inside = [...new Set(files)].filter((file) => !path.isAbsolute(file) && !/(?:^|\/)\.\.(?:\/|$)|\n/.test(file));
+  const inside = [...new Set(files)].filter(isInside);
   if (mode !== 'worktree') return readBlobs(repository, mode === 'staged' ? '' : 'HEAD', inside);
   return new Map(inside.flatMap((file) => {
     try {

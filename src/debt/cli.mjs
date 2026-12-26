@@ -179,6 +179,7 @@ export function runCli(argv, { cwd = process.cwd(), runner = defaultRunner, writ
         planId,
         repo: state.config.github.repo ?? null,
         branchHint: state.config.branchHint ?? null,
+        root,
       });
       const report = buildReport('handoff', [
         check('continuity', 'PASS', `Recomendacion: ${continuity.recommendation} (${continuity.reasons.join('; ')}).`),
