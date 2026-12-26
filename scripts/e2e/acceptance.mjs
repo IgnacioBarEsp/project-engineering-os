@@ -360,12 +360,17 @@ describe('El paquete', { concurrency: true }, () => {
       await ok(fresh.git('init', '-q'));
       await ok(fresh.peos('bootstrap'));
       for (const settings of ['.project-os', '.project-constructor/config.json']) await cp(shop.at(settings), fresh.at(settings), { recursive: true });
+      // Las historias son para empezar: un proyecto que ya empezó ni las recibe ni las ve nombradas.
+      const seeded = await fresh.json('.project-constructor/state.json');
+      delete seeded.files['.project-os/historias.md'];
+      await fresh.write('.project-constructor/state.json', JSON.stringify(seeded));
+      assert.equal(updated['.project-os/historias.md'], undefined);
+      assert.doesNotMatch(await shop.read('AGENTS.md'), /historias/);
       await ok(fresh.peos('sync'));
       const wanted = await fresh.snapshot();
       const { files } = await fresh.json('.project-constructor/state.json');
       const stale = Object.entries(files).filter(([file, { owner }]) => (owner === 'constructor' ? updated[file] !== wanted[file] : !(file in updated)));
-      // Las historias son para empezar: a un proyecto que ya empezó no le llegan.
-      assert.deepEqual(stale.map(([file]) => file), ['.project-os/historias.md']);
+      assert.deepEqual(stale.map(([file]) => file), []);
     });
 
     test('6c con npm ci queda en orden, doctor no falla y el commit se revisa', async () => {
