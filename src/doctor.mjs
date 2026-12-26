@@ -25,16 +25,12 @@ import {
   supportedNodeRemediation,
   unsupportedNodeCause,
 } from "./runtime-support.mjs";
+import { containsLiteralSecret } from "./harness.mjs";
 import { gitIgnoredTargets } from "./preflight.mjs";
 import { matchesInstalledHash } from "./state.mjs";
-import { containsLiteralSecret } from "./tool-catalog.mjs";
 import { readTransaction, rollbackPending, startedTransactions } from "./transaction.mjs";
 import { checkState as checkDebtState } from "./debt/gates.mjs";
 import { isConfigured as debtConfigured } from "./debt/store.mjs";
-import {
-  classifyGithubProjectReceipt,
-  FRESHNESS_RECEIPT_MAX_BYTES,
-} from "./freshness.mjs";
 import {
   inspectLocalPackage,
   inspectLocalToolchain,
@@ -44,6 +40,15 @@ import {
 } from "../blueprint/core/project-constructor/toolchain.mjs";
 
 const EVIDENCE_SCHEMA_VERSION = "1.0.0";
+const PROJECT_RECEIPT = Object.freeze({
+  keys: ["schemaVersion", "status", "optIn", "configHash", "issuedAt", "expiresAt", "source", "verification", "renewalCommand"],
+  maxAge: 180 * 24 * 60 * 60 * 1000,
+  maxBytes: 16 * 1024,
+  // Una vista de solo lectura: el doctor la muestra, no la ejecuta.
+  command: /^gh project view ([1-9][0-9]{0,8}) --owner ([A-Za-z0-9-]{1,39}) --format json$/,
+  source: /^https:\/\/github\.com\/(?:users|orgs)\/([A-Za-z0-9-]{1,39})\/projects\/([1-9][0-9]{0,8})$/,
+  secret: /(?:\bBearer\s+\S+|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|sk-[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{16}|\b(?:token|secret|password|api[_-]?key)\s*[=:]\s*\S+)/i,
+});
 const TECHNICAL_PROFILES = [
   "ui",
   "backend-api",
@@ -272,6 +277,34 @@ async function readBoundedRootFile(target, relativePath, maxBytes, label) {
     if (error?.code === "ENOENT") return null;
     throw error;
   }
+}
+
+const canonicalTime = (value) => {
+  const time = typeof value === "string" ? Date.parse(value) : NaN;
+  return Number.isFinite(time) && new Date(time).toISOString() === value ? time : null;
+};
+
+/** Qué tiene mal el recibo del Project del repositorio de PEOS, o null. Que coincida y no esté vencido ya se miró. */
+function projectReceiptProblem(receipt) {
+  const { command, keys, maxAge, secret, source } = PROJECT_RECEIPT;
+  if (Object.keys(receipt).length !== keys.length || keys.some((key) => !Object.hasOwn(receipt, key)) || receipt.optIn !== true) {
+    return "El recibo no tiene exactamente los campos fijos con optIn=true.";
+  }
+  const [, owner, number] = String(receipt.source).match(source) ?? [];
+  if (!owner) return "La fuente del recibo no es una URL de GitHub Project permitida.";
+  const { verification } = receipt;
+  if (typeof verification !== "string" || verification.trim() === "" || verification.length > 512 || secret.test(verification)) {
+    return "El detalle de verificación está vacío, excede el límite o parece contener un secreto.";
+  }
+  const view = String(receipt.renewalCommand).match(command);
+  if (!view) return "El comando de renovación debe ser una vista fija y read-only de GitHub Project.";
+  if (view[1] !== number || view[2] !== owner) {
+    return "La URL fuente y el comando de renovación deben referirse al mismo owner y Project.";
+  }
+  const [issued, expires] = [canonicalTime(receipt.issuedAt), canonicalTime(receipt.expiresAt)];
+  return issued === null || expires === null || issued > Date.now() || expires <= issued || expires - issued > maxAge
+    ? "Las fechas deben ser UTC canónicas, no futuras y con vigencia máxima de 180 días."
+    : null;
 }
 
 async function evidenceReceipt(target, name, expectedConfigHash, { maxBytes, canonicalOnly = false } = {}) {
@@ -830,11 +863,13 @@ export async function collectDoctorReport({
       cause: ghVersion.ok
         ? "gh respondió al probe local de versión."
         : "El bootstrap local funciona, pero la preparación remota requerirá instalación manual.",
-      remediation: "Instala y autentica GitHub CLI manualmente antes de aplicar el plan Product OS.",
+      remediation: "Instala y autentica GitHub CLI manualmente si vas a enviar la deuda a GitHub o a pedirle issues y PR a tu agente.",
       evidence: { version: ghVersion.stdout.split(/\r?\n/)[0] || "no disponible" },
     }),
   );
-  const productOs = await readJson(path.join(root, ".project-os", "github", "product-os.json"));
+  const boardPath = path.join(root, ".project-os", "github", "product-os.json");
+  const productOs = await readJson(boardPath);
+  const board = await exists(boardPath);
   const productOsHash = productOs
     ? sha256(`${stableJson(productOs)}\n`)
     : "missing";
@@ -842,18 +877,12 @@ export async function collectDoctorReport({
     document: projectReceiptDocument,
     ...checkedProjectReceipt
   } = await evidenceReceipt(root, "github-project", productOsHash, upstream
-    ? { maxBytes: FRESHNESS_RECEIPT_MAX_BYTES, canonicalOnly: true }
+    ? { maxBytes: PROJECT_RECEIPT.maxBytes, canonicalOnly: true }
     : undefined);
   let projectReceipt = checkedProjectReceipt;
   if (upstream && projectReceipt.state === "valid") {
-    const lifecycle = classifyGithubProjectReceipt(projectReceiptDocument);
-    if (lifecycle.state === "invalid") {
-      projectReceipt = {
-        state: "invalid",
-        relative: projectReceipt.relative,
-        cause: lifecycle.reason,
-      };
-    }
+    const cause = projectReceiptProblem(projectReceiptDocument);
+    if (cause) projectReceipt = { state: "invalid", relative: projectReceipt.relative, cause };
   }
   results.push(productOs
     ? receiptResult({
@@ -864,11 +893,13 @@ export async function collectDoctorReport({
     })
     : result({
       id: "github.project",
-      status: await absent(".project-os/github/product-os.json"),
-      summary: "Falta el manifiesto Product OS",
-      cause: "No existe .project-os/github/product-os.json.",
-      remediation: "Restaura el manifiesto canónico antes de preparar o verificar GitHub Project.",
-      evidence: { manifest: "ausente" },
+      status: upstream || board ? "FAIL" : "SKIP",
+      summary: upstream || board ? "Falta el manifiesto Product OS" : "Sin tablero de GitHub declarado",
+      cause: board ? "No se pudo leer .project-os/github/product-os.json: no es JSON válido." : "No existe .project-os/github/product-os.json.",
+      remediation: upstream || board
+        ? "Restaura el manifiesto canónico antes de verificar GitHub Project."
+        : "Ninguna; PEOS no necesita un tablero.",
+      evidence: { manifest: board ? "ilegible" : "ausente" },
     }));
 
   const ciPath = await exists(path.join(root, WORKFLOW_RELATIVE_PATH)) ? WORKFLOW_RELATIVE_PATH : null;

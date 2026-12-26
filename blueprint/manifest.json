@@ -100,24 +100,6 @@
       "required": true
     },
     {
-      "id": "issue-discovery",
-      "source": "core/github/ISSUE_TEMPLATE/discovery.yml",
-      "target": ".github/ISSUE_TEMPLATE/discovery.yml",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "issue-epic",
-      "source": "core/github/ISSUE_TEMPLATE/epic.yml",
-      "target": ".github/ISSUE_TEMPLATE/epic.yml",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
       "id": "copilot-instructions",
       "source": "core/harness/copilot/copilot-instructions.md",
       "target": ".github/copilot-instructions.md",
@@ -235,20 +217,11 @@
       "required": true
     },
     {
-      "id": "discovery-issues",
-      "source": "core/project-os/github/discovery-issues.json",
-      "target": ".project-os/github/discovery-issues.json",
+      "id": "starting-stories",
+      "source": "core/project-os/historias.md",
+      "target": ".project-os/historias.md",
       "owner": "project",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "product-os",
-      "source": "core/project-os/github/product-os.json",
-      "target": ".project-os/github/product-os.json",
-      "owner": "project",
-      "mode": "json",
+      "mode": "text",
       "lineEndings": "lf",
       "required": true
     },
@@ -350,15 +323,6 @@
       "source": "core/README.md",
       "target": "README.md",
       "owner": "project",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "prompt-router",
-      "source": "core/docs/engineering/PROMPT_ROUTER_INICIO.md",
-      "target": "docs/engineering/PROMPT_ROUTER_INICIO.md",
-      "owner": "constructor",
       "mode": "text",
       "lineEndings": "lf",
       "required": true

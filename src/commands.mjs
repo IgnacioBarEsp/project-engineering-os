@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -10,11 +11,11 @@ import {
   OPSX_TRANSACTIONS_RELATIVE_PATH,
   PACKAGE_NAME,
   STATE_RELATIVE_PATH,
+  STORIES_RELATIVE_PATH,
   TRANSACTIONS_RELATIVE_PATH,
 } from './constants.mjs';
 import { exactPackageEntry, loadBlueprint } from './blueprint.mjs';
 import { ConstructorError } from './errors.mjs';
-import { buildGithubPlan } from './github-plan.mjs';
 import { materializeHarnessBlueprint } from './harness.mjs';
 import { sha256 } from './hash.mjs';
 import { formatLike, readJsonFile } from './json.mjs';
@@ -26,13 +27,14 @@ import {
   buildPlan,
   publicPlan,
 } from './plan.mjs';
-import { currentScripts, DOCS, isolateToolchain, startAdoption } from './adoption.mjs';
+import { currentScripts, DOCS, isolateToolchain, normalizeAdoptionConsent, startAdoption } from './adoption.mjs';
 import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
 import {
   assertCleanForAdoption,
   assertFoldersAvailable,
   findMentions,
   gitIgnoredTargets,
+  hasOwnFiles,
   preflightTarget,
 } from './preflight.mjs';
 import { argument, bare, inspectLocalToolchain, inspectTools, isOlder, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
@@ -171,6 +173,33 @@ async function loadBlueprintAndConfiguration({
     baseBlueprint,
     configuration,
   };
+}
+
+// Existieron hasta la 1.0.0. Un script viejo puede llamarlos: dice qué usar en vez de «comando desconocido».
+export const RETIRED = new Map([
+  ['freshness', '`npm run project-os:doctor` avisa si un recibo guardado venció, y `npm outdated`, qué paquetes tienen versión nueva.'],
+  ['github-plan', 'Crea el tablero y las etiquetas en GitHub, o pide a tu agente que lo haga con `gh` y te muestre antes qué va a crear.'],
+  ['onboarding-plan', 'Cuéntale a tu agente qué quieres construir: `AGENTS.md` le dice por dónde empezar.'],
+  ['tool-catalog', 'Pide a tu agente opciones con su costo y su licencia, y anota la que elijas en `DECISIONES.md`.'],
+  ['tracker', 'Crea o conecta el tablero en la página de su servicio. La deuda registrada se sigue enviando a GitHub con `npm run debt:sync`.'],
+]);
+// Lo que esos comandos dejaban en el proyecto. Ya nada lo lee.
+const LEFT_BEHIND = [
+  '.project-os/github/discovery-issues.json', '.project-os/onboarding-answers.json', '.project-os/onboarding-state.json',
+  '.project-os/tool-catalog.json', '.project-os/tracker-request.json', '.project-os/tracker-transactions', 'docs/engineering/PROMPT_ROUTER_INICIO.md',
+];
+
+/** Una línea si queda algo de los comandos retirados. PEOS no quita lo que es de la persona: le dice qué sobra. */
+function retiredNotices(targetRoot, { items }, gone) {
+  const { scripts } = JSON.parse(items.find(({ target }) => target === 'package.json')?.desiredContent || '{}');
+  const retired = (script) => String(script).split(/\s+/).some((word, index, words) => RETIRED.has(word) && /project-os(?:\.mjs)?"?$/.test(words[index - 1]));
+  const calls = Object.keys(scripts ?? {}).filter((name) => retired(scripts[name]));
+  const left = LEFT_BEHIND.filter((file) => !gone.includes(file) && existsSync(resolve(targetRoot, file)));
+  const steps = [
+    ...(calls.length > 0 ? [`quita de package.json ${calls.join(' y ')}: PEOS retiró lo que llaman`] : []),
+    ...(left.length > 0 ? [`si quieres, borra ${left.join(', ')}: ya nada lo lee, y PEOS no borra lo tuyo`] : []),
+  ];
+  return steps.length > 0 ? [`${steps.join('; ')}.`] : [];
 }
 
 const RETIRED_WORKFLOW = '.github/workflows/project-constructor.yml';
@@ -404,17 +433,24 @@ async function preparePlan({
   const { baseBlueprint } = loaded;
   let { configuration } = loaded;
   await assertFoldersAvailable(preflight.target, baseBlueprint.entries.map(({ target }) => target));
+  const stateResult = await readInstalledStateWithMigrations(preflight.target);
+  let previousState = stateResult.state;
+  // Las recibe un proyecto que no ha empezado, y `AGENTS.md` las nombra mientras la persona no las borre.
+  const stories = previousState
+    ? STORIES_RELATIVE_PATH in previousState.files && (existsSync(resolveInside(preflight.target, STORIES_RELATIVE_PATH))
+      || gitIgnoredTargets(preflight.target, [STORIES_RELATIVE_PATH]).length > 0)
+    : !adopt && !normalizeAdoptionConsent(adoptProjectSeeds).some(({ target }) => target === 'package.json')
+      && !hasOwnFiles(preflight.target, baseBlueprint.entries.map(({ target }) => target));
   let blueprint = await materializeHarnessBlueprint({
     baseBlueprint,
     renews: upgradeIdentity || adopt,
+    stories,
     targetRoot: preflight.target,
   });
   const externalOwnership = await loadExternalOwnership(
     preflight.target,
     baseBlueprint,
   );
-  const stateResult = await readInstalledStateWithMigrations(preflight.target);
-  let previousState = stateResult.state;
   const adoption = adopt ? await startAdoption(preflight.target) : null;
   const location = resolveLocalToolchain(preflight.target);
   assertNewest({
@@ -471,7 +507,7 @@ async function preparePlan({
     targetRoot: preflight.target,
   });
   const gone = plan.items.filter(({ desiredContent, operation }) => desiredContent === null && ['delete', 'resume-applied'].includes(operation)).map(({ target }) => target);
-  notices = [...notices, ...mentionNotices(preflight.target, plan, gone, previousState)];
+  notices = [...notices, ...mentionNotices(preflight.target, plan, gone, previousState), ...(upgradeIdentity ? retiredNotices(preflight.target, plan, gone) : [])];
   if (gone.includes(RETIRED_WORKFLOW)) {
     notices = [...notices, `${RETIRED_WORKFLOW} se borra: ahora lo hace «Compuerta». Si en GitHub tienes «Constructor advisory» `
       + 'o «Advisory signal contract» como control obligatorio, tus PR lo esperarían para siempre: en Settings, en Branches o en Rules, '
@@ -828,32 +864,6 @@ export async function runRollback({
     pendingProfiles,
     status: result.wasAlreadyRolledBack ? 'ALREADY_ROLLED_BACK' : 'ROLLED_BACK',
     ...result,
-  };
-}
-
-export async function runGithubPlan({
-  blueprintRoot = DEFAULT_BLUEPRINT_ROOT,
-  targetRoot = process.cwd(),
-}) {
-  const preflight = await preflightTarget(resolve(targetRoot), {
-    writable: false,
-  });
-  const {
-    baseBlueprint,
-  } = await loadBlueprintAndConfiguration({
-    blueprintRoot: resolve(blueprintRoot),
-    targetRoot: preflight.target,
-  });
-  const plan = await buildGithubPlan({
-    baseBlueprint,
-    targetRoot: preflight.target,
-  });
-  return {
-    command: 'github-plan',
-    exitCode: EXIT_CODES.success,
-    mutationPerformed: false,
-    plan,
-    status: 'PLANNED',
   };
 }
 

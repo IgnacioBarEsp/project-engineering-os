@@ -456,7 +456,7 @@ test('los módulos sembrados declaran sus globales y pasan el ESLint recomendado
 test('una web adoptada no le dice al agente que el proyecto está vacío', { timeout: 120_000 }, async (t) => {
   const root = await project(t, vite);
   const { plan } = await adopt(root);
-  const received = plan.operations.map(({ target }) => target)
+  const received = plan.operations.filter(({ operation }) => operation !== 'preserve-missing').map(({ target }) => target)
     .filter((target) => /\.(?:mdc?|ya?ml)$/.test(target) && target !== 'README.md');
   for (const target of ['AGENTS.md', 'openspec/config.yaml', '.project-os/instructions.md']) assert.equal(received.includes(target), true, target);
   for (const target of received) {

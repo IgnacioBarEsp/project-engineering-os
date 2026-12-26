@@ -2,7 +2,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { collectDoctorReport } from '../src/doctor.mjs';
-import { runFreshness } from '../src/freshness.mjs';
 import { assertNoSymlinkEscape, readBoundedFile, resolveInside } from '../src/paths.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -81,17 +80,15 @@ async function readBaseline(root) {
   return JSON.parse(bytes.toString('utf8'));
 }
 
-export async function checkUpstreamDoctorBaseline({ root = ROOT, now = new Date() } = {}) {
+export async function checkUpstreamDoctorBaseline({ root = ROOT } = {}) {
   const baseline = await readBaseline(root);
-  const [doctor, freshness] = await Promise.all([
-    collectDoctorReport({ target: root }),
-    runFreshness({ targetRoot: root, now }),
-  ]);
+  const doctor = await collectDoctorReport({ target: root });
   const comparison = compareDoctorFailureBaseline(doctor, baseline);
-  const projectReceipt = freshness.receipts.find((receipt) => receipt.id === 'github.project');
+  // Un recibo ausente es solo un aviso para el doctor: aquí es obligatorio.
+  const project = doctor.results.find((entry) => entry.id === 'github.project');
   const errors = [...comparison.errors];
-  if (!projectReceipt || !['fresh', 'due-soon'].includes(projectReceipt.state)) {
-    errors.push(`El recibo github.project no está en estado fresco: ${projectReceipt?.state ?? 'ausente'}.`);
+  if (project?.status !== 'PASS') {
+    errors.push(`El recibo github.project no sirve: ${project?.cause ?? 'el doctor no lo revisó'}`);
   }
   return {
     ok: errors.length === 0,

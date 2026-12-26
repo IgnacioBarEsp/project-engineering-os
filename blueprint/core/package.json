@@ -17,7 +17,6 @@
     "project-os:check": "npm run project-os:sync:check && npm run project-os:opsx:check && npm run debt:check",
     "project-os:doctor": "project-os doctor --target .",
     "project-os:doctor:json": "project-os doctor --target . --json",
-    "project-os:github-plan": "project-os github-plan --target .",
     "project-os:opsx:adapt": "project-os opsx-adapt --target .",
     "project-os:opsx:check": "project-os opsx-check --target .",
     "project-os:rollback": "project-os rollback --target .",

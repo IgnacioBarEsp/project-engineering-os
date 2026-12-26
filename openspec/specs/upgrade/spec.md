@@ -267,7 +267,7 @@ hooks, workflows, scripts and dependencies of its owner. `rollback` SHALL restor
 - **PRUEBA** `test/upgrade-existing/advisories.test.mjs` :: un corte se reanuda y rollback devuelve cada byte
 
 ### Requirement: Upgrade takes away what the seed no longer carries, unless someone edited it
-`upgrade` and `sync` SHALL delete a retired managed file that is as PEOS wrote it, ignoring line endings. An edited one SHALL stay byte for byte and stop being managed, except the instruction copies that an agent loads by itself, which SHALL remain a conflict. Of the seeds owned by the project, they SHALL delete only the four that nothing reads: the capability matrix, the tool catalog and the two OpenSpec ownership notes. `upgrade` SHALL empty the example path rules and renew the seeded `README.md` when nobody edited them. Before and after writing it SHALL name the versioned files of the person that name something it deletes.
+`upgrade` and `sync` SHALL delete a retired managed file that is as PEOS wrote it, ignoring line endings. An edited one SHALL stay byte for byte and stop being managed, except the instruction copies that an agent loads by itself, which SHALL remain a conflict. Of the seeds owned by the project, they SHALL delete only the six that nothing reads: the capability matrix, the tool catalog, the two OpenSpec ownership notes, the board manifest and the issue package. When something of the retired commands remains, `upgrade` SHALL say it in one line and SHALL NOT delete it. `upgrade` SHALL empty the example path rules and renew the seeded `README.md` when nobody edited them. Before and after writing it SHALL name the versioned files of the person that name something it deletes.
 
 #### Scenario: Nobody edited the retired files (P1)
 - **WHEN** a project created with 0.2.0, 0.5.0 or 1.0.0 is upgraded, even after an interruption
@@ -307,4 +307,10 @@ hooks, workflows, scripts and dependencies of its owner. `rollback` SHALL restor
 - **THEN** its lines do not count towards the 80 that need no request, and the pull request of `--open-pr` carries the notices for whoever merges it
 - **PRUEBA** `test/gate/everyday.test.mjs` :: lo que borra una actualización de PEOS no gasta las 80 líneas; borrar lo tuyo o lo que sigue en su registro, sí
 - **PRUEBA** `test/git-upgrade-pr.test.mjs` :: el PR lleva los avisos que necesita quien lo fusiona, y ninguna ruta de tu equipo
+
+#### Scenario: Something of the retired commands remains (P1)
+- **WHEN** nobody edited what those commands used, or the person edited it, has a script that calls them or keeps `onboarding-state.json`
+- **THEN** the untouched files are gone and rollback restores them, the rest keeps its bytes, and one line names the scripts to remove and the files that nothing reads
+- **PRUEBA** `test/retired-features.test.mjs` :: al actualizar se va lo que nadie tocó y rollback lo devuelve byte a byte (P1)
+- **PRUEBA** `test/retired-features.test.mjs` :: al actualizar se queda lo que la persona editó o creó, y una línea dice qué sobra (P1)
 

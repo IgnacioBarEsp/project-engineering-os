@@ -4,7 +4,7 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { PACKAGE_ROOT } from './constants.mjs';
+import { PACKAGE_ROOT, STORIES_RELATIVE_PATH } from './constants.mjs';
 import { packageDistributionEntries } from './distribution.mjs';
 import { ConstructorError } from './errors.mjs';
 import { pathRuleEntries, validatePathRule } from './path-rules.mjs';
@@ -20,7 +20,6 @@ import {
   resolveInside,
 } from './paths.mjs';
 import { isSuperseded } from './superseded-seeds.mjs';
-import { containsLiteralSecret } from './tool-catalog.mjs';
 
 export const PROJECT_OS_SOURCES = Object.freeze({
   instructions: '.project-os/instructions.md',
@@ -40,6 +39,7 @@ const TOKENS = Object.freeze({
   PROJECT_OS_PERMISSIONS: 'permissions',
   PROJECT_OS_PROFILES: 'profiles',
   PROJECT_OS_SKILLS: 'skills',
+  PROJECT_OS_STORIES: 'stories',
 });
 
 const RETIRED_INSTRUCTIONS = join(PACKAGE_ROOT, 'blueprint/core/project-os/retired/instructions-1.0.0.md');
@@ -220,6 +220,44 @@ function normalizeHeaders(raw, serverId) {
     result[name] = `\${${reference.replace(/^\$\{|\}$/g, '')}}`;
   }
   return result;
+}
+
+const ENV_REF = /^[A-Z][A-Z0-9_]*$/;
+const LITERAL_SECRET = new RegExp(
+  [
+    '\\b(?:[Bb]earer\\s+[A-Za-z0-9._~+/=-]{8,}',
+    'gh[pousr]_[A-Za-z0-9]{16,}',
+    'sk-[A-Za-z0-9_-]{12,}',
+    'AKIA[0-9A-Z]{16})\\b',
+  ].join('|'),
+);
+const SECRET_ASSIGNMENT = /(?:api[_-]?key|password|secret|token|credential)\s*[=:]\s*["']?([^\s,;&#"']+)/gi;
+// ${X} y ${X:-corto} (Claude Code, Copilot), ${env:X} (Cursor), {env:X} y {file:ruta} (OpenCode).
+const ENV_REFERENCE_FORM = /^(?:\$[A-Z][A-Z0-9_]*|\$\{(?:env:)?\w+(?::-\w{0,7})?\}|\{env:\w+\}|\{file:[^}]+\}|env:[A-Z][A-Z0-9_]*)$/;
+
+/** Una clave escrita, en cualquier parte del valor. Una referencia a una variable de entorno no lo es. */
+export function containsLiteralSecret(value, key = '') {
+  if (Array.isArray(value)) {
+    // `secretEnvRefs` holds variable names, not values, and the schema already
+    // constrains each item. Blessing a bare uppercase token everywhere would
+    // let an all-caps literal pass as if it were a variable name.
+    if (key === 'secretEnvRefs') {
+      return value.some((entry) => typeof entry !== 'string' || !ENV_REF.test(entry));
+    }
+    // `--token` y su valor pueden ir en dos elementos seguidos.
+    return value.some((entry, index) => containsLiteralSecret(entry, key)
+      || (/^--?\w[\w-]*$/.test(entry) && /^[^-]/.test(value[index + 1] ?? '') && containsLiteralSecret(`${entry}=${value[index + 1]}`)));
+  }
+  if (value && typeof value === 'object') {
+    return Object.entries(value).some(
+      ([childKey, child]) => containsLiteralSecret(child, childKey),
+    );
+  }
+  if (typeof value !== 'string' || (key === 'secrets' && value === 'environment-references-only')) return false;
+  if (LITERAL_SECRET.test(value)) return true;
+  if ([...value.matchAll(SECRET_ASSIGNMENT)].some(([, text]) => !ENV_REFERENCE_FORM.test(text) && !/^\d{1,7}$/.test(text))) return true;
+  if (!/(?:api.?key|password|secret|token|credential)/i.test(key)) return false;
+  return !ENV_REFERENCE_FORM.test(value) && !(/env/i.test(key) && ENV_REF.test(value));
 }
 
 // Se copiaría a la configuración de cada agente y, de ahí, a Git. `env` y `headers` tienen su propia revisión.
@@ -626,6 +664,10 @@ function tokenValue(tokenId, target, canonical) {
       return canonical.pathRules.length === 0
         ? ''
         : '\n5. Si eres Codex, OpenCode o Antigravity: las reglas de `.project-os/path-rules.json` para esos archivos.';
+    case 'stories:md':
+      return canonical.stories
+        ? '\n\nSi solo hay archivos de PEOS, antes de programar lee `' + STORIES_RELATIVE_PATH + '` y propón dos o tres.'
+        : '';
     case 'permissions:toml':
       return tomlPermissions(canonical.permissions);
     case 'mcp:toml':
@@ -757,9 +799,10 @@ function validateRenderedMcp(entries, canonical) {
 export async function materializeHarnessBlueprint({
   baseBlueprint,
   renews = false,
+  stories = true,
   targetRoot,
 }) {
-  const canonical = await loadCanonicalProjectOs(targetRoot, baseBlueprint, renews);
+  const canonical = { ...await loadCanonicalProjectOs(targetRoot, baseBlueprint, renews), stories };
   const configuredProfiles = [...baseBlueprint.activeProfiles].sort();
   if (
     configuredProfiles.length !== canonical.profiles.active.length
@@ -785,7 +828,7 @@ export async function materializeHarnessBlueprint({
   const active = canonical.skills.some(({ enabled }) => enabled);
   const renderedEntries = [
     ...baseBlueprint.entries
-      .filter(({ source }) => active || source !== SKILL_SHELL)
+      .filter(({ source, target }) => (active || source !== SKILL_SHELL) && (stories || target !== STORIES_RELATIVE_PATH))
       .map((entry) => renderShell(entry, canonical)),
     ...pathRuleEntries(canonical.pathRules),
   ];

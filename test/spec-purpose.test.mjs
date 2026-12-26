@@ -19,7 +19,7 @@ test('cada capability publicada declara un Purpose redactado', async () => {
   const { capabilities, failures } = await inspectSpecPurposes(packageRoot);
 
   assert.deepEqual(failures, []);
-  assert.ok(capabilities.includes('adaptive-onboarding'));
+  assert.ok(capabilities.includes('change-gate'));
   assert.ok(capabilities.includes('public-documentation-experience'));
 });
 

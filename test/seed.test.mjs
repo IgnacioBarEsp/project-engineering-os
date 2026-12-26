@@ -103,7 +103,8 @@ test('ningún texto manda a una orden ni a una guía que el proyecto no tiene', 
       if (!/\.(?:mjs|md|json|ya?ml)$/.test(file) || file.includes('retired')) continue;
       const text = readFileSync(path.join(packageRoot, folder, file), 'utf8');
       for (const [, name] of text.matchAll(/npm run ([a-z][\w:-]*)/g)) assert.ok(name in scripts, `${folder}/${file}: npm run ${name}`);
-      for (const [guide] of text.matchAll(/docs\/engineering\/\w+\.md/g)) assert.ok(repo.read(guide), `${folder}/${file}: ${guide}`);
+      // El router ya no existe: `upgrade` lo nombra para decir que el editado se puede borrar.
+      for (const [guide] of text.matchAll(/docs\/engineering\/\w+\.md/g)) assert.ok((file === 'commands.mjs' && guide.endsWith('PROMPT_ROUTER_INICIO.md')) || repo.read(guide), `${folder}/${file}: ${guide}`);
     }
   }
 });
@@ -246,7 +247,7 @@ test('sea cual sea la carpeta sembrada que excluye .gitignore, una copia sin ell
   for (const file of ['.project-os/mcp.json', '.project-os/openspec-ownership.json']) repo.write(file, '{');
   repo.write('.gitignore', `${ignore}/.project-os/mcp.json\n/.project-os/openspec-ownership.json\n`);
   await assert.rejects(runOpsxCheck({ targetRoot: repo.root }), { code: /^JSON_/ });
-  assert.deepEqual((await collectDoctorReport({ target: repo.root })).results.filter((item) => item.status === 'FAIL' && /^(?:ci|github|mcp)\./.test(item.id)).map(({ id }) => id).sort(), ['ci.configuration', 'github.project', 'mcp.configuration']);
+  assert.deepEqual((await collectDoctorReport({ target: repo.root })).results.filter((item) => item.status === 'FAIL' && /^(?:ci|github|mcp)\./.test(item.id)).map(({ id }) => id).sort(), ['ci.configuration', 'mcp.configuration']);
 });
 
 test('si .gitignore excluye un ajuste de .project-os que cambiaste, sync se detiene en vez de quitárselo a los agentes', TIMEOUT, async () => {

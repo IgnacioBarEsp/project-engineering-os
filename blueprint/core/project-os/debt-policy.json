@@ -12,8 +12,7 @@
   "github": {
     "mode": "auto",
     "remediationLabel": "debt-remediation",
-    "issueTitlePrefix": "[Debt][Saneamiento]",
-    "projectManifest": ".project-os/github/product-os.json"
+    "issueTitlePrefix": "[Debt][Saneamiento]"
   },
   "plans": [
     {

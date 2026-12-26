@@ -20,6 +20,7 @@ La última orden se ejecuta una vez en cada copia del proyecto. Desde entonces, 
 
 ## Cuando haga falta
 
+- Empezar con una entrevista antes de construir: copia a tu agente el [Prompt 01](docs/engineering/PROMPT_01_DISCOVERY_PROYECTO.md).
 - Qué se pidió y qué falta: `node .project-constructor/project-os.mjs status`
 - Ver si la instalación está bien: `npm run project-os:doctor`. Solo mira; no cambia nada.
 - Revisar tus pantallas en un teléfono y en una computadora: `node .project-constructor/project-os.mjs profile enable ui`

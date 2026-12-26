@@ -132,6 +132,12 @@ También retira los esquemas, los ejemplos y la guía de readiness. `.project-os
 pero ya no se lee. Si lo borras, ejecuta después `node .project-constructor/project-os.mjs sync --target .`;
 sin eso, `sync --check` falla.
 
+También se va lo que usaban los comandos que dejaron de existir en la 1.1.0 (`onboarding-plan`, `tracker`, `github-plan`,
+`tool-catalog` y `freshness`), con la misma regla: lo editado se queda. La salida dice en una línea qué órdenes de
+`package.json` ya no llaman a nada y qué archivos tuyos nadie lee, como `.project-os/onboarding-state.json`; PEOS no los
+borra. Las historias para empezar solo vienen en proyectos nuevos. Si habías borrado `.project-os/github/product-os.json`
+para no enviar la deuda a GitHub, sigue apagada: `debt sync` lo dice y explica cómo encenderla.
+
 `openspec/config.yaml` y `.project-os/openspec-ownership.json` pedían `TLDR.md`, `brownfield-baseline.md` y
 `readiness.json`, que ya no hacen falta. Si no los editaste, `upgrade` los renueva junto con los comandos de
 OpenSpec de tus agentes. Si los editaste, no los toca: al final dice qué líneas quitar. `rollback` lo devuelve todo. Si

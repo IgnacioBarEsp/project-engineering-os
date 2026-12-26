@@ -9,7 +9,7 @@ import path from 'node:path';
 export const GUIDANCE_FILES = [
   'README.md', 'PRODUCT.md', 'docs/README.md', 'docs/USER_GUIDE.md', 'docs/CLI_GUIDE.md',
   'docs/PROJECT_STATUS.md', 'docs/REPOSITORY_MAP.md', 'docs/RELEASES.md',
-  'docs/COMPATIBILITY.md', 'docs/ISOLATED_TOOLCHAIN.md', 'docs/TOOL_CATALOG.md',
+  'docs/COMPATIBILITY.md', 'docs/ISOLATED_TOOLCHAIN.md',
   'docs/architecture/OWNERSHIP.md', 'docs/companion/DESKTOP.md',
   'docs/companion/INSTALLER.md', 'docs/companion/ARCHITECTURE.md',
   'docs/companion/GRAPH_TOOLS.md', 'docs/companion/EXPERIENCE.md',

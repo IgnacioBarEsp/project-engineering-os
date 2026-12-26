@@ -5,7 +5,6 @@ import {
   EXIT_CODES,
 } from './constants.mjs';
 import { asConstructorError, ConstructorError } from './errors.mjs';
-import { githubPlanText } from './github-plan.mjs';
 import { stableStringify } from './json.mjs';
 import {
   isSupportedNode,
@@ -25,12 +24,8 @@ import {
   undoHint,
 } from './adoption.mjs';
 import {
-  onboardingPlanText,
-  runOnboardingPlan,
-} from './onboarding.mjs';
-import {
+  RETIRED,
   runBootstrapOrSync,
-  runGithubPlan,
   runOpsxAdapt,
   runOpsxCheck,
   runRollback,
@@ -38,16 +33,11 @@ import {
 } from './commands.mjs';
 import { order } from './order.mjs';
 import { runReadinessCheck } from './readiness.mjs';
-import { freshnessText, runFreshness } from './freshness.mjs';
 import { gateError, gateText, runGate } from './gate.mjs';
 import { releaseHooks, runHooks } from './hooks.mjs';
 import { OPSX_CONTRACT_PATH } from './opsx-check.mjs';
 import { runStatus } from './status.mjs';
 import { OPSX_PENDING } from './superseded-seeds.mjs';
-import {
-  runToolCatalog,
-  toolCatalogText,
-} from './tool-catalog.mjs';
 import { readTransaction } from './transaction.mjs';
 
 // Los que planean cambios en los archivos del proyecto: dicen cuáles, y el contenido solo con --diff.
@@ -61,7 +51,6 @@ Uso:
   project-os upgrade [--target <ruta>] <--check|--apply> [--open-pr] [--diff] [--json]
   project-os doctor [--target <ruta>] [--json]
   project-os profile <enable|disable> <perfil> [--target <ruta>] [--json]
-  project-os freshness [--target <ruta>] [--json]
   project-os opsx-adapt [--target <ruta>] [--json]
   project-os opsx-check [--target <ruta>] [--json]
   project-os readiness-check --phase propose (--issue <n>|--change <slug>) [--target <ruta>] [--json]
@@ -70,11 +59,6 @@ Uso:
   project-os status [--sesion] [--target <ruta>]
   project-os hooks [--target <ruta>]
   project-os rollback --target <ruta> --transaction <id> [--json]
-  project-os github-plan [--target <ruta>] [--json]
-  project-os tracker <plan|apply|verify|rollback> [opciones]
-  project-os onboarding-plan [--target <ruta>] [--answers <ruta>] [--state <ruta>] [--json]
-  project-os tool-catalog list [--target <ruta>] [--json]
-  project-os tool-catalog evaluate --candidate <ruta> [--target <ruta>] [--json]
   project-os debt <capture|check|sync|handoff|postfinish|gate> [opciones]
 
 Opciones de fixture:
@@ -114,10 +98,8 @@ status: qué se pidió, qué no se hará, qué falta, qué se terminó y qué se
 hooks: activa el pre-commit de este clon (core.hooksPath) y completa el hook de inicio de sesión. Se ejecuta una
 vez por clon. Si ya usas otros hooks no los toca: dice qué línea agregar y sale con 1.
 
-doctor, freshness, gate, status, github-plan, onboarding-plan, tool-catalog, opsx-check y readiness-check son read-only. opsx-adapt muta
-solo archivos generados por OpenSpec bajo su contrato separado. sync --check no escribe ni repara.
-tool-catalog describe herramientas sin activarlas y solo acepta rutas locales: no descarga contenido.
-freshness reporta pines y recibos con fecha; no contacta servicios ni ejecuta comandos de renovación.
+doctor, gate, status, opsx-check y readiness-check son read-only. opsx-adapt muta solo archivos generados por
+OpenSpec bajo su contrato separado. sync --check no escribe ni repara.
 `;
 
 export function assertSupportedNode(version = process.versions.node) {
@@ -138,9 +120,7 @@ function parseArguments(argv) {
     adoptionPath: null,
     blueprintRoot: DEFAULT_BLUEPRINT_ROOT,
     apply: false,
-    answersPath: null,
     base: null,
-    candidatePath: null,
     change: null,
     changeId: null,
     check: false,
@@ -151,13 +131,11 @@ function parseArguments(argv) {
     issue: null,
     json: false,
     openPr: false,
-    onboardingStatePath: null,
     phase: null,
     run: false,
     runLocal: false,
     session: false,
     staged: false,
-    subcommand: null,
     targetRoot: process.cwd(),
     transactionId: null,
   };
@@ -173,14 +151,9 @@ function parseArguments(argv) {
     }
     if (!argument.startsWith('-') && command === null) {
       command = argument;
-      continue;
-    }
-    if (
-      !argument.startsWith('-')
-      && command === 'tool-catalog'
-      && options.subcommand === null
-    ) {
-      options.subcommand = argument;
+      if (RETIRED.has(command)) {
+        throw new ConstructorError('CLI_COMMAND_RETIRED', `\`${command}\` ya no existe: se retiró en la 1.1.0.`, { remediation: RETIRED.get(command) });
+      }
       continue;
     }
 
@@ -211,15 +184,6 @@ function parseArguments(argv) {
         break;
       case '--transaction':
         options.transactionId = consume();
-        break;
-      case '--answers':
-        options.answersPath = consume();
-        break;
-      case '--candidate':
-        options.candidatePath = consume();
-        break;
-      case '--state':
-        options.onboardingStatePath = consume();
         break;
       case '--phase':
         options.phase = consume();
@@ -283,18 +247,14 @@ function parseArguments(argv) {
   if (![
     'bootstrap',
     'doctor',
-    'freshness',
     'gate',
-    'github-plan',
     'hooks',
-    'onboarding-plan',
     'opsx-adapt',
     'opsx-check',
     'readiness-check',
     'rollback',
     'status',
     'sync',
-    'tool-catalog',
     'upgrade',
   ].includes(command)) {
     throw new ConstructorError('CLI_COMMAND_UNKNOWN', `Comando desconocido: ${command}.`);
@@ -365,34 +325,6 @@ function parseArguments(argv) {
   }
   if (options.session && command !== 'status') {
     throw new ConstructorError('CLI_SESSION_SCOPE', '--sesion solo está disponible para status.');
-  }
-  if (
-    command !== 'onboarding-plan'
-    && (options.answersPath !== null || options.onboardingStatePath !== null)
-  ) {
-    throw new ConstructorError(
-      'CLI_ONBOARDING_SCOPE',
-      '--answers y --state solo están disponibles para onboarding-plan.',
-    );
-  }
-  if (command !== 'tool-catalog' && options.candidatePath !== null) {
-    throw new ConstructorError(
-      'CLI_TOOL_CATALOG_SCOPE',
-      '--candidate solo está disponible para tool-catalog evaluate.',
-    );
-  }
-  // Aceptar la opción y descartarla en silencio haría creer que se evaluó una
-  // candidata cuando solo se listó el catálogo.
-  if (
-    command === 'tool-catalog'
-    && options.candidatePath !== null
-    && options.subcommand !== 'evaluate'
-  ) {
-    throw new ConstructorError(
-      'CLI_TOOL_CATALOG_SCOPE',
-      `--candidate no aplica a tool-catalog ${options.subcommand ?? 'list'}.`,
-      { remediation: `Quita la opción o ejecuta \`${order('tool-catalog evaluate --candidate <ruta>', options.targetRoot)}\`, donde <ruta> es el JSON de la herramienta.` },
-    );
   }
 
   return { command, options };
@@ -546,10 +478,6 @@ export async function runCli(argv = process.argv.slice(2)) {
   let jsonRequested = argv.includes('--json');
   try {
     assertSupportedNode();
-    if (argv[0] === 'tracker') {
-      const { runTrackerCli } = await import('./tracker/cli.mjs');
-      return runTrackerCli(argv.slice(1));
-    }
     if (argv[0] === 'debt') {
       if (argv[1] === '--version' || argv[1] === '-v') {
         write(`${CONSTRUCTOR_VERSION}\n`);
@@ -590,15 +518,6 @@ export async function runCli(argv = process.argv.slice(2)) {
         result = await runRollback(parsed.options);
         result.hooksReleased = releaseHooks(parsed.options.targetRoot);
         break;
-      case 'github-plan':
-        result = await runGithubPlan(parsed.options);
-        break;
-      case 'onboarding-plan':
-        result = await runOnboardingPlan(parsed.options);
-        break;
-      case 'tool-catalog':
-        result = await runToolCatalog(parsed.options);
-        break;
       case 'opsx-check':
         result = await runOpsxCheck(parsed.options);
         break;
@@ -607,9 +526,6 @@ export async function runCli(argv = process.argv.slice(2)) {
         break;
       case 'doctor':
         result = await runDoctorDynamic(parsed.options);
-        break;
-      case 'freshness':
-        result = await runFreshness(parsed.options);
         break;
       case 'gate':
         result = await runGate(parsed.options);
@@ -638,14 +554,6 @@ export async function runCli(argv = process.argv.slice(2)) {
       write(adoptionText(result, { ...parsed.options, journal }));
     } else if (parsed.command === 'rollback') {
       write(humanRollback(result));
-    } else if (parsed.command === 'github-plan') {
-      write(githubPlanText(result.plan));
-    } else if (parsed.command === 'onboarding-plan') {
-      write(onboardingPlanText(result));
-    } else if (parsed.command === 'tool-catalog') {
-      write(toolCatalogText(result));
-    } else if (parsed.command === 'freshness') {
-      write(freshnessText(result));
     } else if (parsed.command === 'gate') {
       write(gateText(result));
     } else if (parsed.command === 'opsx-check') {

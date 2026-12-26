@@ -171,6 +171,12 @@ export function gitIgnoredTargets(targetRoot, targets) {
   return result.status === 0 ? result.stdout.split('\0').filter(Boolean) : [];
 }
 
+/** Si el proyecto ya empezó: tiene algo visible que no siembra PEOS ni es el README o la licencia con que nace un repositorio. */
+export function hasOwnFiles(targetRoot, seeded) {
+  const { stdout } = run('git', ['-C', targetRoot, 'ls-files', '-zco', '--exclude-standard'], { maxBuffer: 2 ** 26 });
+  return stdout.split('\0').some((file) => file && !/^(?:\.|(?:README|LICEN[CS]|COPYING)[^/]*$)/i.test(file) && !seeded.includes(file));
+}
+
 /** Cada línea de un archivo versionado que nombra una de esas rutas, desde la raíz o desde su carpeta. Sin Git, o si tarda, lo que alcance a ver. */
 export function findMentions(targetRoot, targets) {
   const { stdout } = run('git', ['-C', targetRoot, '-c', 'grep.fullName=false', 'grep', '-IzF', '--no-color', '--no-line-number', '--no-column', '--no-recurse-submodules',

@@ -192,10 +192,8 @@ test('cada sitio que lee la salida de otro programa responde igual dentro que fu
   writeFileSync(probe, `
 import { defaultRunner } from ${JSON.stringify(source('debt/github.mjs'))};
 import { doctorInternals } from ${JSON.stringify(source('doctor.mjs'))};
-import { inspectOnboardingTarget } from ${JSON.stringify(source('onboarding.mjs'))};
 import { gitIgnoredTargets, isGitSymlink, preflightTarget } from ${JSON.stringify(source('preflight.mjs'))};
 import { spawnReadOnly } from ${JSON.stringify(source('readiness.mjs'))};
-import { context } from ${JSON.stringify(source('tracker/model.mjs'))};
 const cwd = process.argv[2];
 const bad = ['-C', cwd, 'rev-parse', 'no-existe'];
 console.log(JSON.stringify([
@@ -203,28 +201,22 @@ console.log(JSON.stringify([
   await doctorInternals.spawnReadOnly({ args: bad, command: 'git', timeoutMs: 20000 }, { cwd }),
   spawnReadOnly('git', ['status', '--short'], { cwd }), spawnReadOnly('git', bad, { cwd }),
   defaultRunner('git', ['-C', cwd, 'status', '--short']), defaultRunner('git', bad), defaultRunner('no-existe-este-programa', []), defaultRunner('git', ['-C', cwd, 'config', '--get', 'no.existe']),
-  await context(process.argv[3]).catch(({ code }) => code),
   await preflightTarget(cwd), isGitSymlink(cwd, 'package.json'), gitIgnoredTargets(cwd, ['secreto', 'src']),
-  (await context(cwd)).github, await inspectOnboardingTarget({ targetRoot: cwd }),
 ], null, 1));
 `);
-  const plain = path.join(workspace, 'sin-git');
-  mkdirSync(plain);
-  const [outside, inside] = [[], SANDBOX].map((extra) => node([...extra, probe, root, plain]));
+  const [outside, inside] = [[], SANDBOX].map((extra) => node([...extra, probe, root]));
   assert.equal(outside.status, 0, outside.stderr);
-  const [doctor, doctorBad, readiness, readinessBad, debt, debtBad, debtMissing, debtSilent, tracker, preflight, , ignored, github, onboarding] = JSON.parse(outside.stdout);
+  const [doctor, doctorBad, readiness, readinessBad, debt, debtBad, debtMissing, debtSilent, preflight, , ignored] = JSON.parse(outside.stdout);
   const DIRTY = ' M src/envio.js\n';
   assert.deepEqual([doctor.ok, doctor.stdout, readiness.stdout, debt.stdout, debt.status], [true, DIRTY, DIRTY, DIRTY, 0]);
   for (const [status, { stderr }] of [[doctorBad.exitCode, doctorBad], [readinessBad.status, readinessBad], [debtBad.status, debtBad]]) {
     assert.equal(status, 128);
     assert.match(stderr, /no-existe/);
   }
-  assert.deepEqual([doctorBad.ok, preflight.gitChanges, ignored, github], [false, ['src/envio.js'], ['secreto'], true]);
+  assert.deepEqual([doctorBad.ok, preflight.gitChanges, ignored], [false, ['src/envio.js'], ['secreto']]);
   // Un programa que falla sin escribir también deja un motivo.
   assert.deepEqual([debtMissing.status, debtSilent.status, debtSilent.stderr], [1, 1, 'git terminó con 1 y no escribió nada.']);
   assert.match(debtMissing.stderr, /ENOENT/);
-  assert.equal(tracker, 'TRACKER_GIT_CONTEXT');
-  assert.match(JSON.stringify(onboarding), /git\.history.*git\.working-tree.*remote\.provider/);
   assert.equal(inside.stderr, '');
   assert.equal(inside.stdout, outside.stdout);
   assert.deepEqual(left(folder), []);
@@ -289,8 +281,6 @@ test('si nada se puede lanzar, el mensaje pide correr fuera en vez de culpar al 
   const runner = node([...SANDBOX, '-e', `import(${JSON.stringify(source('gate-git.mjs'))}).then(async (m) => console.log(JSON.stringify(await m.runCommand('npm test', { cwd: '.', timeoutMs: 9000 }))))`], { env });
   const { blocked, status, tail } = JSON.parse(runner.stdout);
   assert.deepEqual([blocked, status, tail], [true, null, ['spawn EPERM']]);
-  const onboarding = node([...SANDBOX, '-e', `import(${JSON.stringify(source('onboarding.mjs'))}).then(async (m) => console.log(JSON.stringify(await m.inspectOnboardingTarget({ targetRoot: ${JSON.stringify(root)} }))))`], { env });
-  assert.match(onboarding.stdout, /git-history-unverified/);
 });
 
 test('si un comando se cuelga y no se puede cerrar todo, el mensaje lo dice', () => {

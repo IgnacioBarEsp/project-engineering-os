@@ -57,8 +57,8 @@ puede adjuntar la carpeta, lo explica. La [guía técnica del Companion](compani
 
 En software, la preparación deja el método para acordar un cambio antes de implementarlo: issue,
 spec, tareas, pruebas, revisión y cierre. El agente sigue las instrucciones del proyecto y tú conservas
-las decisiones sobre tecnología, permisos y costo. Las [skills y conexiones MCP](TOOL_CATALOG.md)
-se revisan según necesidad; no se activa un catálogo entero por preparar la carpeta.
+las decisiones sobre tecnología, permisos y costo. Las skills y conexiones MCP
+se revisan según necesidad; preparar la carpeta no activa ninguna.
 
 **¿Prefieres automatizar?** La [guía CLI](CLI_GUIDE.md) conserva el recorrido por terminal.
 Para el resto, vuelve a tu proyecto en Companion y consulta su siguiente paso.

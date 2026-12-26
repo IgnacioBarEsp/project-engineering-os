@@ -209,29 +209,22 @@ async function assertSeededIdentity(target) {
   return { pinned: version };
 }
 
-async function assertDiscoveryPackage(target) {
-  const relative = ".project-os/github/discovery-issues.json";
-  const payload = JSON.parse(await readFile(path.join(target, relative), "utf8"));
-  const issues = Array.isArray(payload) ? payload : payload.issues;
-  if (!Array.isArray(issues) || issues.length !== 10) {
-    throw new Error(`El paquete discovery debe contener 10 issues; contiene ${issues?.length ?? 0}.`);
+async function assertStartingStories(target) {
+  const relative = ".project-os/historias.md";
+  const [, ...stories] = (await readFile(path.join(target, relative), "utf8")).split(/^### /m);
+  if (stories.length !== 10) {
+    throw new Error(`Las historias para empezar deben ser 10; hay ${stories.length}.`);
   }
-  const required = [
-    "title",
-    "story",
-    "observableCriteria",
-    "dependencies",
-    "owner",
-    "evidence",
-    "state",
-  ];
-  for (const [index, issue] of issues.entries()) {
-    const missing = required.filter((field) => !(field in issue));
+  for (const story of stories) {
+    const missing = ["Como ", "Quedó bien si:", "Termina en: "].filter((part) => !story.includes(`\n${part}`));
     if (missing.length > 0) {
-      throw new Error(`Discovery issue ${index + 1} omite: ${missing.join(", ")}`);
+      throw new Error(`La historia «${story.split("\n")[0]}» no tiene: ${missing.join(", ")}`);
     }
   }
-  return { relative, count: issues.length };
+  if (!(await readFile(path.join(target, "AGENTS.md"), "utf8")).includes(relative)) {
+    throw new Error(`AGENTS.md no nombra ${relative}.`);
+  }
+  return { relative, count: stories.length };
 }
 
 async function assertNeutrality(target) {
@@ -306,7 +299,6 @@ async function reachableWithin(target, start, maximumHops) {
 async function assertFindability(target) {
   const expected = [
     "docs/engineering/SDD_WORKFLOW.md",
-    "docs/engineering/PROMPT_ROUTER_INICIO.md",
     "docs/engineering/PROMPT_00_BOOTSTRAP_ENTORNO.md",
   ];
   const fromReadme = await reachableWithin(target, "README.md", 2);
@@ -471,7 +463,7 @@ async function main() {
     checks.harnesses = await assertHarnessFiles(target);
     checks.harnessContract = await assertHarnessContract(target);
     checks.seededIdentity = await assertSeededIdentity(target);
-    checks.discovery = await assertDiscoveryPackage(target);
+    checks.stories = await assertStartingStories(target);
     checks.neutrality = await assertNeutrality(target);
     checks.findability = await assertFindability(target);
 
@@ -535,17 +527,6 @@ async function main() {
         if (payload.plan.operations.some(op => ['create', 'update', 'delete', 'conflict'].includes(op.operation))) throw new Error('La selección aislada intentó modificar archivos existentes.');
         checks.toolchainConfigurationSync = compactCommandPayload(payload);
       }
-
-      const beforeTrackerPlan = await snapshot(target);
-      const trackerPlan = await run(process.execPath,
-        [installedCliPath, 'tracker', 'plan', '--target', target, '--json'], { cwd: target });
-      if (trackerPlan.exitCode !== 0 || trackerPlan.stderr.trim()) throw new Error('El planner tracker instalado falló.');
-      const trackerPayload = JSON.parse(trackerPlan.stdout);
-      if (trackerPayload.status !== 'needs-input' || trackerPayload.mutationPerformed !== false
-        || trackerPayload.operations.length !== 0) throw new Error('El tracker instalado no preservó las decisiones pendientes.');
-      if (JSON.stringify(await snapshot(target)) !== JSON.stringify(beforeTrackerPlan)) throw new Error('El planner tracker instalado modificó archivos.');
-      commands.push({ id: 'tracker-plan-installed', exitCode: trackerPlan.exitCode });
-      checks.trackerPlan = { status: 'PASS', mutationPerformed: false, configuration: 'needs-input' };
 
       const openspecInit = await run(
         process.execPath,

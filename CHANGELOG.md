@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **BREAKING:** se retiran cinco comandos que no hacían falta para trabajar: `onboarding-plan`, `tracker`, `github-plan`,
+  `tool-catalog` y `freshness` (#286). Quien los escriba, también desde un script viejo de `package.json`, lee qué usar en
+  su lugar y recibe código 2. Desaparecen de la API `runGithubPlan`, `runOnboardingPlan` y todo lo de onboarding, y
+  `planTracker`, `applyTracker`, `verifyTracker` y `rollbackTracker`. También los esquemas de catálogo y de onboarding.
+- Un proyecto vacío empieza por sus historias (#286): `.project-os/historias.md` trae diez, en palabras sencillas, y
+  `AGENTS.md` le pide al agente que proponga dos o tres, reescritas para tu caso. Lo que se decide queda en
+  `DECISIONES.md`; lo que se construye sigue el flujo. Reemplaza a `.project-os/github/discovery-issues.json`, que nadie
+  leía. No aparece al adoptar ni al actualizar un proyecto, y ahí `AGENTS.md` no lo nombra.
+- `upgrade` se lleva también lo que usaban esos comandos: el catálogo, los dos archivos de `.project-os/github/`, el prompt
+  router y las plantillas de issue `discovery.yml` y `epic.yml`. Lo editado se queda, y una línea dice qué órdenes de
+  `package.json` ya no llaman a nada y qué archivos tuyos ya nadie lee (#286).
+- `debt sync` ya no depende de `product-os.json` para enviar la deuda. Si lo habías borrado para no enviarla, sigue
+  apagada al actualizar hasta que pongas `"mode": "required"` dentro de `github` en `.project-os/debt/config.json`.
+  `doctor` no pide un tablero a quien no lo tiene (#286).
 - Un proyecto nuevo recibe 45 archivos como máximo, en vez de los 90 de 1.0.0, y un tercio de los KB: solo lo que lee la
   persona, el agente o una herramienta en el camino normal. No trae reglas de ejemplo ni una skill inactiva; llegan
   cuando el proyecto escribe o activa una (#287).
@@ -166,7 +180,7 @@
   `rollback` no toca la operación nueva; y si `.claude/skills` es un enlace donde Windows no deja crear nada, la orden se
   detiene antes de escribir y da el comando que lo resuelve.
 - Los documentos describen el producto de hoy. Los prompts preparan un proyecto con contenido mediante `bootstrap --adopt`, en
-  vez de terminar en `PLAN_CONFLICT`, y verificar la ruta registrada ya no la cambia. La copia sembrada del Prompt 00
+  vez de terminar en `PLAN_CONFLICT`. La copia sembrada del Prompt 00
   instala antes de usar los comandos, también con pnpm, yarn o bun. Dentro de un proyecto, los comandos usan
   `node .project-constructor/project-os.mjs`: `project-os` a secas da «command not found», y con `npx` npm puede buscar
   ese nombre en su registro, donde no es de este proyecto. `check:docs` falla si un documento lo pide así, con o sin

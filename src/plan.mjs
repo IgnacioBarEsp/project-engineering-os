@@ -13,6 +13,7 @@ import {
   protectFromFormatters,
   verifyAdoptionGuards,
 } from './adoption.mjs';
+import { BOARD_RELATIVE_PATH, STORIES_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { assertLinksWritable, assertWritableFile, gitIgnoredTargets } from './preflight.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
@@ -38,7 +39,10 @@ const LAUNCHER = /^\.project-constructor\/[^/]+\.mjs$/;
 const AGENT_LOADED = /^(?:[A-Z]+\.md$|\.(?:agents|claude|codex|cursor|opencode)\/|\.github\/(?:copilot-)?instructions)/;
 // Semillas del proyecto que ya nadie lee. Se van solo si siguen como PEOS las dejó.
 const UNREAD_SEEDS = new Set([
+  '.project-os/github/discovery-issues.json',
+  BOARD_RELATIVE_PATH,
   '.project-os/harness-capabilities.json',
+  STORIES_RELATIVE_PATH,
   '.project-os/openspec-lock.json',
   '.project-os/openspec-ownership.md',
   '.project-os/tool-catalog.json',
@@ -702,7 +706,8 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
         entry,
         operation: 'stale-absent',
         reason: 'la ruta retirada ya no existe',
-        stateRecord: null,
+        // Borrar el tablero apagaba el envío de la deuda. `debt sync` lo mira aquí para no encenderlo solo.
+        stateRecord: target === BOARD_RELATIVE_PATH ? { ...record, hash: null } : null,
         tracked: false,
       });
     }
