@@ -37,7 +37,7 @@
 
 #### Scenario: The lock cannot be understood (P1)
 - **WHEN** `package-lock.json` has an entry that is not an object, or a version or range that is not text
-- **THEN** upgrade stops without writing and gives the command that rebuilds it
+- **THEN** upgrade stops without writing, says to recover or delete that file, and gives the command that rebuilds it
 - **PRUEBA** `test/upgrade-existing/advisories.test.mjs` :: un lock que no se entiende detiene upgrade sin escribir y da el comando
 
 #### Scenario: The upgrade is interrupted or reverted (P1)

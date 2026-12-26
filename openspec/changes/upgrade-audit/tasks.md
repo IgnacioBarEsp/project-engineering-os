@@ -4,4 +4,4 @@
 - [x] 1.4 Mutaciones y ensayo real siguiendo solo lo que imprime la salida: npm en la raíz, carpeta aparte, una web con ESLint y pnpm.
 - [x] 1.5 Revisión adversarial en contexto limpio: dos hallazgos mayores y ocho menores.
 - [x] 1.6 Unión con `main`: `--open-pr`, cortes y los pasos 6b y 6c de `scripts/e2e/acceptance.mjs`, que comparan lo instalado con un proyecto nuevo.
-- [ ] 1.7 Arreglos de la revisión: pnpm 9 a 12, `overrides` con dependencia directa, workspaces, rangos, versiones sin avisos, `rollback` y locks que no se entienden.
+- [x] 1.7 Arreglos de la revisión: pnpm 9 a 12, `overrides` con dependencia directa, workspaces, rangos, versiones sin avisos, `rollback` y locks que no se entienden.
