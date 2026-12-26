@@ -30,7 +30,7 @@ Bootstrap SHALL install only files that the person, an agent or a tool reads in 
 #### Scenario: Someone writes a variable or a limit instead (P1)
 - **WHEN** the value is `${VARIABLE}`, `${env:VARIABLE}`, `{env:VARIABLE}`, `{file:path}` or a short number such as `--max-token=4000`
 - **THEN** `sync` does not stop, while a credential next to it, in the following argument or as a long default still stops it
-- **PRUEBA** `test/literal-secret.test.mjs` :: una variable en la forma de cualquier agente, o un número corto, no es una clave
+- **PRUEBA** `test/tool-catalog.test.mjs` :: una variable en la forma de cualquier agente, o un número corto, no es una clave
 
 ### Requirement: A copy without the files that Git ignores is not broken
 When `.gitignore` excludes files that PEOS wrote, whoever owns them, `sync --check`, `opsx-check` and `doctor` SHALL NOT fail because they are missing, and SHALL say so. `sync` SHALL write the missing ones and SHALL NOT change the installed state. Any other missing or edited file SHALL still fail, and a file that the person had already removed SHALL NOT come back. If the missing file is a setting of `.project-os/` that the person changed, `sync` SHALL stop and ask for it instead of removing those changes from the files of the agents.
