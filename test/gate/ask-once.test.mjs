@@ -186,6 +186,9 @@ test('sabe en qué rama está: en la principal, en una recién creada, en ningun
   repo.change('carrito', ['src/cart/**']);
   repo.write('src/cart/a.js', lines(3));
   assert.match(await status(repo), /\/goal .* gate --base \w+ --cambio carrito --run/);
+  repo.git('tag', 'main'); // Una etiqueta llamada igual no lo confunde.
+  assert.match(await status(repo), /\/goal .* gate --base \w+ --cambio carrito --run/);
+  repo.git('tag', '-d', 'main');
   repo.git('checkout', '-q', '--detach');
   assert.match(await status(repo), /\/goal .* gate --cambio carrito --run/);
   repo.git('checkout', '-q', 'main');

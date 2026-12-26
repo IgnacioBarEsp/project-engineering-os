@@ -31,7 +31,7 @@ Refs [#302](https://github.com/IgnacioBarEsp/project-engineering-os/issues/302),
 - `status` arranca Git 10 veces como máximo y `gate --staged` 9, con un cambio abierto, en su rama o en la principal, con commits sin subir o sin ellos.
 - Un commit, un `git add`, un archivo guardado o un cambio de la rama principal se ven en la revisión siguiente, también en el mismo proceso.
 - Lo que cambie mientras corren OpenSpec o los controles lo ve la compuerta del cierre. Después de las pruebas de la persona no se usa ninguna respuesta de Git.
-- Los mensajes, los códigos y los resultados no cambian.
+- Los mensajes, los códigos y los resultados no cambian, salvo uno: si una etiqueta se llama igual que la rama principal, `status` ya reconoce que estás en ella y propone la orden que sirve.
 
 ## Qué no
 
