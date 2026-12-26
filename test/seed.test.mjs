@@ -390,11 +390,14 @@ test('upgrade deja lo que algo tuyo nombra, dice quién lo nombra y desde entonc
   repo.write('docs/año nuevo.md', 'Mira [la guía](engineering/RUNBOOK_BOOTSTRAP.md#uso) y [las herramientas](engineering/TOOLS_POLICY.md).\n');
   repo.write('tools/ver.ps1', 'type docs\\engineering\\TOOLS_POLICY.md\r\n');
   repo.write('tests/matriz.mjs', "read(path.join(root, '.project-os', 'harness-capabilities.json'));\n");
+  const [catalog, manifest] = ['.project-os/tool-catalog.json', '.project-constructor/manifest.json'];
+  repo.write('.project-os/instructions.md', `${repo.read('.project-os/instructions.md')}\nMira ${manifest} y ${catalog}.\n`);
   // Este también lo nombra, pero sigue como PEOS lo sembró: no es texto de la persona.
-  const [policy, state] = ['.project-os/readiness-policy.json', repo.json(STATE)];
+  const [seed, state] = ['docs/semilla.md', repo.json(STATE)];
   const unnamed = RETIRED.find((file) => file.endsWith('.schema.json') && file !== schema);
-  repo.write(policy, `${unnamed}\r\n`);
-  state.files[policy].sourceHash = sha256(Buffer.from(`${unnamed}\n`));
+  repo.write(seed, `${unnamed}\r\n`);
+  const hash = sha256(Buffer.from(`${unnamed}\n`));
+  state.files[seed] = { ...state.files['.project-os/readiness-policy.json'], hash, id: seed, sourceHash: hash };
   repo.write(STATE, JSON.stringify(state));
   // No lo nombran: otro archivo que se llama igual, uno sin guardar, la historia ya archivada y los registros de PEOS.
   repo.write('otra/leer.md', `[x](${path.basename(unnamed)})\n`);
@@ -408,10 +411,12 @@ test('upgrade deja lo que algo tuyo nombra, dice quién lo nombra y desde entonc
   const stays = ({ notices }) => notices.filter((notice) => notice.startsWith('PEOS ya no usa esto, pero algo tuyo lo nombra'));
   const checked = await runUpgrade({ check: true, targetRoot: repo.root });
   const [notice] = stays(checked);
-  assert.match(notice, /; y 1 más\. Desde ahora es tuyo: bórralo cuando nada lo nombre\.$/);
+  assert.match(notice, /; y 3 más\. Desde ahora es tuyo: bórralo cuando nada lo nombre\.$/);
   const reasons = Object.fromEntries(checked.plan.operations.filter(({ operation }) => operation === 'orphan-preserve').map(({ reason, target }) => [target, reason]));
   assert.deepEqual([guide, tools, schema, matrix].map((file) => reasons[file]),
     ['lo nombra docs/año nuevo.md', 'lo nombra tools/ver.ps1, docs/año nuevo.md', 'lo nombra package.json', 'lo nombra tests/matriz.mjs']);
+  for (const file of [catalog, manifest]) assert.equal(reasons[file], 'lo nombra .project-os/instructions.md');
+  assert.ok(!checked.notices.join().includes('ya nada lo lee'), 'no pide borrar lo que algo tuyo nombra');
   const applied = await runUpgrade({ apply: true, targetRoot: repo.root });
   assert.deepEqual(stays(applied), [notice]);
   for (const file of [guide, tools, schema, matrix]) {
