@@ -482,10 +482,10 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
   const kept = targets('adopt');
   if (kept.length > 0) lines.push(`Se conserva lo tuyo, sin cambios: ${kept.join(', ')}.`);
   if (result.pullRequest) lines.push('Tu carpeta no cambió: todo esto está en el PR. Cuando lo fusiones, tráelo con `git pull` y ejecuta `npm ci`.', `Falta: revisar y fusionar ${result.pullRequest.url}`);
-  else if (result.command === 'bootstrap' && result.mutationPerformed) lines.push(nextSteps('npm ci', 'npm run'));
+  else if (result.command === 'bootstrap' && result.mutationPerformed) lines.push(nextSteps(targetRoot, 'npm ci', 'npm run'));
   else if (result.command === 'upgrade' && result.mutationPerformed) {
     const adapt = (result.notices ?? []).some((notice) => notice.startsWith(OPSX_PENDING));
-    lines.push(nextSteps(result.next.install, result.next.run, { init: result.next.init, adapt }));
+    lines.push(nextSteps(targetRoot, result.next.install, result.next.run, { init: result.next.init, adapt }));
   }
   lines.push(...(result.notices ?? []).map((notice) => `Falta un paso: ${notice}`));
   return `${lines.join('\n')}\n`;

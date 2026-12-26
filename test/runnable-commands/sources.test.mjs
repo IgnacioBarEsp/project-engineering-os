@@ -11,16 +11,18 @@ const FOLDERS = ['src', 'bin', 'blueprint/core/project-constructor', 'blueprint/
 const files = FOLDERS.flatMap((folder) => readdirSync(path.join(packageRoot, folder), { recursive: true })
   .filter((file) => file.endsWith('.mjs')).map((file) => path.posix.join(folder, file.replaceAll('\\', '/'))));
 
-// Sin comentarios ni ayudas (`--help`), y con las mismas líneas.
+// Sin comentarios ni las tres ayudas (`--help`), y con las mismas líneas.
 const blank = (text) => text.replace(/[^\n]/g, '');
+const HELPS = /const (?:HELP = `project-os \$\{CONSTRUCTOR_VERSION\}\n|USAGE = `Uso: project-os debt <comando>|TRACKER_HELP = `Uso:\n)[^`]*`/g;
 const messages = (source) => source
   .replace(/^\s*(?:\/\*[\s\S]*?\*\/|\/\/.*)|\s\/\/ .*$/gm, blank)
-  .replace(/const (?:[A-Z_]*HELP|USAGE) = (?:`[^`]*`|'[^']*')/g, blank);
+  .replace(HELPS, blank);
 
 const SUBCOMMANDS = 'bootstrap|sync|upgrade|doctor|profile|opsx-adapt|opsx-check|readiness-check|gate|status|hooks|rollback|debt';
 const BARE = new RegExp([
   String.raw`(?<![\w./@-])project-os (?=[a-z<$])`, // `project-os …`, también detrás de npx.
   String.raw`\bnpx (?:--?\S+ )*project-os\b`,
+  String.raw`\$\{CLI\} |\bCLI \+`, // La constante con el lanzador: vale solo en la raíz del proyecto, y si arranca.
   // «ejecuta rollback…», «usa `sync`», «con rollback --transaction …»: falta decir de qué programa.
   String.raw`\b(?:(?:re)?ejecut(?:a|e|ar)|usa|use)\s+(?:primero\s+)?(?:\\?\`)?(?:${SUBCOMMANDS})\b(?!:)`,
   String.raw`\bcon\s+(?:\\?\`)?(?:${SUBCOMMANDS}) --`,
@@ -31,6 +33,8 @@ const MENTIONS = [
   /Lo generó PEOS con \\`upgrade/, // El texto del PR.
   /`project-os status (?:terminó|tardó)/,
   /const decision = `project-os profile enable/, // Un dato de profiles.json, igual en todos los proyectos.
+  /const COMMIT = `\$\{CLI\} gate --staged`/, // La línea que va dentro del hook.
+  /`\$\{CLI\} hooks, una vez por clon/, // Un paso de «Falta: 1) … 2) …», que ya dice en qué carpeta.
 ];
 const bare = (source) => messages(source).split('\n').flatMap((line, index) => {
   const rest = MENTIONS.reduce((text, mention) => text.replace(mention, ''), line);
@@ -52,7 +56,13 @@ test('ningún mensaje manda ejecutar project-os a secas, con npx ni un subcomand
     [true, "remediation: 'Revierte la última con rollback --transaction 1.',"],
     [false, "// Lo usan `project-os status` y los hooks."],
     [false, "run: 'npm run project-os:sync:check',"],
-    [false, "const HELP = `project-os 1.0.0\n  project-os sync [--check]\n`;"],
+    [false, "const HELP = `project-os ${CONSTRUCTOR_VERSION}\n  project-os sync [--check]\n`;"],
+    [true, "const USAGE = 'project-os profile <enable|disable> <perfil>';"],
+    [true, 'const USAGE = `Uso: project-os profile <enable|disable> <perfil>`;'],
+    [true, 'const FIX_HELP = `Uso:\n  project-os rollback --transaction 1`;'],
+    [true, 'remediation: `Ejecuta \\`${CLI} gate --cambio ${change.id}\\`.`,'],
+    [true, "remediation: CLI + ' doctor',"],
+    [false, 'const COMMIT = `${CLI} gate --staged`;'],
     [false, "import '../node_modules/create-project-engineering-os/bin/project-os.mjs';"],
     [false, 'summary: `npx --yes create-project-engineering-os@${version} sync`,'],
   ]) assert.equal(bare(line).length > 0, caught, line);
@@ -64,7 +74,7 @@ const SAFE = /^(?:(?:argument|bare|quoted)\(|[A-Z][A-Z_]+$|[^?`]+ \? '[^'`]*' : 
 const CHECKED = [
   /git restore --source=\$\{commit\} -- \$\{targets\.join\(' '\)\}|git show \$\{commit\}/, // Un hash de Git y nombres ya filtrados con otra lista.
   /\$\{nest\(steps\)\}/, // La receta de `--open-pr`: sus pasos también se revisan aquí.
-  /node \$\{launcher\} \$\{command\}|@\$\{version\} \$\{command\.replace\(.*/, // El propio order().
+  /node \$\{FOLDER\}\/project-os\.mjs \$\{command\}|@\$\{version\} \$\{command\.replace\(.*/, // El propio order().
   /npm install --save-dev \$\{missing\.join\(' '\)\}/, // Los dos paquetes que nombra ese archivo.
   /order\((?:command, targetRoot, \{ version: newer \}|control, root)\)/, // Una lista escrita en el mismo archivo.
   // Cuentan qué falló; no mandan ejecutar nada.
@@ -81,11 +91,21 @@ function inserted(text) {
   }
   return found;
 }
-const unchecked = (source) => CHECKED.reduce((text, known) => text.replace(new RegExp(known, 'g'), ''), messages(source)).split('\n').flatMap((line, index) => {
+// Lo que se pega detrás de order(): otro texto con `+`, un `.replace()`, o un `${…}` antes de que cierre la orden.
+function glued(line) {
+  return [...line.matchAll(/(?<!function )\b(?:o|undoO)rder\(/g)].some(({ 0: call, index }) => {
+    let at = index + call.length;
+    for (let depth = 1; depth > 0 && at < line.length; at += 1) depth += { '(': 1, ')': -1 }[line[at]] ?? 0;
+    const rest = line.slice(at);
+    return /^\s*[+.]/.test(rest) || (rest.startsWith('}') && inserted(rest.slice(1)).length > 0);
+  });
+}
+const unchecked = (source) => CHECKED.reduce((text, known) => text.replace(new RegExp(known, 'g'), ''), messages(source)).split('\n').flatMap((line, index, all) => {
   const values = [...line.matchAll(PROGRAM)].flatMap((match) => inserted(line.slice(match.index + match[0].length)));
   // El primer argumento de order(): un texto entero, sin sumarle nada.
   const first = [...line.matchAll(/(?<!function )\border\((?:(['"`])((?:\$\{[^}]*\}|(?!\1).)*)\1(?=[,)]))?/g)];
-  const wrong = values.some((value) => !SAFE.test(value))
+  // Aquí el `+` va al empezar la línea siguiente.
+  const wrong = glued(line + (/^\s*\+/.exec(all[index + 1])?.[0] ?? '')) || values.some((value) => !SAFE.test(value))
     || first.some(([, quote, text]) => !quote || [...text.matchAll(/\$\{([^}]*)\}/g)].some(([, value]) => !SAFE.test(value)))
     || new RegExp(`${PROGRAM.source}[^'"\`]*['"] \\+ (?!['"\`])`).test(line);
   return wrong ? [`${index + 1}: ${line.trim()}`] : [];
@@ -111,11 +131,17 @@ test('ningún mensaje mete en una orden un valor sin validar', () => {
     [true, 'const order = `attrib -R "${shut}"`;'],
     [false, "const order = `attrib -R ${quoted(shut, '<archivo>')}`;"],
     [false, 'const start = `npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} sync`;'],
+    [true, "undo: order('rollback --transaction', root) + ` ${id}`,"],
+    [true, "undo: order('rollback --transaction', path.join(root, 'a'))\n  + ` ${id}`,"],
+    [true, "undo: undoOrder(id, root).replace('tx', id),"],
+    [true, "undo: `Ejecuta \\`${order('rollback --transaction', root)} ${id}\\`.`,"],
+    [true, "undo: `Para deshacer: ${order('rollback --transaction', root)} ${id}`,"],
+    [false, "undo: `Ejecuta \\`${order('sync', root)}\\` en ${name}.`\n  + ' Después revisa.',"],
   ]) assert.equal(unchecked(line).length > 0, caught, line);
 });
 
 // Un valor de ejemplo por lo que el código o la persona ponen en su sitio.
-const example = (name) => ({ archivo: 'package.json', id: 'tx-1', plan: 'product-roadmap', ruta: 'package.json' })[name.split('.')[0]] ?? 'ui';
+const example = (name) => ({ archivo: 'package.json', id: 'tx-1', orden: 'doctor', plan: 'product-roadmap', ruta: 'package.json' })[name.split('.')[0]] ?? 'ui';
 
 test('cada orden escrita en el código existe y acepta sus argumentos', { timeout: 300_000 }, async () => {
   const written = files.flatMap((file) => [...messages(readFileSync(path.join(packageRoot, file), 'utf8'))

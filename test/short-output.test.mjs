@@ -144,7 +144,7 @@ test('bootstrap dice en menos de 4 KB qué creó, cómo deshacerlo y qué falta'
   }
   const transaction = stdout.match(/^Transacción: (\S+)$/m)[1];
   assert.match(stdout, new RegExp(`\\nPara deshacer: npx .* rollback --target ".*/mi proyecto ñ" --transaction ${transaction}\\n`));
-  assert.match(stdout, /\nRevisa con `git status` y `git diff`\.\nFalta: 1\) npm ci .* 6\) guarda todo con un commit\.\n$/);
+  assert.match(stdout, /\nRevisa con `git status` y `git diff`\.\nEn la carpeta del proyecto: falta 1\) npm ci .* 6\) guarda todo con un commit\.\n$/);
   // Ya escrito, `--diff` no tiene nada que mostrar: para eso está Git.
   assert.doesNotMatch(stdout, /--diff|Para aplicarlo/);
   const undone = undo(stdout);
@@ -179,7 +179,7 @@ test('upgrade nombra todo lo que crea, cambia, borra y conserva en menos de 4 KB
   const applied = cli(root, 'upgrade', '--apply');
   assert.equal(applied.status, 0, applied.stderr);
   // Aquí no hay `npm ci` ni comandos de OpenSpec: quedan pendientes, y van antes de comprobar y del commit.
-  assert.match(applied.stdout, /\nPara deshacer: npx .*\nRevisa .*\nFalta: 1\) npm ci 2\) npm run openspec:init 3\) npm run project-os:opsx:adapt 4\) npm run project-os:check 5\) .* hooks, .* 6\) guarda todo con un commit\.\nFalta un paso: .*`npx --yes create-project-engineering-os@\S+ opsx-adapt --target \S+`\.\n$/);
+  assert.match(applied.stdout, /\nPara deshacer: npx .*\nRevisa .*\nEn la carpeta del proyecto: falta 1\) npm ci 2\) npm run openspec:init 3\) npm run project-os:opsx:adapt 4\) npm run project-os:check 5\) .* hooks, .* 6\) guarda todo con un commit\.\nFalta un paso: .*`npx --yes create-project-engineering-os@\S+ opsx-adapt --target \S+`\.\n$/);
   assert.doesNotMatch(applied.stdout, /--diff|Para aplicarlo/);
   // También reescribe esos comandos, que no están en el plan: el check lo avisa.
   assert.ok(check.stdout.includes(`\nAdemás, \`--apply\` pone al día los comandos de OpenSpec de tus agentes: ${planned.plan.externalOwnership.generatedGlobs.join(', ')}.\n`));

@@ -4,3 +4,4 @@
 - [x] 1.4 Changelog.
 - [x] 1.5 Mutaciones y prueba real con las herramientas en la raíz y aparte.
 - [x] 1.6 Lo que viene del proyecto se valida antes de entrar en una orden.
+- [x] 1.7 Desde otra carpeta, la orden siempre lleva la del proyecto.

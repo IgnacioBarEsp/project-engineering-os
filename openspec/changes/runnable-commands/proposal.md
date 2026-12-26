@@ -16,7 +16,7 @@ Refs [#283](https://github.com/IgnacioBarEsp/project-engineering-os/issues/283),
 
 ## What Changes
 
-- Una sola función escribe las órdenes de PEOS. Si el lanzador del proyecto arranca con esta misma versión, da `node .project-constructor/project-os.mjs …`; si falta, está a medias o tiene instalada otra versión, `npx --yes create-project-engineering-os@<versión> …`.
+- Una sola función escribe las órdenes de PEOS. Si PEOS corre en la carpeta del proyecto y su lanzador arranca con esta misma versión, da `node .project-constructor/project-os.mjs …`; si no, `npx --yes create-project-engineering-os@<versión> …`.
 - La usan todos los mensajes que mandan ejecutar un comando de PEOS: deshacer, reanudar, perfiles, deuda, `doctor`, `status`, `gate`, `hooks`, `opsx-check` y los errores.
 - El texto y `--json` llevan la misma orden. `bootstrap` y `sync` también dan `rollback` en `--json`, como ya hacía `upgrade`.
 - Lo que solo sabe la persona se escribe `<así>` y el mensaje dice qué poner.
@@ -25,7 +25,7 @@ Refs [#283](https://github.com/IgnacioBarEsp/project-engineering-os/issues/283),
 ## Criterios
 
 - Toda orden impresa funciona pegada en la raíz del proyecto, con las herramientas en la raíz y en carpeta aparte.
-- Si el lanzador no existe o no arranca, la orden usa `npx --yes create-project-engineering-os@<versión>`.
+- Si el proyecto está en otra carpeta, o el lanzador no existe o no arranca, la orden usa `npx --yes create-project-engineering-os@<versión>`.
 - Una prueba falla si un mensaje vuelve a mandar `project-os …` a secas o con `npx`.
 
 ## Qué no

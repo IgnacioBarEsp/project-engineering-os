@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { renameSync, rmSync } from 'node:fs';
+import { mkdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -94,32 +94,52 @@ test('la orden corre desde la carpeta donde salió, aunque el proyecto esté en 
   const outside = path.join(workspace, 'otra');
   write(outside, 'nota.txt', 'x\n');
   for (const typed of [target, root]) {
-    const synced = JSON.parse((await peos(outside, 'sync', '--target', typed, '--json')).out);
-    assert.equal(synced.rollback, `node "${typed.replaceAll('\\', '/')}/.project-constructor/project-os.mjs" rollback --transaction ${last(root)}`);
-    await paste(outside, synced.rollback, 0);
+    const { plan, rollback } = JSON.parse((await peos(outside, 'sync', '--target', typed, '--json')).out);
+    const there = `--target "${typed.replaceAll('\\', '/')}"`;
+    assert.equal(rollback, `${NPX} rollback ${there} --transaction ${last(root)}`);
+    const { adapt, check } = plan.externalOwnership.commands;
+    for (const [name, command] of Object.entries({ 'opsx-adapt': adapt, 'opsx-check': check })) {
+      const [start, folder] = command.split(' --target ');
+      assert.deepEqual([start, realpathSync.native(JSON.parse(folder))], [`${NPX} ${name}`, realpathSync.native(root)]);
+    }
+    await paste(outside, check);
+    await paste(outside, rollback, 0);
     assert.deepEqual(snapshot(root), before);
   }
-  rmSync(path.join(root, 'node_modules'), { recursive: true });
-  const synced = JSON.parse((await peos(outside, 'sync', '--target', target, '--json')).out);
-  assert.equal(synced.rollback, `${NPX} rollback --target "${target}" --transaction ${last(root)}`);
-  await paste(outside, synced.rollback, 0);
-  assert.deepEqual(snapshot(root), before);
+  // Los pasos que faltan son para la carpeta del proyecto; ahí no hace falta decirlo.
+  for (const [from, start] of [[outside, 'En la carpeta del proyecto: falta'], [null, 'Falta:']]) {
+    const fresh = path.join(workspace, from ? 'nuevo' : 'nuevo aquí');
+    mkdirSync(fresh);
+    await git(fresh, 'init', '-q', '-b', 'main');
+    const { out } = await peos(from ?? fresh, 'bootstrap', '--target', fresh);
+    assert.ok(out.includes(`\n${start} 1) npm ci 2) `), out);
+  }
+});
+
+test('parado en un proyecto y trabajando sobre otro, una orden tras otra no cambia el primero', TIMEOUT, async () => {
+  const [here, other] = [await project({ version: NEW }), await project({ version: NEW })];
+  write(here, '.project-os/instructions.md', '# Mías\n\n- Un borrador sin aplicar.\n');
+  const before = snapshot(here);
+  const { next } = JSON.parse((await peos(here, 'profile', 'enable', 'ui', '--target', `../${path.basename(other)}`, '--json')).out);
+  const found = orders(await paste(here, next)).filter((order) => !/ debt sync\b/.test(order));
+  assert.ok(found.some((order) => / sync(?: --target "[^"]+")?$/.test(order)), found.join('\n'));
+  for (const order of found) await paste(here, order);
+  assert.deepEqual(snapshot(here), before);
 });
 
 test('las dos formas corren pegadas en bash y en PowerShell', TIMEOUT, async () => {
   const made = await project({ version: NEW });
-  const root = path.join(workspace, "l'app (2), [web] #1");
+  const root = path.join(workspace, "l'app (2), #1");
   renameSync(made, root);
   write(root, '.project-os/instructions.md', '# Mías\n\n- Nada de anuncios.\n');
   const before = snapshot(root);
   const outside = path.join(workspace, 'otra más');
   write(outside, 'nota.txt', 'x\n');
-  for (const form of ['node "', 'npx --yes ']) {
-    if (form.startsWith('npx')) rmSync(path.join(root, 'node_modules'), { recursive: true });
+  for (const [form, from] of [[`${NODE} `, root], [`${NPX} `, outside]]) {
     for (const shell of SHELLS) {
-      const { rollback } = JSON.parse((await peos(outside, 'sync', '--target', `../${path.basename(root)}`, '--json')).out);
+      const { rollback } = JSON.parse((await peos(from, 'sync', '--target', `../${path.basename(root)}`, '--json')).out);
       assert.ok(rollback.startsWith(form), rollback);
-      const { output } = await pasteIn({ root: outside }, rollback, { real: true, shell });
+      const { output } = await pasteIn({ root: from }, rollback, { real: true, shell });
       assert.deepEqual(snapshot(root), before, `${shell}: ${rollback}\n${output}`);
     }
   }

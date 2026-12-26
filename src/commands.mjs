@@ -123,6 +123,7 @@ async function loadExternalOwnership(targetRoot, baseBlueprint) {
   const commands = Object.fromEntries(
     Object.entries(rawCommands)
       .filter(([, command]) => /^(?:npm run|project-os) [\w:-]+(?: --target \.)?$/.test(command)) // Los lee un agente.
+      .map(([name, command]) => [name, command.startsWith('npm') ? command : order('<orden>', targetRoot, { orden: command.split(' ')[1] })])
       .sort(([left], [right]) => left.localeCompare(right)),
   );
   return {

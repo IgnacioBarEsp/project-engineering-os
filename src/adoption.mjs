@@ -8,7 +8,7 @@ import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME, STATE_RELATIVE
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
 import { rewriteBareOpenSpecCommands } from './opsx-check.mjs';
-import { undoOrder } from './order.mjs';
+import { isHere, undoOrder } from './order.mjs';
 import { normalizeRelativePath, pathExists, resolveInside } from './paths.mjs';
 import { isGitSymlink } from './preflight.mjs';
 
@@ -412,7 +412,7 @@ function activeSurfaces(created, { sharesDocs }) {
   ].filter(Boolean);
 }
 
-export const nextSteps = (install, run, { init = true, adapt = init } = {}) => `Falta: ${[
+export const nextSteps = (targetRoot, install, run, { init = true, adapt = init } = {}) => `${isHere(targetRoot) ? 'Falta:' : 'En la carpeta del proyecto: falta'} ${[
   ...(install ? [install] : []),
   ...(init ? [`${run} openspec:init`] : []),
   ...(adapt ? [`${run} project-os:opsx:adapt`] : []),
@@ -499,7 +499,7 @@ export function adoptionText({ adoption, dryRun = false, incompleteTransaction, 
     lines.push(
       '',
       REVIEW,
-      nextSteps(adoption.next, run),
+      nextSteps(targetRoot, adoption.next, run),
       `Guía: ${DOCS}/EXISTING_PROJECTS.md`,
       undoHint(transaction.transactionId, targetRoot),
     );

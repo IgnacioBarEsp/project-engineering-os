@@ -24,7 +24,7 @@ function launcherStarts(targetRoot) {
 }
 
 // Windows y los enlaces dan varios nombres a la misma carpeta.
-function isHere(targetRoot) {
+export function isHere(targetRoot = '.') {
   try {
     return realpathSync.native(targetRoot) === realpathSync.native('.');
   } catch {
@@ -33,14 +33,14 @@ function isHere(targetRoot) {
 }
 
 /**
- * Toda orden de PEOS que se imprime sale de aquí: vale pegada en la carpeta donde se ejecutó PEOS. `text` va escrito en el
- * código, con `<nombre>` donde entra un dato, y el dato va en `values`: si no es seguro, queda `<nombre>` a la vista.
+ * Toda orden de PEOS que se imprime sale de aquí: vale pegada en la carpeta donde se ejecutó PEOS. Desde otra no usa el
+ * lanzador, porque lo que él imprime ya no lleva ruta. `text` va escrito en el código, con `<nombre>` donde entra un dato, y
+ * el dato va en `values`: si no es seguro, queda `<nombre>` a la vista.
  */
 export function order(text, targetRoot = '.', values = {}) {
   const command = text.replace(/<(\w+)>/g, (gap, name) => bare(values[name], gap));
   const target = isHere(targetRoot) ? '.' : targetRoot.replaceAll(sep, '/');
-  const launcher = argument(`${target === '.' ? '' : `${target}/`}${FOLDER}/project-os.mjs`, null);
-  if (launcher && !('version' in values) && launcherStarts(targetRoot)) return `node ${launcher} ${command}`;
+  if (target === '.' && !('version' in values) && launcherStarts(targetRoot)) return `node ${FOLDER}/project-os.mjs ${command}`;
   const version = 'version' in values ? bare(values.version, '<version>') : CONSTRUCTOR_VERSION;
   return `npx --yes ${PACKAGE_NAME}@${version} ${command.replace(/(?= -|$)/, () => ` --target ${argument(target, '<carpeta>')}`)}`;
 }

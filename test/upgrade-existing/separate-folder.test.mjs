@@ -108,7 +108,7 @@ test('el comando impreso vale en la carpeta donde se ejecutó', { timeout: 180_0
   const applied = await peos(elsewhere, 'upgrade', '--target', target, '--apply');
   assert.equal(applied.code, 0, applied.out);
   assert.deepEqual(readdirSync(elsewhere), []);
-  // Los pasos que quedan son todos para la carpeta del proyecto, y así van escritos.
+  // Los pasos que quedan son todos para la carpeta del proyecto, y lo dice.
   const plain = await project();
-  assert.match((await peos(elsewhere, 'upgrade', '--target', `../${path.basename(plain)}`, '--apply')).out, /Falta: 1\) npm ci 2\) npm run/);
+  assert.match((await peos(elsewhere, 'upgrade', '--target', `../${path.basename(plain)}`, '--apply')).out, /\nEn la carpeta del proyecto: falta 1\) npm ci 2\) npm run/);
 });
