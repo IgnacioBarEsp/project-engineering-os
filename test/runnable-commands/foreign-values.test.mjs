@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -129,7 +129,7 @@ test('la orden dice qué falta en vez del valor, y pegarla no ejecuta nada más 
     ...NOT_ID.map((id) => [order('rollback --transaction <id>', workspace, { id }), 'rollback --target', '--transaction <id>']),
     ...NOT_ID.map((version) => [order('sync', workspace, { version }), `${PEOS}@<version> sync --target `]),
     ...FOLDERS.map((folder) => [order('sync --check', folder), 'sync --target <carpeta> --check']),
-    ...FOLDERS.map((folder) => [inspectTools({ directory: path.join(workspace, folder), isolated: true, manager: 'npm', projectRoot: workspace, relative: 'x' }, NEW, workspace).command, '--prefix <carpeta> ']),
+    ...FOLDERS.map((folder) => [inspectTools({ directory: path.join(realpathSync(workspace), folder), isolated: true, manager: 'npm', projectRoot: workspace, relative: 'x' }, NEW, workspace).command, '--prefix <carpeta> ']),
   ];
   for (const [text, ...expected] of orders) for (const item of expected) assert.ok(text.includes(item), text);
   for (const shell of TERMINALS) {
