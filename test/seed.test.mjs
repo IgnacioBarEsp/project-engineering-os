@@ -405,6 +405,7 @@ test('upgrade dice qué archivos tuyos nombran algo que se borra, y cómo recupe
   const mentions = ({ notices }) => notices.filter((notice) => notice.includes(' nombra '));
   const [before] = mentions(await runUpgrade({ check: true, targetRoot: repo.root }));
   assert.ok(before.startsWith(`${said} PEOS ya no lo usa`), before);
+  assert.match(before, / Para recuperarlo, en la carpeta del proyecto: `git checkout HEAD -- \S+`, o con HEAD~1 /);
   const applied = await runUpgrade({ apply: true, targetRoot: repo.root });
   assert.deepEqual(mentions(applied), [before]);
   // Lo que dice que hagas funciona, y desde entonces es tuyo.

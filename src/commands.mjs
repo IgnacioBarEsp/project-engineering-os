@@ -20,7 +20,7 @@ import { sha256 } from './hash.mjs';
 import { formatLike, readJsonFile } from './json.mjs';
 import { runOpsxAdapt } from './opsx-adapt.mjs';
 import { OPSX_CONTRACT_PATH, runOpsxCheck } from './opsx-check.mjs';
-import { order, undoOrder } from './order.mjs';
+import { isHere, order, undoOrder } from './order.mjs';
 import {
   assertPlanWritable,
   buildPlan,
@@ -189,7 +189,7 @@ function mentionNotices(targetRoot, { items }, gone, previousState) {
   const files = [...found].sort(([left], [right]) => left.endsWith('.md') - right.endsWith('.md')).map(([file, targets]) => [file, ...targets]);
   const lines = files.slice(0, 3).map(([file, target, ...more]) => `${file} nombra ${target}${more.length > 0 ? ` y ${more.length} más` : ''}`);
   return files.length === 0 ? [] : [`${lines.join('; ')}${files.length > 3 ? `; y ${files.length - 3} archivo${files.length > 4 ? 's' : ''} más` : ''}. PEOS ya no lo usa y lo borra: cambia esas líneas. `
-    + `Para recuperarlo: \`git checkout HEAD -- ${files[0][1]}\`, o con HEAD~1 si ya guardaste la actualización en un commit.`];
+    + `Para recuperarlo${isHere(targetRoot) ? '' : ', en la carpeta del proyecto'}: \`git checkout HEAD -- ${argument(files[0][1], '<archivo>')}\`, o con HEAD~1 si ya guardaste la actualización en un commit.`];
 }
 // Con un lock que no se entiende npm también puede fallar: primero se quita.
 const runFirst = ({ broken, command }) => `${broken ? `Recupera ${broken} con Git, o bórralo. Después ejecuta` : 'Ejecuta'} \`${command}\` y repite el comando. No se escribió nada.`;
