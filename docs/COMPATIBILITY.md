@@ -120,8 +120,9 @@ archivo entero. Puedes borrar de ese archivo el texto original cuando quieras.
 
 1.0.0 sembraba 90 archivos y ahora son 45 como máximo. `upgrade` se lleva los que ya no hacen falta: esquemas,
 copias del manifiesto y de la matriz, guías de `docs/engineering/`, plantillas, las reglas de ejemplo y la skill inactiva.
-Lo que hayas editado se queda y pasa a ser tuyo. Si un archivo tuyo guardado en Git nombra algo que se va, como un script o un
-enlace, la salida dice cuál y cómo recuperarlo.
+Lo que hayas editado se queda y pasa a ser tuyo. También lo que nombra un archivo tuyo guardado en Git, como una prueba, un
+script o un enlace: la salida dice cuál, y puedes borrarlo cuando nada lo nombre. Las instrucciones viejas para un agente y
+el workflow que sigue se van siempre; si algo tuyo los nombra, la salida da la orden que los recupera.
 
 **Si exiges controles en GitHub, mira esto antes de aplicar.** `.github/workflows/project-constructor.yml` también se va y
 lo que revisaba lo hace «Compuerta». Un control obligatorio que ya no corre deja tus PR esperando para siempre: en

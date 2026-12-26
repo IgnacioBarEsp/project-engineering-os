@@ -26,20 +26,20 @@ import {
   assertPlanWritable,
   buildPlan,
   publicPlan,
+  RETIRED_WORKFLOW,
 } from './plan.mjs';
 import { currentScripts, DOCS, isolateToolchain, normalizeAdoptionConsent, startAdoption } from './adoption.mjs';
 import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
 import {
   assertCleanForAdoption,
   assertFoldersAvailable,
-  findMentions,
   gitIgnoredTargets,
   hasOwnFiles,
   preflightTarget,
 } from './preflight.mjs';
 import { argument, bare, inspectLocalToolchain, inspectTools, isOlder, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { secureTools } from './safe-openspec.mjs';
-import { matchesInstalledHash, readInstalledStateWithMigrations, stateNeedsWrite } from './state.mjs';
+import { readInstalledStateWithMigrations, stateNeedsWrite } from './state.mjs';
 import { followOpsxContract, readOpsxContract, restoreOpsxFiles, reviewSupersededSeeds } from './superseded-seeds.mjs';
 import {
   atomicWrite,
@@ -202,23 +202,19 @@ function retiredNotices(targetRoot, { items }, gone) {
   return steps.length > 0 ? [`${steps.join('; ')}.`] : [];
 }
 
-const RETIRED_WORKFLOW = '.github/workflows/project-constructor.yml';
-
 const topFolders = (targets) => [...new Set(targets.map((target) => target.replace(/\/.*/, '/')))].sort().join(', ');
 
-/** Qué archivos de la persona nombran algo que se borra: primero lo que puede dejar de funcionar, y después los textos. */
-function mentionNotices(targetRoot, { items }, gone, previousState) {
-  const found = new Map();
-  for (const { file, target, text } of gone.length > 0 ? findMentions(targetRoot, gone) : []) {
-    const item = items.find((entry) => entry.target === file);
-    // Lo que esta actualización borra o reescribe ya no lo nombra, y lo que sigue como PEOS lo sembró no es de la persona.
-    const seeded = item && matchesInstalledHash(item.desiredContent ?? '', previousState.files[file]?.sourceHash);
-    if (!item || (!seeded && item.desiredContent?.includes(text))) found.set(file, (found.get(file) ?? new Set()).add(target));
-  }
-  const files = [...found].sort(([left], [right]) => left.endsWith('.md') - right.endsWith('.md')).map(([file, targets]) => [file, ...targets]);
-  const lines = files.slice(0, 3).map(([file, target, ...more]) => `${file} nombra ${target}${more.length > 0 ? ` y ${more.length} más` : ''}`);
-  return files.length === 0 ? [] : [`${lines.join('; ')}${files.length > 3 ? `; y ${files.length - 3} archivo${files.length > 4 ? 's' : ''} más` : ''}. PEOS ya no lo usa y lo borra: cambia esas líneas. `
-    + `Para recuperarlo${isHere(targetRoot) ? '' : ', en la carpeta del proyecto'}: \`git checkout HEAD -- ${argument(files[0][1], '<archivo>')}\`, o con HEAD~1 si ya guardaste la actualización en un commit.`];
+const some = (list) => `${list.slice(0, 3).join('; ')}${list.length > 3 ? `; y ${list.length - 3} más` : ''}`;
+
+/** Qué se queda porque algo de la persona lo nombra, y qué se va aunque lo nombre. */
+function mentionNotices(targetRoot, { mentions }, gone) {
+  const [stays, leaves] = [false, true].map((left) => [...mentions].filter(([target]) => gone.includes(target) === left)
+    .map(([target, files]) => `${target} (en ${files[0]}${files.length > 1 ? ` y ${files.length - 1} más` : ''})`));
+  return [
+    ...(stays.length > 0 ? [`PEOS ya no usa esto, pero algo tuyo lo nombra y por eso se queda: ${some(stays)}. Desde ahora es tuyo: bórralo cuando nada lo nombre.`] : []),
+    ...(leaves.length > 0 ? [`Algo tuyo nombra lo que PEOS borra: ${some(leaves)}. Cambia esas líneas. `
+      + `Para recuperarlo${isHere(targetRoot) ? '' : ', en la carpeta del proyecto'}: \`git checkout HEAD -- ${argument([...mentions.keys()].find((target) => gone.includes(target)), '<archivo>')}\`, o con HEAD~1 si ya guardaste la actualización en un commit.`] : []),
+  ];
 }
 // Con un lock que no se entiende npm también puede fallar: primero se quita.
 const runFirst = ({ broken, command }) => `${broken ? `Recupera ${broken} con Git, o bórralo. Después ejecuta` : 'Ejecuta'} \`${command}\` y repite el comando. No se escribió nada.`;
@@ -507,7 +503,7 @@ async function preparePlan({
     targetRoot: preflight.target,
   });
   const gone = plan.items.filter(({ desiredContent, operation }) => desiredContent === null && ['delete', 'resume-applied'].includes(operation)).map(({ target }) => target);
-  notices = [...notices, ...mentionNotices(preflight.target, plan, gone, previousState), ...(upgradeIdentity ? retiredNotices(preflight.target, plan, gone) : [])];
+  notices = [...notices, ...mentionNotices(preflight.target, plan, gone), ...(upgradeIdentity ? retiredNotices(preflight.target, plan, [...gone, ...plan.mentions.keys()]) : [])];
   if (gone.includes(RETIRED_WORKFLOW)) {
     notices = [...notices, `${RETIRED_WORKFLOW} se borra: ahora lo hace «Compuerta». Si en GitHub tienes «Constructor advisory» `
       + 'o «Advisory signal contract» como control obligatorio, tus PR lo esperarían para siempre: en Settings, en Branches o en Rules, '

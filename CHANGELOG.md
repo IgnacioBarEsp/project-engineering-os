@@ -22,8 +22,8 @@
 - La CI sembrada es un solo trabajo. `project-constructor.yml` desaparece y «Compuerta» revisa también los archivos de
   PEOS. **Si lo tienes como control obligatorio en GitHub, cámbialo por «Compuerta»**: `upgrade --check` lo avisa (#287).
 - `upgrade` se lleva lo retirado que nadie editó y deja lo que editaste, que pasa a ser tuyo. Renueva el README sembrado
-  si está intacto, y dice qué archivos tuyos nombran algo que se va y cómo recuperarlo. Consulta
-  [cómo actualizar](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100) (#287).
+  si está intacto. Lo que nombra un archivo tuyo, como una prueba o un enlace, también se queda, y dice quién lo nombra. Consulta
+  [cómo actualizar](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100) (#287, #307).
 - Si tu `.gitignore` excluye carpetas de PEOS, como `.claude/`, los controles ya no fallan en otra copia del proyecto ni en
   la CI: lo dicen en una línea, y `sync` crea esos archivos. Si falta un ajuste de `.project-os/` que habías cambiado, `sync`
   se detiene en vez de quitárselo a tus agentes (#287).
