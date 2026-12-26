@@ -350,6 +350,7 @@ describe('El paquete', { concurrency: true }, () => {
       assert.ok((await shop.json('.project-constructor/state.json')).activeProfiles.includes('ui'));
       const expected = JSON.parse(original['package.json']);
       expected.devDependencies[PACKAGE] = manifest.version;
+      expected.overrides = { '@fission-ai/openspec': seed.overrides }; // Solo dentro de OpenSpec: lo demás es de su dueño.
       assert.deepEqual(JSON.parse(updated['package.json']), expected);
       // `sync --check` usa el mismo plan que `upgrade`: lo que quedó a medias se ve contra un proyecto nuevo con los mismos ajustes.
       await mkdir(fresh.root);
@@ -365,6 +366,10 @@ describe('El paquete', { concurrency: true }, () => {
 
     test('6c con npm ci queda en orden, doctor no falla y el commit se revisa', async () => {
       await ok(shop.npm('ci', '--no-audit'));
+      // Las mismas versiones que un proyecto nuevo: ningún aviso de seguridad que ese no tenga (#276).
+      const installed = (await shop.json('node_modules/.package-lock.json')).packages;
+      const { '': _, ...wanted } = (await fresh.json('package-lock.json')).packages;
+      assert.deepEqual(Object.keys(wanted).filter((at) => installed[at]?.version !== wanted[at].version), []);
       await ok(shop.node('.project-constructor/project-os.mjs', 'status')); // La 1.0.0 no tiene este comando.
       await ok(shop.npm('run', 'project-os:check'));
       await ok(shop.peos('upgrade', '--check'));

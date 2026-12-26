@@ -78,7 +78,8 @@ npm install -D -E --ignore-scripts --prefix ".project-os/toolchain" create-proje
 ```
 
 Ejecútalo y repite `upgrade`. Tu `package.json` y tu lock solo cambian si también declaran PEOS o conservan un script
-de 0.1.x.
+de 0.1.x. En los de esta carpeta, `upgrade` corrige [las versiones con avisos de seguridad](COMPATIBILITY.md#avisos-de-seguridad-al-actualizar)
+que usa OpenSpec; si cambió alguna, termina pidiendo `npm ci --ignore-scripts --prefix ".project-os/toolchain"`.
 
 Si no usas una carpeta aparte y la raíz es de pnpm, yarn o bun, pasa lo mismo con el comando de ese gestor, por ejemplo
 `pnpm add -D -E create-project-engineering-os@<versión>`. PEOS comprueba lo que declara `package.json` y lo instalado
