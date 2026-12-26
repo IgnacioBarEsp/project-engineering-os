@@ -514,12 +514,17 @@ test('en Windows la CI corre las dos mitades de la suite con cada Node', async (
     [half, ''],
     [half, half.replace('2/2', '1/2')],
     ['node: ["22.22.0", "24.x", "26.x"]', 'node: ["22.22.0", "24.x", "26.x", "28.x"]'],
-    ['        os: [ubuntu-latest, macos-latest]\n', '        os: [ubuntu-latest]\n'],
+    ['["ubuntu-latest", "macos-latest"]', '["ubuntu-latest"]'],
+    ["github.event_name == 'pull_request' && '[\"ubuntu-latest\"]'", "github.event_name == 'push' && '[\"ubuntu-latest\"]'"],
     ['--test-shard={0}', '--test-name-pattern={0}'],
     ['  matrix:\n    name', '  matrix:\n    if: false\n    name'],
+    // Sin su corrida en `main`, macOS no corre nunca.
+    ['  push:\n    branches:\n      - main\n', ''],
+    ['  push:\n    branches:\n      - main\n', '  push:\n    branches:\n      - other\n'],
+    ['      - main\n', "      - main\n    paths-ignore: ['docs/**']\n"],
   ]) {
     assert.ok(workflow.includes(text), text);
-    assert.equal(checkTestMatrix(workflow.replace(text, replacement), check).length, 1, `${text} → ${replacement}`);
+    assert.match(checkTestMatrix(workflow.replace(text, replacement), check).join('|'), /^every Node version[^|]*Ubuntu[^|]*Windows[^|]*macOS on main$/, `${text} → ${replacement}`);
   }
 });
 
@@ -658,6 +663,27 @@ test('release workflow policy preserves delayed approval recovery', async () => 
     )).some((failure) => failure.includes('build job must run only')),
     true,
   );
+});
+
+test('publicar exige la corrida de main de ese commit, la única con macOS', async () => {
+  const workflow = (await readFile(path.join(packageRoot, '.github/workflows/release.yml'), 'utf8')).replaceAll('\r\n', '\n');
+  const step = workflow.match(/^      - name: Require the green run[^]*?(?=^      - name)/m)[0];
+  for (const [text, replacement] of [
+    [step, ''],
+    ['&event=push', ''],
+    ['&branch=main', ''],
+    ['&status=success', ''],
+    ['head_sha=$(git rev-parse HEAD)&', ''],
+    ['-gt 0 ||', '-ge 0 ||'],
+    ['; exit 1; }', '; }'],
+    ['      actions: read\n', ''],
+    ['      - name: Require the green run', '      - if: false\n        name: Require the green run'],
+  ]) {
+    assert.ok(workflow.includes(text), text);
+    assert.match(checkReleaseWorkflow(workflow.replace(text, () => replacement)).join('|'), /^build must stop [^|]*macOS$/, `${text} → ${replacement}`);
+  }
+  // Después de empaquetar ya no detiene nada.
+  assert.match(checkReleaseWorkflow(workflow.replace(step, '').replace('      - name: Upload immutable', () => `${step}      - name: Upload immutable`)).join('|'), /^build must stop/);
 });
 
 test('release validation rejects prereleases before creating a GitHub Release', () => {
