@@ -142,7 +142,7 @@ export function inspectTools(location, expected = attempt(() => readJson(locatio
   // `npm install` cambiaría el lock, y con él ya no se podría revertir.
   const verb = loose.length > 0 ? `${manager === 'npm' ? 'install' : 'add'} -D -E`
     : manager === 'npm' && existsSync(path.join(location.directory, 'package-lock.json')) ? 'ci' : 'install';
-  const folder = path.relative(realpathSync(from), location.directory).replaceAll('\\', '/');
+  const folder = path.relative(realpathSync(from), location.directory).replaceAll(path.sep, '/');
   const option = { npm: '--prefix', pnpm: '--dir' }[manager] ?? '--cwd';
   return {
     command: [manager, verb, ...(isolated ? ['--ignore-scripts'] : []), ...(folder ? [`${option} ${quoted(folder, '<carpeta>')}`] : []), ...loose].join(' '),
