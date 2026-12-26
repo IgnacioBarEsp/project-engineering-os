@@ -8,6 +8,8 @@ Linux se queda en cada PR: la revisión que PEOS siembra en un proyecto corre en
 
 Otro freno de la misma clase: un cambio del núcleo que ajusta una prueba del Companion queda bloqueado por los avisos de sus librerías ([PR 288](https://github.com/IgnacioBarEsp/project-engineering-os/pull/288)). Esa carpeta no va en el instalador, y el empaquetado la rechaza.
 
+Y uno más: el cierre de este repositorio corta la suite a los 10 minutos. Con el equipo libre tarda entre 7 y 9, y dos cierres seguidos de este mismo cambio se cortaron sin ninguna prueba rota.
+
 Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291), parte de [#223](https://github.com/IgnacioBarEsp/project-engineering-os/issues/223). El mantenedor delegó la ejecución e integración de los arreglos del núcleo de #223 el 24 de diciembre de 2026. No aprobó el texto de esta especificación.
 
 ## Pedido
@@ -18,6 +20,7 @@ Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291),
 ## Alcance
 
 - `.github/workflows/ci.yml`
+- `.project-os/gate.json`
 - `scripts/release-workflow-policy.mjs`
 - `scripts/check-companion-audit.mjs`
 - `test/runtime-support.test.mjs`
@@ -33,12 +36,14 @@ Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291),
 - `check:workflows` falla si macOS deja de correr en `main`.
 - La guía de publicación dice que ese verde incluye macOS, y la de compatibilidad, cuándo se prueba.
 - Un cambio que del Companion solo toca `apps/companion/qa` muestra el aviso de sus librerías y no falla; cualquier otro archivo de la app sigue fallando.
+- El cierre de este repositorio espera la suite hasta 20 minutos. Lo que se siembra en los proyectos sigue en 10.
 
 ## What Changes
 
 - La matriz de la suite y la del Companion eligen los sistemas según el evento: un PR no incluye macOS; un commit de `main`, sí.
 - `check:workflows` exige esa línea exacta.
 - La auditoría del Companion no cuenta sus pruebas como parte de la app. La de su publicación no cambia.
+- `.project-os/gate.json` de este repositorio, solo con `minutos`.
 - Nada cambia en los trabajos de Windows ni en `CI / required`.
 
 ## Qué no
