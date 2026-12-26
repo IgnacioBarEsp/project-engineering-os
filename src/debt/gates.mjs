@@ -225,7 +225,7 @@ export function checkState({ root, now = new Date() }) {
         `assessment-${flow}`,
         'FAIL',
         `El assessment '${flow}' no esta reflejado por completo en el registro (captura interrumpida).`,
-        `Ejecuta \`${order(`debt capture --input .project-os/debt/assessments/${flow}.json --flow ${flow}`, root)}\` para converger. Si otro flujo decidio despues algo distinto sobre el mismo item, repite esa decision en un flujo nuevo.`,
+        `Ejecuta \`${order('debt capture --input .project-os/debt/assessments/<flujo>.json --flow <flujo>', root, { flujo: flow })}\` para converger. Si otro flujo decidio despues algo distinto sobre el mismo item, repite esa decision en un flujo nuevo.`,
       ));
     }
   }

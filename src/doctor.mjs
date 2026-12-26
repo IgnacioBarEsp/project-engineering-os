@@ -624,7 +624,7 @@ export async function collectDoctorReport({
       remediation: !debtHealthy
         ? `Ejecuta \`${order("debt check --json", root)}\` y corrige o restaura el estado; el doctor no captura ni repara.`
         : pausedPlans.length > 0
-          ? `Para el saneamiento trazable, ejecuta ${pausedPlans.map((plan) => `\`${order(`debt handoff --plan ${plan}`, root)}\``).join(" y ")}.`
+          ? `Para el saneamiento trazable, ejecuta ${pausedPlans.map((plan) => `\`${order('debt handoff --plan <plan>', root, { plan })}\``).join(" y ")}.`
           : "Ninguna.",
       evidence: {
         failedChecks: debtFailures.map((entry) => entry.id),
@@ -712,7 +712,7 @@ export async function collectDoctorReport({
         status: "SKIP",
         summary: `Perfil ${profile} inactivo antes del discovery`,
         cause: "El perfil requiere una decisión posterior al discovery.",
-        remediation: `Cuando el proyecto lo necesite, ejecuta \`${order(`profile enable ${profile}`, root)}\`.`,
+        remediation: `Cuando el proyecto lo necesite, ejecuta \`${order('profile enable <perfil>', root, { perfil: profile })}\`.`,
         evidence: { active: false, catalog: profileData.relative },
       }));
       continue;

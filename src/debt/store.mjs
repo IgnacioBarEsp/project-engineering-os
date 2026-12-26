@@ -95,7 +95,7 @@ export function loadAssessment(root, flow, { optional = false } = {}) {
   if (!existsSync(file)) {
     if (optional) return null;
     throw new DebtError(`No existe assessment para el flujo '${flow}'.`, {
-      recovery: `Captura el cierre con \`${order(`debt capture --input <archivo.json> --flow ${flow}`, root)}\`, donde <archivo.json> es el assessment que escribiste.`,
+      recovery: `Captura el cierre con \`${order('debt capture --input <archivo.json> --flow <flujo>', root, { flujo: flow })}\`, donde <archivo.json> es el assessment que escribiste.`,
     });
   }
   return readJson(file, `assessments/${flow}.json`, 'Restaura el assessment desde el control de versiones.');

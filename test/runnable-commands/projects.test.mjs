@@ -107,7 +107,9 @@ test('la orden corre desde la carpeta donde salió, aunque el proyecto esté en 
 });
 
 test('las dos formas corren pegadas en bash y en PowerShell', TIMEOUT, async () => {
-  const root = await project({ version: NEW });
+  const made = await project({ version: NEW });
+  const root = path.join(workspace, "l'app (2), [web] #1");
+  renameSync(made, root);
   write(root, '.project-os/instructions.md', '# Mías\n\n- Nada de anuncios.\n');
   const before = snapshot(root);
   const outside = path.join(workspace, 'otra más');

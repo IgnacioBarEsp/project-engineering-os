@@ -7,11 +7,12 @@ import {
   rmdir,
   stat,
 } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
 import { parentDirectories, resolveInside } from './paths.mjs';
 import { BLOCKED_ADVICE, run } from '../blueprint/core/project-constructor/run.mjs';
+import { bare, quoted } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 function samePath(left, right) {
   const normalizedLeft = resolve(left);
@@ -99,7 +100,7 @@ export async function preflightTarget(targetRoot, { writable = true } = {}) {
 
   if (writable && !samePath(targetReal, target) && !await canCreateIn(target)) {
     throw new ConstructorError('TARGET_LINKED', 'Llegaste al proyecto por un enlace y este sistema no deja crear nada a través de él. No se escribió nada.', {
-      remediation: `Repite el comando con la carpeta real: --target "${targetReal.replaceAll('\\', '/')}"`,
+      remediation: `Repite el comando con la carpeta real: --target ${quoted(targetReal.replaceAll(sep, '/'), '<carpeta>')}`,
     });
   }
 
@@ -148,7 +149,7 @@ export async function assertLinksWritable(targetRoot, targets) {
     if (await canCreateIn(absolute)) continue;
     // Copia primero: si algo dentro no se puede copiar, el enlace sigue donde estaba.
     throw new ConstructorError('TARGET_PARENT_LINKED', `${directory} es un enlace a otra carpeta y este sistema no deja crear nada a través de él.`, {
-      remediation: `Cambia el enlace por una copia de esa carpeta, que no se toca. Desde la raíz del proyecto: \`node -e "const l='${directory}', c=l+'.copia-peos'; fs.promises.cp(fs.realpathSync(l), c, {recursive:true, dereference:true}).then(()=>{fs.unlinkSync(l); fs.renameSync(c, l)}, e=>{fs.rmSync(c, {recursive:true, force:true}); throw e})"\`. Guarda ese cambio con un commit y repite el comando. No se escribió nada.`,
+      remediation: `Cambia el enlace por una copia de esa carpeta, que no se toca. Desde la raíz del proyecto: \`node -e "const l='${bare(directory, '<enlace>')}', c=l+'.copia-peos'; fs.promises.cp(fs.realpathSync(l), c, {recursive:true, dereference:true}).then(()=>{fs.unlinkSync(l); fs.renameSync(c, l)}, e=>{fs.rmSync(c, {recursive:true, force:true}); throw e})"\`. Guarda ese cambio con un commit y repite el comando. No se escribió nada.`,
     });
   }
 }

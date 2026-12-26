@@ -62,6 +62,18 @@ function readJson(root, relative, maxBytes = 16 * 1024 * 1024) {
   } finally { closeSync(fd); }
 }
 
+// Lo que viene de un archivo, una rama o una carpeta entra en una orden solo si está hecho de signos que bash, PowerShell y
+// cmd leen igual, y que se ven. Si trae otro, no se limpia ni se escapa: va `missing`, que dice qué falta escribir.
+const PLAIN = /^(?!-)[\w./:-]{1,128}$/;
+const PLACE = /^(?!-)(?:(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{M}\p{N} ._/:()'[\]+,=@~#-])+$/u;
+const fits = (pattern, value) => typeof value === 'string' && pattern.test(value);
+/** Un identificador, tal cual. */
+export const bare = (value, missing) => (fits(PLAIN, value) ? value : missing);
+/** Una ruta, entre comillas: dentro de ellas ninguna de las tres interpreta los signos de `PLACE`. */
+export const quoted = (value, missing) => (fits(PLACE, value) ? `"${value}"` : missing);
+/** Una ruta o una rama, con comillas solo si hacen falta. */
+export const argument = (value, missing) => bare(value, quoted(value, missing));
+
 const isControl = (character) => character < ' ' || ['\x7f', '\u2028', '\u2029'].includes(character);
 
 export function validateToolchainRoot(value) {
@@ -133,7 +145,7 @@ export function inspectTools(location, expected = attempt(() => readJson(locatio
   const folder = path.relative(realpathSync(from), location.directory).replaceAll('\\', '/');
   const option = { npm: '--prefix', pnpm: '--dir' }[manager] ?? '--cwd';
   return {
-    command: [manager, verb, ...(isolated ? ['--ignore-scripts'] : []), ...(folder ? [`${option} "${folder}"`] : []), ...loose].join(' '),
+    command: [manager, verb, ...(isolated ? ['--ignore-scripts'] : []), ...(folder ? [`${option} ${quoted(folder, '<carpeta>')}`] : []), ...loose].join(' '),
     declared: manifest?.devDependencies?.[PEOS] ?? manifest?.dependencies?.[PEOS] ?? null,
     installed,
     loose,

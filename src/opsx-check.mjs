@@ -30,6 +30,8 @@ import { run } from '../blueprint/core/project-constructor/run.mjs';
 import { inspectLocalPackage, PINNED_OPENSPEC_VERSION, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 export const OPSX_CONTRACT_PATH = '.project-os/openspec-ownership.json';
+// El contrato es un archivo del proyecto: la orden que declara no se imprime.
+export const OPENSPEC_INIT = 'npm run openspec:init';
 const adaptRecovery = (targetRoot) => `Ejecuta \`${order('opsx-adapt', targetRoot)}\`.`;
 const LOCAL_OPEN_SPEC = 'node ./.project-constructor/openspec.mjs';
 const REQUIRED_WORKFLOWS = Object.freeze(['apply', 'archive', 'propose']);
@@ -272,7 +274,6 @@ export function validateOpsxContract(contract) {
   return {
     ...contract,
     generatedGlobs,
-    initCommand: contract.commands.init,
     managedBlocks: blocks,
     matchers,
   };
@@ -634,7 +635,7 @@ export async function runOpsxCheck({
       'FAIL',
       'Faltan superficies OPSX generadas por OpenSpec.',
       missingGlobs.join(', '),
-      `Ejecute \`${contract.initCommand}\` y después \`${order('opsx-adapt', preflight.target)}\`.`,
+      `Ejecute \`${OPENSPEC_INIT}\` y después \`${order('opsx-adapt', preflight.target)}\`.`,
     ));
   checks.push(await checkOpsxTransactions(preflight.target));
   checks.push(...await checkSpecPurposes(preflight.target));
@@ -693,7 +694,7 @@ export async function runOpsxCheck({
         ? 'No hay archivos OPSX para revisar referencias.'
         : 'Las referencias OPSX usan la CLI local fijada.',
       generatedFiles.length === 0 ? 'Superficies aún no generadas.' : 'No se detectó CLI bare.',
-      generatedFiles.length === 0 ? contract.initCommand : null,
+      generatedFiles.length === 0 ? OPENSPEC_INIT : null,
     )
     : check(
       'opsx.local-cli-references',
@@ -722,7 +723,7 @@ export async function runOpsxCheck({
               ? 'Falta un target OPSX requerido.'
               : 'El target opcional no existe.',
             target,
-            block.required ? contract.initCommand : null,
+            block.required ? OPENSPEC_INIT : null,
           ));
           continue;
         }

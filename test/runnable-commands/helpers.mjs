@@ -19,13 +19,14 @@ export function accepted({ out }, order) {
   assert.doesNotMatch(out, REJECTED, order);
 }
 
-/** Corre `args`, exige que el texto y `--json` manden las mismas órdenes y las devuelve. */
+/** Corre `args`, exige que el texto y `--json` manden las mismas órdenes y las devuelve. `said` es todo lo que dijeron. */
 export async function printed(root, args) {
   const text = (await peos(root, ...args)).out;
   const json = (await peos(root, ...args, '--json')).out;
   const found = unique(orders(text));
-  assert.deepEqual(unique(texts(JSON.parse(json)).flatMap(orders)), found, `${args.join(' ')}\n${text}\n${json}`);
-  return { found, text };
+  const said = texts(JSON.parse(json));
+  assert.deepEqual(unique(said.flatMap(orders)), found, `${args.join(' ')}\n${text}\n${json}`);
+  return { found, said: [text, ...said], text };
 }
 
 /** Lo pega en la terminal, desde la misma carpeta. */

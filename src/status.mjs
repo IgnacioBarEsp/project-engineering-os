@@ -28,8 +28,8 @@ function startOf(git, base, ids) {
 
 // `--cierre` solo revisa todo lo que toca la rama si además se nombra un cambio: sin código todavía, pasa.
 function gateOn(root, ids, start = '') {
-  const named = ids.find((id) => SAFE_ID.test(id)) ?? '<id>';
-  return order(`gate ${start && `--base ${start} `}--cambio ${named}${ids.length > 1 ? ' --cierre' : ''}`, root);
+  const values = { base: start, id: ids.find((id) => SAFE_ID.test(id)) };
+  return order(`gate${start ? ' --base <base>' : ''} --cambio <id>${ids.length > 1 ? ' --cierre' : ''}`, root, values);
 }
 
 function pendingTasks(root, id) {

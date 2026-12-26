@@ -9,6 +9,7 @@ import {
 import { normalizeLf, sha256 } from './hash.mjs';
 import { order } from './order.mjs';
 import { BLOCKED_ADVICE } from '../blueprint/core/project-constructor/run.mjs';
+import { argument, bare } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 // La regla: el código que ningún pedido declarado cubre debe caber en `lineas` y no tocar zona sensible.
 // Todo se calcula del diff de git; nadie lo declara. docs/CLI_GUIDE.md dice lo que esto no puede ver.
@@ -619,7 +620,7 @@ function findProjects(repository, files) {
     const runs = byRoot || checksForReal(test);
     const gap = test !== undefined
       ? { action: 'pon el que corre las pruebas de verdad. Si no hay pruebas, quítalo y dilo.', code: 'GATE_TEST_HOLLOW', firm: folder === '' || hidesFailure(test), text: `el comando «test» de ${file} ${checksNothing(test) ? 'no comprueba nada' : 'esconde los fallos'}: «${test}»` }
-      : { action: `${text === null ? 'crea package.json y ' : ''}agrega en "scripts" de ${file}: "test": "${others.map((name) => `npm run ${name}`).join(' && ') || '…'}"${others.length > 0 ? '' : ', con el comando que la corre'}.`, code: 'GATE_TEST_MISSING', text: text === null ? 'no hay package.json' : `${file} ${others.length > 0 ? `tiene ${others.map((name) => `«${name}»`).join(', ')}, pero no` : 'no tiene'} «test»` };
+      : { action: `${text === null ? 'crea package.json y ' : ''}agrega en "scripts" de ${file}: "test": "${others.map((name) => `npm run ${bare(name, '<comando>')}`).join(' && ') || '…'}"${others.length > 0 ? '' : ', con el comando que la corre'}.`, code: 'GATE_TEST_MISSING', text: text === null ? 'no hay package.json' : `${file} ${others.length > 0 ? `tiene ${others.map((name) => `«${name}»`).join(', ')}, pero no` : 'no tiene'} «test»` };
     return { byRoot, file, folder, gap: !runs && gap, manifest, runs, speaks: test !== undefined || others.length > 0, touched: code.some((name) => inFolder(folder, name)) };
   }).sort((left, right) => left.folder.length - right.folder.length);
 }
@@ -745,7 +746,7 @@ function reviewBehind(repository, { commit, name, tip }, { id, requests }) {
   const file = `${CHANGES}${id}/proposal.md`;
   const [before, now] = [commit, tip].map((revision) => parseProposal(readBlobs(repository, revision, [file]).get(file) ?? '').requests);
   return now.filter(({ words }) => ![...before, ...requests].some((request) => request.words === words)).map(({ text }) => (
-    fail('GATE_REQUEST_BEHIND', `${name} tiene un pedido de «${id}» que tu rama no tiene: ${text}.`, `trae ${name} a tu rama con \`git merge ${name}\` y repite.`, file)
+    fail('GATE_REQUEST_BEHIND', `${name} tiene un pedido de «${id}» que tu rama no tiene: ${text}.`, `trae ${name} a tu rama con \`git merge ${argument(name, '<rama>')}\` y repite.`, file)
   ));
 }
 

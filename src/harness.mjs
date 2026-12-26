@@ -1277,7 +1277,7 @@ export async function materializeHarnessBlueprint({
         remediation:
           `Ejecute ${[...new Set([...configuredProfiles, ...canonical.profiles.active])]
             .filter((id) => configuredProfiles.includes(id) !== canonical.profiles.active.includes(id))
-            .map((id) => `\`${order(`profile enable ${id}`, targetRoot)}\` o \`${order(`profile disable ${id}`, targetRoot)}\``)
+            .map((id) => `\`${order('profile enable <perfil>', targetRoot, { perfil: id })}\` o \`${order('profile disable <perfil>', targetRoot, { perfil: id })}\``)
             .join('; ')}. Cualquiera de los dos deja ambos archivos de acuerdo.`,
       },
     );

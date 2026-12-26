@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { resolvePinnedOpenSpec } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { argument, resolvePinnedOpenSpec } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { EXIT_CODES } from './constants.mjs';
 import { preArchiveGate } from './debt/gates.mjs';
 import { isConfigured as debtConfigured } from './debt/store.mjs';
@@ -21,7 +21,7 @@ const CHANGE_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const GATE_POLICY = '.project-os/gate.json';
 // Puede ser legítimo y lo decide la persona: sin commit detiene el cierre; con commit, avisa.
 const ASKS_PERSON = new Set(['GATE_FORBIDDEN_LOST', 'GATE_REQUEST_CHANGED', 'GATE_REQUEST_DROPPED', 'GATE_SCRIPT_CHANGED', 'GATE_SENSITIVE_REDUCED', 'GATE_TEST_REDUCED']);
-const LOCAL_CONTROLS = { sync: ['--check', '--diff'], 'opsx-check': [], doctor: [] };
+const LOCAL_CONTROLS = ['sync --check --diff', 'opsx-check', 'doctor'];
 
 // Los issues anteriores a la 1.1 llevan un bloque JSON de 16 campos; de ahí salen los datos que no estén en un título.
 const FORMER_BLOCK = /<!-- project-os-readiness:pre-propose\s([\s\S]*?)project-os-readiness:pre-propose -->/;
@@ -375,7 +375,7 @@ async function archiveReport({ change, root, runLocal, runner }) {
       results.push(fail('change.uncommitted', 'En la rama principal solo reviso lo que tiene commit, y hay trabajo sin guardar.', 'Haz commit o apártalo, y repite.'));
     }
     results.push(...work.behind.map(({ text }) => (
-      fail('gate.GATE_REQUEST_BEHIND', `${work.main} tiene un pedido de «${change}» que aquí falta: ${text}.`, `trae ${work.main} con \`git merge ${work.main}\` y repite.`)
+      fail('gate.GATE_REQUEST_BEHIND', `${work.main} tiene un pedido de «${change}» que aquí falta: ${text}.`, `trae ${work.main} con \`git merge ${argument(work.main, '<rama>')}\` y repite.`)
     )));
   }
   if (debtConfigured(root)) {
@@ -383,11 +383,12 @@ async function archiveReport({ change, root, runLocal, runner }) {
       (status === 'FAIL' ? fail : pass)(`debt.${id}`, summary, recovery ?? undefined)
     )));
   }
-  for (const [command, options] of Object.entries(runLocal ? LOCAL_CONTROLS : {})) {
+  for (const control of runLocal ? LOCAL_CONTROLS : []) {
+    const [command, ...options] = control.split(' ');
     const result = await runner(process.execPath, [RUNTIME_BIN, command, '--target', root, ...options], { cwd: root });
     results.push(result.status === 0
       ? pass(`local.${command}`, `${command} pasa.`)
-      : fail(`local.${command}`, `${command} falla.`, `Ejecuta \`${order([command, ...options].join(' '), root)}\` y corrige lo que indica.`, { salida: failingLines(result) }));
+      : fail(`local.${command}`, `${command} falla.`, `Ejecuta \`${order(control, root)}\` y corrige lo que indica.`, { salida: failingLines(result) }));
   }
 
   // Las pruebas pueden tardar: solo corren si lo demás ya está bien.

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, sep } from 'node:path';
 
-import { resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { argument, bare, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { CONSTRUCTOR_VERSION, DEFAULT_BLUEPRINT_ROOT, PACKAGE_NAME } from './constants.mjs';
 import { normalizeLf } from './hash.mjs';
 
@@ -32,14 +32,17 @@ function isHere(targetRoot) {
   }
 }
 
-/** Toda orden de PEOS que se imprime sale de aquí: vale pegada en la carpeta donde se ejecutó PEOS. */
-export function order(command, targetRoot = '.', version = null) {
-  const quoted = (text) => (/^[\w./:-]+$/.test(text) ? text : `"${text}"`);
+/**
+ * Toda orden de PEOS que se imprime sale de aquí: vale pegada en la carpeta donde se ejecutó PEOS. `text` va escrito en el
+ * código, con `<nombre>` donde entra un dato, y el dato va en `values`: si no es seguro, queda `<nombre>` a la vista.
+ */
+export function order(text, targetRoot = '.', values = {}) {
+  const command = text.replace(/<(\w+)>/g, (gap, name) => bare(values[name], gap));
   const target = isHere(targetRoot) ? '.' : targetRoot.replaceAll(sep, '/');
-  if (version === null && launcherStarts(targetRoot)) {
-    return `node ${quoted(`${target === '.' ? '' : `${target}/`}${FOLDER}/project-os.mjs`)} ${command}`;
-  }
-  return `npx --yes ${PACKAGE_NAME}@${version ?? CONSTRUCTOR_VERSION} ${command.replace(/(?= -|$)/, () => ` --target ${quoted(target)}`)}`;
+  const launcher = argument(`${target === '.' ? '' : `${target}/`}${FOLDER}/project-os.mjs`, null);
+  if (launcher && !('version' in values) && launcherStarts(targetRoot)) return `node ${launcher} ${command}`;
+  const version = 'version' in values ? bare(values.version, '<version>') : CONSTRUCTOR_VERSION;
+  return `npx --yes ${PACKAGE_NAME}@${version} ${command.replace(/(?= -|$)/, () => ` --target ${argument(target, '<carpeta>')}`)}`;
 }
 
-export const undoOrder = (transactionId, targetRoot) => order(`rollback --transaction ${transactionId}`, targetRoot);
+export const undoOrder = (id, targetRoot) => order('rollback --transaction <id>', targetRoot, { id });

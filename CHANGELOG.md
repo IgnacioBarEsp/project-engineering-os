@@ -89,7 +89,7 @@
   los scripts de npm no existe, también el que dice cómo deshacer una actualización. Ahora dan
   `node .project-constructor/project-os.mjs …` o, si ese lanzador falta, quedó a medias o correría otra versión,
   `npx --yes create-project-engineering-os@<versión> …`. `--json` lleva las mismas: `bootstrap` y `sync` suman ahí
-  `rollback`, y `profile enable`, `next`.
+  `rollback`, y `profile enable`, `next`. Lo que viene del proyecto se valida antes de entrar en una orden.
 - Antes de los pasos que faltan, `bootstrap --adopt` nombra cada archivo tuyo que van a reescribir o borrar, como tus
   comandos de OpenSpec o tus hooks, y da las órdenes de Git que los devuelven. También avisa si `CLAUDE.md` repite
   `AGENTS.md` (#265).

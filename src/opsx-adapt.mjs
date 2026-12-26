@@ -22,6 +22,7 @@ import {
   desiredBlockText,
   findOpsxGeneratedFiles,
   loadOpsxContract,
+  OPENSPEC_INIT,
   opsxRecovery,
   readOpsxJournal,
   rewriteBareOpenSpecCommands,
@@ -133,7 +134,7 @@ export async function buildOpsxAdaptPlan(targetRoot, contract) {
           ...missingGlobs.map((glob) => `glob: ${glob}`),
           ...missingTargets.map((target) => `target: ${target}`),
         ],
-        remediation: `Ejecute \`${contract.commands.init}\` y después \`${order('opsx-adapt', targetRoot)}\`.`,
+        remediation: `Ejecute \`${OPENSPEC_INIT}\` y después \`${order('opsx-adapt', targetRoot)}\`.`,
       },
     );
   }

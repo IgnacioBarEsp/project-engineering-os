@@ -34,7 +34,7 @@ import {
   gitIgnoredTargets,
   preflightTarget,
 } from './preflight.mjs';
-import { inspectLocalToolchain, inspectTools, isOlder, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { argument, bare, inspectLocalToolchain, inspectTools, isOlder, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 import {
   readInstalledStateWithMigrations,
   stateNeedsWrite,
@@ -122,7 +122,7 @@ async function loadExternalOwnership(targetRoot, baseBlueprint) {
   };
   const commands = Object.fromEntries(
     Object.entries(rawCommands)
-      .filter(([, command]) => typeof command === 'string' && command !== '')
+      .filter(([, command]) => /^(?:npm run|project-os) [\w:-]+(?: --target \.)?$/.test(command)) // Los lee un agente.
       .sort(([left], [right]) => left.localeCompare(right)),
   );
   return {
@@ -189,7 +189,7 @@ function assertNewest({ command, location, targetRoot, used }) {
   if (!newer) return;
   const tools = inspectTools(location);
   throw new ConstructorError('CLI_OUTDATED', `Este proyecto usa PEOS ${newer} y ejecutaste la versión ${CONSTRUCTOR_VERSION}, que es más vieja.`, {
-    remediation: tools.outdated ? runFirst(tools) : `Ejecuta \`${order(command.join(' '), targetRoot, newer)}\`. No se escribió nada.`,
+    remediation: tools.outdated ? runFirst(tools) : `Ejecuta \`${order(command, targetRoot, { version: newer })}\`. No se escribió nada.`,
   });
 }
 
@@ -386,7 +386,7 @@ async function preparePlan({
   const adoption = adopt ? await startAdoption(preflight.target) : null;
   const location = resolveLocalToolchain(preflight.target);
   assertNewest({
-    command: upgradeIdentity ? ['upgrade', readOnly ? '--check' : '--apply'] : adopt ? ['bootstrap', '--adopt', ...(readOnly ? ['--dry-run'] : [])] : ['sync', ...(readOnly ? ['--check'] : [])],
+    command: upgradeIdentity ? `upgrade ${readOnly ? '--check' : '--apply'}` : adopt ? `bootstrap --adopt${readOnly ? ' --dry-run' : ''}` : `sync${readOnly ? ' --check' : ''}`,
     location,
     targetRoot,
     used: [previousState?.packageVersion, ...[location, productRoot(location)].flatMap((place) => {
@@ -422,7 +422,7 @@ async function preparePlan({
       configuration = isolated.configuration;
     }
     adoption.toolchainRoot = configuration?.toolchainRoot ?? null;
-    if (adoption.toolchainRoot) adoption.next = `npm ci --ignore-scripts --prefix ${adoption.toolchainRoot}`;
+    if (adoption.toolchainRoot) adoption.next = `npm ci --ignore-scripts --prefix ${argument(adoption.toolchainRoot, '<carpeta>')}`;
   }
   const plan = await buildPlan({
     adoption,
@@ -764,7 +764,7 @@ export async function runRollback({
     mutationPerformed: !result.wasAlreadyRolledBack,
     notices: [
       ...pendingProfiles.map((id) => (
-        `decide el perfil ${id}, que el rollback no cambia. Para aplicarlo: \`${order(`profile enable ${id}`, targetRoot)}\`. Para quitarlo: \`${order(`profile disable ${id}`, targetRoot)}\`.`
+        `decide el perfil ${bare(id, '<perfil>')}, que el rollback no cambia. Para aplicarlo: \`${order('profile enable <perfil>', targetRoot, { perfil: id })}\`. Para quitarlo: \`${order('profile disable <perfil>', targetRoot, { perfil: id })}\`.`
       )),
       ...reinstallAfterRollback(preflight.target),
       ...notices,

@@ -20,6 +20,7 @@ Refs [#283](https://github.com/IgnacioBarEsp/project-engineering-os/issues/283),
 - La usan todos los mensajes que mandan ejecutar un comando de PEOS: deshacer, reanudar, perfiles, deuda, `doctor`, `status`, `gate`, `hooks`, `opsx-check` y los errores.
 - El texto y `--json` llevan la misma orden. `bootstrap` y `sync` también dan `rollback` en `--json`, como ya hacía `upgrade`.
 - Lo que solo sabe la persona se escribe `<así>` y el mensaje dice qué poner.
+- Lo que viene del proyecto se valida antes de entrar en una orden. Si no pasa, en su lugar queda `<así>` lo que falta.
 
 ## Criterios
 
