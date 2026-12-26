@@ -11,8 +11,9 @@
   si está intacto, y dice qué archivos tuyos nombran algo que se va y cómo recuperarlo. Consulta
   [cómo actualizar](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100) (#287).
 - Si tu `.gitignore` excluye carpetas de PEOS, como `.claude/`, los controles ya no fallan en otra copia del proyecto ni en
-  la CI: lo dicen en una línea, y `sync` crea esos archivos (#287).
-- `sync` y `upgrade` se detienen si `.project-os/mcp.json` lleva una clave escrita en `args` o `url`, como ya hacían con `env`.
+  la CI: lo dicen en una línea, y `sync` crea esos archivos. Si falta un ajuste de `.project-os/` que habías cambiado, `sync`
+  se detiene en vez de quitárselo a tus agentes (#287).
+- `sync` y `upgrade` se detienen si `.project-os/mcp.json` lleva una clave escrita en cualquier parte, como ya hacían con `env`.
   Antes la copiaban a la configuración de cada agente (#287).
 - Un ajuste de hasta 80 líneas sin riesgo se hace sin papeleo, también un campo más que se guarda donde ya se guardaban
   los otros. Es riesgo lo que no se arregla devolviendo el código, y la guía sembrada lo dice una sola vez. El cierre ya

@@ -1,4 +1,4 @@
 - [x] 1.1 Pruebas que fallan primero, manifiesto, workflow y `upgrade`.
 - [x] 1.2 Actualizar y revertir proyectos sembrados de verdad con 0.2.0, 0.5.0 y 1.0.0.
 - [x] 1.3 Documentos, mutaciones y controles del repositorio.
-- [x] 1.4 Lo que encontró la revisión en contexto limpio, cada arreglo con su prueba.
+- [x] 1.4 Lo que encontraron las dos vueltas de la revisión en contexto limpio, cada arreglo con su prueba.

@@ -7,7 +7,9 @@ import test, { after } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { runBootstrapOrSync, runRollback, runUpgrade } from '../src/commands.mjs';
+import { collectDoctorReport } from '../src/doctor.mjs';
 import { sha256 } from '../src/hash.mjs';
+import { runOpsxCheck } from '../src/opsx-check.mjs';
 import { findMentions } from '../src/preflight.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -130,13 +132,14 @@ test('una clave escrita en mcp.json detiene sync antes de copiarla a otros archi
   const repo = await project();
   const mcp = repo.json('.project-os/mcp.json');
   const servers = (server) => repo.write('.project-os/mcp.json', JSON.stringify({ ...mcp, servers: [{ id: 'pagos', ...server }] }));
-  for (const server of [{ args: ['--token=abcd1234efgh'], command: 'npx' }, { url: 'https://mcp.example.test/?api_key=abcd1234efgh' }, { args: ['--header', 'authorization: bearer abcd1234efgh'], command: 'npx' }]) {
-    servers(server);
+  for (const server of [{ args: ['--token=abcd1234efgh'], command: 'npx' }, { url: 'https://mcp.example.test/?api_key=abcd1234efgh' }, { args: ['--header', 'authorization: bearer abcd1234efgh'], command: 'npx' }, { auth: { token: 'abcd1234efgh' }, command: 'npx' }, null]) {
+    if (server) servers(server);
+    else repo.write('.project-os/mcp.json', JSON.stringify({ ...mcp, optionalCatalog: [{ id: 'pagos', token: 'abcd1234efgh' }] }));
     const before = files(repo);
-    for (const check of [true, false]) await assert.rejects(repo.sync({ check }), { code: 'PROJECT_OS_MCP_LITERAL_SECRET', message: /^MCP pagos (?!.*abcd)/ });
+    for (const check of [true, false]) await assert.rejects(repo.sync({ check }), { code: 'PROJECT_OS_MCP_LITERAL_SECRET', message: server ? /^\.project-os\/mcp\.json (?!.*abcd).*servidor pagos/ : /^\.project-os\/mcp\.json (?!.*abcd)/ });
     assert.deepEqual(files(repo), before);
   }
-  servers({ url: 'https://mcp.example.test/?api_key=${CLAVE}&modo=lectura' });
+  servers({ args: ['--token={env:CLAVE}', '--token=${env:CLAVE}', '--max-token=4000'], command: 'npx', env: { GITHUB_TOKEN: 'GITHUB_TOKEN' }, headers: { 'X-Api-Key': 'CLAVE' } });
   assert.equal((await repo.sync()).status, 'APPLIED');
 });
 
@@ -197,6 +200,81 @@ test('en un clon sin lo que .gitignore excluye, revisar lo dice en una línea y 
   const opsx = clone.run(process.execPath, ['.project-constructor/project-os.mjs', 'opsx-check']);
   assert.equal(opsx.status, 1);
   for (const id of ['generated-files', 'block\\.']) assert.match(opsx.out, new RegExp(`^\\[FAIL\\] opsx\\.${id}`, 'm'));
+});
+
+test('sea cual sea la carpeta sembrada que excluye .gitignore, una copia sin ella pasa y sync no cambia su registro', TIMEOUT, async () => {
+  const { repo } = await installed();
+  // Una semilla que PEOS ya no trae sigue en el registro del proyecto.
+  const retired = { hash: sha256('viejo'), id: 'viejo', orphaned: true, owner: 'project', source: 'core/viejo', sourceHash: sha256('viejo') };
+  repo.write('.agents/viejo.md', 'viejo');
+  const before = repo.json(STATE);
+  // Y uno que la persona editó conserva su registro, no el de la semilla.
+  const edited = { ...before.files['.codex/hooks.json'], adopted: true, hash: sha256('{}') };
+  repo.write('.codex/hooks.json', '{}');
+  repo.write(STATE, `${JSON.stringify({ ...before, files: { ...before.files, '.agents/viejo.md': retired, '.codex/hooks.json': edited } }, null, 2)}\n`);
+  const [ignore, state] = [repo.read('.gitignore'), repo.read(STATE)];
+  // Todas las que siembra PEOS, menos la suya: sin ella no hay ni orden que correr ni registro que leer.
+  const folders = new Set(Object.keys(JSON.parse(state).files).filter((file) => file.includes('/')).map((file) => file.split('/')[0]));
+  folders.delete('.project-constructor');
+  // Lo mismo que deja un clon: la carpeta no está ni en el disco ni en Git.
+  const drop = (...names) => {
+    repo.write('.gitignore', `${ignore}${names.map((name) => `/${name}/\n`).join('')}`);
+    for (const name of names) rmSync(path.join(repo.root, name), { recursive: true });
+    repo.git('add', '-A');
+  };
+  const failures = [];
+  for (const folder of folders) {
+    drop(folder);
+    const { notices, status } = await repo.sync({ check: true });
+    if (status !== 'IN_SYNC' || notices.length !== 1 || !notices[0].includes(`${folder}/`)) failures.push(`${folder}: ${status} ${notices}`);
+    await repo.sync();
+    if (repo.read(STATE) !== state) failures.push(`${folder}: sync cambió state.json`);
+    repo.write('.agents/viejo.md', 'viejo');
+    for (const file of Object.keys(JSON.parse(state).files)) if (repo.read(file) === null) failures.push(`sync no creó ${file}`);
+  }
+  assert.deepEqual(failures, []);
+
+  drop(...folders);
+  assert.equal((await runOpsxCheck({ targetRoot: repo.root })).exitCode, 0);
+  const { results } = await collectDoctorReport({ target: repo.root });
+  assert.deepEqual(results.filter((item) => item.status === 'FAIL').map(({ id }) => id), []);
+  // Si Git no lo excluye, que falte sigue siendo un cambio.
+  repo.write('.gitignore', ignore);
+  assert.equal((await repo.sync({ check: true })).status, 'DRIFT');
+  await assert.rejects(runOpsxCheck({ targetRoot: repo.root }), { code: 'JSON_READ_FAILED' });
+  // Y si está, pero roto, tampoco se perdona.
+  for (const file of ['.project-os/mcp.json', '.project-os/openspec-ownership.json']) repo.write(file, '{');
+  repo.write('.gitignore', `${ignore}/.project-os/mcp.json\n/.project-os/openspec-ownership.json\n`);
+  await assert.rejects(runOpsxCheck({ targetRoot: repo.root }), { code: /^JSON_/ });
+  assert.deepEqual((await collectDoctorReport({ target: repo.root })).results.filter((item) => item.status === 'FAIL' && /^(?:ci|github|mcp)\./.test(item.id)).map(({ id }) => id).sort(), ['ci.configuration', 'github.project', 'mcp.configuration']);
+});
+
+test('si .gitignore excluye un ajuste de .project-os que cambiaste, sync se detiene en vez de quitárselo a los agentes', TIMEOUT, async () => {
+  const repo = await project();
+  repo.write('.project-os/mcp.json', JSON.stringify({ ...repo.json('.project-os/mcp.json'), servers: [{ id: 'mio', enabled: true, command: 'node', args: ['mio.mjs'] }] }));
+  await repo.sync();
+  const agents = repo.read('.mcp.json');
+  assert.match(agents, /mio\.mjs/);
+  repo.write('.gitignore', `${repo.read('.gitignore')}/.project-os/\n`);
+  rmSync(path.join(repo.root, '.project-os'), { recursive: true });
+  for (const check of [true, false]) await assert.rejects(repo.sync({ check }), { code: 'PROJECT_OS_SOURCE_EXCLUDED', message: /\.project-os\/mcp\.json/, remediation: /\.gitignore/ });
+  assert.equal(repo.read('.mcp.json'), agents);
+  // La semilla de otra versión, si nadie la editó, no cuenta como un cambio de la persona.
+  const state = repo.json(STATE);
+  Object.assign(state.files['.project-os/mcp.json'], { hash: sha256('vieja'), sourceHash: sha256('vieja') });
+  repo.write(STATE, JSON.stringify(state));
+  await assert.doesNotReject(repo.sync({ check: true }));
+});
+
+test('un archivo que la persona ya había retirado no vuelve porque .gitignore lo excluya', TIMEOUT, async () => {
+  const repo = await project();
+  rmSync(path.join(repo.root, '.codex/hooks.json'));
+  await repo.sync();
+  assert.equal(repo.json(STATE).files['.codex/hooks.json'].hash, null);
+  repo.write('.gitignore', `${repo.read('.gitignore')}/.codex/\n`);
+  assert.equal((await repo.sync({ check: true })).status, 'IN_SYNC');
+  await repo.sync();
+  assert.equal(repo.read('.codex/hooks.json'), null);
 });
 
 const RETIRED = [

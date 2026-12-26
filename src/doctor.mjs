@@ -728,6 +728,9 @@ export async function collectDoctorReport({
     }));
   }
 
+  // Lo que .gitignore excluye no llega a otra copia: se avisa, sin fallar.
+  const absent = async (relative) => (
+    !await exists(path.join(root, relative)) && gitIgnoredTargets(root, [relative]).length > 0 ? "WARN" : "FAIL");
   const mcpData = await readFirstJson(root, [".project-os/mcp.json", ".project-os/mcp/servers.json"]);
   const servers = mcpServers(mcpData.value);
   const activeMcp = servers.filter(
@@ -740,7 +743,7 @@ export async function collectDoctorReport({
     result({
       id: "mcp.configuration",
       profile: "harness-tooling",
-      status: !mcpData.value || graphifyConfigured || literalSecret ? "FAIL" : "PASS",
+      status: !mcpData.value ? await absent(".project-os/mcp.json") : graphifyConfigured || literalSecret ? "FAIL" : "PASS",
       summary: "Configuración MCP estructurada",
       cause: !mcpData.value
         ? "No existe configuración MCP canónica."
@@ -860,7 +863,7 @@ export async function collectDoctorReport({
     })
     : result({
       id: "github.project",
-      status: "FAIL",
+      status: await absent(".project-os/github/product-os.json"),
       summary: "Falta el manifiesto Product OS",
       cause: "No existe .project-os/github/product-os.json.",
       remediation: "Restaura el manifiesto canónico antes de preparar o verificar GitHub Project.",
@@ -879,7 +882,7 @@ export async function collectDoctorReport({
     result({
       id: "ci.configuration",
       profile: "harness-tooling",
-      status: ciPath ? "PASS" : "FAIL",
+      status: ciPath ? "PASS" : await absent(WORKFLOW_RELATIVE_PATH),
       summary: ciPath ? "CI de PEOS declarada" : "Falta la CI de PEOS",
       cause: ciPath
         ? "Existe el workflow «Compuerta»."

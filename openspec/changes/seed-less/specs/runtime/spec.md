@@ -20,20 +20,41 @@ Bootstrap SHALL install only files that the person, an agent or a tool reads in 
 - **PRUEBA** `test/seed.test.mjs` :: el único workflow sembrado también revisa los archivos de PEOS, y un borrador puede tener un cambio a medias
 
 ### Requirement: A credential in the MCP configuration never reaches the files of the agents
-`sync` SHALL stop before writing, also when checking, if the `command`, `args` or `url` of an MCP server carries a literal credential. It SHALL name the server, never the value, and SHALL accept a reference to an environment variable.
+`sync` SHALL stop before writing, also when checking, if any text of `.project-os/mcp.json` carries a literal credential: one with a known prefix, or one assigned to a name such as `token`, `api_key`, `password`, `secret` or `credential`. It SHALL name the file and the server, never the value. It SHALL accept a reference to a variable in the form of any supported agent, and a number of up to seven digits.
 
 #### Scenario: Someone pastes a token (P1)
-- **WHEN** `.project-os/mcp.json` carries it in an argument or in the address, and `sync` runs, with or without `--check`
-- **THEN** it fails without writing or printing the value and says how to replace it, while `${VARIABLE}` is accepted
+- **WHEN** `.project-os/mcp.json` carries it in an argument, in the address or in any other field, and `sync` runs, with or without `--check`
+- **THEN** it fails without writing or printing the value, names the file and says how to replace it
 - **PRUEBA** `test/seed.test.mjs` :: una clave escrita en mcp.json detiene sync antes de copiarla a otros archivos, y una variable no
 
+#### Scenario: Someone writes a variable or a limit instead (P1)
+- **WHEN** the value is `${VARIABLE}`, `${env:VARIABLE}`, `{env:VARIABLE}`, `{file:path}` or a short number such as `--max-token=4000`
+- **THEN** `sync` does not stop, while a credential next to it, in the following argument or as a long default still stops it
+- **PRUEBA** `test/tool-catalog.test.mjs` :: una variable en la forma de cualquier agente, o un número corto, no es una clave
+
 ### Requirement: A copy without the files that Git ignores is not broken
-When `.gitignore` excludes files that PEOS wrote, `sync --check`, `opsx-check` and `doctor` SHALL NOT fail because they are missing, and SHALL say so. Any other missing or edited file SHALL still fail, and `sync` SHALL write the missing ones.
+When `.gitignore` excludes files that PEOS wrote, whoever owns them, `sync --check`, `opsx-check` and `doctor` SHALL NOT fail because they are missing, and SHALL say so. `sync` SHALL write the missing ones and SHALL NOT change the installed state. Any other missing or edited file SHALL still fail, and a file that the person had already removed SHALL NOT come back. If the missing file is a setting of `.project-os/` that the person changed, `sync` SHALL stop and ask for it instead of removing those changes from the files of the agents.
 
 #### Scenario: Someone clones a project that ignores the folders of its agents (P1)
 - **WHEN** `.gitignore` excludes `.claude/` and `.cursor/` and the seeded workflow runs in a clone
 - **THEN** its PEOS step passes and one line names those folders and how to create the files, and `sync` creates them
 - **PRUEBA** `test/seed.test.mjs` :: en un clon sin lo que .gitignore excluye, revisar lo dice en una línea y no falla, y sync lo crea
+
+#### Scenario: Any seeded folder is ignored (P1)
+- **WHEN** `.gitignore` excludes any folder that PEOS seeds, except its own `.project-constructor/`, and a copy does not have it
+- **THEN** the three checks do not fail, `sync` creates its files and `state.json` stays byte for byte the same
+- **AND** without that rule in `.gitignore` the same missing files fail
+- **PRUEBA** `test/seed.test.mjs` :: sea cual sea la carpeta sembrada que excluye .gitignore, una copia sin ella pasa y sync no cambia su registro
+
+#### Scenario: The person had removed the file (P1)
+- **WHEN** a project removed a seeded file, ran `sync` and later ignores its folder
+- **THEN** `sync` does not bring it back
+- **PRUEBA** `test/seed.test.mjs` :: un archivo que la persona ya había retirado no vuelve porque .gitignore lo excluya
+
+#### Scenario: The ignored setting had changes (P1)
+- **WHEN** `.project-os/mcp.json` had a server, `.gitignore` excludes `.project-os/` and `sync` runs in a copy without it
+- **THEN** it stops, names the file and says how to recover it, and the files of the agents keep that server
+- **PRUEBA** `test/seed.test.mjs` :: si .gitignore excluye un ajuste de .project-os que cambiaste, sync se detiene en vez de quitárselo a los agentes
 
 ## MODIFIED Requirements
 

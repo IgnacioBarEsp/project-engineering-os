@@ -221,6 +221,14 @@ function normalizeHeaders(raw, serverId) {
   return result;
 }
 
+// Se copiaría a la configuración de cada agente y, de ahí, a Git. `env` y `headers` tienen su propia revisión.
+function assertNoSecret(value, where) {
+  if (!containsLiteralSecret({ ...value, env: null, headers: null })) return;
+  throw new ConstructorError('PROJECT_OS_MCP_LITERAL_SECRET', `${PROJECT_OS_SOURCES.mcp} lleva una clave escrita en ${where}.`, {
+    remediation: 'Guárdala en una variable de entorno y escribe "${VARIABLE}" en su lugar. Si ya la subiste a GitHub, cámbiala por otra.',
+  });
+}
+
 function normalizeMcp(raw) {
   let entries;
   if (Array.isArray(raw)) {
@@ -255,12 +263,7 @@ function normalizeMcp(raw) {
         `args de MCP ${server.id} debe ser una lista de strings.`,
       );
     }
-    // Se copiaría a la configuración de cada agente y, de ahí, a Git.
-    if (containsLiteralSecret([...args, server.command, server.url])) {
-      throw new ConstructorError('PROJECT_OS_MCP_LITERAL_SECRET', `MCP ${server.id} lleva una clave escrita en command, args o url.`, {
-        remediation: 'Guárdala en una variable de entorno y escribe "${VARIABLE}" en su lugar. Si ya la subiste a GitHub, cámbiala por otra.',
-      });
-    }
+    assertNoSecret(server, `el servidor ${server.id}`);
     return {
       args,
       command: server.command ?? null,
@@ -271,6 +274,7 @@ function normalizeMcp(raw) {
       url: server.url ?? null,
     };
   });
+  if (!Array.isArray(raw)) assertNoSecret({ ...raw, servers: null }, 'otra parte que no es un servidor');
   uniqueIdList(servers, 'mcp.json');
   return servers.sort((left, right) => left.id.localeCompare(right.id));
 }

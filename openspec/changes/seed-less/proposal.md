@@ -39,4 +39,9 @@ Refs [#287](https://github.com/IgnacioBarEsp/project-engineering-os/issues/287),
   transacciones, solo lo que hace falta para que borrar lo retirado no gaste el cupo y se pueda deshacer.
 - Limpiar las carpetas vacías y los restos sin uso de quien pasó por varias versiones, ni separar en la salida lo que pasa a
   ser tuyo: no estorban ni pierden nada.
+- Detener un PR que agrega `.claude/` a `.gitignore` y borra su `settings.json`: `sync --check` pasa y dice qué falta, y el
+  aviso «CONTROL MODIFICADO» de la compuerta es el que lo muestra a quien revisa.
+- Reconocer cualquier clave de `mcp.json`: una sin prefijo conocido y sin un nombre como `token` o `password` al lado no se
+  distingue de un texto normal. Un número de hasta siete cifras se acepta, también si fuera una contraseña.
+- Que PEOS funcione sin subir `.project-constructor/`: ahí están sus órdenes y su registro.
 - Quitar comandos, las historias de arranque, los prompts de inicio o los workflows de OpenSpec por agente.

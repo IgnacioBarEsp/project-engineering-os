@@ -28,6 +28,7 @@ import {
   stateFieldChanges,
   stateNeedsWrite,
 } from './state.mjs';
+import { PROJECT_OS_SOURCES } from './harness.mjs';
 import { OPSX_CONTRACT_PATH } from './opsx-check.mjs';
 import { isSuperseded } from './superseded-seeds.mjs';
 
@@ -294,6 +295,9 @@ async function planConstructorEntry({
   });
 }
 
+// Un archivo registrado que falta y que .gitignore excluye no lo retiró nadie: no llegó a esta copia.
+const neverArrived = (targetRoot, current, record, target) => !current.exists && Boolean(record?.hash) && gitIgnoredTargets(targetRoot, [target]).length > 0;
+
 async function planProjectEntry({
   adoption,
   adoptionConsent,
@@ -302,8 +306,10 @@ async function planProjectEntry({
   previousState,
   resumeJournal,
   stateRecord,
+  targetRoot,
 }) {
   const desiredHash = sha256(entry.content);
+  const recordWith = (hash) => recordFor(entry, hash, { seeded: stateRecord?.seeded !== false, ...(stateRecord?.adopted === true ? { adopted: true } : {}) });
   const resumeOperation = resumeOperationFor(resumeJournal, entry.target);
   if (adoptionConsent?.has(entry.target) && current.hash !== adoptionConsent.get(entry.target)) {
     throw new ConstructorError('ADOPTION_INPUT_CHANGED', `${entry.target} cambió durante la planificación de su adopción.`);
@@ -327,7 +333,12 @@ async function planProjectEntry({
   }
 
   if (!current.exists) {
-    if (stateRecord) {
+    const excluded = neverArrived(targetRoot, current, stateRecord, entry.target);
+    if (excluded && stateRecord.hash !== stateRecord.sourceHash && Object.values(PROJECT_OS_SOURCES).includes(entry.target)) {
+      throw new ConstructorError('PROJECT_OS_SOURCE_EXCLUDED', `A esta copia no llegó ${entry.target}: tu .gitignore lo excluye y tenía cambios tuyos.`, {
+        remediation: 'Desde la copia que lo tiene, quítalo de .gitignore y súbelo a Git. Sin él, PEOS les quitaría esos cambios a tus agentes.' });
+    }
+    if (stateRecord && !excluded) {
       return makeItem({
         after: null,
         before: null,
@@ -346,7 +357,7 @@ async function planProjectEntry({
       entry,
       operation: 'create',
       reason: 'semilla inicial project-owned',
-      stateRecord: recordFor(entry, desiredHash, { seeded: true }),
+      stateRecord: recordWith(desiredHash),
     });
   }
 
@@ -387,10 +398,7 @@ async function planProjectEntry({
     entry,
     operation: 'preserve',
     reason: 'el proyecto posee el contenido después de la semilla inicial',
-    stateRecord: recordFor(entry, current.hash, {
-      seeded: stateRecord.seeded !== false,
-      ...(stateRecord.adopted === true ? { adopted: true } : {}),
-    }),
+    stateRecord: recordWith(current.hash),
   });
 }
 
@@ -399,6 +407,7 @@ async function planOverlayEntry({
   entry,
   resumeJournal,
   stateRecord,
+  targetRoot,
 }) {
   if (!entry.managedSection) {
     return planProjectEntry({
@@ -409,6 +418,7 @@ async function planOverlayEntry({
       },
       resumeJournal,
       stateRecord,
+      targetRoot,
     });
   }
 
@@ -739,7 +749,7 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
     reason: 'la fuente retiró la entrada, pero su owner no permite borrado automático',
     stateRecord: {
       ...record,
-      hash: current.hash,
+      hash: neverArrived(targetRoot, current, record, target) ? record.hash : current.hash,
       orphaned: true,
     },
     tracked: false,

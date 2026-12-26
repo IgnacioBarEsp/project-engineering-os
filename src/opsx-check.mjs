@@ -6,7 +6,7 @@ import {
 } from 'node:fs/promises';
 
 import { toolchainRecovery } from './adoption.mjs';
-import { OPSX_TRANSACTIONS_RELATIVE_PATH, STATE_RELATIVE_PATH } from './constants.mjs';
+import { OPSX_TRANSACTIONS_RELATIVE_PATH, PACKAGE_ROOT, STATE_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { FULL_HISTORY } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
@@ -612,8 +612,11 @@ export function rewriteBareOpenSpecCommands(text, replacement = LOCAL_OPEN_SPEC)
 }
 
 export async function loadOpsxContract(targetRoot) {
+  const own = resolveInside(targetRoot, OPSX_CONTRACT_PATH);
+  // Si .gitignore lo excluye y no llegó a esta copia, vale el que siembra PEOS.
+  const absent = !await pathExists(own) && gitIgnoredTargets(targetRoot, [OPSX_CONTRACT_PATH]).length > 0;
   return validateOpsxContract(await readJsonFile(
-    resolveInside(targetRoot, OPSX_CONTRACT_PATH),
+    absent ? resolveInside(PACKAGE_ROOT, 'blueprint/core/openspec/ownership.json') : own,
     { label: OPSX_CONTRACT_PATH },
   ));
 }
