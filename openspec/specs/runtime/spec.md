@@ -97,11 +97,14 @@ consumption. `support` SHALL describe only that the constructor writes a locatio
 documentation lists for that capability, in the documented format, proven by an offline fixture. Startup,
 tool listing and authenticated smoke SHALL be recorded as independent signals that accept only
 `not-verified` or a redacted opt-in receipt, and a configuration reference MUST NOT satisfy any of them.
+The matrix SHALL live only in this repository, and rendering it SHALL mean reading and checking it in its tests: no
+project receives it.
 
 #### Scenario: A cell records its runtime signals
-- **WHEN** the matrix is rendered from the published seed
+- **WHEN** the matrix is rendered
 - **THEN** every capability declares startup, tool listing and smoke separately from its configuration
 - **AND** none of the three is verified, because the constructor installs no third-party agent and authenticates nothing
+- **PRUEBA** `test/harness-capabilities.test.mjs` :: ninguna señal de runtime está declarada como verificada
 
 #### Scenario: A configuration reference is used as a smoke signal
 - **WHEN** a capability declares its fixture identifier as the value of startup, tool listing or smoke
@@ -145,28 +148,6 @@ that divergence.
 - **WHEN** a capability declares native support while listing unsupported surfaces
 - **THEN** the rendering fails and lists the excluded surfaces
 - **AND** the capability must drop to generated to keep the divergence visible
-
-### Requirement: A retired capability target resolves to its replacement without rewriting consumer state
-The capability matrix is seed-once and owned by the consumer. When a consumer copy names a retired target
-and the declared replacement is installed, the constructor SHALL deliver the capability through that
-replacement, SHALL continue rendering, and SHALL publish the stale target and its replacement as a declared
-degradation. It MUST NOT rewrite the consumer file. When no replacement is installed, the rendering SHALL
-fail and SHALL name the expected replacement as recovery.
-
-#### Scenario: An already bootstrapped repository receives the new runtime
-- **WHEN** the consumer copy still names a retired adapter path and the replacement is installed
-- **THEN** synchronization continues and reports the retired path with its replacement
-- **AND** the seed-once file keeps the value the consumer owns
-
-#### Scenario: A retired adapter is removed from an existing repository
-- **WHEN** synchronization retires a managed adapter that the consumer has not edited
-- **THEN** the read-only check reports an explicit deletion before any write
-- **AND** the same file edited by a person reports a conflict and is preserved instead of deleted
-
-#### Scenario: A declared target is installed by nothing
-- **WHEN** a capability names a target that neither the manifest nor a declared replacement installs
-- **THEN** the rendering fails
-- **AND** the failure names the expected replacement when the target is a known retired path
 
 ### Requirement: A candidate harness stays unsupported until it meets the same contract
 A harness outside the supported set SHALL be evaluated in an isolated candidate fixture and SHALL remain
@@ -261,8 +242,8 @@ Doctor SHALL accept independent GitNexus and CodeGraph receipts only when codeIn
 ### Requirement: Preserve canonical path selection
 The constructor SHALL render each canonical path rule separately for Claude Code, Cursor and GitHub
 Copilot with the documented selector and matching body. It SHALL NOT generate an aggregate or index of
-those rules in a file that is always loaded. `AGENTS.md` SHALL direct agents without path selection to
-the canonical source, without claiming enforced selection.
+those rules in a file that is always loaded. When the project declares rules, `AGENTS.md` SHALL direct agents
+without path selection to the canonical source, without claiming enforced selection.
 
 #### Scenario: A documentation-only rule is installed
 - **WHEN** a rule declares documentation globs
@@ -279,12 +260,12 @@ the canonical source, without claiming enforced selection.
 - **THEN** it rejects the input before writing any file instead of broadening the scope
 
 ### Requirement: The core and generated consumer support only declared maintained Node LTS lines
-The upstream core and generated consumer SHALL declare the identical Node engine range `^22.22.0 || ^24.18.0 || ^26.13.0`. Core CI SHALL test the exact Node 22 minimum and every other supported line on Ubuntu and Windows in each pull request, and also on macOS for each commit of `main`. The release workflow SHALL stop before packing unless that run passed for the commit of the tag. The generated consumer workflow SHALL test the recommended line on those three systems and the other supported lines on Ubuntu. Runtime checks and active compatibility guidance SHALL identify Node 24 as recommended, explain that Node 20 reached EOL on 2026-04-30, and state the next dated support-policy review. A Node line SHALL NOT be included until it is LTS and a policy review approves it; its minimum SHALL NOT precede its first LTS release.
+The upstream core and generated consumer SHALL declare the identical Node engine range `^22.22.0 || ^24.18.0 || ^26.13.0`. Core CI SHALL test the exact Node 22 minimum and every other supported line on Ubuntu and Windows in each pull request, and also on macOS for each commit of `main`. The release workflow SHALL stop before packing unless that run passed for the commit of the tag. The generated consumer workflow SHALL run on the recommended line, on Ubuntu. Runtime checks and active compatibility guidance SHALL identify Node 24 as recommended, explain that Node 20 reached EOL on 2026-04-30, and state the next dated support-policy review. A Node line SHALL NOT be included until it is LTS and a policy review approves it; its minimum SHALL NOT precede its first LTS release.
 
 #### Scenario: Supported minimum and recommended runtimes are reported consistently
 - **WHEN** the root package, generated package, doctor, CLI and compatibility guidance are inspected
 - **THEN** they agree on `^22.22.0 || ^24.18.0 || ^26.13.0`
-- **AND** core CI runs Node 22.22.0, 24 and 26 on Ubuntu and Windows in a pull request and on all three operating systems on `main`, and the generated consumer workflow runs Node 24 on all three and Node 22.22.0 and 26 on Ubuntu
+- **AND** core CI runs Node 22.22.0, 24 and 26 on Ubuntu and Windows in a pull request and on all three operating systems on `main`, and the generated consumer workflow runs Node 24 on Ubuntu
 - **PRUEBA** `test/runtime-support.test.mjs` :: manifests, lockfiles and seeded metadata declare the enforced range
 - **PRUEBA** `test/runtime-support.test.mjs` :: core CI runs every line on three systems and the seeded workflow runs the recommended one
 
@@ -671,7 +652,7 @@ Before propose, the CLI SHALL require four facts: the request, the scope, the cr
 - **PRUEBA** `test/readiness/propose.test.mjs` :: distingue texto normal de plantillas sin rellenar y claves pegadas
 
 ### Requirement: Planning commands name every file and leave the content to --diff
-`bootstrap`, `sync` and `upgrade` SHALL print, when checking and when applying, how many files they create, change, delete and keep and the name of each one, grouped by folder, instead of its content. Deleted and conflicting files SHALL show their full path, and no name SHALL be omitted or able to imitate another line. The output SHALL stay under 4 KB in a clean project and under 5 KB in any other. Before writing it SHALL mention `--diff`, which adds the content of the changes. JSON output and exit codes SHALL NOT depend on `--diff`.
+`bootstrap`, `sync` and `upgrade` SHALL print, when checking and when applying, how many files they create, change, delete and keep and the name of each one, grouped by folder, instead of its content; for a skill, the name of its folder. Conflicting files SHALL show their full path, and no name SHALL be omitted or able to imitate another line. The output SHALL stay under 4 KB in a clean project and under 5 KB in any other. Before writing it SHALL mention `--diff`, which adds the content of the changes. JSON output and exit codes SHALL NOT depend on `--diff`.
 
 #### Scenario: A new project is bootstrapped (P1) (P2)
 - **WHEN** `bootstrap` runs in an empty repository, with or without `--dry-run`
@@ -680,7 +661,7 @@ Before propose, the CLI SHALL require four facts: the request, the scope, the cr
 
 #### Scenario: A project from another version is upgraded (P1) (P2)
 - **WHEN** `upgrade --check` or `upgrade --apply` creates, changes and deletes files
-- **THEN** it prints less than 4 KB that name each of them and each file kept for belonging to the project
+- **THEN** it names each of them and each file kept for belonging to the project in less than 4 KB, or 5 KB when applying also rewrote the OpenSpec command files
 - **AND** the check announces, by their patterns, the OpenSpec command files that applying also rewrites, and if they could not be rewritten that step comes right after installing dependencies
 - **PRUEBA** `test/short-output.test.mjs` :: upgrade nombra todo lo que crea, cambia, borra y conserva en menos de 4 KB
 
@@ -858,4 +839,60 @@ Every message that tells someone to run PEOS SHALL print the complete command, u
 - **THEN** a test names the file and the line
 - **PRUEBA** `test/runnable-commands/sources.test.mjs` :: ningún mensaje manda ejecutar project-os a secas, con npx ni un subcomando suelto
 - **PRUEBA** `test/runnable-commands/sources.test.mjs` :: cada orden escrita en el código existe y acepta sus argumentos
+
+### Requirement: A project receives only what someone reads
+Bootstrap SHALL install only files that the person, an agent or a tool reads in normal use, and SHALL install a single GitHub workflow with a single job. Path rules and the `project-os` skill SHALL be written only when the project declares a rule or enables a skill.
+
+#### Scenario: A new project (P1)
+- **WHEN** bootstrap runs in an empty repository
+- **THEN** it has at most 45 files and 175 KB, and a test fails if the seed grows past that
+- **PRUEBA** `test/seed.test.mjs` :: un proyecto nuevo no pasa de 45 archivos ni de 175 KB
+
+#### Scenario: A rule or a skill of the project (P1)
+- **WHEN** nobody has declared a rule nor enabled a skill, and later someone does
+- **THEN** no agent receives an empty one, and `sync` writes the declared one for each agent
+- **PRUEBA** `test/seed.test.mjs` :: las reglas por ruta y las skills solo llegan cuando el proyecto escribe o activa una
+
+#### Scenario: A pull request runs one job (P1)
+- **WHEN** a pull request is opened
+- **THEN** the seeded workflow fails if a managed file, the OpenSpec blocks or the debt registry are not as they should, and validates the open changes only once it is ready
+- **AND** an expired evidence receipt or a variable that only one machine has does not stop it
+- **PRUEBA** `test/seed.test.mjs` :: el único workflow sembrado también revisa los archivos de PEOS, y un borrador puede tener un cambio a medias
+
+### Requirement: A credential in the MCP configuration never reaches the files of the agents
+`sync` SHALL stop before writing, also when checking, if any text of `.project-os/mcp.json` carries a literal credential: one with a known prefix, or one assigned to a name such as `token`, `api_key`, `password`, `secret` or `credential`. It SHALL name the file and the server, never the value. It SHALL accept a reference to a variable in the form of any supported agent, and a number of up to seven digits.
+
+#### Scenario: Someone pastes a token (P1)
+- **WHEN** `.project-os/mcp.json` carries it in an argument, in the address or in any other field, and `sync` runs, with or without `--check`
+- **THEN** it fails without writing or printing the value, names the file and says how to replace it
+- **PRUEBA** `test/seed.test.mjs` :: una clave escrita en mcp.json detiene sync antes de copiarla a otros archivos, y una variable no
+
+#### Scenario: Someone writes a variable or a limit instead (P1)
+- **WHEN** the value is `${VARIABLE}`, `${env:VARIABLE}`, `{env:VARIABLE}`, `{file:path}` or a short number such as `--max-token=4000`
+- **THEN** `sync` does not stop, while a credential next to it, in the following argument or as a long default still stops it
+- **PRUEBA** `test/literal-secret.test.mjs` :: una variable en la forma de cualquier agente, o un número corto, no es una clave
+
+### Requirement: A copy without the files that Git ignores is not broken
+When `.gitignore` excludes files that PEOS wrote, whoever owns them, `sync --check`, `opsx-check` and `doctor` SHALL NOT fail because they are missing, and SHALL say so. `sync` SHALL write the missing ones and SHALL NOT change the installed state. Any other missing or edited file SHALL still fail, and a file that the person had already removed SHALL NOT come back. If the missing file is a setting of `.project-os/` that the person changed, `sync` SHALL stop and ask for it instead of removing those changes from the files of the agents.
+
+#### Scenario: Someone clones a project that ignores the folders of its agents (P1)
+- **WHEN** `.gitignore` excludes `.claude/` and `.cursor/` and the seeded workflow runs in a clone
+- **THEN** its PEOS step passes and one line names those folders and how to create the files, and `sync` creates them
+- **PRUEBA** `test/seed.test.mjs` :: en un clon sin lo que .gitignore excluye, revisar lo dice en una línea y no falla, y sync lo crea
+
+#### Scenario: Any seeded folder is ignored (P1)
+- **WHEN** `.gitignore` excludes any folder that PEOS seeds, except its own `.project-constructor/`, and a copy does not have it
+- **THEN** the three checks do not fail, `sync` creates its files and `state.json` stays byte for byte the same
+- **AND** without that rule in `.gitignore` the same missing files fail
+- **PRUEBA** `test/seed.test.mjs` :: sea cual sea la carpeta sembrada que excluye .gitignore, una copia sin ella pasa y sync no cambia su registro
+
+#### Scenario: The person had removed the file (P1)
+- **WHEN** a project removed a seeded file, ran `sync` and later ignores its folder
+- **THEN** `sync` does not bring it back
+- **PRUEBA** `test/seed.test.mjs` :: un archivo que la persona ya había retirado no vuelve porque .gitignore lo excluya
+
+#### Scenario: The ignored setting had changes (P1)
+- **WHEN** `.project-os/mcp.json` had a server, `.gitignore` excludes `.project-os/` and `sync` runs in a copy without it
+- **THEN** it stops, names the file and says how to recover it, and the files of the agents keep that server
+- **PRUEBA** `test/seed.test.mjs` :: si .gitignore excluye un ajuste de .project-os que cambiaste, sync se detiene en vez de quitárselo a los agentes
 
