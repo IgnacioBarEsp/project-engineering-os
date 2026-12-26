@@ -99,29 +99,15 @@ matriz dependiente de herramientas externas SHALL indicar fecha y fuentes oficia
 - **THEN** identifica qué existe, qué solo está decidido y qué issue implementará cada parte
 
 ### Requirement: Las recomendaciones de integración declaran costo y control
-Toda recomendación de tracker, skill, MCP o integración remota SHALL registrar necesidad, licencia, costo,
+Toda recomendación de tablero, skill, MCP o integración remota SHALL registrar necesidad, licencia, costo,
 autenticación, datos enviados, permisos, evidencia de funcionamiento y rollback. La documentación MUST NOT
 presentar configuración, startup o tool listing como un smoke autenticado exitoso.
 
 #### Scenario: Una integración candidata se evalúa
-- **WHEN** el catálogo recomienda activarla para un contexto concreto
+- **WHEN** la documentación recomienda activarla para un contexto concreto
 - **THEN** muestra los permisos y datos mínimos, el gate humano y la forma de retirarla
 - **AND** una incertidumbre vigente permanece visible en vez de convertirse en PASS
-
-### Requirement: El onboarding documentado preserva decisiones existentes
-La política de onboarding SHALL clasificar repositorios nuevos y brownfield por evidencia, conservar el
-tracker y las herramientas existentes cuando son válidas y ofrecer una ruta proporcional que permita
-posponer decisiones. Arquitectura y CI/CD del producto SHALL decidirse después del discovery.
-
-#### Scenario: El repositorio ya tiene ecosistema
-- **WHEN** la inspección read-only encuentra código, instrucciones, tracker o automatización vigente
-- **THEN** la ruta documentada empieza por inventariar y preservar
-- **AND** solo propone cubrir huecos confirmados mediante un diff reversible
-
-#### Scenario: La persona no conoce tableros
-- **WHEN** no existe tracker y la persona necesita una explicación
-- **THEN** la documentación explica su valor en lenguaje práctico y compara opciones proporcionales
-- **AND** permite posponer la decisión con una razón registrada
+- **PRUEBA** manual: leer la tabla de adopciones de `docs/SELF_APPLICATION.md`: costo, licencia, autenticación, datos enviados, permisos, evidencia y rollback
 
 ### Requirement: Una decisión de autoaplicación da veredicto medido a cada mecanismo
 
@@ -332,8 +318,8 @@ misma suite del consumidor en un cambio propio revisado del repositorio landing.
 
 The upstream runbook SHALL state which doctor failures are accepted and issue-tracked, how the exact-set
 baseline gate detects new or unresolved failures, and how to renew the GitHub Project receipt with its
-read-only command. It SHALL explain that freshness is advisory, the command is not executed by doctor or
-CI, and the receipt does not certify future access.
+read-only command. It SHALL explain that an expired receipt fails the baseline gate, the command is
+not executed by doctor or CI, and the receipt does not certify future access.
 
 #### Scenario: A maintainer encounters a new upstream doctor failure
 
@@ -343,9 +329,10 @@ CI, and the receipt does not certify future access.
 
 #### Scenario: A GitHub Project receipt is stale
 
-- **WHEN** the freshness report marks the receipt stale or due soon
+- **WHEN** the receipt is close to its `expiresAt` or the baseline gate rejects it
 - **THEN** the runbook gives the exact read-only command and the values to compare before renewing it
 - **AND** it tells the maintainer to redact the saved receipt and never put credentials in it
+- **PRUEBA** manual: leer «Baseline y recibo del doctor upstream» en `docs/UPSTREAM_OPERATIONS.md`: el comando exacto, qué comparar y qué no guardar
 
 ### Requirement: Un comando documentado se copia y funciona
 Los bloques de comandos de los documentos SHALL usar una forma que exista en la terminal de quien los copia.

@@ -61,36 +61,6 @@ SHALL NOT install, repair, authenticate, update or reindex.
 - **THEN** doctor does not infer PASS from configuration or process startup
 - **AND** reports the profile-appropriate failure status
 
-### Requirement: GitHub plans report actual provenance and target governance
-
-The read-only GitHub plan SHALL report the actual resolved source and whether it came from the target,
-blueprint seed or inline manifest. It SHALL prefer applicable target governance, SHALL NOT attribute seed
-content to a nonexistent target path, and SHALL NOT mix consumer discovery into an upstream plan.
-
-#### Scenario: Upstream governance exists in the target
-
-- **WHEN** `github-plan` runs on the upstream with `repository-governance.json`
-- **THEN** source and provenance identify that target file
-- **AND** the plan contains the upstream statuses and labels with zero consumer discovery issues
-
-#### Scenario: Consumer target has not been bootstrapped
-
-- **WHEN** no applicable target manifest exists and the blueprint contains the default Product OS seed
-- **THEN** source identifies the tracked blueprint seed and provenance identifies `blueprint-seed`
-- **AND** consumer discovery resources remain available without claiming a nonexistent target file
-
-#### Scenario: A custom source has no target or seed
-
-- **WHEN** the blueprint declares a custom GitHub plan source that exists neither in the target nor as a seed
-- **THEN** the command fails with `GITHUB_PLAN_SOURCE_MISSING`
-- **AND** provides a recovery that names how to declare or add the missing manifest
-
-#### Scenario: Human-readable output is inspected
-
-- **WHEN** the plan is printed without JSON mode
-- **THEN** it displays the resolved source and provenance kind
-- **AND** continues to state that remote status is unverified and mutations are absent
-
 ### Requirement: Capability support describes rendering and never claims runtime consumption
 The capability matrix SHALL separate what the constructor renders from what has been proven about
 consumption. `support` SHALL describe only that the constructor writes a location the harness's own official
@@ -381,8 +351,8 @@ The upstream repository SHALL keep a versioned baseline of accepted doctor failu
 SHALL run the read-only doctor against the current repository and SHALL compare the complete set of live
 `FAIL` check IDs and profiles with the baseline. Every baseline entry SHALL identify a positive tracking
 issue. `npm run check` SHALL fail when a live failure is absent from the baseline, a baseline entry still
-fails after being removed, or a baseline row no longer corresponds to a live failure. The check SHALL NOT
-query GitHub or mutate the baseline.
+fails after being removed, a baseline row no longer corresponds to a live failure, or the GitHub Project
+receipt is missing, expired, altered or foreign. The check SHALL NOT query GitHub or mutate the baseline.
 
 #### Scenario: The live doctor matches the accepted baseline
 
@@ -407,45 +377,18 @@ query GitHub or mutate the baseline.
 - **WHEN** an entry duplicates another ID, omits its issue reference, or no longer appears as a live failure
 - **THEN** validation fails closed and identifies the invalid or obsolete entry
 
-### Requirement: Freshness reports include expiry-bound receipts and tool decisions
+#### Scenario: The GitHub Project receipt stops being valid (P1)
 
-`project-os freshness` SHALL combine existing tool-catalog freshness results with an allowlisted report of
-local expiry-bound receipts. It SHALL distinguish fresh, due-soon, stale, missing and invalid receipt
-states and SHALL show the fixed human renewal procedure. It SHALL NOT execute that procedure, contact a
-remote service, authenticate, install or repair. Staleness SHALL remain informational and SHALL NOT make
-the freshness command fail.
-
-#### Scenario: A receipt is current or nearing expiry
-
-- **WHEN** freshness reads a valid allowlisted receipt
-- **THEN** it reports `fresh` or `due-soon` with its expiry timestamp and fixed renewal command
-- **AND** it reports existing tool-catalog freshness entries in the same result
-
-#### Scenario: The Product OS manifest changes after the smoke
-
-- **WHEN** the receipt hash no longer matches the current local Product OS manifest
-- **THEN** freshness reports `invalid`, not `fresh` or `due-soon`
-- **AND** it performs no mutation and makes no remote request
-
-#### Scenario: A receipt has expired
-
-- **WHEN** a valid receipt's `expiresAt` is at or before the injected current time
-- **THEN** freshness reports `stale` and prints the manual renewal procedure
-- **AND** the command exits 0, performs no mutation and does not run the procedure
-
-#### Scenario: A receipt is malformed, oversized or linked outside the target
-
-- **WHEN** an allowlisted receipt cannot be parsed, exceeds the read limit, has invalid timestamps or
-  resolves through a symlink outside the target
-- **THEN** freshness reports `invalid` without reading outside the target or repairing the receipt
-- **AND** it does not execute receipt content
+- **WHEN** the receipt is missing, expired, altered or belongs to another Project
+- **THEN** `npm run check` fails and says why
+- **PRUEBA** `test/upstream-doctor-baseline.test.mjs` :: un recibo de GitHub Project ausente, vencido, alterado o ajeno sigue fallando sin el comando freshness (P1)
 
 ### Requirement: The upstream GitHub Project receipt declares a bounded fixed renewal procedure
 
 The upstream `github.project` receipt SHALL contain a config-bound PASS, canonical `issuedAt` and
 `expiresAt`, and the exact read-only GitHub Project view command used to regenerate it. The validity window
-SHALL be positive and at most 180 days. `doctor` SHALL validate those fields but SHALL NOT run the command
-or claim it proves access after `expiresAt`.
+SHALL be positive and at most 180 days. `doctor` SHALL validate those fields, the size and the location of
+the receipt, but SHALL NOT run the command or claim it proves access after `expiresAt`.
 
 #### Scenario: The current manual smoke matches the declared Project
 
@@ -458,7 +401,8 @@ or claim it proves access after `expiresAt`.
 - **WHEN** `doctor` validates an upstream GitHub Project receipt whose renewal command is not the fixed
   read-only command
 - **THEN** `github.project` remains `FAIL` with an actionable cause
-- **AND** neither doctor, freshness nor CI attempts to execute it
+- **AND** neither doctor nor CI attempts to execute it
+- **PRUEBA** `test/doctor.test.mjs` :: el recibo de GitHub Project del upstream rechaza forma, fechas, secreto, comando y enlace fuera de lo fijo
 
 #### Scenario: Doctor validates an expired or current receipt
 
@@ -895,4 +839,23 @@ When `.gitignore` excludes files that PEOS wrote, whoever owns them, `sync --che
 - **WHEN** `.project-os/mcp.json` had a server, `.gitignore` excludes `.project-os/` and `sync` runs in a copy without it
 - **THEN** it stops, names the file and says how to recover it, and the files of the agents keep that server
 - **PRUEBA** `test/seed.test.mjs` :: si .gitignore excluye un ajuste de .project-os que cambiaste, sync se detiene en vez de quitárselo a los agentes
+
+### Requirement: A retired command says what to use instead
+
+`freshness`, `github-plan`, `onboarding-plan`, `tool-catalog` and `tracker` SHALL exit 2 with `CLI_COMMAND_RETIRED`, whatever options they carry, naming the version that retired them and what to use instead, also with `--json`. Help and the public API SHALL NOT offer them.
+
+#### Scenario: An old script calls a retired command (P1)
+- **WHEN** a person or a script runs one of them with its former options
+- **THEN** the message says that it no longer exists, since which version and what to do
+- **PRUEBA** `test/retired-features.test.mjs` :: cada comando retirado dice que ya no existe, desde qué versión y qué usar (P1)
+- **PRUEBA** `test/retired-features.test.mjs` :: de lo retirado no quedan código, ayuda, exports ni archivos sembrados (P1)
+
+### Requirement: A consumer needs no GitHub board
+
+`bootstrap` SHALL NOT seed board columns or labels, and `doctor` SHALL report `github.project` as `SKIP` in a consumer without `.project-os/github/product-os.json`. The upstream SHALL still fail without it.
+
+#### Scenario: Project without a board (P1)
+- **WHEN** `doctor` inspects a consumer that has no board manifest
+- **THEN** it reports `SKIP` and asks for nothing
+- **PRUEBA** `test/doctor.test.mjs` :: doctor no pide el tablero de GitHub a un proyecto que no lo tiene (P1)
 
