@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: The core and generated consumer support only declared maintained Node LTS lines
-The upstream core and generated consumer SHALL declare the identical Node engine range `^22.22.0 || ^24.18.0 || ^26.13.0`. Core CI SHALL test the exact Node 22 minimum and every other supported line on Ubuntu and Windows in each pull request, and also on macOS for each commit of `main`, which a release requires in green. The generated consumer workflow SHALL test the recommended line on those three systems and the other supported lines on Ubuntu. Runtime checks and active compatibility guidance SHALL identify Node 24 as recommended, explain that Node 20 reached EOL on 2026-04-30, and state the next dated support-policy review. A Node line SHALL NOT be included until it is LTS and a policy review approves it; its minimum SHALL NOT precede its first LTS release.
+The upstream core and generated consumer SHALL declare the identical Node engine range `^22.22.0 || ^24.18.0 || ^26.13.0`. Core CI SHALL test the exact Node 22 minimum and every other supported line on Ubuntu and Windows in each pull request, and also on macOS for each commit of `main`. The release workflow SHALL stop before packing unless that run passed for the commit of the tag. The generated consumer workflow SHALL test the recommended line on those three systems and the other supported lines on Ubuntu. Runtime checks and active compatibility guidance SHALL identify Node 24 as recommended, explain that Node 20 reached EOL on 2026-04-30, and state the next dated support-policy review. A Node line SHALL NOT be included until it is LTS and a policy review approves it; its minimum SHALL NOT precede its first LTS release.
 
 #### Scenario: Supported minimum and recommended runtimes are reported consistently
 - **WHEN** the root package, generated package, doctor, CLI and compatibility guidance are inspected
@@ -16,9 +16,15 @@ The upstream core and generated consumer SHALL declare the identical Node engine
 - **PRUEBA** `test/runtime-support.test.mjs` :: core CI runs every line on three systems and the seeded workflow runs the recommended one
 
 #### Scenario: macOS stops running on main
-- **WHEN** the core CI matrix no longer includes macOS for a commit of `main`, or misses a Node line or a half of the Windows suite
+- **WHEN** the core CI matrix no longer includes macOS for a commit of `main`, CI no longer runs for each of them, or the matrix misses a Node line or a half of the Windows suite
 - **THEN** `check:workflows` fails and says which systems every Node line must run on
 - **PRUEBA** `test/supply-chain.test.mjs` :: en Windows la CI corre las dos mitades de la suite con cada Node
+
+#### Scenario: A commit that never ran on macOS cannot be released
+- **WHEN** the release workflow receives a tag whose commit has no successful CI run from `main`, or it cannot ask GitHub
+- **THEN** it stops before packing and says what to wait for
+- **AND** `check:workflows` fails if that step is removed, moved after packing or accepts the run of a pull request
+- **PRUEBA** `test/supply-chain.test.mjs` :: publicar exige la corrida de main de ese commit, la única con macOS
 
 #### Scenario: An active file declares a different range
 - **WHEN** a file outside the historical records, the app and the tests states a range other than the one the runtime check enforces

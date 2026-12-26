@@ -13,6 +13,7 @@ export function checkTestMatrix(content, script) {
   const halves = job.match(/^          - .*$/gm) ?? [];
   const wanted = nodes.flatMap((node) => ['1/2', '2/2'].map((part) => `          - { os: windows-latest, node: "${node}", part: "${part}" }`));
   return nodes.length > 0
+    && /^on:\r?\n  pull_request:\r?\n  push:\r?\n    branches:\r?\n      - main\r?\n\r?\n/m.test(content)
     && halves.join() === wanted.join()
     && job.split(/\r?\n/).includes(`        os: \${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}`)
     && /^        run: npm run check\$\{\{ matrix\.part && format\(' -- --test-shard=\{0\}', matrix\.part\) \}\}\r?$/m.test(job)
@@ -57,6 +58,16 @@ export function checkPublishedVerificationWorkflow(content) {
   return failures;
 }
 
+// A pull request is integrated without running on macOS: only this stops a release that never did.
+const MAIN_RUN = `      - name: Require the green run of this commit on main, the only one with macOS
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$(git rev-parse HEAD)&event=push&branch=main&status=success"
+          test "$(gh api "$runs" --jq .total_count)" -gt 0 || { echo "::error::CI on main is not green for this commit. Once it is, run this workflow again."; exit 1; }
+      - name: Validate tag and source
+`;
+
 export function checkReleaseWorkflow(content) {
   const failures = checkPinnedClient(content, 2);
   const buildJob = content.match(/^  build:\r?\n([\s\S]*?)^  github-release:/m)?.[1] ?? '';
@@ -93,6 +104,9 @@ export function checkReleaseWorkflow(content) {
     || !content.includes('node scripts/compare-release.mjs release existing-release')
   ) {
     failures.push('existing release recovery missing');
+  }
+  if (!buildJob.replaceAll('\r\n', '\n').includes(MAIN_RUN) || !/^      actions: read\r?$/m.test(buildJob)) {
+    failures.push('build must stop before packing unless CI passed for this commit on main, the only run with macOS');
   }
   if (!npmJob) {
     failures.push('npm job missing');

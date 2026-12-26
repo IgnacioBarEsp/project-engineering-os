@@ -3,4 +3,5 @@
 - [x] 1.3 Matriz por evento, control en `check:workflows` y guías.
 - [x] 1.4 Las pruebas del Companion no cuentan como la app en su auditoría.
 - [x] 1.5 Límite de 20 minutos para el cierre de este repositorio.
-- [x] 1.6 Mutaciones y comprobaciones del repositorio.
+- [x] 1.6 Hallazgos de la revisión: publicar exige la corrida de `main`, y el disparador queda vigilado.
+- [x] 1.7 Mutaciones y comprobaciones del repositorio.

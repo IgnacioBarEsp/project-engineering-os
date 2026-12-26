@@ -20,6 +20,7 @@ Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291),
 ## Alcance
 
 - `.github/workflows/ci.yml`
+- `.github/workflows/release.yml`
 - `.project-os/gate.json`
 - `scripts/release-workflow-policy.mjs`
 - `scripts/check-companion-audit.mjs`
@@ -33,7 +34,8 @@ Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291),
 
 - Un PR corre la suite en Ubuntu y Windows, y no en macOS.
 - Cada commit de `main` la corre también en macOS, con las tres versiones de Node, y su fallo pone `CI / required` en rojo.
-- `check:workflows` falla si macOS deja de correr en `main`.
+- `check:workflows` falla si macOS deja de correr en `main`, también si la CI deja de correr ahí.
+- Publicar se detiene antes de empaquetar si el commit del tag no tiene en verde su corrida de `main`.
 - La guía de publicación dice que ese verde incluye macOS, y la de compatibilidad, cuándo se prueba.
 - Un cambio que del Companion solo toca `apps/companion/qa` muestra el aviso de sus librerías y no falla; cualquier otro archivo de la app sigue fallando.
 - El cierre de este repositorio espera la suite hasta 20 minutos. Lo que se siembra en los proyectos sigue en 10.
@@ -41,7 +43,8 @@ Refs [#291](https://github.com/IgnacioBarEsp/project-engineering-os/issues/291),
 ## What Changes
 
 - La matriz de la suite y la del Companion eligen los sistemas según el evento: un PR no incluye macOS; un commit de `main`, sí.
-- `check:workflows` exige esa línea exacta.
+- `check:workflows` exige esa línea exacta y que la CI corra en cada commit de `main`.
+- `release.yml` pregunta a GitHub por esa corrida. Hasta ahora solo lo pedía la guía: la revisión lo encontró.
 - La auditoría del Companion no cuenta sus pruebas como parte de la app. La de su publicación no cambia.
 - `.project-os/gate.json` de este repositorio, solo con `minutos`.
 - Nada cambia en los trabajos de Windows ni en `CI / required`.
