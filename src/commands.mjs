@@ -24,8 +24,9 @@ import {
   assertPlanWritable,
   buildPlan,
   publicPlan,
+  STORIES,
 } from './plan.mjs';
-import { currentScripts, DOCS, isolateToolchain, npxCommand, startAdoption } from './adoption.mjs';
+import { currentScripts, DOCS, isolateToolchain, normalizeAdoptionConsent, npxCommand, startAdoption } from './adoption.mjs';
 import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
 import {
   assertCleanForAdoption,
@@ -417,17 +418,20 @@ async function preparePlan({
   const { baseBlueprint } = loaded;
   let { configuration } = loaded;
   await assertFoldersAvailable(preflight.target, baseBlueprint.entries.map(({ target }) => target));
+  const stateResult = await readInstalledStateWithMigrations(preflight.target);
+  let previousState = stateResult.state;
+  const adopts = adopt || normalizeAdoptionConsent(adoptProjectSeeds).some(({ target }) => target === 'package.json');
   let blueprint = await materializeHarnessBlueprint({
     baseBlueprint,
     renews: upgradeIdentity || adopt,
+    // `AGENTS.md` solo nombra las historias donde están: las recibe un proyecto nuevo, no el que ya empezó.
+    stories: previousState ? STORIES in previousState.files : !adopts || existsSync(resolveInside(preflight.target, STORIES)),
     targetRoot: preflight.target,
   });
   const externalOwnership = await loadExternalOwnership(
     preflight.target,
     baseBlueprint,
   );
-  const stateResult = await readInstalledStateWithMigrations(preflight.target);
-  let previousState = stateResult.state;
   const adoption = adopt ? await startAdoption(preflight.target) : null;
   const location = resolveLocalToolchain(preflight.target);
   assertNewest({

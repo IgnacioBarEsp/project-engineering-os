@@ -38,6 +38,7 @@ const TOKENS = Object.freeze({
   PROJECT_OS_PERMISSIONS: 'permissions',
   PROJECT_OS_PROFILES: 'profiles',
   PROJECT_OS_SKILLS: 'skills',
+  PROJECT_OS_STORIES: 'stories',
 });
 
 const RETIRED_INSTRUCTIONS = join(PACKAGE_ROOT, 'blueprint/core/project-os/retired/instructions-1.0.0.md');
@@ -662,6 +663,10 @@ function tokenValue(tokenId, target, canonical) {
       return canonical.pathRules.length === 0
         ? ''
         : '\n5. Si eres Codex, OpenCode o Antigravity: las reglas de `.project-os/path-rules.json` para esos archivos.';
+    case 'stories:md':
+      return canonical.stories
+        ? '\n\nSi solo hay archivos de PEOS, antes de programar lee `.project-os/historias.md` y propón dos o tres.'
+        : '';
     case 'permissions:toml':
       return tomlPermissions(canonical.permissions);
     case 'mcp:toml':
@@ -793,9 +798,10 @@ function validateRenderedMcp(entries, canonical) {
 export async function materializeHarnessBlueprint({
   baseBlueprint,
   renews = false,
+  stories = true,
   targetRoot,
 }) {
-  const canonical = await loadCanonicalProjectOs(targetRoot, baseBlueprint, renews);
+  const canonical = { ...await loadCanonicalProjectOs(targetRoot, baseBlueprint, renews), stories };
   const configuredProfiles = [...baseBlueprint.activeProfiles].sort();
   if (
     configuredProfiles.length !== canonical.profiles.active.length

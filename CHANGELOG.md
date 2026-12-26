@@ -9,7 +9,7 @@
 - Un proyecto vacío empieza por sus historias (#286): `.project-os/historias.md` trae diez, en palabras sencillas, y
   `AGENTS.md` le pide al agente que proponga dos o tres, reescritas para tu caso. Lo que se decide queda en
   `DECISIONES.md`; lo que se construye sigue el flujo. Reemplaza a `.project-os/github/discovery-issues.json`, que nadie
-  leía. No aparece al adoptar ni al actualizar un proyecto.
+  leía. No aparece al adoptar ni al actualizar un proyecto, y ahí `AGENTS.md` no lo nombra.
 - `upgrade` se lleva también lo que usaban esos comandos: el catálogo, los dos archivos de `.project-os/github/`, el prompt
   router y las plantillas de issue `discovery.yml` y `epic.yml`. Lo editado se queda, y una línea dice qué órdenes de
   `package.json` ya no llaman a nada y qué archivos tuyos ya nadie lee (#286).

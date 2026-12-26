@@ -32,7 +32,7 @@ import { PROJECT_OS_SOURCES } from './harness.mjs';
 import { OPSX_CONTRACT_PATH } from './opsx-check.mjs';
 import { isSuperseded } from './superseded-seeds.mjs';
 
-const STORIES = '.project-os/historias.md';
+export const STORIES = '.project-os/historias.md';
 const LAUNCHER = /^\.project-constructor\/[^/]+\.mjs$/;
 // Lo que un agente carga solo. Una copia vieja aquí contradiría a AGENTS.md: si alguien la editó, decide esa persona.
 const AGENT_LOADED = /^(?:[A-Z]+\.md$|\.(?:agents|claude|codex|cursor|opencode)\/|\.github\/(?:copilot-)?instructions)/;

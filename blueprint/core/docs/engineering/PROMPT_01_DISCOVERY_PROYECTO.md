@@ -18,9 +18,8 @@ IA/revisión humana/costos/fallback; UX/accesibilidad/investigación/ground trut
 rendimiento/disponibilidad/observabilidad; pruebas/riesgos/golden journeys; y finalmente restricciones
 tecnológicas.
 
-Resume hechos, hipótesis, decisiones y preguntas abiertas. Usa .project-os/historias.md: propón las dos o tres que
-vengan al caso, reescritas con mis palabras. Lo que se decida va en DECISIONES.md; lo que haya que construir sigue el
-flujo de AGENTS.md. GitHub, OAuth, entrevistas y aprobaciones son gates manuales trazables.
+Resume hechos, hipótesis, decisiones y preguntas abiertas. Lo que se decida va en DECISIONES.md; lo que haya que
+construir sigue el flujo de AGENTS.md. GitHub, OAuth, entrevistas y aprobaciones son gates manuales trazables.
 
 Tras aprobación del discovery, propón visión, DDD estratégico ligero si aporta valor, al menos dos
 alternativas técnicas con costo/licencia/lock-in/mantenimiento/rollback, recomendación, ADR y diff de

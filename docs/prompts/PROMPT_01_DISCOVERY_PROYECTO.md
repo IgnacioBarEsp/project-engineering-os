@@ -47,8 +47,8 @@ Orden mínimo:
 
 Tracking:
 
-- Usa .project-os/historias.md: propón las dos o tres que vengan al caso, reescritas con mis palabras. Lo que
-  se decida va en DECISIONES.md; lo que haya que construir sigue el flujo de AGENTS.md.
+- Si existe .project-os/historias.md, propón las dos o tres que vengan al caso, reescritas con mis palabras. Lo
+  que se decida va en DECISIONES.md; lo que haya que construir sigue el flujo de AGENTS.md.
 - Si pido issues, busca duplicados antes de crear y deja en cada uno pedido, alcance, criterios y qué no.
 - Crea o muta GitHub solo con autorización y autenticación. Entrevistas, OAuth y aprobaciones son gates
   manuales, no changes ficticios.

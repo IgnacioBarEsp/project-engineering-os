@@ -134,6 +134,7 @@ test('las diez historias se leen, dicen cómo se sabrá que quedaron bien y en q
   // Es del proyecto: quien la borra o la reescribe no la ve volver.
   rmSync(path.join(root, STORIES));
   await runBootstrapOrSync({ command: 'sync', targetRoot: root });
+  assert.equal((await runBootstrapOrSync({ check: true, command: 'sync', targetRoot: root })).plan.hasDrift, false);
   await runUpgrade({ apply: true, targetRoot: root });
   assert.equal(existsSync(path.join(root, STORIES)), false);
 });
@@ -149,10 +150,22 @@ test('las historias no aparecen al adoptar un proyecto con código ni al actuali
   assert.equal(existsSync(path.join(adopted, STORIES)), false);
   assert.equal(JSON.parse(read(adopted, STATE)).files[STORIES], undefined);
 
-  const root = await project(t);
-  await runUpgrade({ apply: true, targetRoot: root });
-  assert.equal(existsSync(path.join(root, STORIES)), false);
-  assert.equal((await runBootstrapOrSync({ check: true, command: 'sync', targetRoot: root })).plan.hasDrift, false);
+  // Lo mismo si la persona dio su permiso solo para el `package.json` que ya tenía.
+  const consented = folder(t);
+  put(consented, 'package.json', '{\n  "name": "mi-web",\n  "private": true\n}\n');
+  await runBootstrapOrSync({
+    adoptProjectSeeds: [{ hash: sha256(readFileSync(path.join(consented, 'package.json'))), target: 'package.json' }],
+    command: 'bootstrap', targetRoot: consented,
+  });
+
+  const upgraded = await project(t);
+  await runUpgrade({ apply: true, targetRoot: upgraded });
+  for (const root of [adopted, consented, upgraded]) {
+    assert.equal(existsSync(path.join(root, STORIES)), false);
+    // Y nada de lo que sí recibe manda a leer un archivo que no tiene.
+    assert.deepEqual(Object.entries(snapshot(root)).filter(([, text]) => text.includes('historias.md')).map(([file]) => file), []);
+    assert.equal((await runBootstrapOrSync({ check: true, command: 'sync', targetRoot: root })).plan.hasDrift, false);
+  }
 });
 
 test('al actualizar se va lo que nadie tocó y rollback lo devuelve byte a byte (P1)', async (t) => {

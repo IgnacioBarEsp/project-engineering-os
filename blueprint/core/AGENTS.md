@@ -7,9 +7,7 @@ Archivo generado: no lo edites. Para cambiar las reglas de este proyecto, edita 
 1. La petición completa de la persona.
 2. `node .project-constructor/project-os.mjs status`: qué se pidió, qué falta, qué no se hará y qué se decidió. Ejecútalo al empezar y tras compactar, salvo que ya veas ese texto. Si un cambio abierto cubre lo pedido, síguelo; no abras otro.
 3. El código, las pruebas y la spec (`openspec/specs/`) de lo que vas a tocar. Un cambio archivado es historia: no manda.
-4. Si vas a usar una API que no conoces bien: su documentación oficial, la de la versión instalada.{{PROJECT_OS_PATH_RULES}}
-
-Si solo hay archivos de PEOS, antes de programar lee `.project-os/historias.md` y propón dos o tres.
+4. Si vas a usar una API que no conoces bien: su documentación oficial, la de la versión instalada.{{PROJECT_OS_PATH_RULES}}{{PROJECT_OS_STORIES}}
 
 ## Flujo
 

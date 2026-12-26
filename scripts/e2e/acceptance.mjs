@@ -364,7 +364,8 @@ describe('El paquete', { concurrency: true }, () => {
       const wanted = await fresh.snapshot();
       const { files } = await fresh.json('.project-constructor/state.json');
       const stale = Object.entries(files).filter(([file, { owner }]) => (owner === 'constructor' ? updated[file] !== wanted[file] : !(file in updated)));
-      assert.deepEqual(stale.map(([file]) => file), []);
+      // Las historias son para empezar: a un proyecto que ya empezó no le llegan.
+      assert.deepEqual(stale.map(([file]) => file), ['.project-os/historias.md']);
     });
 
     test('6c con npm ci queda en orden, doctor no falla y el commit se revisa', async () => {
