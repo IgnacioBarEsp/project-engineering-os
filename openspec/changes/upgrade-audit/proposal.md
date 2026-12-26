@@ -14,7 +14,7 @@ Refs [#276](https://github.com/IgnacioBarEsp/project-engineering-os/issues/276),
 ## Alcance
 
 - `src/commands.mjs`, `src/safe-openspec.mjs`, `src/plan.mjs`, `src/adoption.mjs`, `src/cli.mjs`
-- `blueprint/core/project-constructor/toolchain.mjs`: un lock con entradas que no son las de npm cuenta como ilegible
+- `blueprint/core/project-constructor/toolchain.mjs`
 - `test/**`, `scripts/e2e/acceptance.mjs`
 - `docs/COMPATIBILITY.md`, `docs/ISOLATED_TOOLCHAIN.md`, `CHANGELOG.md`
 
@@ -25,6 +25,7 @@ Refs [#276](https://github.com/IgnacioBarEsp/project-engineering-os/issues/276),
 - Con las herramientas en su propia carpeta hace lo mismo ahí, y pide `npm ci` en esa carpeta.
 - Lo que la persona fijó, en un `overrides` que alcanza a OpenSpec, como dependencia suya o en un workspace, no cambia: OpenSpec recibe su propia copia si se puede, y la salida nombra lo que queda y da el comando que lo quita sin dejar a npm en conflicto.
 - Con pnpm, yarn o bun PEOS no edita su configuración: si OpenSpec tiene instalada una versión con avisos, la salida dice qué agregar y dónde lo lee la versión de pnpm instalada.
+- Un `package-lock.json` con entradas que npm no entiende cuenta como ilegible: `upgrade` se detiene sin escribir, dice que lo recuperes o lo borres y da el comando que lo rehace.
 
 ## Criterios
 
