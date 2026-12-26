@@ -616,7 +616,7 @@ async function planAdoption({
   );
 }
 
-// Archivos que solo existen al adoptar. El estado no los registra: después son del proyecto.
+// Archivos que cambian al adoptar o al actualizar. El estado no los registra: después son del proyecto.
 async function planAdoptedFile(targetRoot, target, desired) {
   const current = await readTargetFile(targetRoot, target);
   if (current.exists) await assertAdoptionPath(targetRoot, target);
@@ -629,7 +629,7 @@ async function planAdoptedFile(targetRoot, target, desired) {
       before: current.content,
       entry: { owner: 'project', source: null, target },
       operation,
-      reason: 'lo agrega la adopción y queda a cargo del proyecto',
+      reason: 'queda a cargo del proyecto',
       stateRecord: null,
     }),
     diff: operation === 'noop' ? null : exactDiff({ after, before, target }),
@@ -762,6 +762,7 @@ export async function buildPlan({
   blueprint,
   configuration = null,
   forgiveIgnored = false,
+  files: extraFiles = {},
   previousState,
   resumeJournal = null,
   stateMigrations = [],
@@ -810,9 +811,10 @@ export async function buildPlan({
 
   if (adoption && !previousState) {
     protectFromFormatters(adoption, items);
-    for (const [target, desired] of Object.entries(adoption.files)) {
-      items.push(await planAdoptedFile(targetRoot, target, desired));
-    }
+    Object.assign(extraFiles, adoption.files);
+  }
+  for (const [target, desired] of Object.entries(extraFiles)) {
+    items.push(await planAdoptedFile(targetRoot, target, desired));
   }
 
   items.sort((left, right) => left.target.localeCompare(right.target));
