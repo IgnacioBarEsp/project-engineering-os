@@ -138,6 +138,7 @@ test('las diez historias se leen, dicen cómo se sabrá que quedaron bien y en q
   rmSync(path.join(root, STORIES));
   await runBootstrapOrSync({ command: 'sync', targetRoot: root });
   assert.doesNotMatch(read(root, 'AGENTS.md'), /historias\.md/);
+  assert.equal(STORIES in JSON.parse(read(root, STATE)).files, false);
   assert.equal((await runBootstrapOrSync({ check: true, command: 'sync', targetRoot: root })).plan.hasDrift, false);
   await runUpgrade({ apply: true, targetRoot: root });
   assert.equal(existsSync(path.join(root, STORIES)), false);
