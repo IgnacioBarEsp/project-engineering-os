@@ -442,9 +442,10 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
     if (result.status === 'PROVENANCE_MISMATCH') {
       lines.push('El CLI proviene de otro árbol de paquete; no se propone reparar ni escribir el repositorio.');
     }
-    // En un proyecto nuevo todo el estado es nuevo: no hay nada que comparar.
-    const installed = !stateChanges.some(({ field, saved }) => field === 'packageVersion' && saved === null);
-    for (const change of installed ? stateChanges : []) {
+    // En un proyecto nuevo todo el estado es nuevo: no hay nada que comparar. Y con otra versión, sus hashes no dicen nada más.
+    const version = stateChanges.find(({ field }) => field === 'packageVersion');
+    const installed = version?.saved !== null;
+    for (const change of installed ? stateChanges.filter(({ field }) => !version || !field.endsWith('Hash')) : []) {
       lines.push(
         `Estado: ${change.field} guardado=${JSON.stringify(change.saved)} observado=${JSON.stringify(change.observed)}`,
       );
@@ -457,7 +458,6 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
     const apply = result.command === 'upgrade' ? 'repite con `--apply`' : `repite sin \`--${result.mode}\``;
     const conflicts = operations.filter(({ operation }) => operation === 'conflict');
     if (plans && targets('create', 'update', 'delete', 'conflict', 'adopt').length + done.length > 0) {
-      const deleted = targets('delete');
       // `--apply` los reescribe después de la transacción, así que el plan no los trae.
       const renewsOpsx = result.command === 'upgrade' && result.mode === 'check'
         && [...targets('update'), ...written].includes(OPSX_CONTRACT_PATH);
@@ -465,7 +465,7 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
         ...done,
         ...grouped('Crea', targets('create')),
         ...grouped('Cambia', targets('update')),
-        ...(deleted.length > 0 ? [`Borra (${deleted.length}):`, ...deleted.map((target) => `  ${target}`)] : []),
+        ...grouped('Borra', targets('delete')),
         ...(renewsOpsx ? [`Además, \`--apply\` pone al día los comandos de OpenSpec de tus agentes: ${result.plan.externalOwnership.generatedGlobs.join(', ')}.`] : []),
         ...conflictLines(conflicts, { apply, cut: result.incompleteTransaction, installed }),
         ...grouped('Conserva, por ser de tu proyecto', targets('preserve', 'orphan-preserve')),

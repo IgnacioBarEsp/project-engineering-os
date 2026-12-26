@@ -105,7 +105,7 @@ test('el cierre pide el propósito antes de archivar y enseña lo que OpenSpec a
   const short = await web.close();
   assert.deepEqual(failures(short), []);
   assert.equal(find(short, 'change.purpose').status, 'WARN');
-  assert.match(find(short, 'change.purpose').cause, /menos de 50 letras/);
+  assert.match(find(short, 'change.purpose').cause, /menos de 50 letras, y la validación estricta de OpenSpec lo rechaza/);
   web.write(`${CHANGE}/specs/cart/spec.md`, `\uFEFF## Purpose\n${'x'.repeat(50)}\n\n${bare}`);
   assert.equal(find(await web.close(), 'change.purpose'), undefined);
   // En una ya publicada manda lo publicado: OpenSpec descarta lo que diga el cambio.

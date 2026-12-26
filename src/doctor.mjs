@@ -24,7 +24,9 @@ import {
   supportedNodeRemediation,
   unsupportedNodeCause,
 } from "./runtime-support.mjs";
+import { gitIgnoredTargets } from "./preflight.mjs";
 import { matchesInstalledHash } from "./state.mjs";
+import { containsLiteralSecret } from "./tool-catalog.mjs";
 import { readTransaction, rollbackPending, startedTransactions } from "./transaction.mjs";
 import { checkState as checkDebtState } from "./debt/gates.mjs";
 import { isConfigured as debtConfigured } from "./debt/store.mjs";
@@ -184,7 +186,8 @@ async function checkInstalledHashes(target, state) {
         mismatches.push(relative.split("\\").join("/"));
       }
     } catch {
-      mismatches.push(relative.split("\\").join("/"));
+      // Lo que .gitignore excluye no llega a otra copia: que falte ahí no es un cambio.
+      if (gitIgnoredTargets(target, [relative]).length === 0) mismatches.push(relative.split("\\").join("/"));
     }
   }
   return { checked: checked.sort(), mismatches: mismatches.sort() };
@@ -205,30 +208,6 @@ function mcpServers(config) {
     return Object.entries(config.servers).map(([id, server]) => ({ id, ...server }));
   }
   return [];
-}
-
-function containsLiteralSecret(value, key = "") {
-  if (Array.isArray(value)) return value.some((entry) => containsLiteralSecret(entry, key));
-  if (value && typeof value === "object") {
-    return Object.entries(value).some(([childKey, child]) => containsLiteralSecret(child, childKey));
-  }
-  if (typeof value !== "string") return false;
-  if (/\b(?:Bearer\s+[A-Za-z0-9._~+/=-]+|gh[pousr]_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9_-]{12,})\b/i.test(value)) {
-    return true;
-  }
-  const assignment = value.match(
-    /\b(?:api[_-]?key|password|secret|token|credential)\s*[=:]\s*([^\s,;]+)/i,
-  );
-  if (
-    assignment
-    && !/^(\$\{?[A-Z][A-Z0-9_]*\}?|env:[A-Z][A-Z0-9_]*)$/.test(assignment[1])
-  ) {
-    return true;
-  }
-  if (!/(?:token|password|secret|api.?key)/i.test(key)) return false;
-  if (/envRefs?$/i.test(key) && /^[A-Z][A-Z0-9_]*$/.test(value)) return false;
-  if (key === "secrets" && value === "environment-references-only") return false;
-  return !/^(\$\{?[A-Z][A-Z0-9_]*\}?|env:[A-Z][A-Z0-9_]*)$/.test(value);
 }
 
 async function readFirstJson(target, candidates) {
@@ -383,7 +362,7 @@ function receiptResult({
     cause: "No existe evidencia opt-in vigente; la configuración por sí sola no prueba operación.",
     remediation: receipt.outdated
       ? `El recibo guardado no dice que sea de este workflow. Borra ${receipt.relative} o guarda uno nuevo.`
-      : "Usa el runbook para ejecutar el smoke read-only separado y guardar su recibo redactado.",
+      : `Si lo necesitas, haz aparte una prueba que solo lea y guarda su resultado, sin datos privados, en ${receipt.relative}.`,
     evidence: { expectedReceipt: receipt.relative },
   });
 }

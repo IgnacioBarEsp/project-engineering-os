@@ -18,7 +18,7 @@ const TIMEOUT = { timeout: 180_000 };
 // Lo que 1.0.0 instalaba y esta versión retira, y cuatro más: más de diez, para ver que ninguna lista se recorta.
 const RETIRED = [
   '.claude/rules/project-os.md', '.cursor/rules/project-os.mdc', '.github/instructions/project-os.instructions.md',
-  '.opencode/project-os.md', '.project-constructor/schema/readiness.schema.json', 'OPENCODE.md',
+  '.opencode/project-os.md', '.project-constructor/schema/readiness.schema.json', 'OPENCODE.md', '.claude/skills/project-os/SKILL.md',
   'docs/engineering/READINESS_GATES.md', 'docs/engineering/templates/readiness.example.json',
   ...[1, 2, 3, 4].map((number) => `docs/engineering/RETIRADO_${number}.md`),
 ];
@@ -72,7 +72,7 @@ const json = (root, ...args) => JSON.parse(cli(root, ...args, '--json').stdout);
 const targets = (result, ...kinds) => result.plan.operations.filter(({ operation }) => kinds.includes(operation)).map(({ target }) => target).sort();
 const contents = (result) => result.plan.operations.filter(({ diff }) => diff).map(({ diff }) => diff);
 
-/** Las rutas completas de una lista de la salida corta, y el número que dice su título. */
+/** Las rutas completas de una lista de la salida corta, y el número que dice su título. De una skill sale solo el nombre. */
 function listed(stdout, title) {
   const lines = stdout.split('\n');
   const start = lines.findIndex((line) => line.startsWith(`${title} (`));
@@ -80,7 +80,7 @@ function listed(stdout, title) {
   const end = lines.findIndex((line, index) => index > start && !line.startsWith('  '));
   const found = lines.slice(start + 1, end).flatMap((line) => {
     const [, folder = '', names] = line.match(/^ {2}(?:(\S+\/): )?(.+)$/);
-    return names.split(', ').map((name) => folder + name);
+    return names.split(', ').map((name) => folder + name + (/\/skills\/$/.test(folder) ? '/SKILL.md' : ''));
   });
   assert.equal(Number(lines[start].match(/\((\d+)\)/)[1]), found.length, lines[start]);
   return found.sort();
@@ -120,7 +120,7 @@ async function former(name) {
     await remove(root, file);
     delete state.files[file];
   }
-  state.blueprintHash = '0'.repeat(64);
+  Object.assign(state, { blueprintHash: '0'.repeat(64), packageVersion: '0.9.0' });
   await put(root, STATE, JSON.stringify(state));
   commit(root);
   return root;
@@ -193,9 +193,8 @@ test('upgrade nombra todo lo que crea, cambia, borra y conserva en menos de 4 KB
     assert.deepEqual(listed(stdout, 'Crea'), targets(planned, 'create'));
     assert.deepEqual(listed(stdout, 'Cambia'), targets(planned, 'update'));
     assert.deepEqual(listed(stdout, 'Conserva, por ser de tu proyecto'), targets(planned, 'orphan-preserve', 'preserve'));
-    // Lo que se borra sale con su ruta entera, para copiarla tal cual.
-    for (const file of RETIRED) assert.ok(stdout.includes(`\n  ${file}\n`), file);
-    assert.match(stdout, new RegExp(`\\nBorra \\(${RETIRED.length}\\):\\n`));
+    assert.deepEqual(listed(stdout, 'Borra'), RETIRED.toSorted());
+    assert.deepEqual(stdout.match(/^Estado: .*$/gm).map((line) => line.split(' ')[1]), ['packageVersion']);
     assert.match(stdout, REGISTRY);
   }
   assert.equal(cli(root, 'upgrade', '--check').stdout.split('\n').length, 5, 'sin cambios no lista nada');
@@ -225,7 +224,7 @@ test('si actualizar choca con una copia de instrucciones retirada, seguir lo que
   for (const file of RETIRED) await put(root, file, 'mis reglas\n');
   const { status, stdout } = cli(root, 'upgrade', '--check');
   assert.equal(status, 1);
-  const [, conflicts] = stdout.match(/\nChoca \(5\); no se escribe nada hasta resolverlo:\n([\s\S]*)\nPara recuperarlo: /);
+  const [, conflicts] = stdout.match(/\nChoca \(6\); no se escribe nada hasta resolverlo:\n([\s\S]*)\nPara recuperarlo: /);
   assert.deepEqual(conflicts.split('\n').sort(), LOADED.map((file) => `  ${file}: la ruta retirada contiene cambios posteriores`).sort());
   assert.match(stdout, /\nPara recuperarlo: .*borra el archivo y repite con `--apply`\.\n/);
   assert.doesNotMatch(stdout, /Para aplicarlo/);

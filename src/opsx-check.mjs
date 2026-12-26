@@ -17,7 +17,7 @@ import {
   pathExists,
   resolveInside,
 } from './paths.mjs';
-import { preflightTarget } from './preflight.mjs';
+import { gitIgnoredTargets, preflightTarget } from './preflight.mjs';
 import {
   classifySpecPurpose,
   inspectSpecPurposes,
@@ -655,6 +655,9 @@ export async function runOpsxCheck({
   const missingGlobs = contract.generatedGlobs.filter((glob, index) => (
     !generatedFiles.some((path) => contract.matchers[index].test(path))
   ));
+  // A una copia nueva no llega lo que .gitignore excluye: se dice, sin fallar.
+  const excluded = gitIgnoredTargets(preflight.target, [...missingGlobs, ...contract.managedBlocks.flatMap(({ targets }) => targets)]);
+  const incomplete = missingGlobs.some((glob) => !excluded.includes(glob));
 
   checks.push(missingGlobs.length === 0
     ? check(
@@ -667,8 +670,8 @@ export async function runOpsxCheck({
     )
     : check(
       'opsx.generated-files',
-      'FAIL',
-      'Faltan superficies OPSX generadas por OpenSpec.',
+      incomplete ? 'FAIL' : 'WARN',
+      incomplete ? 'Faltan superficies OPSX generadas por OpenSpec.' : `Tu .gitignore excluye ${missingGlobs.join(', ')} y en esta copia no están.`,
       missingGlobs.join(', '),
       `Ejecute \`${contract.initCommand}\` y vuelva a ejecutar opsx-adapt.`,
     ));
@@ -756,14 +759,13 @@ export async function runOpsxCheck({
     for (const block of contract.managedBlocks) {
       for (const target of block.targets) {
         if (!generatedFiles.includes(target)) {
+          const needed = block.required && !excluded.includes(target);
           checks.push(check(
             `opsx.block.${block.id}.${target}`,
-            block.required ? 'FAIL' : 'SKIP',
-            block.required
-              ? 'Falta un target OPSX requerido.'
-              : 'El target opcional no existe.',
+            needed ? 'FAIL' : 'SKIP',
+            needed ? 'Falta un target OPSX requerido.' : 'No está en esta copia y no hace falta.',
             target,
-            block.required ? contract.initCommand : null,
+            needed ? contract.initCommand : null,
           ));
           continue;
         }

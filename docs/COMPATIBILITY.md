@@ -111,8 +111,8 @@ Desde 0.1.x los pasos son los mismos. Si a tus agentes les faltan archivos de Op
 alguno tiene cambios, se detiene sin escribir nada y lo nombra. Pasa tu texto a `.project-os/instructions.md`,
 borra ese archivo y repite. Vale también para `AGENTS.md` y `CLAUDE.md`.
 
-`README.md` y las demás semillas que ya son tuyas no se tocan, salvo las dos que se nombran abajo. Si todavía
-dicen que el proyecto está en arranque, corrígelas a mano.
+`README.md` se renueva si sigue como lo sembró PEOS. Si lo editaste, no se toca, igual que las demás semillas que ya son
+tuyas, salvo las dos que se nombran abajo. Si todavía dicen que el proyecto está en arranque, corrígelas a mano.
 
 `.project-os/instructions.md` no se modifica. `AGENTS.md` toma de ahí solo lo que agregaste o cambiaste
 respecto de la guía de 1.0.0, y para reconocerla necesita que quede al menos la mitad: con menos, pasa el
@@ -120,7 +120,8 @@ archivo entero. Puedes borrar de ese archivo el texto original cuando quieras.
 
 1.0.0 sembraba 90 archivos y ahora son 45 como máximo. `upgrade` se lleva los que ya no hacen falta: esquemas,
 copias del manifiesto y de la matriz, guías de `docs/engineering/`, plantillas, las reglas de ejemplo y la skill inactiva.
-Lo que hayas editado se queda y pasa a ser tuyo.
+Lo que hayas editado se queda y pasa a ser tuyo. Si un archivo tuyo guardado en Git nombra algo que se va, como un script o un
+enlace, la salida dice cuál y cómo recuperarlo.
 
 **Si exiges controles en GitHub, mira esto antes de aplicar.** `.github/workflows/project-constructor.yml` también se va y
 lo que revisaba lo hace «Compuerta». Un control obligatorio que ya no corre deja tus PR esperando para siempre: en

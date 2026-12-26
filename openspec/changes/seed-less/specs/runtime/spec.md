@@ -16,9 +16,81 @@ Bootstrap SHALL install only files that the person, an agent or a tool reads in 
 #### Scenario: A pull request runs one job (P1)
 - **WHEN** a pull request is opened
 - **THEN** the seeded workflow fails if a managed file, the OpenSpec blocks or the debt registry are not as they should, and validates the open changes only once it is ready
+- **AND** an expired evidence receipt or a variable that only one machine has does not stop it
 - **PRUEBA** `test/seed.test.mjs` :: el único workflow sembrado también revisa los archivos de PEOS, y un borrador puede tener un cambio a medias
 
+### Requirement: A credential in the MCP configuration never reaches the files of the agents
+`sync` SHALL stop before writing, also when checking, if the `command`, `args` or `url` of an MCP server carries a literal credential. It SHALL name the server, never the value, and SHALL accept a reference to an environment variable.
+
+#### Scenario: Someone pastes a token (P1)
+- **WHEN** `.project-os/mcp.json` carries it in an argument or in the address, and `sync` runs, with or without `--check`
+- **THEN** it fails without writing or printing the value and says how to replace it, while `${VARIABLE}` is accepted
+- **PRUEBA** `test/seed.test.mjs` :: una clave escrita en mcp.json detiene sync antes de copiarla a otros archivos, y una variable no
+
+### Requirement: A copy without the files that Git ignores is not broken
+When `.gitignore` excludes files that PEOS wrote, `sync --check`, `opsx-check` and `doctor` SHALL NOT fail because they are missing, and SHALL say so. Any other missing or edited file SHALL still fail, and `sync` SHALL write the missing ones.
+
+#### Scenario: Someone clones a project that ignores the folders of its agents (P1)
+- **WHEN** `.gitignore` excludes `.claude/` and `.cursor/` and the seeded workflow runs in a clone
+- **THEN** its PEOS step passes and one line names those folders and how to create the files, and `sync` creates them
+- **PRUEBA** `test/seed.test.mjs` :: en un clon sin lo que .gitignore excluye, revisar lo dice en una línea y no falla, y sync lo crea
+
 ## MODIFIED Requirements
+
+### Requirement: Planning commands name every file and leave the content to --diff
+`bootstrap`, `sync` and `upgrade` SHALL print, when checking and when applying, how many files they create, change, delete and keep and the name of each one, grouped by folder, instead of its content; for a skill, the name of its folder. Conflicting files SHALL show their full path, and no name SHALL be omitted or able to imitate another line. The output SHALL stay under 4 KB in a clean project and under 5 KB in any other. Before writing it SHALL mention `--diff`, which adds the content of the changes. JSON output and exit codes SHALL NOT depend on `--diff`.
+
+#### Scenario: A new project is bootstrapped (P1) (P2)
+- **WHEN** `bootstrap` runs in an empty repository, with or without `--dry-run`
+- **THEN** it prints less than 4 KB with every created file, and after writing also the transaction, a command that undoes it from the same folder and, last, the next steps
+- **PRUEBA** `test/short-output.test.mjs` :: bootstrap dice en menos de 4 KB qué creó, cómo deshacerlo y qué falta
+
+#### Scenario: A project from another version is upgraded (P1) (P2)
+- **WHEN** `upgrade --check` or `upgrade --apply` creates, changes and deletes files
+- **THEN** it names each of them and each file kept for belonging to the project in less than 4 KB, or 5 KB when applying also rewrote the OpenSpec command files
+- **AND** the check announces, by their patterns, the OpenSpec command files that applying also rewrites, and if they could not be rewritten that step comes right after installing dependencies
+- **PRUEBA** `test/short-output.test.mjs` :: upgrade nombra todo lo que crea, cambia, borra y conserva en menos de 4 KB
+
+#### Scenario: Someone wants the content (P1)
+- **WHEN** the command runs with `--diff`
+- **THEN** it adds the diff of every change to the same output, and other commands reject the option
+- **PRUEBA** `test/short-output.test.mjs` :: --diff suma el contenido de cada cambio y no quita nada de la salida corta
+
+#### Scenario: Someone edited a governed file (P1)
+- **WHEN** `sync --check` finds the edit
+- **THEN** it exits with code 1 and names the file, the reason and a recovery that restores it when followed
+- **AND** the closing review still lists that file
+- **PRUEBA** `test/short-output.test.mjs` :: un archivo gobernado que alguien editó sale con su nombre y con una forma de recuperarlo que funciona
+
+#### Scenario: Someone edited a file that the new version retires (P1)
+- **WHEN** `upgrade --check` finds the edit
+- **THEN** the printed recovery lets the upgrade finish
+- **PRUEBA** `test/short-output.test.mjs` :: si actualizar choca con un archivo retirado, seguir lo que dice la salida lo resuelve
+
+#### Scenario: The run was interrupted and files were edited afterwards (P1)
+- **WHEN** a check finds an incomplete transaction, with or without `--adopt`
+- **THEN** the output names the interrupted command and how to finish it or, if files were edited, how to recover them and undo the transaction
+- **AND** following that recovery leaves the project as it was before the interrupted command
+- **PRUEBA** `test/short-output.test.mjs` :: tras cortar upgrade y editar archivos, seguir lo que dice la salida deja todo como estaba
+- **PRUEBA** `test/short-output.test.mjs` :: tras cortar bootstrap y editar archivos, seguir lo que dice la salida deja todo como estaba
+- **PRUEBA** `test/short-output.test.mjs` :: tras cortar adopt y editar archivos, seguir lo que dice la salida deja todo como estaba
+
+#### Scenario: An interrupted run is resumed (P1)
+- **WHEN** the command is repeated and finishes the transaction
+- **THEN** the output also names every file written or deleted before the interruption
+- **PRUEBA** `test/short-output.test.mjs` :: al reanudar upgrade también dice lo que ya estaba hecho
+- **PRUEBA** `test/short-output.test.mjs` :: al reanudar bootstrap también dice lo que ya estaba hecho
+- **PRUEBA** `test/short-output.test.mjs` :: al reanudar adopt también dice lo que ya estaba hecho
+
+#### Scenario: A recorded name contains line breaks (P1)
+- **WHEN** `state.json` records a path with line breaks or terminal codes
+- **THEN** the output shows it in one line without them
+- **PRUEBA** `test/short-output.test.mjs` :: un nombre con saltos de línea o colores no finge otra línea
+
+#### Scenario: The upgrade already opened a pull request (P1)
+- **WHEN** `upgrade --apply --open-pr` finishes
+- **THEN** the output says which pull request to review instead of asking for a commit
+- **PRUEBA** `test/short-output.test.mjs` :: un PR ya abierto no pide otro commit
 
 ### Requirement: Capability support describes rendering and never claims runtime consumption
 The capability matrix SHALL separate what the constructor renders from what has been proven about

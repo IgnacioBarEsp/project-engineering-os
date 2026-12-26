@@ -21,15 +21,22 @@ Refs [#287](https://github.com/IgnacioBarEsp/project-engineering-os/issues/287),
   manifiesto, la matriz de capacidades, las guías que repiten a `AGENTS.md` y las plantillas que nadie pidió.
 - `project-constructor.yml` desaparece: lo que revisaba es un paso de «Compuerta».
 - Sin reglas de ejemplo ni skill inactiva. Las dos llegan cuando el proyecto escribe o activa una.
-- `upgrade` se lleva lo retirado que nadie editó, deja lo editado y avisa antes de quitar el workflow.
+- `upgrade` se lleva lo retirado que nadie editó, deja lo editado, renueva el README intacto y dice qué archivos tuyos
+  nombran algo que se va. Avisa antes de quitar el workflow, también en el PR de `--open-pr`.
+- En una copia donde `.gitignore` excluye archivos de PEOS, los controles lo dicen y no fallan.
+- `doctor` sale de la CI. Lo único que solo él veía y podía hacer daño, una clave escrita en `mcp.json`, detiene ahora `sync`.
 
 ## Criterios
 
 - 45 archivos como máximo en un proyecto nuevo, con una prueba que le impide crecer.
-- Un trabajo de CI por PR, que también revisa los archivos de PEOS.
+- Un trabajo de CI por PR, que también revisa los archivos de PEOS y no falla por un recibo vencido ni por una variable
+  que solo existe en un equipo.
 - Desde 0.2.0, 0.5.0 y 1.0.0: lo intacto se va, lo editado se queda, `rollback` devuelve cada byte y `doctor` queda sano.
 
 ## Qué no
 
-- Tocar la compuerta, `status`, los hooks, `DECISIONES.md`, las transacciones, la deuda ni el mecanismo de reglas y skills.
+- Tocar `status`, los hooks, `DECISIONES.md`, la deuda ni el mecanismo de reglas y skills. De la compuerta y las
+  transacciones, solo lo que hace falta para que borrar lo retirado no gaste el cupo y se pueda deshacer.
+- Limpiar las carpetas vacías y los restos sin uso de quien pasó por varias versiones, ni separar en la salida lo que pasa a
+  ser tuyo: no estorban ni pierden nada.
 - Quitar comandos, las historias de arranque, los prompts de inicio o los workflows de OpenSpec por agente.

@@ -19,6 +19,7 @@ import {
   resolveInside,
 } from './paths.mjs';
 import { isSuperseded } from './superseded-seeds.mjs';
+import { containsLiteralSecret } from './tool-catalog.mjs';
 
 export const PROJECT_OS_SOURCES = Object.freeze({
   instructions: '.project-os/instructions.md',
@@ -253,6 +254,12 @@ function normalizeMcp(raw) {
         'PROJECT_OS_MCP_ARGS',
         `args de MCP ${server.id} debe ser una lista de strings.`,
       );
+    }
+    // Se copiaría a la configuración de cada agente y, de ahí, a Git.
+    if (containsLiteralSecret([...args, server.command, server.url])) {
+      throw new ConstructorError('PROJECT_OS_MCP_LITERAL_SECRET', `MCP ${server.id} lleva una clave escrita en command, args o url.`, {
+        remediation: 'Guárdala en una variable de entorno y escribe "${VARIABLE}" en su lugar. Si ya la subiste a GitHub, cámbiala por otra.',
+      });
     }
     return {
       args,

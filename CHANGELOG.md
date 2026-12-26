@@ -7,8 +7,13 @@
   cuando el proyecto escribe o activa una (#287).
 - La CI sembrada es un solo trabajo. `project-constructor.yml` desaparece y «Compuerta» revisa también los archivos de
   PEOS. **Si lo tienes como control obligatorio en GitHub, cámbialo por «Compuerta»**: `upgrade --check` lo avisa (#287).
-- `upgrade` se lleva lo retirado que nadie editó y deja lo que editaste, que pasa a ser tuyo. Consulta
+- `upgrade` se lleva lo retirado que nadie editó y deja lo que editaste, que pasa a ser tuyo. Renueva el README sembrado
+  si está intacto, y dice qué archivos tuyos nombran algo que se va y cómo recuperarlo. Consulta
   [cómo actualizar](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100) (#287).
+- Si tu `.gitignore` excluye carpetas de PEOS, como `.claude/`, los controles ya no fallan en otra copia del proyecto ni en
+  la CI: lo dicen en una línea, y `sync` crea esos archivos (#287).
+- `sync` y `upgrade` se detienen si `.project-os/mcp.json` lleva una clave escrita en `args` o `url`, como ya hacían con `env`.
+  Antes la copiaban a la configuración de cada agente (#287).
 - Un ajuste de hasta 80 líneas sin riesgo se hace sin papeleo, también un campo más que se guarda donde ya se guardaban
   los otros. Es riesgo lo que no se arregla devolviendo el código, y la guía sembrada lo dice una sola vez. El cierre ya
   no exige `tasks.md`; si existe, frena con cualquier tarea sin marcar o que no sepa leer, y `design.md` solo se pide

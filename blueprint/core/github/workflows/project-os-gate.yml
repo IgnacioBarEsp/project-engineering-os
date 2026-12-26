@@ -65,7 +65,6 @@ jobs:
         run: |
           node .project-constructor/project-os.mjs sync --check
           node .project-constructor/project-os.mjs opsx-check
-          node .project-constructor/project-os.mjs doctor
           node .project-constructor/project-os.mjs debt check
           if [ -n "$CIERRE" ]; then node .project-constructor/openspec.mjs validate --changes --strict --no-interactive; fi
         env:

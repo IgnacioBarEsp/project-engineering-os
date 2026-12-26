@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { runBootstrapOrSync, runRollback, runUpgrade } from '../src/commands.mjs';
 import { sha256 } from '../src/hash.mjs';
+import { findMentions } from '../src/preflight.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const workspace = realpathSync(mkdtempSync(path.join(tmpdir(), 'peos semilla ')));
@@ -22,11 +23,11 @@ const TIMEOUT = { timeout: 180_000 };
 const STATE = '.project-constructor/state.json';
 const RULES = '.project-os/path-rules.json';
 const OLD_WORKFLOW = '.github/workflows/project-constructor.yml';
+const fixture = (file) => readFileSync(path.join(packageRoot, 'test/fixtures/seeds-1.0.0', file), 'utf8').replaceAll('\r\n', '\n');
+const README = fixture('README.md.txt');
 let count = 0;
 
-async function project() {
-  const root = path.join(workspace, `p${count += 1}`);
-  mkdirSync(root);
+function open(root) {
   const run = (command, args, extra) => {
     const { status, stderr, stdout } = spawnSync(command, args, { cwd: root, encoding: 'utf8', env: { ...env, ...extra }, windowsHide: true });
     return { out: `${stdout}${stderr}`, status };
@@ -43,9 +44,35 @@ async function project() {
       writeFileSync(path.join(root, file), text);
     },
   };
-  repo.git('init', '-q', '-b', 'main');
-  await runBootstrapOrSync({ command: 'bootstrap', targetRoot: root });
   return repo;
+}
+
+async function project() {
+  const repo = open(path.join(workspace, `p${count += 1}`));
+  mkdirSync(repo.root);
+  repo.git('init', '-q', '-b', 'main');
+  await runBootstrapOrSync({ command: 'bootstrap', targetRoot: repo.root });
+  return repo;
+}
+
+/** Con lo que deja `npm ci`, que aquí es de este repositorio, y los comandos de OpenSpec. `step` es el paso «Revisar PEOS». */
+async function installed(ignored = '') {
+  const repo = await project();
+  for (const [name, home, bin] of [['create-project-engineering-os', packageRoot, 'bin/project-os.mjs'], ['@fission-ai/openspec', path.join(packageRoot, 'node_modules/@fission-ai/openspec'), 'bin/openspec.js']]) {
+    const { version } = JSON.parse(readFileSync(path.join(home, 'package.json'), 'utf8'));
+    repo.write(`node_modules/${name}/package.json`, JSON.stringify({ name, type: 'module', version }));
+    repo.write(`node_modules/${name}/${bin}`, `import ${JSON.stringify(pathToFileURL(path.join(home, bin)))};\n`);
+  }
+  const [, ...init] = repo.json('package.json').scripts['openspec:init'].split(' ');
+  for (const args of [init, ['.project-constructor/project-os.mjs', 'opsx-adapt']]) {
+    const { out, status } = repo.run(process.execPath, args);
+    assert.equal(status, 0, out);
+  }
+  repo.write('.gitignore', `${repo.read('.gitignore')}${ignored}`);
+  repo.git('add', '-A');
+  repo.git('commit', '-qm', 'peos');
+  const body = repo.read('.github/workflows/project-os-gate.yml').match(/- name: Revisar PEOS\n {8}run: \|\n((?: {10}.*\n)+)/)[1].replace(/^ {10}/gm, '');
+  return { repo, step: (closure, { run } = repo) => run(SHELL, ['-e', '-c', body], { CIERRE: closure }) };
 }
 
 /** Cada archivo del proyecto, sin Git, sin lo instalado y sin el registro de operaciones. */
@@ -53,6 +80,7 @@ function files(repo, folder = '') {
   return Object.fromEntries(readdirSync(path.join(repo.root, folder), { withFileTypes: true }).flatMap((entry) => {
     const file = path.posix.join(folder, entry.name);
     if (/^(?:\.git|node_modules|\.project-constructor\/(?:opsx-)?transactions)$/.test(file)) return [];
+    if (entry.isSymbolicLink()) return [[file, 'enlace']];
     return entry.isDirectory() ? Object.entries(files(repo, file)) : [[file, readFileSync(path.join(repo.root, file), 'latin1')]];
   }));
 }
@@ -63,6 +91,19 @@ test('un proyecto nuevo no pasa de 45 archivos ni de 175 KB', async () => {
   // 1.0.0 sembraba 90 archivos y 472 KB. Si esto falla, di quién lee lo nuevo antes de subir el tope.
   assert.ok(seeded.length <= 45, `${seeded.length} archivos: ${seeded.map(([file]) => file).join(', ')}`);
   assert.ok(bytes <= 175_000, `${bytes} bytes`);
+});
+
+test('ningún texto manda a una orden ni a una guía que el proyecto no tiene', async () => {
+  const repo = await project();
+  const { scripts } = repo.json('package.json');
+  for (const folder of ['src', 'blueprint/core', 'docs/prompts']) {
+    for (const file of readdirSync(path.join(packageRoot, folder), { recursive: true })) {
+      if (!/\.(?:mjs|md|json|ya?ml)$/.test(file) || file.includes('retired')) continue;
+      const text = readFileSync(path.join(packageRoot, folder, file), 'utf8');
+      for (const [, name] of text.matchAll(/npm run ([a-z][\w:-]*)/g)) assert.ok(name in scripts, `${folder}/${file}: npm run ${name}`);
+      for (const [guide] of text.matchAll(/docs\/engineering\/\w+\.md/g)) assert.ok(repo.read(guide), `${folder}/${file}: ${guide}`);
+    }
+  }
 });
 
 test('las reglas por ruta y las skills solo llegan cuando el proyecto escribe o activa una', async () => {
@@ -85,28 +126,26 @@ test('las reglas por ruta y las skills solo llegan cuando el proyecto escribe o 
   assert.match(repo.read('AGENTS.md'), /\n5\. Si eres Codex, OpenCode o Antigravity: [^\n]*path-rules\.json[^\n]*\n\n/);
 });
 
-test('el único workflow sembrado también revisa los archivos de PEOS, y un borrador puede tener un cambio a medias', TIMEOUT, async () => {
+test('una clave escrita en mcp.json detiene sync antes de copiarla a otros archivos, y una variable no', async () => {
   const repo = await project();
-  // Lo que deja `npm ci`: las dos herramientas instaladas, que aquí son las de este repositorio.
-  for (const [name, home, bin] of [['create-project-engineering-os', packageRoot, 'bin/project-os.mjs'], ['@fission-ai/openspec', path.join(packageRoot, 'node_modules/@fission-ai/openspec'), 'bin/openspec.js']]) {
-    const { version } = JSON.parse(readFileSync(path.join(home, 'package.json'), 'utf8'));
-    repo.write(`node_modules/${name}/package.json`, JSON.stringify({ name, type: 'module', version }));
-    repo.write(`node_modules/${name}/${bin}`, `import ${JSON.stringify(pathToFileURL(path.join(home, bin)))};\n`);
+  const mcp = repo.json('.project-os/mcp.json');
+  const servers = (server) => repo.write('.project-os/mcp.json', JSON.stringify({ ...mcp, servers: [{ id: 'pagos', ...server }] }));
+  for (const server of [{ args: ['--token=abcd1234efgh'], command: 'npx' }, { url: 'https://mcp.example.test/?api_key=abcd1234efgh' }, { args: ['--header', 'authorization: bearer abcd1234efgh'], command: 'npx' }]) {
+    servers(server);
+    const before = files(repo);
+    for (const check of [true, false]) await assert.rejects(repo.sync({ check }), { code: 'PROJECT_OS_MCP_LITERAL_SECRET', message: /^MCP pagos (?!.*abcd)/ });
+    assert.deepEqual(files(repo), before);
   }
-  const [, ...init] = repo.json('package.json').scripts['openspec:init'].split(' ');
-  for (const args of [init, ['.project-constructor/project-os.mjs', 'opsx-adapt']]) {
-    const { out, status } = repo.run(process.execPath, args);
-    assert.equal(status, 0, out);
-  }
-  repo.git('add', '-A');
-  repo.git('commit', '-qm', 'peos');
+  servers({ url: 'https://mcp.example.test/?api_key=${CLAVE}&modo=lectura' });
+  assert.equal((await repo.sync()).status, 'APPLIED');
+});
 
+test('el único workflow sembrado también revisa los archivos de PEOS, y un borrador puede tener un cambio a medias', TIMEOUT, async () => {
+  const { repo, step } = await installed();
   assert.deepEqual(readdirSync(path.join(repo.root, '.github/workflows')), ['project-os-gate.yml']);
   const workflow = repo.read('.github/workflows/project-os-gate.yml');
   assert.equal(workflow.match(/runs-on:/g).length, 1);
   assert.doesNotMatch(workflow, /matrix:/);
-  const body = workflow.match(/- name: Revisar PEOS\n {8}run: \|\n((?: {10}.*\n)+)/)[1].replace(/^ {10}/gm, '');
-  const step = (closure) => repo.run(SHELL, ['-e', '-c', body], { CIERRE: closure });
   for (const closure of ['', '--cierre']) assert.equal(step(closure).status, 0, step(closure).out);
 
   repo.write('openspec/changes/mal/proposal.md', '## Why\nx\n\n## What Changes\n- x\n');
@@ -114,6 +153,12 @@ test('el único workflow sembrado también revisa los archivos de PEOS, y un bor
   assert.equal(step('').status, 0, 'un borrador');
   assert.notEqual(step('--cierre').status, 0, 'un PR listo');
   rmSync(path.join(repo.root, 'openspec/changes/mal'), { recursive: true });
+
+  // Ni el calendario ni una variable que solo existe en el equipo detienen un PR ajeno.
+  repo.write('.project-constructor/evidence/mcp-startup.json', JSON.stringify({ expiresAt: '2020-01-01T00:00:00.000Z', schemaVersion: '1.0.0', status: 'PASS' }));
+  repo.write('.project-constructor/config.json', JSON.stringify({ ...repo.json('.project-constructor/config.json'), requiredEnvironmentVariables: ['PEOS_SOLO_EN_MI_EQUIPO'] }));
+  await repo.sync();
+  assert.equal(step('--cierre').status, 0, step('--cierre').out);
 
   const intact = repo.read('AGENTS.md');
   repo.write('AGENTS.md', `${intact}mío\n`);
@@ -126,6 +171,34 @@ test('el único workflow sembrado también revisa los archivos de PEOS, y un bor
   assert.notEqual(debt.status, 0, 'deuda por encima del límite');
 });
 
+test('en un clon sin lo que .gitignore excluye, revisar lo dice en una línea y no falla, y sync lo crea', TIMEOUT, async () => {
+  const { repo, step } = await installed('.claude/\n.cursor/\n');
+  const clone = open(`${repo.root} clon`);
+  repo.git('clone', '-q', '.', clone.root);
+  cpSync(path.join(repo.root, 'node_modules'), path.join(clone.root, 'node_modules'), { recursive: true });
+  assert.equal(clone.read('.claude/settings.json'), null);
+  const { out, status } = step('--cierre', clone);
+  assert.equal(status, 0, out);
+  assert.equal(out.match(/^Falta un paso: tu \.gitignore excluye \.claude\/, \.cursor\/ y en esta copia faltan archivos de PEOS/gm).length, 1, out);
+  assert.match(out, /^\[WARN\] opsx\.generated-files: Tu \.gitignore excluye \.claude\/commands\/opsx\/\*\.md, \.cursor/m);
+  const doctor = JSON.parse(clone.run(process.execPath, ['.project-constructor/project-os.mjs', 'doctor', '--json']).out);
+  assert.equal(doctor.results.find(({ id }) => id === 'harness.parity').status, 'PASS');
+
+  // Solo se perdona lo que .gitignore excluye: lo demás que falte sigue fallando, y también lo excluido que alguien editó.
+  rmSync(path.join(clone.root, 'CLAUDE.md'));
+  assert.notEqual(step('', clone).status, 0);
+  assert.equal((await clone.sync({ check: true })).plan.summary.creates, 1);
+  await clone.sync();
+  for (const file of ['CLAUDE.md', '.claude/settings.json']) assert.equal(clone.read(file), repo.read(file), file);
+  assert.deepEqual((await clone.sync({ check: true })).notices, []);
+  clone.write('.claude/settings.json', '{}\n');
+  assert.equal((await clone.sync({ check: true })).status, 'DRIFT');
+  rmSync(path.join(clone.root, '.github/prompts'), { recursive: true });
+  const opsx = clone.run(process.execPath, ['.project-constructor/project-os.mjs', 'opsx-check']);
+  assert.equal(opsx.status, 1);
+  for (const id of ['generated-files', 'block\\.']) assert.match(opsx.out, new RegExp(`^\\[FAIL\\] opsx\\.${id}`, 'm'));
+});
+
 const RETIRED = [
   OLD_WORKFLOW, '.github/PULL_REQUEST_TEMPLATE.md', '.github/ISSUE_TEMPLATE/config.yml', '.project-constructor/manifest.json',
   '.project-constructor/schema/state.schema.json', '.project-os/debt/schema/config.schema.json', 'docs/engineering/TOOLS_POLICY.md',
@@ -134,13 +207,13 @@ const RETIRED = [
 const UNREAD = ['.project-os/harness-capabilities.json', '.project-os/openspec-lock.json', '.project-os/openspec-ownership.md', '.project-os/tool-catalog.json'];
 
 /** Un proyecto como lo dejó 1.0.0: con los archivos que esta versión retira, y sus reglas de ejemplo ya instaladas. */
-async function former() {
+async function former(retired = RETIRED) {
   const repo = await project();
-  repo.write(RULES, readFileSync(path.join(packageRoot, 'test/fixtures/seeds-1.0.0/path-rules.json'), 'utf8').replaceAll('\r\n', '\n'));
+  repo.write(RULES, fixture('path-rules.json'));
   await repo.sync();
   const state = repo.json(STATE);
   const seeded = { id: 'x', seeded: true, source: 'x' };
-  for (const [owner, names] of [['constructor', RETIRED], ['project', [...UNREAD, '.project-os/readiness-policy.json']]]) {
+  for (const [owner, names] of [['constructor', retired], ['project', [...UNREAD, '.project-os/readiness-policy.json']]]) {
     for (const file of names) {
       repo.write(file, 'como lo dejó PEOS\n');
       const hash = sha256(Buffer.from('como lo dejó PEOS\n'));
@@ -148,6 +221,9 @@ async function former() {
     }
   }
   state.files[RULES] = { ...state.files[RULES], hash: sha256(Buffer.from(repo.read(RULES))) };
+  repo.write('README.md', README);
+  const readme = sha256(Buffer.from(README));
+  state.files['README.md'] = { ...state.files['README.md'], hash: readme, sourceHash: readme };
   repo.write(STATE, JSON.stringify(state));
   // Git pudo cambiar los fines de línea: sigue intacto.
   repo.write(OLD_WORKFLOW, 'como lo dejó PEOS\r\n');
@@ -179,6 +255,32 @@ test('upgrade se lleva lo retirado que nadie editó, avisa antes de quitar el wo
   assert.deepEqual(files(repo), before);
 });
 
+test('upgrade renueva el README que nadie editó, y todos sus enlaces existen', TIMEOUT, async () => {
+  const links = (repo) => [...repo.read('README.md').matchAll(/\]\((?!https:)([^)]+)\)/g)].map(([, file]) => file);
+  // El de 0.1.x solo se diferencia en que no nombraba el router.
+  for (const readme of [README, README.replace(/^.*PROMPT_ROUTER.*\n/m, '')]) {
+    const repo = await former();
+    repo.write('README.md', readme.replaceAll('\n', '\r\n'));
+    assert.ok(links(repo).some((file) => repo.read(file) === null));
+    await runUpgrade({ apply: true, targetRoot: repo.root });
+    assert.deepEqual(links(repo).filter((file) => repo.read(file) === null), []);
+  }
+});
+
+test('si las skills de dos agentes son la misma carpeta, upgrade las quita y rollback las devuelve', TIMEOUT, async () => {
+  const skills = ['.agents/skills/project-os/SKILL.md', '.claude/skills/project-os/SKILL.md'];
+  const repo = await former([...RETIRED, skills[0]]);
+  symlinkSync(path.join(repo.root, '.agents/skills'), path.join(repo.root, '.claude/skills'), 'junction');
+  const state = repo.json(STATE);
+  state.files[skills[1]] = { ...state.files[skills[0]], id: skills[1] };
+  repo.write(STATE, JSON.stringify(state));
+  const before = files(repo);
+  const applied = await runUpgrade({ apply: true, targetRoot: repo.root });
+  for (const file of skills) assert.equal(repo.read(file), null, file);
+  await runRollback({ targetRoot: repo.root, transactionId: applied.transaction.transactionId });
+  assert.deepEqual(files(repo), before);
+});
+
 test('upgrade deja lo retirado que la persona editó, desde ahora suyo, y no avisa de un workflow que sigue', TIMEOUT, async () => {
   const repo = await former();
   for (const file of [...RETIRED, ...UNREAD]) appendFileSync(path.join(repo.root, file), 'mío\n');
@@ -191,7 +293,7 @@ test('upgrade deja lo retirado que la persona editó, desde ahora suyo, y no avi
   for (const file of [...RETIRED, ...UNREAD, RULES]) assert.equal(now[file], before[file], file);
   assert.match(now['.claude/rules/project-os-universal.md'], /No toques src\/legado\./);
   assert.deepEqual(applied.notices.filter((notice) => notice.includes(OLD_WORKFLOW)), []);
-  for (const file of RETIRED) assert.equal(repo.json(STATE).files[file], undefined, `${file} ya no es de PEOS`);
+  for (const file of [...RETIRED, ...UNREAD]) assert.equal(repo.json(STATE).files[file], undefined, `${file} ya no es de PEOS`);
   // Suyo de verdad: seguir editándolo o borrarlo no molesta.
   appendFileSync(path.join(repo.root, RETIRED[1]), 'más\n');
   rmSync(path.join(repo.root, RETIRED[2]));
@@ -199,6 +301,52 @@ test('upgrade deja lo retirado que la persona editó, desde ahora suyo, y no avi
   for (const file of [RETIRED[1], RETIRED[2]]) writeFileSync(path.join(repo.root, file), before[file], 'latin1');
   await runRollback({ targetRoot: repo.root, transactionId: applied.transaction.transactionId });
   assert.deepEqual(files(repo), before);
+});
+
+test('upgrade dice qué archivos tuyos nombran algo que se borra, y cómo recuperarlo', TIMEOUT, async () => {
+  const [guide, schema] = ['docs/engineering/RUNBOOK_BOOTSTRAP.md', '.project-constructor/schema/state.schema.json'];
+  const repo = await former([...RETIRED, guide]);
+  const { scripts, ...rest } = repo.json('package.json');
+  repo.write('package.json', JSON.stringify({ ...rest, scripts: { ...scripts, esquema: `node -e "require('./${schema}')"` } }, null, 2));
+  repo.write('docs/año nuevo.md', 'Mira [la guía](engineering/RUNBOOK_BOOTSTRAP.md#uso) y [las herramientas](engineering/TOOLS_POLICY.md).\n');
+  repo.write('tools/ver.ps1', 'type docs\\engineering\\TOOLS_POLICY.md\r\n');
+  // Este también lo nombra, pero sigue como PEOS lo sembró: no es texto de la persona.
+  const [policy, state] = ['.project-os/readiness-policy.json', repo.json(STATE)];
+  repo.write(policy, `${guide}\r\n`);
+  state.files[policy].sourceHash = sha256(Buffer.from(`${guide}\n`));
+  repo.write(STATE, JSON.stringify(state));
+  // No lo nombran: otro archivo que se llama igual, uno sin guardar, la historia ya archivada y el README, que se renueva.
+  repo.write('otra/leer.md', '[x](RUNBOOK_BOOTSTRAP.md)\n');
+  repo.write('openspec/changes/archive/2026-01-01-viejo/proposal.md', `${guide}\n`);
+  assert.ok(README.includes(guide));
+  repo.git('add', '-A');
+  repo.git('commit', '-qm', 'antes');
+  repo.write('sin-guardar.md', `${guide}\n`);
+
+  const said = `package.json nombra ${schema}; tools/ver.ps1 nombra docs/engineering/TOOLS_POLICY.md; docs/año nuevo.md nombra ${guide} y 1 más.`;
+  const mentions = ({ notices }) => notices.filter((notice) => notice.includes(' nombra '));
+  const [before] = mentions(await runUpgrade({ check: true, targetRoot: repo.root }));
+  assert.ok(before.startsWith(`${said} PEOS ya no lo usa`), before);
+  const applied = await runUpgrade({ apply: true, targetRoot: repo.root });
+  assert.deepEqual(mentions(applied), [before]);
+  // Lo que dice que hagas funciona, y desde entonces es tuyo.
+  const [, ...command] = before.match(/`git (.+?)`/)[1].split(' ');
+  repo.git('checkout', ...command);
+  assert.equal(repo.read(schema), 'como lo dejó PEOS\n');
+  assert.equal((await repo.sync({ check: true })).status, 'IN_SYNC');
+});
+
+test('con muchos archivos que lo nombran el aviso sigue siendo corto, y sin Git no hay aviso ni error', TIMEOUT, async () => {
+  const repo = await former();
+  for (let index = 0; index < 300; index += 1) repo.write(`docs/notas/${index}.md`, `${RETIRED.join('\n')}\n`);
+  repo.write('.github/workflows/mio.yml', `# ${RETIRED[6]}\n`);
+  repo.git('add', '-A');
+  repo.git('commit', '-qm', 'antes');
+  const { notices } = await runUpgrade({ check: true, targetRoot: repo.root });
+  const [notice] = notices.filter((text) => text.includes(' nombra '));
+  assert.match(notice, /^\.github\/workflows\/mio\.yml nombra [^;]+; .* y 298 archivos más\. /);
+  assert.ok(Buffer.byteLength(notice) < 600, notice);
+  assert.deepEqual(findMentions(path.join(workspace, 'no existe'), RETIRED), []);
 });
 
 test('sync con una versión nueva avisa igual de que el workflow se va', TIMEOUT, async () => {

@@ -36,13 +36,13 @@ const URI_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
 
 const LITERAL_SECRET = new RegExp(
   [
-    '\\b(?:Bearer\\s+[A-Za-z0-9._~+/=-]{8,}',
+    '\\b(?:[Bb]earer\\s+[A-Za-z0-9._~+/=-]{8,}',
     'gh[pousr]_[A-Za-z0-9]{16,}',
     'sk-[A-Za-z0-9_-]{12,}',
     'AKIA[0-9A-Z]{16})\\b',
   ].join('|'),
 );
-const SECRET_ASSIGNMENT = /\b(?:api[_-]?key|password|secret|token|credential)\s*[=:]\s*([^\s,;]+)/i;
+const SECRET_ASSIGNMENT = /\b(?:api[_-]?key|password|secret|token|credential)\s*[=:]\s*([^\s,;&]+)/i;
 const ENV_REFERENCE_FORM = /^(?:\$\{?[A-Z][A-Z0-9_]*\}?|env:[A-Z][A-Z0-9_]*)$/;
 
 function nonEmptyString(value) {
@@ -84,7 +84,7 @@ export function containsLiteralSecret(value, key = '') {
       ([childKey, child]) => containsLiteralSecret(child, childKey),
     );
   }
-  if (typeof value !== 'string') return false;
+  if (typeof value !== 'string' || (key === 'secrets' && value === 'environment-references-only')) return false;
   if (LITERAL_SECRET.test(value)) return true;
   const assignment = value.match(SECRET_ASSIGNMENT);
   if (assignment && !ENV_REFERENCE_FORM.test(assignment[1])) return true;

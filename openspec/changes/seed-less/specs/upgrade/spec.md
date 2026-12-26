@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Upgrade takes away what the seed no longer carries, unless someone edited it
-`upgrade` and `sync` SHALL delete a retired managed file that is as PEOS wrote it, ignoring line endings. An edited one SHALL stay byte for byte and stop being managed, except the instruction copies that an agent loads by itself, which SHALL remain a conflict. Of the seeds owned by the project, they SHALL delete only the four that nothing reads: the capability matrix, the tool catalog and the two OpenSpec ownership notes. `upgrade` SHALL empty the example path rules when nobody edited them.
+`upgrade` and `sync` SHALL delete a retired managed file that is as PEOS wrote it, ignoring line endings. An edited one SHALL stay byte for byte and stop being managed, except the instruction copies that an agent loads by itself, which SHALL remain a conflict. Of the seeds owned by the project, they SHALL delete only the four that nothing reads: the capability matrix, the tool catalog and the two OpenSpec ownership notes. `upgrade` SHALL empty the example path rules and renew the seeded `README.md` when nobody edited them. Before and after writing it SHALL name the versioned files of the person that name something it deletes.
 
 #### Scenario: Nobody edited the retired files (P1)
 - **WHEN** a project created with 0.2.0, 0.5.0 or 1.0.0 is upgraded, even after an interruption
@@ -18,6 +18,29 @@
 - **THEN** the check says so before writing, and explains which required check to replace so pull requests do not wait forever
 - **PRUEBA** `test/seed.test.mjs` :: upgrade se lleva lo retirado que nadie editó, avisa antes de quitar el workflow y rollback lo devuelve
 - **PRUEBA** `test/seed.test.mjs` :: sync con una versión nueva avisa igual de que el workflow se va
+
+#### Scenario: Nobody edited the seeded README (P1)
+- **WHEN** any published `README.md` is upgraded
+- **THEN** it is renewed and every link in it leads to an existing file
+- **PRUEBA** `test/seed.test.mjs` :: upgrade renueva el README que nadie editó, y todos sus enlaces existen
+
+#### Scenario: A file of the person names something that is deleted (P1)
+- **WHEN** a versioned script, workflow or document names it, from the root or from its own folder
+- **THEN** one short notice says which file names what and the command that recovers it, and following it leaves no drift
+- **AND** without Git, or when the search takes too long, the upgrade continues without that notice
+- **PRUEBA** `test/seed.test.mjs` :: upgrade dice qué archivos tuyos nombran algo que se borra, y cómo recuperarlo
+- **PRUEBA** `test/seed.test.mjs` :: con muchos archivos que lo nombran el aviso sigue siendo corto, y sin Git no hay aviso ni error
+
+#### Scenario: Two agents share one folder of skills (P1)
+- **WHEN** `.claude/skills` links to `.agents/skills` and the upgrade retires the skill from both
+- **THEN** rollback restores every byte
+- **PRUEBA** `test/seed.test.mjs` :: si las skills de dos agentes son la misma carpeta, upgrade las quita y rollback las devuelve
+
+#### Scenario: The upgrade arrives in a pull request (P1)
+- **WHEN** the branch deletes a file that PEOS had written and no longer registers
+- **THEN** its lines do not count towards the 80 that need no request, and the pull request of `--open-pr` carries the notices for whoever merges it
+- **PRUEBA** `test/gate/everyday.test.mjs` :: lo que borra una actualización de PEOS no gasta las 80 líneas; borrar lo tuyo o lo que sigue en su registro, sí
+- **PRUEBA** `test/git-upgrade-pr.test.mjs` :: el PR lleva los avisos que necesita quien lo fusiona, y ninguna ruta de tu equipo
 
 ## MODIFIED Requirements
 

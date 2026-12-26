@@ -14,7 +14,7 @@ import {
   verifyAdoptionGuards,
 } from './adoption.mjs';
 import { ConstructorError } from './errors.mjs';
-import { assertLinksWritable, assertWritableFile } from './preflight.mjs';
+import { assertLinksWritable, assertWritableFile, gitIgnoredTargets } from './preflight.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
 import { sortJson } from './json.mjs';
 import {
@@ -669,7 +669,7 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
   const resumeOperation = resumeOperationFor(resumeJournal, target);
   const intact = current.exists && matchesInstalledHash(current.content, record.owner === 'constructor' ? record.hash : record.sourceHash);
 
-  if (record.owner === 'constructor' || (UNREAD_SEEDS.has(target) && (intact || !current.exists))) {
+  if (record.owner === 'constructor' || UNREAD_SEEDS.has(target)) {
     if (!current.exists) {
       if (
         ['applied', 'pending'].includes(resumeOperation?.status)
@@ -751,6 +751,7 @@ export async function buildPlan({
   adoptProjectSeeds = [],
   blueprint,
   configuration = null,
+  forgiveIgnored = false,
   previousState,
   resumeJournal = null,
   stateMigrations = [],
@@ -805,6 +806,10 @@ export async function buildPlan({
   }
 
   items.sort((left, right) => left.target.localeCompare(right.target));
+  // A una copia nueva no llega lo que .gitignore excluye: revisar no lo cuenta como un cambio.
+  const missing = items.filter(({ operation, target }) => forgiveIgnored && operation === 'create' && previousState?.files?.[target]);
+  const excluded = missing.length > 0 ? gitIgnoredTargets(targetRoot, missing.map(({ target }) => target)) : [];
+  for (const item of missing) if (excluded.includes(item.target)) Object.assign(item, { diff: null, material: false, operation: 'preserve-missing' });
   const files = {};
   for (const item of items) {
     if (item.stateRecord) {
@@ -868,6 +873,7 @@ export async function buildPlan({
     blueprintHash: blueprint.blueprintHash,
     configurationHash,
     conflicts,
+    excluded,
     hasDrift: materialItems.length > 0 || requiresStateWrite || conflicts.length > 0,
     items,
     materialItems,

@@ -175,7 +175,7 @@ async function announceSteps(targetRoot, lock) {
     ...lock.map((target) => `- npm install actualiza ${target}; si deshaces la adopción, repite \`npm install\`.`),
     ...(hooks.length > 0 ? [`- hooks suma el aviso de sesión a ${hooks.join(', ')}.`] : []),
     ...(marked.length > 0 ? [`- openspec:init quita el bloque OPENSPEC de ${marked.join(', ')}.${commit && ` Queda en \`git show ${commit}:<archivo>\`.`}`] : []),
-    ...grouped('- openspec:init y project-os:opsx:adapt reescriben o borran', openspec.map((target) => clean(target).replace(/\/SKILL\.md$/, ''))),
+    ...grouped('- openspec:init y project-os:opsx:adapt reescriben o borran', openspec.map(clean)),
     ...(lost.length > 0 ? [`Git no te devolverá ${lost.map(clean).join(', ')}: cópialos antes de seguir.`] : []),
     ...(orders.length > 0 ? ['Solo si quieres los tuyos de vuelta; descarta lo que hayas cambiado después en esos archivos:', ...orders] : []),
   ];
@@ -435,9 +435,9 @@ export const cutAdvice = ({ command }) => `Se cortó \`${command === 'upgrade' ?
   + 'Si no editaste nada desde entonces, repítelo con las mismas opciones. Si editaste algo: guarda aparte lo tuyo, '
   + 'devuelve el archivo con `git restore` (o bórralo si es nuevo) y usa el «Para deshacer» de arriba.';
 
-/** Todos los nombres, una carpeta por línea. */
+/** Todos los nombres, una carpeta por línea. De una skill, su nombre: el archivo siempre es SKILL.md. */
 export function grouped(title, targets) {
-  const folders = Map.groupBy(targets, (target) => target.slice(0, target.lastIndexOf('/') + 1));
+  const folders = Map.groupBy(targets.map((target) => target.replace(/\/SKILL\.md$/, '')), (target) => target.slice(0, target.lastIndexOf('/') + 1));
   return targets.length === 0 ? [] : [
     `${title} (${targets.length}):`,
     ...[...folders].map(([folder, paths]) => `  ${folder && `${folder}: `}${paths.map((target) => target.slice(folder.length)).join(', ')}`),

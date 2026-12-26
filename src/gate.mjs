@@ -695,10 +695,12 @@ function buildResult(findings, details = NOTHING, { failures = [], verdict } = {
 
 const forThePerson = (item) => (item.arregla === 'persona' ? warn(item.codigo, `PARA LA PERSONA: ${item.texto}`, item.archivo) : item);
 
+const STATE = '.project-constructor/state.json';
+const seedsIn = (found) => parseManifest(found.get(STATE) ?? null).files ?? {};
+
 // Los archivos que PEOS sembró y siguen iguales no son trabajo de nadie.
 function findSeeds(repository, mode, names) {
-  const state = '.project-constructor/state.json';
-  const seeds = parseManifest(readFiles(repository, mode, [state]).get(state) ?? null).files ?? {};
+  const seeds = seedsIn(readFiles(repository, mode, [STATE]));
   const contents = readFiles(repository, mode, names.filter((name) => typeof seeds[name]?.hash === 'string'));
   return new Set([...contents].filter(([name, text]) => sha256(normalizeLf(text)) === seeds[name].hash).map(([name]) => name));
 }
@@ -708,6 +710,10 @@ function measure(repository, mode, from, files) {
   // Lo que viene de una carpeta que no es producto cuenta entero.
   const outside = files.filter(({ previous }) => previous && !isProduct(previous)).map(({ file }) => file);
   readFiles(repository, mode, outside).forEach((text, file) => sizes.set(file, looksBinary(text) && !isCode(file) ? 0 : countText(text)));
+  // Lo que se lleva una actualización de PEOS no gasta el cupo: estaba como lo dejó y ya no figura en su registro.
+  const [old, now] = [seedsIn(readBlobs(repository, from, [STATE])), seedsIn(readFiles(repository, mode, [STATE]))];
+  const retired = files.filter(({ file, status }) => status === 'D' && old[file] && !now[file]).map(({ file }) => file);
+  readBlobs(repository, from, retired).forEach((text, file) => { if (sha256(normalizeLf(text)) === old[file].hash) sizes.set(file, 0); });
   return { size: (entries) => entries.reduce((sum, { file }) => sum + (sizes.get(file) ?? 0), 0), sizes };
 }
 
