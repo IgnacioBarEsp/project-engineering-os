@@ -194,6 +194,7 @@ test('upgrade nombra todo lo que crea, cambia, borra y conserva en menos de 4 KB
     assert.deepEqual(listed(stdout, 'Cambia'), targets(planned, 'update'));
     assert.deepEqual(listed(stdout, 'Conserva, por ser de tu proyecto'), targets(planned, 'orphan-preserve', 'preserve'));
     assert.deepEqual(listed(stdout, 'Borra'), RETIRED.toSorted());
+    assert.ok(stdout.includes('\n  .claude/skills/: project-os\n'));
     assert.deepEqual(stdout.match(/^Estado: .*$/gm).map((line) => line.split(' ')[1]), ['packageVersion']);
     assert.match(stdout, REGISTRY);
   }
