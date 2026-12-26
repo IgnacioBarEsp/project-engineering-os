@@ -1,4 +1,5 @@
 import { NO_NEW_DEBT_RULE } from './constants.mjs';
+import { order } from '../order.mjs';
 import { unitsFor } from './policy.mjs';
 import { sanitize } from './report.mjs';
 
@@ -37,7 +38,7 @@ export function recommendContinuity({ phase, evaluation, planId, contextHealth =
 
 // Prompt de relevo renderizado solo desde datos canonicos (config + registry + evaluation). Sin
 // timestamps implicitos: la misma entrada produce el mismo texto, y todo secreto queda redactado.
-export function renderHandoff({ config, registry, evaluation, planId, repo = null, branchHint = null }) {
+export function renderHandoff({ config, registry, evaluation, planId, repo = null, branchHint = null, root }) {
   const plan = config.plans.find((entry) => entry.id === planId);
   const planState = evaluation.plans[planId];
   if (!plan || !planState) {
@@ -49,7 +50,7 @@ export function renderHandoff({ config, registry, evaluation, planId, repo = nul
   const issueNumbers = [...new Set(items.map((item) => item.issue).filter(Boolean))];
   const issueLine = issueNumbers.length
     ? issueNumbers.map((number) => `#${number}`).join(', ')
-    : 'PENDIENTE: aun no existe issue de saneamiento sincronizado; ejecuta project-os debt sync.';
+    : `PENDIENTE: aun no existe issue de saneamiento sincronizado; ejecuta \`${order('debt sync', root)}\`.`;
 
   const lines = [
     '# Prompt de relevo: saneamiento de deuda tecnica',
@@ -94,8 +95,8 @@ export function renderHandoff({ config, registry, evaluation, planId, repo = nul
     '## Gates y validacion',
     '',
     '- Cada subchange sigue el flujo SDD completo (issue -> enrich -> propose -> apply -> QA -> adversarial review -> archive).',
-    '- Antes de archivar: capturar assessment con project-os debt capture (kind: remediation) y pasar el gate de archive.',
-    '- Verificacion de estado: project-os debt check --json; la reanudacion exige todas sus condiciones en verde.',
+    `- Antes de archivar: escribe el assessment (kind: remediation), captúralo con \`${order('debt capture --input <archivo.json> --flow <change>', root)}\` y pasa el gate de archive.`,
+    `- Verificacion de estado: \`${order('debt check --json', root)}\`; la reanudacion exige todas sus condiciones en verde.`,
     '',
     '## Rollback',
     '',
@@ -105,7 +106,7 @@ export function renderHandoff({ config, registry, evaluation, planId, repo = nul
     '',
     '- Deuda objetivo resuelta, refutada o con excepcion valida; presupuesto bajo el umbral; sin Blockers,',
     '  Majors ni excepciones expiradas; la remediacion no introdujo deuda nueva.',
-    '- Al cumplirse, project-os debt check reporta el plan activo y el trabajo pausado puede retomarse.',
+    '- Al cumplirse, esa verificacion reporta el plan activo y el trabajo pausado puede retomarse.',
   );
   return lines.join('\n');
 }

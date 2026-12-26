@@ -73,7 +73,7 @@ export function publish(name, version, { bin = 'bin/nada.js', content = '', depe
   mkdirSync(path.join(folder, 'package/bin'), { recursive: true });
   const manifest = { name, version, bin: { [path.parse(bin).name]: bin }, dependencies };
   writeFileSync(path.join(folder, 'package/package.json'), JSON.stringify(manifest));
-  writeFileSync(path.join(folder, 'package', bin), content);
+  writeFileSync(path.join(folder, 'package', bin), `#!/usr/bin/env node\n${content}`); // Sin esa línea, `npx` no lo corre.
   assert.equal(spawnSync('tar', ['-czf', 'package.tgz', 'package'], { cwd: folder }).status, 0);
   const tarball = readFileSync(path.join(folder, 'package.tgz'));
   const integrity = `sha512-${createHash('sha512').update(tarball).digest('base64')}`;

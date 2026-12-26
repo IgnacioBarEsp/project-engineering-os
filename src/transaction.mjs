@@ -18,6 +18,7 @@ import {
   TRANSACTIONS_RELATIVE_PATH,
 } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
+import { undoOrder } from './order.mjs';
 import { sha256 } from './hash.mjs';
 import { stableStringify } from './json.mjs';
 import { normalizeAdoptionConsent, undoHint, verifyAdoptionGuards } from './adoption.mjs';
@@ -204,7 +205,7 @@ export async function findIncompleteTransaction(targetRoot) {
       'Hay más de una transacción incompleta y no es seguro elegir automáticamente.',
       {
         details: incomplete.map((journal) => journal.id),
-        remediation: 'Inspeccione los journals y ejecute rollback explícito hasta dejar uno o ninguno.',
+        remediation: `Deshazlas de una en una, empezando por la última: \`${undoOrder(incomplete.at(-1).id, targetRoot)}\`.`,
       },
     );
   }
@@ -261,7 +262,7 @@ async function createTransaction({
   return journal;
 }
 
-function verifyResumeContract(journal, plan) {
+function verifyResumeContract(targetRoot, journal, plan) {
   if (stableStringify(normalizeAdoptionConsent(journal.adoptionGuards))
     !== stableStringify(normalizeAdoptionConsent(plan.adoptionGuards))) {
     throw new ConstructorError('TRANSACTION_ADOPTION_CHANGED', 'La adopción revisada no coincide con la transacción incompleta.');
@@ -275,7 +276,7 @@ function verifyResumeContract(journal, plan) {
       `La transacción ${journal.id} no corresponde al blueprint/configuración actuales.`,
       {
         remediation:
-          `Ejecute rollback --transaction ${journal.id} o restaure exactamente la entrada original antes de reanudar.`,
+          `Deshazla con \`${undoOrder(journal.id, targetRoot)}\` o restaura exactamente la entrada original antes de reanudar.`,
       },
     );
   }
@@ -468,7 +469,7 @@ export async function executePlan({
     targetRoot,
   });
   const resumed = resumeJournal !== null;
-  verifyResumeContract(journal, plan);
+  verifyResumeContract(targetRoot, journal, plan);
 
   const nextState = {
     ...plan.proposedState,
@@ -488,7 +489,7 @@ export async function executePlan({
             `${operation.target} cambió después de la ejecución parcial.`,
             {
               remediation:
-                `Restaure el hash escrito o ejecute rollback --transaction ${journal.id} después de preservar su edición.`,
+                `Guarda aparte tu edición, devuelve el archivo a como lo dejó PEOS y deshaz el corte con \`${undoOrder(journal.id, targetRoot)}\`.`,
             },
           );
         }
@@ -519,7 +520,7 @@ export async function executePlan({
           {
             exitCode: EXIT_CODES.transaction,
             remediation:
-              `Reejecute el mismo comando para reanudar o use rollback --transaction ${journal.id}.`,
+              `Repite el mismo comando para reanudar o deshazlo con \`${undoOrder(journal.id, targetRoot)}\`.`,
           },
         );
       }
@@ -561,7 +562,7 @@ export async function executePlan({
     if (error instanceof ConstructorError) {
       if (!error.remediation) {
         error.remediation =
-          `Reejecute el mismo comando para reanudar o use rollback --transaction ${journal.id}.`;
+          `Repite el mismo comando para reanudar o deshazlo con \`${undoOrder(journal.id, targetRoot)}\`.`;
       }
       error.details = [...error.details, `transaction=${journal.id}`];
       throw error;
@@ -574,7 +575,7 @@ export async function executePlan({
         details: [`transaction=${journal.id}`, error.message],
         exitCode: EXIT_CODES.transaction,
         remediation:
-          `Reejecute el mismo comando para reanudar o use rollback --transaction ${journal.id}.`,
+          `Repite el mismo comando para reanudar o deshazlo con \`${undoOrder(journal.id, targetRoot)}\`.`,
       },
     );
   }
@@ -749,7 +750,7 @@ export async function rollbackTransaction({
   if (journal.state.status === 'applied' && later && later !== transactionId) {
     throw new ConstructorError('ROLLBACK_CONFLICT', 'PEOS hizo otra operación después de esa. No se tocó nada.', {
       details: `última=${later}`,
-      remediation: `Revierte primero la última con rollback --transaction ${later} y repite.`,
+      remediation: `Revierte primero la última con \`${undoOrder(later, targetRoot)}\` y repite.`,
     });
   }
 

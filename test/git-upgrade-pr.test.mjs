@@ -106,7 +106,7 @@ test('sin OpenSpec instalado abre el PR y dice qué hacer después de fusionarlo
   assert.match(halfway.remediation, HAND);
   const { notices } = await world.upgrade();
   assert.equal(world.published().includes('.claude/commands/opsx/apply.md'), false);
-  assert.match(notices.join('\n'), /^con el PR ya fusionado, sigue esto\. Los comandos de OpenSpec .*`npm ci.* Después ejecuta `node "node_modules\/[\w-]+\/bin\/project-os\.mjs" opsx-adapt --target \.`\.$/);
+  assert.match(notices.join('\n'), /^con el PR ya fusionado, sigue esto\. Los comandos de OpenSpec .*`npm ci.* Después ejecuta `npx --yes create-project-engineering-os@\S+ opsx-adapt --target \.`\.$/);
   assert.doesNotMatch(notices.join('\n'), /project-os-copia-/);
 });
 

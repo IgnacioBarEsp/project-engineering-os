@@ -11,6 +11,7 @@ import { ConstructorError } from './errors.mjs';
 import { FULL_HISTORY } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
 import { readJsonFile } from './json.mjs';
+import { order } from './order.mjs';
 import {
   assertNoSymlinkEscape,
   normalizeRelativePath,
@@ -30,7 +31,9 @@ import { run } from '../blueprint/core/project-constructor/run.mjs';
 import { inspectLocalPackage, PINNED_OPENSPEC_VERSION, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 export const OPSX_CONTRACT_PATH = '.project-os/openspec-ownership.json';
-const ADAPT_RECOVERY = 'Ejecuta `node .project-constructor/project-os.mjs opsx-adapt --target .`.';
+// El contrato es un archivo del proyecto: la orden que declara no se imprime.
+export const OPENSPEC_INIT = 'npm run openspec:init';
+const adaptRecovery = (targetRoot) => `Ejecuta \`${order('opsx-adapt', targetRoot)}\`.`;
 const LOCAL_OPEN_SPEC = 'node ./.project-constructor/openspec.mjs';
 const REQUIRED_WORKFLOWS = Object.freeze(['apply', 'archive', 'propose']);
 
@@ -272,7 +275,6 @@ export function validateOpsxContract(contract) {
   return {
     ...contract,
     generatedGlobs,
-    initCommand: contract.commands.init,
     managedBlocks: blocks,
     matchers,
   };
@@ -296,7 +298,7 @@ async function checkManagedBlock(targetRoot, block, path) {
         'FAIL',
         'La ruta delimitada no es un archivo.',
         path,
-        ADAPT_RECOVERY,
+        adaptRecovery(targetRoot),
       );
     }
     text = normalizeLf(await readFile(absolute, 'utf8'));
@@ -307,7 +309,7 @@ async function checkManagedBlock(targetRoot, block, path) {
         block.required ? 'FAIL' : 'SKIP',
         block.required ? 'Falta un bloque OPSX requerido.' : 'El bloque opcional no existe.',
         path,
-        block.required ? ADAPT_RECOVERY : null,
+        block.required ? adaptRecovery(targetRoot) : null,
       );
     }
     throw error;
@@ -323,7 +325,7 @@ async function checkManagedBlock(targetRoot, block, path) {
       'FAIL',
       'La forma del bloque delimitado cambió.',
       `start=${startCount}, end=${endCount}`,
-      ADAPT_RECOVERY,
+      adaptRecovery(targetRoot),
       { path },
     );
   }
@@ -338,7 +340,7 @@ async function checkManagedBlock(targetRoot, block, path) {
       'FAIL',
       'El bloque delimitado difiere del hash estabilizado.',
       'SHA-256 distinto',
-      ADAPT_RECOVERY,
+      adaptRecovery(targetRoot),
       {
         actualHash,
         expectedHash,
@@ -448,7 +450,7 @@ async function checkOpsxTransactions(targetRoot) {
       'FAIL',
       'Hay transacciones OPSX incompletas o corruptas.',
       [...incomplete, ...corrupt].join(', '),
-      remediation ?? ADAPT_RECOVERY,
+      remediation ?? adaptRecovery(targetRoot),
       { corrupt, incomplete },
     );
 }
@@ -676,7 +678,7 @@ export async function runOpsxCheck({
       incomplete ? 'FAIL' : 'WARN',
       incomplete ? 'Faltan superficies OPSX generadas por OpenSpec.' : `Tu .gitignore excluye ${missingGlobs.join(', ')} y en esta copia no están.`,
       missingGlobs.join(', '),
-      `Ejecute \`${contract.initCommand}\` y vuelva a ejecutar opsx-adapt.`,
+      `Ejecute \`${OPENSPEC_INIT}\` y después \`${order('opsx-adapt', preflight.target)}\`.`,
     ));
   checks.push(await checkOpsxTransactions(preflight.target));
   checks.push(...await checkSpecPurposes(preflight.target));
@@ -735,14 +737,14 @@ export async function runOpsxCheck({
         ? 'No hay archivos OPSX para revisar referencias.'
         : 'Las referencias OPSX usan la CLI local fijada.',
       generatedFiles.length === 0 ? 'Superficies aún no generadas.' : 'No se detectó CLI bare.',
-      generatedFiles.length === 0 ? contract.initCommand : null,
+      generatedFiles.length === 0 ? OPENSPEC_INIT : null,
     )
     : check(
       'opsx.local-cli-references',
       'FAIL',
       'Hay archivos OPSX que usan openspec o archivan sin el wrapper local.',
       bareFiles.join(', '),
-      ADAPT_RECOVERY,
+      adaptRecovery(preflight.target),
     ));
 
   const byHand = (await findArchivedByHand(preflight.target)).filter((path) => !bareFiles.includes(path));
@@ -768,7 +770,7 @@ export async function runOpsxCheck({
             needed ? 'FAIL' : 'SKIP',
             needed ? 'Falta un target OPSX requerido.' : 'No está en esta copia y no hace falta.',
             target,
-            needed ? contract.initCommand : null,
+            needed ? OPENSPEC_INIT : null,
           ));
           continue;
         }

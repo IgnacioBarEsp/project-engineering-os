@@ -17,6 +17,7 @@ import { ConstructorError } from './errors.mjs';
 import { assertLinksWritable, assertWritableFile, gitIgnoredTargets } from './preflight.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
 import { sortJson } from './json.mjs';
+import { order } from './order.mjs';
 import {
   assertNoSymlinkEscape,
   pathExists,
@@ -958,7 +959,7 @@ export async function assertPlanWritable(targetRoot, plan) {
       {
         details: plan.conflicts.map((item) => `${item.target}: ${item.reason}`),
         remediation: plan.adoptionCandidates.length > 0
-          ? 'Para agregar PEOS a un proyecto que ya existe, ejecuta bootstrap con --adopt.'
+          ? `Para agregar PEOS a un proyecto que ya existe, ejecuta \`${order('bootstrap --adopt', targetRoot)}\`.`
           : 'Mueve tu versión a otro archivo y repite el comando. Las reglas para tu agente van en `.project-os/instructions.md`.',
       },
     );

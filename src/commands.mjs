@@ -20,12 +20,13 @@ import { sha256 } from './hash.mjs';
 import { formatLike, readJsonFile } from './json.mjs';
 import { runOpsxAdapt } from './opsx-adapt.mjs';
 import { OPSX_CONTRACT_PATH, runOpsxCheck } from './opsx-check.mjs';
+import { order, undoOrder } from './order.mjs';
 import {
   assertPlanWritable,
   buildPlan,
   publicPlan,
 } from './plan.mjs';
-import { currentScripts, DOCS, isolateToolchain, npxCommand, startAdoption } from './adoption.mjs';
+import { currentScripts, DOCS, isolateToolchain, startAdoption } from './adoption.mjs';
 import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
 import {
   assertCleanForAdoption,
@@ -34,7 +35,7 @@ import {
   gitIgnoredTargets,
   preflightTarget,
 } from './preflight.mjs';
-import { inspectLocalToolchain, inspectTools, isOlder, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { argument, bare, inspectLocalToolchain, inspectTools, isOlder, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { secureTools } from './safe-openspec.mjs';
 import { matchesInstalledHash, readInstalledStateWithMigrations, stateNeedsWrite } from './state.mjs';
 import { followOpsxContract, readOpsxContract, restoreOpsxFiles, reviewSupersededSeeds } from './superseded-seeds.mjs';
@@ -120,7 +121,8 @@ async function loadExternalOwnership(targetRoot, baseBlueprint) {
   };
   const commands = Object.fromEntries(
     Object.entries(rawCommands)
-      .filter(([, command]) => typeof command === 'string' && command !== '')
+      .filter(([, command]) => /^(?:npm run|project-os) [\w:-]+(?: --target \.)?$/.test(command)) // Los lee un agente.
+      .map(([name, command]) => [name, command.startsWith('npm') ? command : order('<orden>', targetRoot, { orden: command.split(' ')[1] })])
       .sort(([left], [right]) => left.localeCompare(right)),
   );
   return {
@@ -205,9 +207,8 @@ function assertNewest({ command, location, targetRoot, used }) {
   const newer = used.map((version) => String(version).replace(/^[\^~]/, '')).find((version) => isOlder(CONSTRUCTOR_VERSION, version));
   if (!newer) return;
   const tools = inspectTools(location);
-  const [name, ...flags] = command;
   throw new ConstructorError('CLI_OUTDATED', `Este proyecto usa PEOS ${newer} y ejecutaste la versión ${CONSTRUCTOR_VERSION}, que es más vieja.`, {
-    remediation: tools.outdated ? runFirst(tools) : `Ejecuta \`${[npxCommand(name, targetRoot, newer), ...flags].join(' ')}\`. No se escribió nada.`,
+    remediation: tools.outdated ? runFirst(tools) : `Ejecuta \`${order(command, targetRoot, { version: newer })}\`. No se escribió nada.`,
   });
 }
 
@@ -298,7 +299,7 @@ async function materializeUpgradeIdentity({
       'UPGRADE_STATE_REQUIRED',
       'Este proyecto aún no tiene PEOS.',
       {
-        remediation: `Guarda tu trabajo con un commit y ejecuta \`${npxCommand('bootstrap', targetRoot)} --adopt\`.`,
+        remediation: `Guarda tu trabajo con un commit y ejecuta \`${order('bootstrap --adopt', targetRoot)}\`.`,
       },
     );
   }
@@ -348,7 +349,7 @@ async function materializeUpgradeIdentity({
         'UPGRADE_IDENTITY_OWNER_MISSING',
         `${target} no tiene ownership registrado.`,
         {
-          remediation: 'Ejecuta primero sync y revisa la adopción del archivo antes del upgrade.',
+          remediation: `Ejecuta primero \`${order('sync', targetRoot)}\` y revisa la adopción del archivo antes del upgrade.`,
         },
       );
     }
@@ -417,7 +418,7 @@ async function preparePlan({
   const adoption = adopt ? await startAdoption(preflight.target) : null;
   const location = resolveLocalToolchain(preflight.target);
   assertNewest({
-    command: upgradeIdentity ? ['upgrade', readOnly ? '--check' : '--apply'] : adopt ? ['bootstrap', '--adopt', ...(readOnly ? ['--dry-run'] : [])] : ['sync', ...(readOnly ? ['--check'] : [])],
+    command: upgradeIdentity ? `upgrade ${readOnly ? '--check' : '--apply'}` : adopt ? `bootstrap --adopt${readOnly ? ' --dry-run' : ''}` : `sync${readOnly ? ' --check' : ''}`,
     location,
     targetRoot,
     used: [previousState?.packageVersion, ...[location, productRoot(location)].flatMap((place) => {
@@ -455,7 +456,7 @@ async function preparePlan({
       configuration = isolated.configuration;
     }
     adoption.toolchainRoot = configuration?.toolchainRoot ?? null;
-    if (adoption.toolchainRoot) adoption.next = `npm ci --ignore-scripts --prefix ${adoption.toolchainRoot}`;
+    if (adoption.toolchainRoot) adoption.next = `npm ci --ignore-scripts --prefix ${argument(adoption.toolchainRoot, '<carpeta>')}`;
   }
   const plan = await buildPlan({
     adoption,
@@ -515,6 +516,13 @@ async function preparePlan({
     if (ignored.length > 0) {
       adoption.notes.push(`Tu .gitignore excluye archivos de PEOS en ${topFolders(ignored)}: no llegarán a GitHub ni a otra copia del proyecto. Quita esa regla para guardarlos.`);
     }
+  } else {
+    if (plan.conflicts.length > 0 && !previousState && !incompleteTransaction) {
+      notices.push(`si el proyecto ya existía, usa \`${order('bootstrap --adopt', targetRoot)}\`: agrega PEOS y conserva tus archivos.`);
+    }
+    if (plan.items.some(({ operation }) => operation === 'adopt')) {
+      notices.push(`si alguno de los archivos que conservé es de hooks, \`${order('hooks', targetRoot)}\` le suma lo de PEOS.`);
+    }
   }
 
   return {
@@ -571,9 +579,9 @@ export async function runBootstrapOrSync({
       && proposedState.packageVersion === prepared.previousState.packageVersion
       && proposedState.blueprintHash === prepared.previousState.blueprintHash;
     if (pending && !completes && !provenanceOnlyStateChange) {
-      throw new ConstructorError('ADOPTION_ALREADY_INSTALLED', `Este proyecto ya tiene PEOS; para actualizarlo ejecuta \`${npxCommand('upgrade', targetRoot)} --apply\`.`, {
+      throw new ConstructorError('ADOPTION_ALREADY_INSTALLED', `Este proyecto ya tiene PEOS; para actualizarlo ejecuta \`${order('upgrade --apply', targetRoot)}\`.`, {
         details: materialItems.map((item) => item.target),
-        remediation: 'Si solo cambiaste las fuentes de .project-os/, usa `sync`. No se escribió nada.',
+        remediation: `Si solo cambiaste las fuentes de .project-os/, usa \`${order('sync', targetRoot)}\`. No se escribió nada.`,
       });
     }
     const { manager, toolchainRoot } = prepared.plan.adoption;
@@ -624,6 +632,7 @@ export async function runBootstrapOrSync({
       mutationPerformed: false,
       notices: prepared.notices,
       plan: reportedPlan,
+      rollback: incomplete && undoOrder(incomplete, targetRoot),
       status: provenanceMismatch ? 'PROVENANCE_MISMATCH' : hasDrift ? 'DRIFT' : 'IN_SYNC',
     };
   }
@@ -652,6 +661,7 @@ export async function runBootstrapOrSync({
     mutationPerformed: transaction.transactionId !== null,
     notices: prepared.notices,
     plan: planView,
+    rollback: isInSync ? null : undoOrder(transaction.transactionId, targetRoot),
     status: isInSync ? 'IN_SYNC' : 'APPLIED',
     transaction,
   };
@@ -729,7 +739,7 @@ export async function runUpgrade({
       notices: prepared.notices,
       plan: { ...planView, hasDrift },
       rollback: incomplete
-        ? `project-os rollback --target . --transaction ${incomplete}`
+        ? undoOrder(incomplete, targetRoot)
         : 'La aplicación creará un journal con rollback explícito.',
       secured: prepared.security.secured,
       status: hasDrift ? 'DRIFT' : 'IN_SYNC',
@@ -767,9 +777,7 @@ export async function runUpgrade({
     notices: [...prepared.notices, ...opsx.notices],
     secured: prepared.security.secured,
     plan: { ...planView, operations: [...planView.operations, ...opsx.operations] },
-    rollback: transaction.transactionId
-      ? `project-os rollback --target . --transaction ${transaction.transactionId}`
-      : null,
+    rollback: transaction.transactionId && undoOrder(transaction.transactionId, targetRoot),
     status: transaction.transactionId === null ? 'IN_SYNC' : 'APPLIED',
     targetVersion: CONSTRUCTOR_VERSION,
     transaction,
@@ -787,7 +795,7 @@ export async function runRollback({
     const last = (await findIncompleteTransaction(preflight.target))?.id
       ?? (await readJsonFile(resolveInside(preflight.target, STATE_RELATIVE_PATH), { optional: true }).catch(() => null))?.lastTransaction;
     throw new ConstructorError('ROLLBACK_TRANSACTION_REQUIRED', 'rollback requiere --transaction <id>.', {
-      remediation: last ? `La última es: --transaction ${last}` : 'No hay ninguna operación de PEOS que revertir aquí.',
+      remediation: last ? `La última se deshace con: ${undoOrder(last, targetRoot)}` : 'No hay ninguna operación de PEOS que revertir aquí.',
     });
   }
   let notices = [];
@@ -810,7 +818,13 @@ export async function runRollback({
     command: 'rollback',
     exitCode: EXIT_CODES.success,
     mutationPerformed: !result.wasAlreadyRolledBack,
-    notices: [...reinstallAfterRollback(preflight.target), ...notices],
+    notices: [
+      ...pendingProfiles.map((id) => (
+        `decide el perfil ${bare(id, '<perfil>')}, que el rollback no cambia. Para aplicarlo: \`${order('profile enable <perfil>', targetRoot, { perfil: id })}\`. Para quitarlo: \`${order('profile disable <perfil>', targetRoot, { perfil: id })}\`.`
+      )),
+      ...reinstallAfterRollback(preflight.target),
+      ...notices,
+    ],
     pendingProfiles,
     status: result.wasAlreadyRolledBack ? 'ALREADY_ROLLED_BACK' : 'ROLLED_BACK',
     ...result,

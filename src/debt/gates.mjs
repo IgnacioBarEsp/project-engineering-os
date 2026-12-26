@@ -2,6 +2,7 @@ import { DEBT_CATEGORIES } from './constants.mjs';
 import { assessmentReflected, findMatchingItem } from './capture.mjs';
 import { evaluate, hasAllowlistedLabel, resolvePlanForLabels, resumeConditions } from './policy.mjs';
 import { check } from './report.mjs';
+import { order } from '../order.mjs';
 import { formatErrors, validateAssessment } from './schema.mjs';
 import { DebtError, isConfigured, listAssessments, loadAssessment, loadConfig, loadRegistry } from './store.mjs';
 
@@ -224,7 +225,7 @@ export function checkState({ root, now = new Date() }) {
         `assessment-${flow}`,
         'FAIL',
         `El assessment '${flow}' no esta reflejado por completo en el registro (captura interrumpida).`,
-        `Reejecuta: project-os debt capture --flow ${flow} --input ${'.project-os/debt/assessments/' + flow + '.json'} para converger. Si otro flujo decidio despues algo distinto sobre el mismo item, repite esa decision en un flujo nuevo.`,
+        `Ejecuta \`${order('debt capture --input .project-os/debt/assessments/<flujo>.json --flow <flujo>', root, { flujo: flow })}\` para converger. Si otro flujo decidio despues algo distinto sobre el mismo item, repite esa decision en un flujo nuevo.`,
       ));
     }
   }

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { CHANGES, CLI, SAFE_ID, openChanges, statusText } from '../blueprint/core/project-constructor/status-text.mjs';
+import { CHANGES, SAFE_ID, openChanges, statusText } from '../blueprint/core/project-constructor/status-text.mjs';
 import { openRepository } from './gate-git.mjs';
 import { readTasks, runGate } from './gate.mjs';
 import { needsActivation } from './hooks.mjs';
+import { order } from './order.mjs';
 
 // Lo que un agente necesita para seguir: qué se pidió, qué falta y qué se decidió. Qué falta lo dice la
 // compuerta; aquí no hay reglas. Informar nunca estorba: pase lo que pase sale con 0 y cuenta qué está roto.
@@ -14,21 +15,21 @@ const FOR_THE_PERSON = /^(?:PARA LA PERSONA|SIN PROBAR POR MÁQUINA):/;
 
 // Desde dónde comparar para ver los cambios enteros. Quien trabaja en la rama principal mueve el punto de comparación
 // con cada commit y lo hecho deja de verse: ahí se compara desde antes del cambio. '' si no hace falta; null si no se puede.
-function startOf(git, base, ids) {
+function startOf({ current, git, head }, base, ids) {
   const ask = (...args) => git(args, { allowed: [0, 1, 128] }).toString('utf8').trim();
-  if (base && !`/${base.name}`.endsWith(`/${ask('symbolic-ref', '-q', '--short', 'HEAD')}`)) return '';
+  if (base && !`/${base.name}`.endsWith(current.replace('refs/heads', '') || '/')) return '';
   const starts = ids.map((id) => {
-    const added = ask('log', '-1', '--no-show-signature', '--diff-filter=A', '--format=%H', '--', `${CHANGES}/${id}/proposal.md`);
+    const [added, parent] = ask('log', '-1', '--no-show-signature', '--diff-filter=A', '--format=%H %P', '--', `${CHANGES}/${id}/proposal.md`).split(' ');
     // Antes del primer commit no hay nada: si el cambio llegó ahí, se compara desde él.
-    return (added && ask('rev-parse', '-q', '--verify', `${added}^`)) || added || 'HEAD';
+    return parent || added || head;
   });
-  return ask('merge-base', '--octopus', ...starts).slice(0, 12) || null;
+  return (starts.length > 1 ? ask('merge-base', '--octopus', ...starts) : starts[0]).slice(0, 12) || null;
 }
 
 // `--cierre` solo revisa todo lo que toca la rama si además se nombra un cambio: sin código todavía, pasa.
-function gateOn(ids, start = '') {
-  const named = ids.find((id) => SAFE_ID.test(id)) ?? '<id>';
-  return `${CLI} gate ${start && `--base ${start} `}--cambio ${named}${ids.length > 1 ? ' --cierre' : ''}`;
+function gateOn(root, ids, start = '') {
+  const values = { base: start, id: ids.find((id) => SAFE_ID.test(id)) };
+  return order(`gate${start ? ' --base <base>' : ''} --cambio <id>${ids.length > 1 ? ' --cierre' : ''}`, root, values);
 }
 
 function pendingTasks(root, id) {
@@ -50,14 +51,14 @@ async function describe(targetRoot, session) {
   const open = openChanges(root);
   // Con un solo cambio abierto no hay duda de cuál es. Con varios, cuál se está trabajando lo dice la compuerta.
   const single = open.length === 1;
-  let review = await runGate({ changeId: single ? open[0] : null, targetRoot });
+  let review = await runGate({ changeId: single ? open[0] : null, repository });
   const active = single ? open : open.filter((id) => review.cambios?.includes(id));
-  if (active.length > 0 && !single) review = await runGate({ changeId: active[0], closure: true, targetRoot });
+  if (active.length > 0 && !single) review = await runGate({ changeId: active[0], closure: true, repository });
   const idle = open.filter((id) => !active.includes(id));
 
   const nameable = active.some((id) => SAFE_ID.test(id));
-  const start = nameable ? startOf(git, review.base, active) : null;
-  const command = `${gateOn(active, start ?? '')} --run`;
+  const start = nameable ? startOf(repository, review.base, active) : null;
+  const command = `${gateOn(root, active, start ?? '')} --run`;
   const committed = start ? ' Haz commit antes: solo mira lo que ya lo tiene.' : '';
 
   // «Nadie trabajó en él» no es algo que falte: tras un commit en la rama principal sale siempre.
@@ -90,7 +91,7 @@ async function describe(targetRoot, session) {
     archivados: git(['log', '-20', '--no-show-signature', '--diff-filter=A', '--format=', '--name-only', '--', `${CHANGES}/archive`], { allowed: [0, 128] }).toString('utf8'),
     avisos: [
       ...review.avisos.filter(({ codigo }) => codigo === 'GATE_NESTED').map(({ texto }) => texto),
-      ...(needsActivation(repository) ? [`El commit no se revisa en esta copia. Falta ejecutar una vez, con el visto de la persona: ${CLI} hooks`] : []),
+      ...(needsActivation(repository) ? [`El commit no se revisa en esta copia. Falta ejecutar una vez, con el visto de la persona: ${order('hooks', root)}`] : []),
     ],
     cambios: active.length > 0 ? active : open,
     estado: state,
@@ -99,7 +100,7 @@ async function describe(targetRoot, session) {
     // repetir no lo cambia: también termina. Es corta porque qué arreglar y qué decidir ya lo dice la compuerta.
     meta: session || start === null ? null : `/goal «${command}» sale con 0 o con 3, y su salida se ve aquí.${committed} Con 1, corrige y repite; con 2, para. Máximo 5 rondas. No cambies pruebas existentes ni .project-os. Al final, dime qué me toca mirar o decidir.`,
     root,
-    todo: active.length > 0 ? gateOn(active) : `${CLI} gate`,
+    todo: active.length > 0 ? gateOn(root, active) : order('gate', root),
   };
 }
 
