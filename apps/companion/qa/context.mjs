@@ -248,7 +248,8 @@ test('generated engineering instructions never consume the budget that belongs t
   const adapter = createConstructorAdapter(constructor), plan = await adapter.plan(root);
   assert.equal(plan.status,'planned'); await adapter.apply(plan.id);
   const seeded = await prepare(engine, root);
-  assert.ok(seeded.coverage.managedInstructions.length >= 40, `managed ${seeded.coverage.managedInstructions.length}`);
+  // Whatever the constructor seeds, the person's document is the only source left.
+  assert.deepEqual(seeded.coverage.sources.map(s => s.path), ['brief.txt']);
   assert.ok(seeded.coverage.managedInstructions.includes('docs/engineering/SDD_WORKFLOW.md'));
   assert.ok(!seeded.coverage.managedInstructions.includes('brief.txt'));
   // Official activation adds more generated instruction files on top of the constructor blueprint.
