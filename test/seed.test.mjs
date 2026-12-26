@@ -467,11 +467,16 @@ test('upgrade deja lo que algo tuyo nombra, dice quién lo nombra y desde entonc
 });
 
 test('una regla tuya que manda leer una guía la conserva, y si la búsqueda no termina no se borra nada (P1)', TIMEOUT, async (t) => {
-  const repo = await former();
+  const guides = ['docs/engineering/README.md', 'docs/engineering/SOURCES_OF_TRUTH.md'];
+  const repo = await former([...RETIRED, ...guides]);
+  // La guía que sembró 1.0.0 nombra esas dos, y la persona solo añadió una línea.
+  const seeded = readFileSync(path.join(packageRoot, 'blueprint/core/project-os/retired/instructions-1.0.0.md'), 'utf8');
+  for (const guide of guides) assert.ok(seeded.includes(guide), guide);
+  repo.write('.project-os/instructions.md', `${seeded}\n- Los precios van en pesos.\n`);
   repo.write(RULES, JSON.stringify({ rules: [{ globs: ['src/pagos/**'], id: 'pagos', instructions: ['Lee docs/engineering/TOOLS_POLICY.md antes.'] }], schemaVersion: repo.json(RULES).schemaVersion }));
   const ruled = reasonsOf(await runUpgrade({ check: true, targetRoot: repo.root }));
   assert.match(ruled['docs/engineering/TOOLS_POLICY.md'], /^lo nombra .*path-rules\.json/);
-  assert.equal(ruled[RETIRED[4]], undefined);
+  for (const file of [RETIRED[4], ...guides]) assert.equal(ruled[file], undefined, file);
 
   const { timeout } = SEARCH;
   t.after(() => { SEARCH.timeout = timeout; });

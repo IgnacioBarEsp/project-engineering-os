@@ -764,9 +764,10 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
   });
 }
 
-/** Cómo quedará un archivo que PEOS administra, o nulo si se va o sigue como PEOS lo sembró: nada de eso lo escribió la persona. */
+/** Cómo quedará un archivo que PEOS administra, o nulo si se va o es una semilla intacta: nada de eso lo escribió la persona. */
 export const contentAfter = (items, previousState) => (file) => {
-  const item = items.find(({ target }) => target === file);
+  // Sus instrucciones pueden traer la guía que sembró 1.0.0. A AGENTS.md llega solo lo que escribió la persona.
+  const item = items.find(({ target }) => target === (file === PROJECT_OS_SOURCES.instructions ? 'AGENTS.md' : file));
   return item && matchesInstalledHash(item.desiredContent ?? '', previousState?.files?.[file]?.sourceHash) ? null : item?.desiredContent;
 };
 
