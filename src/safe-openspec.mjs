@@ -73,8 +73,7 @@ export function secureOpenSpec(manifest, lockfile, seedPackages) {
     }
     // OpenSpec pide una versión exacta: sin `overrides`, npm rechazaría la corregida.
     if (value === undefined && !accepts(asked[name], version)) {
-      const own = overrides?.[home];
-      overrides = { ...overrides, [home]: { ...(typeof own === 'string' ? { '.': own } : own), [name]: version } };
+      overrides = { ...overrides, [home]: { ...(typeof overrides?.[home] === 'string' ? { '.': overrides[home] } : overrides?.[home]), [name]: version } };
     }
   }
   return { files: [overrides ? { ...manifest, overrides } : manifest, { ...lockfile, packages }], kept, secured };

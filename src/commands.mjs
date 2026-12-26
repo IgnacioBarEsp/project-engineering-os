@@ -173,7 +173,7 @@ async function loadBlueprintAndConfiguration({
   };
 }
 
-// npm tampoco puede instalar con un lock que no se entiende.
+// Con un lock que no se entiende npm también puede fallar: primero se quita.
 const runFirst = ({ broken, command }) => `${broken ? `Recupera ${broken} con Git, o bórralo. Después ejecuta` : 'Ejecuta'} \`${command}\` y repite el comando. No se escribió nada.`;
 
 // Con herramientas de otra versión, lo que se siembra pide comandos que ellas no conocen.

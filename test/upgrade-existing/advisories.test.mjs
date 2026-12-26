@@ -73,7 +73,7 @@ test('un lock que no se entiende detiene upgrade sin escribir y da el comando', 
     for (const [broken, first] of [
       // El de npm 6 se entiende, pero ahí no se puede fijar nada: instalar lo renueva.
       [{ lockfileVersion: 1, dependencies: { [PEOS]: { version: NEW }, [OPENSPEC]: { version: SPEC } } }, 'Ejecuta'],
-      // Con estos npm también falla: primero hay que quitarlos.
+      // Con estos npm también puede fallar: primero hay que quitarlos.
       ...['{', bad('node_modules/nada', null), bad('node_modules/zod', { ...lock.packages['node_modules/zod'], version: 4 }),
         bad('node_modules/nada', { version: '1.0.0', peerDependencies: { zod: 4 } })].map((item) => [item, `Recupera ${folder}${LOCK} con Git, o bórralo. Después ejecuta`]),
     ]) {
