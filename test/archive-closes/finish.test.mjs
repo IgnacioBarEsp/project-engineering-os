@@ -23,7 +23,7 @@ test('siguiendo la guía, archivar cierra el cambio, publica su propósito y dej
   // Lo que la guía pide después: comprobar openspec/ y revisar el commit.
   const check = web.npm('project-os:check');
   assert.equal(check.status, 0, check.out);
-  assert.doesNotMatch(check.out, /WARN|FAIL\]/);
+  assert.doesNotMatch(check.out, /(?:WARN|FAIL)(?: [1-9]|\])/);
   web.git('add', '-A');
   const gate = web.node(LAUNCHER, 'gate', '--staged');
   assert.equal(gate.status, 0, gate.out);

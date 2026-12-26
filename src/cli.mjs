@@ -33,6 +33,7 @@ import {
 } from './commands.mjs';
 import { order } from './order.mjs';
 import { runReadinessCheck } from './readiness.mjs';
+import { needsAttention } from './report.mjs';
 import { gateError, gateText, runGate } from './gate.mjs';
 import { releaseHooks, runHooks } from './hooks.mjs';
 import { OPSX_CONTRACT_PATH } from './opsx-check.mjs';
@@ -97,6 +98,8 @@ status: qué se pidió, qué no se hará, qué falta, qué se terminó y qué se
   --sesion       El texto que recibe el agente al abrir sesión: sin lo que solo puede hacer la persona.
 hooks: activa el pre-commit de este clon (core.hooksPath) y completa el hook de inicio de sesión. Se ejecuta una
 vez por clon. Si ya usas otros hooks no los toca: dice qué línea agregar y sale con 1.
+
+Si todo está bien, cada control dice una línea; el detalle, con --json. Un aviso o un fallo sale entero.
 
 doctor, gate, status, opsx-check y readiness-check son read-only. opsx-adapt muta solo archivos generados por
 OpenSpec bajo su contrato separado. sync --check no escribe ni repara.
@@ -343,11 +346,10 @@ function conflictLines(conflicts, { apply, cut, installed }) {
 }
 
 export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
-  const lines = [
-    `[${result.status}] ${result.command}`,
-    `Modo: ${result.mode ?? 'read-only'}`,
-    `Mutación: ${result.mutationPerformed ? 'sí' : 'no'}`,
-  ];
+  const lines = [`[${result.status}] ${result.command}`];
+  // Al día no hay nada que explicar.
+  const quiet = result.status === 'IN_SYNC';
+  if (!quiet) lines.push(`Modo: ${result.mode ?? 'read-only'}`, `Mutación: ${result.mutationPerformed ? 'sí' : 'no'}`);
   if (result.incompleteTransaction) {
     lines.push(`Transacción incompleta: ${result.incompleteTransaction}`, undoHint(result.incompleteTransaction, targetRoot));
   }
@@ -366,7 +368,7 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
       : summary.stateUpdate
         ? `update (${stateFields.join(', ') || 'file metadata'})`
         : 'stable';
-    lines.push(
+    if (!quiet) lines.push(
       `Plan: ${['create', 'adopt', 'update', 'delete', 'conflict'].map((kind) => `${kind}=${targets(kind).length}`).join(', ')}, state=${stateStatus}`,
     );
     if (result.status === 'PROVENANCE_MISMATCH') {
@@ -557,9 +559,13 @@ export async function runCli(argv = process.argv.slice(2)) {
     } else if (parsed.command === 'gate') {
       write(gateText(result));
     } else if (parsed.command === 'opsx-check') {
-      write(`${result.checks.map((item) => (
-        `[${item.status}] ${item.id}: ${item.summary}${item.remediation ? `\n  Recuperación: ${item.remediation}` : ''}`
-      )).join('\n')}\n`);
+      const count = (status) => `${status} ${result.checks.filter((item) => item.status === status).length}`;
+      write(`${[
+        `opsx-check: ${result.status} · ${['PASS', 'FAIL', 'WARN', 'SKIP'].map(count).join(' · ')}`,
+        ...result.checks.filter(needsAttention).map((item) => (
+          `[${item.status}] ${item.id}: ${item.summary}${item.remediation ? `\n  Recuperación: ${item.remediation}` : ''}`
+        )),
+      ].join('\n')}\n`);
     } else if (parsed.command !== 'doctor') {
       write(humanPlan(result, { ...parsed.options, journal }));
     }

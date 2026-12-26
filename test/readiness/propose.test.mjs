@@ -179,8 +179,11 @@ test('el comando rechaza argumentos ambiguos y dice lo mismo en texto y en JSON'
   const json = JSON.parse((await runReadinessCheck({ ...options, json: true })).output);
   assert.equal(text.exitCode, 0);
   assert.equal(json.mutationPerformed, false);
-  for (const { id, status } of json.results) assert.ok(text.output.includes(`[${status}] ${id}`));
-  assert.equal((await runReadinessCheck({ ...options, change: 'otro' })).exitCode, 1);
+  assert.equal(text.output, `Project OS readiness · propose · PASS · PASS ${json.results.length} · FAIL 0 · WARN 0\n`);
+  const wrong = await runReadinessCheck({ ...options, change: 'otro' });
+  assert.equal(wrong.exitCode, 1);
+  const { results } = JSON.parse((await runReadinessCheck({ ...options, change: 'otro', json: true })).output);
+  for (const { id, status } of results.filter((item) => item.status !== 'PASS')) assert.ok(wrong.output.includes(`[${status}] ${id}`));
 });
 
 test('lo sembrado no exige un issue ni un plan, ni nombra comandos o papeleo que no existen', () => {

@@ -84,6 +84,10 @@ la recibe. Las reglas por ruta y las skills solo se escriben cuando el proyecto 
   código solo se configuran en la interfaz de settings, sin archivo versionado.
 - OpenCode lee `AGENTS.md` y recibe la skill compartida y MCP nativos.
 
+Un subagente no siempre recibe esa guía. En Claude Code, [los de explorar y planear empiezan sin
+ella](https://code.claude.com/docs/en/sub-agents); los demás agentes no documentan si se la pasan. Por eso `AGENTS.md`
+pide pasarles la regla de hablar breve.
+
 Fuentes de lectura de `AGENTS.md`, consultadas el 2026-12-24:
 [Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md),
 [Cursor](https://docs.grok.com/build/agents-window/rules), [OpenCode](https://opencode.ai/docs/rules),
