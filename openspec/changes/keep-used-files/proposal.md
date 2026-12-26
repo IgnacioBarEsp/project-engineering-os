@@ -8,7 +8,7 @@ Refs [#307](https://github.com/IgnacioBarEsp/project-engineering-os/issues/307),
 - P1: que actualizar no rompa lo que ya funcionaba en un proyecto real
 
 ## Alcance
-- `src/mentions.mjs`, `src/plan.mjs`, `src/commands.mjs`, `src/preflight.mjs`, `test/seed.test.mjs`
+- `src/mentions.mjs`, `src/retired-lines.mjs`, `src/plan.mjs`, `src/commands.mjs`, `src/preflight.mjs`, `test/seed.test.mjs`
 - `docs/COMPATIBILITY.md`, `CHANGELOG.md`
 
 ## What Changes
