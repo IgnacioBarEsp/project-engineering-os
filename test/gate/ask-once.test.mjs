@@ -204,11 +204,22 @@ test('sabe en qué rama está: en la principal, en una recién creada, en ningun
 test('un pedido borrado no se da por archivado porque otro cambio tenga un nombre parecido', async () => {
   const repo = used(repository({ branch: 'main' }));
   repo.change('carrito', ['src/cart/**']);
-  repo.write('openspec/changes/archive/2026-01-02-otro-carrito/proposal.md', '## Pedido\n- P1: «algo»\n');
+  // El segundo no lleva fecha: tiene diez letras donde los archivados por OpenSpec llevan `2026-01-02`.
+  for (const name of ['2026-01-02-otro-carrito', 'pagina-web-carrito']) {
+    repo.write(`openspec/changes/archive/${name}/proposal.md`, '## Pedido\n- P1: «algo»\n');
+  }
   repo.commit();
   repo.git('checkout', '-qb', 'trabajo');
   repo.git('rm', '-rq', 'openspec/changes/carrito');
   expect(await repo.gate(), 'FALTA_PERSONA', /«carrito que sume»/);
+});
+
+test('una rama principal dañada se dice como tal, no como falta de historia común', async () => {
+  const repo = used(repository({ branch: 'main' }));
+  repo.commit();
+  repo.git('checkout', '-qb', 'trabajo');
+  repo.write('.git/refs/heads/main', `${'1'.repeat(40)}\n`);
+  expect(await repo.gate(), 'GATE_GIT_FAILED', /NO EVALUADA/);
 });
 
 test('lo que cambia a mitad del cierre lo ve la compuerta', async () => {

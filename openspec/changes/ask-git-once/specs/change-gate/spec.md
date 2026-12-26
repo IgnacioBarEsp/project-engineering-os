@@ -6,6 +6,7 @@
 #### Scenario: A project with one open change (P1)
 - **WHEN** `status` or `gate --staged` runs on the branch of the change or on the main branch, with or without unpushed commits
 - **THEN** `status` starts Git 10 times at most and `gate --staged` 9, and no question is repeated
+- **AND** only two cases need more: a commit that touched a forbidden path, and a main branch declared on `main` that the policy of the folder does not name
 - **PRUEBA** `test/gate/ask-once.test.mjs` :: con un cambio abierto, status arranca Git 10 veces como máximo y gate --staged 9, sin repetir preguntas
 
 #### Scenario: Several changes are open (P1)

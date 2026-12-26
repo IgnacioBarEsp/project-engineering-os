@@ -101,7 +101,7 @@ export function findBase({ branches, current, fork, git, head, main, merging: ot
 
   // En mitad de una fusión la base buena es la del resultado, no la de la rama sola.
   const merging = requested === null ? others : [];
-  const commit = merging.length === 0 && tip === branches.get(main) ? fork
+  const commit = fork && merging.length === 0 && tip === branches.get(main) ? fork
     : git(['merge-base', tip, head, ...merging], { allowed: [0, 1] }).toString('utf8').trim();
   if (commit === '') {
     throw stop('GATE_NO_COMMON_HISTORY', `HEAD y ${name} no tienen historia común.`, 'Elige con --base una rama de la que salga este trabajo.');
