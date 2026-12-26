@@ -224,7 +224,8 @@ upstream dependency or add an audit exception. The Companion lockfiles are gover
 
 CI SHALL audit the production dependencies of the Companion on every change and SHALL require that job. A
 `high` or `critical` advisory SHALL fail the job when the change touches the application or its release
-workflow, and SHALL remain visible as a warning otherwise. The release workflow of the Companion SHALL
+workflow, and SHALL remain visible as a warning otherwise. The application's own tests, in
+`apps/companion/qa`, SHALL NOT count as the application: its installer rejects that folder. The release workflow of the Companion SHALL
 run its own blocking audit before it builds. The job SHALL fail when it cannot determine what the change
 touches or when the base of the pull request is not `main`, and SHALL NOT report a warning as a clean audit.
 
@@ -239,6 +240,13 @@ touches or when the base of the pull request is not `main`, and SHALL NOT report
 - **WHEN** a change touches the application or its release workflow while a high advisory is open
 - **THEN** the job fails and names files of the change
 - **PRUEBA** `test/companion-audit.test.mjs` :: un aviso del Companion frena los cambios de la app y solo avisa en los demás
+
+#### Scenario: A core change edits only the tests of the application (P2)
+
+- **WHEN** a high advisory is open and the change touches nothing of the application but `apps/companion/qa`
+- **THEN** the job succeeds and shows the finding as a warning
+- **AND** a file moved from the application into that folder still fails the job
+- **PRUEBA** `test/companion-audit.test.mjs` :: el alcance sale del diff real y falla cerrado si no se puede calcular
 
 #### Scenario: A stacked pull request hides an application change (P1)
 
