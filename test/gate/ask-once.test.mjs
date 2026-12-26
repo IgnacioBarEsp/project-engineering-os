@@ -29,7 +29,9 @@ async function asking(work) {
   return { count: programs.length, list: programs.join('\n'), reads, result };
 }
 
-const status = async (repo, folder = '.') => (await runStatus({ targetRoot: path.join(repo.root, folder) })).output;
+// Las órdenes llevan `--target` porque el proyecto no está donde corre la prueba: eso se prueba en `runnable-commands`.
+const status = async (repo, folder = '.') => (await runStatus({ targetRoot: path.join(repo.root, folder) })).output
+  .replace(/ --target (?:"[^"]*"|\S+)/g, '');
 const CITED = "test('suma dos productos', () => { assert.equal(1 + 1, 2); });\n";
 
 // Lo que tiene un proyecto que ya usa PEOS: política, hook, un cambio archivado y una prueba de antes que el cambio cita.

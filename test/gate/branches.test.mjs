@@ -32,7 +32,7 @@ test('push directo a la rama principal', async () => {
 
 test('en main sin remoto avisa solo si no hay nada que revisar, y dice cómo mirarlo', async () => {
   const repo = repository({ branch: 'main' });
-  const notice = /AVISO Estás en main, sin remoto: solo miro lo que no tiene commit\. Para revisar el último commit: node \.project-constructor\/project-os\.mjs gate --base HEAD~1$/m;
+  const notice = /AVISO Estás en main, sin remoto: solo miro lo que no tiene commit\. Para revisar el último commit: npx --yes create-project-engineering-os@\S+ gate --target \S+ --base HEAD~1$/m;
   // Con un solo commit no hay con qué compararlo: esa orden fallaría.
   assert.equal((await repo.gate()).avisos[0].texto, 'Estás en main, sin remoto: solo miro lo que no tiene commit.');
   const silent = async (options) => assert.ok(!(await repo.gate(options)).avisos.some(({ codigo }) => codigo === 'GATE_COMMITTED_UNSEEN'));

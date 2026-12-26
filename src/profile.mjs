@@ -6,13 +6,14 @@ import { runBootstrapOrSync } from './commands.mjs';
 import { CONFIG_RELATIVE_PATH, DEFAULT_BLUEPRINT_ROOT, EXIT_CODES } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { formatLike, readJsonFile, stableStringify } from './json.mjs';
+import { order } from './order.mjs';
 import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
 import { findIncompleteTransaction } from './transaction.mjs';
 
 const CATALOG_RELATIVE_PATH = '.project-os/profiles.json';
 const WEB_CHECK_RELATIVE_PATH = '.project-os/web-check.mjs';
 const CORE_PROFILES = ['documentation', 'harness-tooling'];
-const USAGE = 'project-os profile <enable|disable> <perfil> [--target <ruta>] [--json]';
+const usage = (targetRoot) => `Por ejemplo, para activar el perfil ui: \`${order('profile enable ui', targetRoot)}\`. Para quitarlo, \`disable\`.`;
 
 async function readProjectJson(root, relative) {
   await assertNoSymlinkEscape(root, relative);
@@ -20,7 +21,7 @@ async function readProjectJson(root, relative) {
   const value = await readJsonFile(absolute, { label: relative, optional: true });
   if (value === null) {
     throw new ConstructorError('PROFILE_PROJECT_NOT_READY', `Falta ${relative} en ${root}.`, {
-      remediation: 'Prepara primero la carpeta con project-os bootstrap --target <ruta>.',
+      remediation: `Prepara primero la carpeta con \`${order('bootstrap', root)}\`.`,
     });
   }
   return { absolute, relative, raw: await readFile(absolute), value };
@@ -69,6 +70,7 @@ export async function runProfile({ active, id, targetRoot = process.cwd() }) {
     return {
       command: `profile ${active ? 'enable' : 'disable'}`,
       created: targets('create'),
+      next: active ? order('doctor', targetRoot) : null,
       profile: id,
       status: changed.length > 0 || sync.mutationPerformed ? 'APPLIED' : 'IN_SYNC',
       transaction: sync.transaction.transactionId,
@@ -81,14 +83,14 @@ export async function runProfile({ active, id, targetRoot = process.cwd() }) {
   }
 }
 
-function profileText({ command, created, profile, status, updated, webCheck }) {
+function profileText({ command, created, next, profile, status, updated, webCheck }) {
   const lines = [
     `[${status}] ${command} ${profile}`,
     ...created.map((target) => `Creado: ${target}`),
     ...updated.map((target) => `Actualizado: ${target}`),
   ];
-  if (command === 'profile enable') {
-    lines.push('Comprueba el resultado con project-os doctor.');
+  if (next) {
+    lines.push(`Comprueba el resultado con \`${next}\`.`);
     if (profile === 'ui' && webCheck) {
       lines.push(`Opcional: con la web en marcha, ejecuta node ${WEB_CHECK_RELATIVE_PATH} http://localhost:3000 con tu dirección.`);
     } else if (profile === 'ui') {
@@ -110,11 +112,11 @@ export async function runProfileCli(argv) {
       options: { json: { type: 'boolean' }, target: { type: 'string' } },
     });
   } catch (error) {
-    throw new ConstructorError('PROFILE_USAGE', error.message, { remediation: USAGE, cause: error });
+    throw new ConstructorError('PROFILE_USAGE', error.message, { remediation: usage(), cause: error });
   }
   const { positionals: [action, id, ...rest], values } = parsed;
   if (!['enable', 'disable'].includes(action) || !id || rest.length > 0) {
-    throw new ConstructorError('PROFILE_USAGE', 'Indica enable o disable y un solo perfil.', { remediation: USAGE });
+    throw new ConstructorError('PROFILE_USAGE', 'Indica enable o disable y un solo perfil.', { remediation: usage(values.target) });
   }
   const result = await runProfile({ active: action === 'enable', id, targetRoot: values.target });
   process.stdout.write(values.json ? stableStringify(result) : profileText(result));

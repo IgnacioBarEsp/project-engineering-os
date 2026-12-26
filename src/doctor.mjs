@@ -18,6 +18,7 @@ import {
   resolveInside,
 } from "./paths.mjs";
 import { start } from "../blueprint/core/project-constructor/run.mjs";
+import { order, undoOrder } from "./order.mjs";
 import {
   isSupportedNode,
   SUPPORTED_NODE_RANGE,
@@ -621,9 +622,9 @@ export async function collectDoctorReport({
             ? `Pausas gobernadas: ${pausedPlans.join(", ")}.`
             : "Policy, registry y assessments son coherentes; el check fue read-only."),
       remediation: !debtHealthy
-        ? "Ejecuta project-os debt check --json y corrige o restaura el estado; el doctor no captura ni repara."
+        ? `Ejecuta \`${order("debt check --json", root)}\` y corrige o restaura el estado; el doctor no captura ni repara.`
         : pausedPlans.length > 0
-          ? "Usa project-os debt handoff para ejecutar el saneamiento trazable."
+          ? `Para el saneamiento trazable, ejecuta ${pausedPlans.map((plan) => `\`${order('debt handoff --plan <plan>', root, { plan })}\``).join(" y ")}.`
           : "Ninguna.",
       evidence: {
         failedChecks: debtFailures.map((entry) => entry.id),
@@ -645,7 +646,7 @@ export async function collectDoctorReport({
         : `Modo configurado: ${debtGithubMode}; configuración no demuestra autenticación ni sync.`,
       remediation: debtGithubMode === "off"
         ? "Ninguna; cambia la política mediante una decisión del consumidor si necesita integración."
-        : "Ejecuta project-os debt sync de forma explícita y aporta evidencia; el doctor no autentica ni crea issues.",
+        : `Ejecuta \`${order("debt sync", root)}\` de forma explícita y aporta evidencia; el doctor no autentica ni crea issues.`,
       evidence: { mode: debtGithubMode },
     }),
   );
@@ -672,7 +673,7 @@ export async function collectDoctorReport({
       cause: parityHealthy
         ? "El plan read-only produjo cero drift y los hashes constructor-owned coinciden."
         : parityError ?? "Falta estado comprobable, el plan detectó drift o un hash administrado no coincide.",
-      remediation: "Ejecuta `npm run project-os:sync:check` para ver qué archivos cambiaron, y con `-- --diff` su contenido; resuelve fuentes o colisiones y después ejecuta sync explícitamente.",
+      remediation: `Ejecuta \`${order("sync --check --diff", root)}\` para ver qué cambió; resuelve fuentes o colisiones y después ejecuta \`${order("sync", root)}\`.`,
       evidence: {
         checked: stateHashes.checked,
         mismatches: stateHashes.mismatches,
@@ -711,7 +712,7 @@ export async function collectDoctorReport({
         status: "SKIP",
         summary: `Perfil ${profile} inactivo antes del discovery`,
         cause: "El perfil requiere una decisión posterior al discovery.",
-        remediation: `Cuando el proyecto lo necesite, ejecuta project-os profile enable ${profile}.`,
+        remediation: `Cuando el proyecto lo necesite, ejecuta \`${order('profile enable <perfil>', root, { perfil: profile })}\`.`,
         evidence: { active: false, catalog: profileData.relative },
       }));
       continue;
@@ -967,8 +968,9 @@ export async function collectDoctorReport({
           : transactions.incomplete.length === 1
             ? "Existe una ejecución parcial que requiere una decisión explícita."
             : "No se encontraron transacciones incompletas.",
-      remediation: transactions.remediation
-        ?? "Ejecuta rollback o reanuda el comando mutante de forma explícita; el doctor no repara.",
+      remediation: transactions.remediation ?? (transactions.incomplete.length > 0
+        ? `Repite el comando que se cortó o deshazlo con \`${undoOrder(transactions.incomplete.at(-1), root)}\`; el doctor no repara.`
+        : "Ninguna."),
       evidence: {
         corruptJournals: transactions.corrupt,
         incompleteTransactionIds: transactions.incomplete,

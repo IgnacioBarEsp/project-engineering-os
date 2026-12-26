@@ -583,7 +583,7 @@ async function readLocalJson(root, relativePath, label) {
       'TOOL_CATALOG_INPUT_MISSING',
       `No se encontró ${label} en ${relativePath}.`,
       {
-        remediation: 'Ejecute bootstrap o sync para sembrar el catálogo, o indique una ruta local existente.',
+        remediation: 'Indique una ruta local existente.',
         cause: error,
       },
     );

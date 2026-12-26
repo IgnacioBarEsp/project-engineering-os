@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { run } from './run.mjs';
-import { resolvePinnedOpenSpec } from './toolchain.mjs';
+import { quoted, resolvePinnedOpenSpec } from './toolchain.mjs';
 
 const SEEDED = /^TBD - created by archiving change .*$/m;
 const MARK = 'cierre: comprobado';
@@ -174,7 +174,7 @@ function archiveChange(args, id = '<id>', { binary, env, writeError }) {
     const shut = failure && [source, `${source}/.openspec.yaml`, 'openspec/changes', 'openspec/changes/archive', ...changed.flatMap(({ file }) => [file, path.posix.dirname(file)]), 'openspec/specs', 'openspec'].find(locked);
     if (shut) {
       // Vale también en Git Bash, que convertiría un `/S` en una ruta.
-      const order = process.platform === 'win32' ? `attrib -R "${shut.replaceAll('/', '\\')}"` : 'chmod -R u+w openspec';
+      const order = process.platform === 'win32' ? `attrib -R ${quoted(shut, '<archivo>').replaceAll('/', '\\')}` : 'chmod -R u+w openspec';
       return stop(`No cambié nada: no tienes permiso para escribir en ${shut}. Dátelo con \`${order}\` y repite. (${failure.error.message})`);
     }
     if (failure) return stop(`No cambié nada: no pude mover ${source} o escribir sus specs. Suele ser una terminal parada en esa carpeta o un archivo suyo abierto en otro programa: ciérralo y repite. (${failure.error.message})`);

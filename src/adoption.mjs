@@ -3,11 +3,12 @@ import { glob, lstat, open, readFile, readdir, realpath } from 'node:fs/promises
 import { relative, resolve, sep } from 'node:path';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
 import { clean, CLI } from '../blueprint/core/project-constructor/status-text.mjs';
-import { inspectTools, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { argument, bare, inspectTools, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { CONFIG_RELATIVE_PATH, CONSTRUCTOR_VERSION, PACKAGE_NAME, STATE_RELATIVE_PATH, WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { sha256 } from './hash.mjs';
 import { rewriteBareOpenSpecCommands } from './opsx-check.mjs';
+import { isHere, undoOrder } from './order.mjs';
 import { normalizeRelativePath, pathExists, resolveInside } from './paths.mjs';
 import { isGitSymlink } from './preflight.mjs';
 
@@ -71,14 +72,14 @@ export async function assertAdoptionPath(targetRoot, target) {
   if (linked || isGitSymlink(targetRoot, target)) {
     // Editar un enlace que Windows muestra como archivo no lo convierte: Git conserva el modo hasta quitarlo.
     throw new ConstructorError('ADOPTION_LINK_UNSAFE', `${target} es un enlace a otro archivo.`, {
-      remediation: `${linked ? 'Reemplázalo por un archivo normal' : `Quítalo con \`git rm ${target}\`, haz un commit`} y repite el comando. No se escribió nada.`,
+      remediation: `${linked ? 'Reemplázalo por un archivo normal' : `Quítalo con \`git rm ${argument(target, '<archivo>')}\`, haz un commit`} y repite el comando. No se escribió nada.`,
     });
   }
   // Sin distinguir mayúsculas, escribir en `target` le cambiaría el nombre al archivo del proyecto.
   const actual = relative(await realpath(targetRoot), await realpath(absolute)).replaceAll('\\', '/');
   if (actual !== target) {
     throw new ConstructorError('ADOPTION_NAME_CASE', `Tu archivo se llama ${actual} y PEOS usa ${target}.`, {
-      remediation: `Ejecuta \`git mv ${actual} ${target}\`, haz un commit y repite el comando. No se escribió nada.`,
+      remediation: `Ejecuta \`git mv ${argument(actual, '<nombre>')} ${argument(target, '<archivo>')}\`, haz un commit y repite el comando. No se escribió nada.`,
     });
   }
 }
@@ -325,7 +326,7 @@ function adoptManifest(original, seedContent, adoption) {
 
   for (const [name, value] of Object.entries(seed.scripts ?? {})) {
     const command = isolated
-      ? value.replace(/^project-os /, `node ./${isolated}/node_modules/${PACKAGE_NAME}/bin/project-os.mjs `)
+      ? value.replace(/^project-os /, `node ${argument(`./${isolated}/node_modules/${PACKAGE_NAME}/bin/project-os.mjs`, '<carpeta>')} `)
         .replaceAll('npm run ', `${adoption.manager} run `)
       : value;
     if (!Object.hasOwn(own.scripts ?? {}, name)) additions.scripts[name] = command;
@@ -411,7 +412,7 @@ function activeSurfaces(created, { sharesDocs }) {
   ].filter(Boolean);
 }
 
-export const nextSteps = (install, run, { init = true, adapt = init } = {}) => `Falta: ${[
+export const nextSteps = (targetRoot, install, run, { init = true, adapt = init } = {}) => `${isHere(targetRoot) ? 'Falta:' : 'En la carpeta del proyecto: falta'} ${[
   ...[install ?? []].flat(),
   ...(init ? [`${run} openspec:init`] : []),
   ...(adapt ? [`${run} project-os:opsx:adapt`] : []),
@@ -424,16 +425,10 @@ export const REVIEW = 'Revisa con `git status` y `git diff`.';
 export const DIFF_HINT = 'El contenido de los cambios sale con `--diff` (con `npm run`, `-- --diff`).';
 export const REGISTRY = `También cambia ${STATE_RELATIVE_PATH}, el registro de PEOS.`;
 
-/** La orden sirve desde la misma carpeta donde se ejecutó este comando. */
-export function npxCommand(command, targetRoot = '.', version = CONSTRUCTOR_VERSION) {
-  const typed = resolve(targetRoot) === process.cwd() ? '.' : targetRoot.replaceAll(sep, '/');
-  return `npx --yes ${PACKAGE_NAME}@${version} ${command} --target ${/^[\w./:-]+$/.test(typed) ? typed : `"${typed}"`}`;
-}
-
-export const undoHint = (transactionId, targetRoot) => `Para deshacer: ${npxCommand('rollback', targetRoot)} --transaction ${transactionId}`;
+export const undoHint = (transactionId, targetRoot) => `Para deshacer: ${undoOrder(transactionId, targetRoot)}`;
 
 /** Sobre un corte no vale borrar ni adoptar: la transacción exige encontrar cada archivo como lo dejó. */
-export const cutAdvice = ({ command }) => `Se cortó \`${command === 'upgrade' ? 'upgrade --apply' : clean(command)}\`. `
+export const cutAdvice = ({ command }) => `Se cortó \`${command === 'upgrade' ? 'upgrade --apply' : bare(command, '<orden>')}\`. `
   + 'Si no editaste nada desde entonces, repítelo con las mismas opciones. Si editaste algo: guarda aparte lo tuyo, '
   + 'devuelve el archivo con `git restore` (o bórralo si es nuevo) y usa el «Para deshacer» de arriba.';
 
@@ -504,7 +499,7 @@ export function adoptionText({ adoption, dryRun = false, incompleteTransaction, 
     lines.push(
       '',
       REVIEW,
-      nextSteps(adoption.next, run),
+      nextSteps(targetRoot, adoption.next, run),
       `Guía: ${DOCS}/EXISTING_PROJECTS.md`,
       undoHint(transaction.transactionId, targetRoot),
     );

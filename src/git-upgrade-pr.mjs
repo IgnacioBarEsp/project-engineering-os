@@ -11,7 +11,7 @@ import { loadOpsxContract } from './opsx-check.mjs';
 import { gitIgnoredTargets, preflightTarget } from './preflight.mjs';
 import { OPSX_PENDING } from './superseded-seeds.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
-import { inspectTools, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
+import { argument, inspectTools, quoted, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 // El PR se prepara en una copia aparte (`git worktree`), en la carpeta temporal del sistema y a partir de GitHub.
 // En la carpeta de la persona no se escribe nada: si algo falla no hay qué deshacer, solo se borra la copia.
@@ -34,16 +34,19 @@ const INHERITED = ['GIT_COMMON_DIR', 'GIT_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DI
 const lines = (text) => text.split('\n').filter(Boolean);
 const stop = (code, message, details = [], remediation = null) => new ConstructorError(code, message, { details, remediation });
 
+// Lo que dice `upgrade` nombra la copia, que se borra: en la carpeta de la persona la orden es la misma.
+const inFolder = (text) => text.replace(/--target (?:"[^"]*"|[^\s`]+)/g, '--target .');
+
 const upToDate = (base) => stop('UPGRADE_PR_NOTHING_TO_PUBLISH', `La versión ${CONSTRUCTOR_VERSION} ya está en ${base} de GitHub.`, [], 'No falta nada.');
 
-const createPr = (base) => `gh pr create --base ${base} --head ${BRANCH} --title "${TITLE}" --body "Actualiza PEOS a ${CONSTRUCTOR_VERSION}."`;
+const createPr = (base) => `gh pr create --base ${argument(base, '<rama>')} --head ${BRANCH} --title "${TITLE}" --body "Actualiza PEOS a ${CONSTRUCTOR_VERSION}."`;
 
 // Una sola orden que se detiene donde falla. Mira si hay algo sin guardar antes de empezar y otra vez en la versión de
 // GitHub, donde `.gitignore` puede ser otro: así `git add --all` solo encuentra la actualización. No crea ramas locales ni
 // pisa archivos ignorados. PowerShell 5.1 no entiende `&&`; en la terminal equivocada es un error de sintaxis y no corre nada.
 function recipe(base, tools = null) {
   const pending = 'git status --porcelain -unormal';
-  const start = [`git fetch origin ${base}`, 'git switch --detach --no-overwrite-ignore FETCH_HEAD'];
+  const start = [`git fetch origin ${argument(base, '<rama>')}`, 'git switch --detach --no-overwrite-ignore FETCH_HEAD'];
   const steps = [
     ...(tools ? [tools] : []),
     `npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} upgrade --target . --apply`,
@@ -82,6 +85,7 @@ async function upgradeCopy({ applyUpgrade, base, state }) {
   try {
     return await applyUpgrade(state.copy);
   } catch (error) {
+    if (error.remediation) error.remediation = inFolder(error.remediation);
     if (error.code in NEEDS_TOOLS) {
       state.help = '';
       if (JSON.parse(readFileSync(installed, 'utf8')).packageVersion === CONSTRUCTOR_VERSION) throw upToDate(base);
@@ -92,7 +96,7 @@ async function upgradeCopy({ applyUpgrade, base, state }) {
     }
     if (error.code === 'CLI_OUTDATED') {
       state.help = '';
-      error.remediation = error.remediation.replace(/--target .+ --apply`/, '--target . --apply --open-pr`');
+      error.remediation = error.remediation.replace('--apply`', '--apply --open-pr`');
     }
     if (error.code === 'PLAN_CONFLICT') {
       state.help = ''; // A mano chocaría igual: también parte de GitHub.
@@ -141,7 +145,7 @@ async function openPullRequest({ applyUpgrade, state, step, targetRoot }) {
 
   const gated = existsSync(path.join(state.copy, '.project-os/gate.json'));
   const applied = await upgradeCopy({ applyUpgrade, base, state });
-  const notices = applied.notices.map((notice) => (notice.startsWith(OPSX_PENDING) ? `con el PR ya fusionado, sigue esto. ${notice}` : notice));
+  const notices = applied.notices.map(inFolder).map((notice) => (notice.startsWith(OPSX_PENDING) ? `con el PR ya fusionado, sigue esto. ${notice}` : notice));
   const planned = applied.plan.operations.filter(({ operation }) => ['create', 'delete', 'update'].includes(operation)).map(({ target }) => target);
   const ignored = gitIgnoredTargets(state.copy, planned);
   if (ignored.length > 0) throw stop(BY_HAND, 'Tu .gitignore excluye archivos que esta versión cambia: el PR no los llevaría y los tuyos quedarían viejos.', ignored);
@@ -252,7 +256,7 @@ export async function runUpgradePullRequest({ applyUpgrade, runner = run, target
         await rm(path.join(state.copy, name), { force: true, maxRetries: 5, recursive: true, retryDelay: 100 });
       }
     } catch {
-      return `Otro programa está usando la copia temporal: cuando termine, bórrala con \`git -c core.longpaths=true worktree remove --force "${state.copy}"\`.`;
+      return `Otro programa está usando la copia temporal: cuando termine, bórrala con \`git -c core.longpaths=true worktree remove --force ${quoted(state.copy.replaceAll(path.sep, '/'), '<carpeta>')}\`.`;
     }
     runner('git', ['worktree', 'remove', '--force', state.copy], { cwd: targetRoot });
     return '';
