@@ -119,7 +119,7 @@ test('una clave en cualquier texto del cambio o del issue falla y no se imprime'
   web.remove(`${CHANGE}/notas`);
   // La compuerta repite en sus mensajes el texto de una prueba manual y el título del escenario.
   web.write(`${CHANGE}/specs/cart/spec.md`, SPEC.replace('Two products', `Two ${secret}`).replace('`test/cart.test.js` :: suma dos productos', `manual: entra con ${secret}`));
-  await check(await web.close(), 'change.secrets', /spec\.md, línea 6/);
+  await check(await web.close(), 'change.secrets', /spec\.md, línea 9/);
   assert.ok(!(await runReadinessCheck({ change: 'carrito', phase: 'archive', target: web.root })).output.includes(secret));
 });
 

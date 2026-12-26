@@ -19,7 +19,7 @@ export const OPENSPEC = 'node_modules/@fission-ai/openspec';
 export const CHANGE = 'openspec/changes/carrito';
 export const TEST_FILE = "import assert from 'node:assert';\nimport test from 'node:test';\n\ntest('suma dos productos', () => { assert.equal(1 + 1, 2); });\n";
 export const PROPOSAL = '## Why\nHace falta un total.\n\n## Pedido\n- P1: «un carrito que sume»\n\n## Alcance\n- `src/cart`\n- `test/cart.test.js`\n\n## Criterios\n- Muestra el total.\n\n## Qué no\n- Descuentos.\n';
-export const SPEC = '## ADDED Requirements\n\n### Requirement: Total\nThe cart SHALL show the total.\n\n#### Scenario: Two products (P1)\n- **WHEN** there are two products\n- **THEN** it shows the total\n- **PRUEBA** `test/cart.test.js` :: suma dos productos\n';
+export const SPEC = '## Purpose\nEnseña a quien compra qué lleva en el carrito y cuánto suma en total.\n\n## ADDED Requirements\n\n### Requirement: Total\nThe cart SHALL show the total.\n\n#### Scenario: Two products (P1)\n- **WHEN** there are two products\n- **THEN** it shows the total\n- **PRUEBA** `test/cart.test.js` :: suma dos productos\n';
 let count = 0;
 
 /** Un proyecto con git en una rama de trabajo, sin remoto, y con la OpenSpec real detrás de su entrada local. */

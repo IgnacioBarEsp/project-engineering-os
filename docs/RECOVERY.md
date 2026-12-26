@@ -46,6 +46,10 @@ npx --yes create-project-engineering-os@<VERSION> rollback --target . --transact
 El rollback verifica hashes antes de restaurar. Si detecta una edición posterior, se detiene sin aplicar
 una restauración parcial. Conserva esa edición, revisa el journal y decide manualmente.
 
+Los comandos de OpenSpec de tus agentes son la excepción: el rollback de una actualización conserva los que cambiaste
+después, los nombra y devuelve los demás. Sus copias están en `.project-constructor/opsx-transactions`, que Git ignora. Si
+la borraste, los adapta a la versión que volvió y nombra los que no pudo devolver.
+
 Si el rollback se corta, `sync`, `upgrade` y `bootstrap` se detienen con `ROLLBACK_INCOMPLETE` y dan el comando que lo
 termina: es el mismo `rollback`, con el mismo id. Si en vez de terminarlo restauras el proyecto con Git, no queda nada
 pendiente y puedes seguir.
