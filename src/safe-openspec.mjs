@@ -110,8 +110,8 @@ function otherManagerNotice({ directory, manager, projectRoot }, old, install) {
   const { pnpm, resolutions } = readProjectManifest(projectRoot);
   const modules = path.join(directory, 'node_modules/.modules.yaml');
   const [, used] = /packageManager"?: "?pnpm@([\d.]+)/.exec(existsSync(modules) ? readFileSync(modules, 'utf8') : '') ?? [];
-  // pnpm lee `overrides` de este archivo desde la 10.5.2, y solo de ahí desde la 11. Entre las dos, lo de package.json lo anula.
-  const yaml = manager === 'pnpm' && !isOlder(used, '10.5.2') && !(isOlder(used, '11') && (resolutions || pnpm?.overrides));
+  // pnpm lee `overrides` de este archivo desde la 10.5.1, y solo de ahí desde la 11. Entre las dos, lo de package.json lo anula.
+  const yaml = manager === 'pnpm' && !isOlder(used, '10.5.1') && !(isOlder(used, '11') && (resolutions || pnpm?.overrides));
   const lines = old.map(({ name, version }) => (yaml ? `\n  '${OPENSPEC}>${name}': ${version}`
     : ` "${OPENSPEC}${manager === 'pnpm' ? '>' : '/'}${name}": "${version}"`));
   return `OpenSpec usa ${list(old.map(({ found, name }) => `${name} ${found}`))}, con avisos de seguridad que PEOS no puede quitar cuando instala ${manager}. Agrega esto a ${

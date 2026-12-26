@@ -112,7 +112,7 @@ test('con pnpm las líneas van donde esa versión las lee', async () => {
   for (const [version, manifest, text] of [
     ['9.15.9', {}, FIELD('>', 'pnpm')],
     ['10.5.0', {}, FIELD('>', 'pnpm')],
-    ['10.5.2', {}, YAML],
+    ['10.5.1', {}, YAML],
     ['10.34.10', {}, YAML],
     // Lo que diga package.json anula ahí lo de pnpm-workspace.yaml.
     ['10.34.10', { pnpm: { overrides: own } }, FIELD('>', 'pnpm')],
