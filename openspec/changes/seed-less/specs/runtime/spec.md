@@ -193,6 +193,10 @@ without path selection to the canonical source, without claiming enforced select
 - **THEN** it retires unchanged owned files, reports conflicts for user modifications and remains idempotent
 - **AND** transaction rollback restores the preceding owned outputs
 
+#### Scenario: A rule contains an unsafe identifier or unrepresentable selector
+- **WHEN** the constructor plans rendering
+- **THEN** it rejects the input before writing any file instead of broadening the scope
+
 ## REMOVED Requirements
 
 ### Requirement: A retired capability target resolves to its replacement without rewriting consumer state
