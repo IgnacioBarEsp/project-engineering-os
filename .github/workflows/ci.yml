@@ -23,9 +23,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Some Windows machines take twice as long as others, and the whole suite does not fit: each job runs half of it.
         os: [ubuntu-latest, macos-latest]
         node: ["22.22.0", "24.x", "26.x"]
-        # Some Windows machines take twice as long as others, and the whole suite does not fit: each job runs half of it.
         include:
           - { os: windows-latest, node: "22.22.0", part: "1/2" }
           - { os: windows-latest, node: "22.22.0", part: "2/2" }
