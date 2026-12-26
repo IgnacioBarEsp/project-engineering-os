@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { inspectSpecPurposes, specPurposeRecovery } from '../src/spec-purpose.mjs';
+import { classifySpecPurpose, inspectSpecPurposes, specPurposeRecovery } from '../src/spec-purpose.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -52,6 +52,13 @@ test('rechaza placeholder de archive, Purpose vacío, spec ilegible y sección a
       { kind: 'purpose-missing', capability: 'missing' },
     ],
   });
+});
+
+test('un título con miles de espacios no detiene la revisión, y la marca de PowerShell no tapa el propósito', () => {
+  const start = performance.now();
+  for (const blank of ['\t', ' ']) assert.equal(classifySpecPurpose(`## Purpose${blank.repeat(200_000)}x\n`), 'purpose-missing');
+  assert.ok(performance.now() - start < 1_000);
+  assert.equal(classifySpecPurpose('\uFEFF## Purpose \t\r\nQué garantiza.\r\n'), null);
 });
 
 test('un árbol de specs ausente falla cerrado en vez de reportar cero capabilities', async () => {

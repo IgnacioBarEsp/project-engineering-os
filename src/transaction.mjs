@@ -725,6 +725,7 @@ async function restoreState(targetRoot, journal) {
 }
 
 export async function rollbackTransaction({
+  beforeFinish = async () => {},
   targetRoot,
   transactionId,
 }) {
@@ -803,6 +804,7 @@ export async function rollbackTransaction({
   }
   await removeTemporaries(targetRoot, journal);
   await removeCreatedDirectories(targetRoot, journal.createdDirectories);
+  await beforeFinish(journal); // Si se corta ahí, el rollback sigue a medias y repetirlo lo termina.
   journal.status = 'rolled-back';
   journal.lastError = null;
   await writeJournal(targetRoot, journal);

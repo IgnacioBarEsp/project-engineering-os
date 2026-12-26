@@ -27,7 +27,7 @@ import {
 import { productionPackages, renderNotices } from '../apps/companion/scripts/notices.mjs';
 import { compareReleaseDirectories } from '../scripts/compare-release.mjs';
 import { assertStableReleaseVersion, nonCanonicalEolEntries, sha256, withoutGit } from '../scripts/release-lib.mjs';
-import { checkAcceptanceJob, checkReleaseWorkflow, checkPinnedClient } from '../scripts/release-workflow-policy.mjs';
+import { checkAcceptanceJob, checkReleaseWorkflow, checkPinnedClient, checkTestMatrix } from '../scripts/release-workflow-policy.mjs';
 import { verifyRelease } from '../scripts/verify-release.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -500,6 +500,26 @@ test('CI / required exige la prueba de aceptación en Windows y Linux', async ()
   ]) {
     assert.ok(workflow.includes(text), text);
     assert.equal(checkAcceptanceJob(workflow.replace(text, replacement), acceptance).length, 1, `${text} → ${replacement}`);
+  }
+});
+
+test('en Windows la CI corre las dos mitades de la suite con cada Node', async () => {
+  const workflow = (await readFile(path.join(packageRoot, '.github/workflows/ci.yml'), 'utf8')).replaceAll('\r\n', '\n');
+  const { check } = JSON.parse(await readFile(path.join(packageRoot, 'package.json'), 'utf8')).scripts;
+  assert.deepEqual(checkTestMatrix(workflow, check), []);
+  // `npm test --test-shard=1/2` corre la suite entera: npm se queda con la opción.
+  for (const script of [undefined, check.replace('node --test', 'npm test'), `${check} || exit 0`]) assert.equal(checkTestMatrix(workflow, script).length, 1, script);
+  const half = '          - { os: windows-latest, node: "24.x", part: "2/2" }\n';
+  for (const [text, replacement] of [
+    [half, ''],
+    [half, half.replace('2/2', '1/2')],
+    ['node: ["22.22.0", "24.x", "26.x"]', 'node: ["22.22.0", "24.x", "26.x", "28.x"]'],
+    ['        os: [ubuntu-latest, macos-latest]\n', '        os: [ubuntu-latest]\n'],
+    ['--test-shard={0}', '--test-name-pattern={0}'],
+    ['  matrix:\n    name', '  matrix:\n    if: false\n    name'],
+  ]) {
+    assert.ok(workflow.includes(text), text);
+    assert.equal(checkTestMatrix(workflow.replace(text, replacement), check).length, 1, `${text} → ${replacement}`);
   }
 });
 

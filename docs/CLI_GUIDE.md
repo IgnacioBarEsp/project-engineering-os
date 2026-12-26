@@ -87,7 +87,23 @@ instalan ni autentican. Rollback sí modifica archivos propios tras comparar has
 `--cambio <id> --run` y además revisa OpenSpec, la deuda grave, que no haya claves escritas, que en `tasks.md`, si tiene
 texto, haya casillas y estén todas marcadas y, si el cambio toca un archivo sensible por su nombre, que `design.md` esté
 escrito. Un cambio sin riesgo se cierra con `proposal.md` y su spec. Otro cambio abierto en la misma rama no estorba
-mientras no traiga código. Hazlo antes de archivar.
+mientras no traiga código.
+
+En un proyecto sembrado no hace falta correrlo aparte: `node .project-constructor/openspec.mjs archive <id>` hace el
+cierre y, solo si pasa, archiva el cambio, publica sus specs y escribe el propósito de cada capability nueva. Si algo
+falla, no cambia ningún archivo y dice qué corregir. Si las specs del cambio ya estaban publicadas a mano, OpenSpec no puede
+aplicarlas otra vez: revisa que digan lo mismo y agrega `--skip-specs`. Si falta publicar un requisito nuevo, se detiene y dice
+cuál; si un requisito que el cambio modifica quedó sin actualizar, no lo sabe: compáralo tú.
+
+OpenSpec trabaja sobre una copia temporal y tu carpeta cambia al final. Si algo la tiene abierta, como una terminal parada en
+ella, deshace lo hecho y te lo dice. Si no tienes permiso para escribir, nombra la carpeta o el archivo y da la orden que lo
+arregla. Si alguien edita algo mientras tanto, no lo pisa. Y si no puede deshacerlo, dice dónde está la copia de lo de
+antes, qué traer de ahí y qué borrar. Si el proceso se corta, repite la orden: dice cómo terminarlo.
+
+Mover la carpeta a mano no sirve: la compuerta falla con «se archivó sin pasar el cierre», al hacer commit y en la CI, y dice
+cómo devolverla. Mira solo lo que se archiva en ese trabajo, y no lo que se archivó con una versión de PEOS que aún no dejaba
+la marca. Si reabres un cambio cerrado, avisa para que borres esa línea. No es una defensa contra quien quiera falsear la marca
+que deja el cierre.
 
 El informe dice contra qué comparó, y eso no se elige: en una rama, desde donde salió de la principal; en la
 principal, desde antes del commit que trajo la propuesta. Ahí solo cuenta lo que ya tiene commit.

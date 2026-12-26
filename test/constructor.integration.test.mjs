@@ -427,7 +427,7 @@ test("bootstrap prepara un repositorio Git vacío sin copiar un runtime editable
   assert.equal(baselineBootstrap.plan.externalOwnership.owner, "external-openspec");
   assert.equal(
     baselineBootstrap.plan.externalOwnership.generatedGlobs.includes(
-      ".codex/skills/openspec-*/SKILL.md",
+      ".*/skills/openspec-*/SKILL.md",
     ),
     true,
   );
@@ -1678,7 +1678,10 @@ test("si opsx-adapt no puede revertir, no cambia nada y seguir su consejo deja o
   const { backup } = JSON.parse(valid).operations.find((operation) => operation.target === changed);
   await writeRelative(target, backup, "copia dañada");
   await stopped("OPSX_BACKUP_INVALID", opsxAdvice(transactionId));
-  await append(target, changed, "\nMi nota.\n");
+  const halfway = await readFile(path.join(target, changed), "utf8");
+  await rm(path.join(target, changed));
+  assert.equal(parseJson(await runInstalled(target, "opsx-adapt"), "opsx-adapt con uno borrado").code, "OPSX_ROLLBACK_CONFLICT");
+  await writeRelative(target, changed, `${halfway}\nMi nota.\n`);
   await stopped("OPSX_ROLLBACK_CONFLICT", `${opsxAdvice(transactionId)} Su edición se conserva.`);
 
   const folder = `${relativeRoot}/${transactionId}`;
@@ -1842,12 +1845,14 @@ test("upgrade renueva las semillas intactas de 1.0.0 que piden lo retirado y rol
   const former = await readFile(config, "utf8");
   // Un clon de Windows cambia los fines de línea sin que nadie lo haya editado.
   await writeFile(config, former.replaceAll("\n", "\r\n"));
+  await writeRelative(target, ".claude/skills/propia/SKILL.md", 'mv "<changeRoot>" archivo\n');
   const before = await asksFor();
   assert.ok(before.includes("openspec/config.yaml") && before.includes(".claude/commands/opsx/propose.md"));
 
   const planned = parseJson(await runInstalled(target, "upgrade", ["--check"]), "upgrade --check con semillas de 1.0.0").plan;
   const applied = parseJson(await runInstalled(target, "upgrade", ["--apply"]), "upgrade con semillas de 1.0.0");
-  assert.deepEqual(applied.notices, []);
+  assert.equal(applied.notices.length, 1);
+  assert.match(applied.notices[0], /\.claude\/skills\/propia\/SKILL\.md\. No los toqué/);
   // Lo que cambia sin estar en el plan cabe en los patrones que anuncia el check.
   const announced = planned.externalOwnership.generatedGlobs.map((glob) => new RegExp(`^${glob.replaceAll(".", "\\.").replaceAll("*", "[^/]+")}$`));
   const updates = ({ operations }) => operations.filter(({ operation }) => operation === "update").map(({ target: file }) => file);

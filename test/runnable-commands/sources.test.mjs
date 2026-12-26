@@ -59,7 +59,7 @@ test('ningún mensaje manda ejecutar project-os a secas, con npx ni un subcomand
 });
 
 // Dentro de una orden solo va lo que está escrito en el código o lo que validó `toolchain.mjs`.
-const PROGRAM = /(?<![\w./@-])(?:bun|gh|git|node|npm|npx|pnpm|project-os|yarn|--target) (?=\S)/g;
+const PROGRAM = /(?<![\w./@-])(?:attrib|bun|chmod|gh|git|node|npm|npx|pnpm|project-os|yarn|--target) (?=\S)/g;
 const SAFE = /^(?:(?:argument|bare|quoted)\(|[A-Z][A-Z_]+$|[^?`]+ \? '[^'`]*' : '[^'`]*'$)/;
 const CHECKED = [
   /git restore --source=\$\{commit\} -- \$\{targets\.join\(' '\)\}|git show \$\{commit\}/, // Un hash de Git y nombres ya filtrados con otra lista.
@@ -108,6 +108,8 @@ test('ningún mensaje mete en una orden un valor sin validar', () => {
     [true, 'remediation: `Repite el comando con --target "${real}"`,'],
     [true, 'others.map((name) => `npm run ${name}`)'],
     [true, "next: 'npm run ' + name,"],
+    [true, 'const order = `attrib -R "${shut}"`;'],
+    [false, "const order = `attrib -R ${quoted(shut, '<archivo>')}`;"],
     [false, 'const start = `npx --yes ${PACKAGE_NAME}@${CONSTRUCTOR_VERSION} sync`;'],
   ]) assert.equal(unchecked(line).length > 0, caught, line);
 });

@@ -22,7 +22,7 @@ test('un cambio normal se cierra con proposal, specs y tasks', async () => {
 const FORM_TEST = "import assert from 'node:assert';\nimport test from 'node:test';\n\ntest('el teléfono es opcional', () => { assert.ok(true); });\n";
 const FORM_CHANGE = {
   'proposal.md': '## Pedido\n\n- P1: «que también pida teléfono, pero opcional»\n\n## Alcance\n\n- `index.html`, `src/contacto.js`, `test/contacto.test.js`\n\n## Qué no\n\n- Comprobar si el teléfono es de verdad.\n',
-  'specs/contacto/spec.md': '## ADDED Requirements\n\n### Requirement: Teléfono opcional\nEl formulario SHALL pedir un teléfono opcional.\n\n#### Scenario: Sin teléfono (P1)\n- **WHEN** la persona lo deja vacío\n- **THEN** el mensaje se guarda igual\n- **PRUEBA** `test/contacto.test.js` :: el teléfono es opcional\n',
+  'specs/contacto/spec.md': '## Purpose\nRecibe el mensaje de quien visita la web, con un teléfono opcional para responderle.\n\n## ADDED Requirements\n\n### Requirement: Teléfono opcional\nEl formulario SHALL pedir un teléfono opcional.\n\n#### Scenario: Sin teléfono (P1)\n- **WHEN** la persona lo deja vacío\n- **THEN** el mensaje se guarda igual\n- **PRUEBA** `test/contacto.test.js` :: el teléfono es opcional\n',
 };
 
 test('el teléfono opcional pasa sin cambio, y con cambio se cierra con dos archivos cortos', async () => {

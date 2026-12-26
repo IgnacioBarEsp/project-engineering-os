@@ -27,7 +27,7 @@ async function fixture(t) {
     await rm(root, { recursive: true, force: true });
   });
   await mkdir(path.join(root, '.project-constructor'));
-  for (const file of ['openspec.mjs', 'toolchain.mjs']) {
+  for (const file of ['openspec.mjs', 'run.mjs', 'toolchain.mjs']) {
     await cp(new URL(`../blueprint/core/project-constructor/${file}`, import.meta.url), path.join(root, '.project-constructor', file));
   }
   return root;
