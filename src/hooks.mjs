@@ -31,8 +31,8 @@ const filesIn = (folder) => (existsSync(folder) ? readdirSync(folder) : []);
 const callsGate = (text) => (text ?? '').split('\n').some((line) => line.includes(COMMIT) && !/^\s*(?:#|\/\/)/.test(line));
 
 // Dónde corre Git el pre-commit de este clon y si ahí ya se llama a la compuerta.
-function commitGuard({ git, root }) {
-  const [folder, common] = git(['rev-parse', '--git-path', 'hooks', '--git-common-dir']).toString('utf8').trim().split('\n');
+function commitGuard({ git, hooks, root }) {
+  const [folder, common] = hooks ?? git(['rev-parse', '--git-path', 'hooks', '--git-common-dir']).toString('utf8').trim().split('\n');
   const absolute = path.resolve(root, folder);
   const standard = absolute === path.resolve(root, common, 'hooks');
   const configs = [...filesIn(root), ...filesIn(path.join(root, '.config')).map((name) => `.config/${name}`)].filter((name) => MANAGER.test(path.basename(name)));

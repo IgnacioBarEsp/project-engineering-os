@@ -1,0 +1,4 @@
+- [x] 1.1 Medir qué programas arranca cada comando y cuáles se repiten.
+- [x] 1.2 Pruebas que fallan primero.
+- [x] 1.3 Una foto por revisión y lecturas juntas.
+- [ ] 1.4 Mutaciones, comprobaciones del repositorio y medición final.
