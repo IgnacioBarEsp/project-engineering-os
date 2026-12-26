@@ -126,6 +126,7 @@ project receives it.
 - **WHEN** the matrix is rendered
 - **THEN** every capability declares startup, tool listing and smoke separately from its configuration
 - **AND** none of the three is verified, because the constructor installs no third-party agent and authenticates nothing
+- **PRUEBA** `test/harness-capabilities.test.mjs` :: ninguna señal de runtime está declarada como verificada
 
 #### Scenario: A configuration reference is used as a smoke signal
 - **WHEN** a capability declares its fixture identifier as the value of startup, tool listing or smoke
