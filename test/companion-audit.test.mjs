@@ -62,6 +62,15 @@ test('el alcance sale del diff real y falla cerrado si no se puede calcular', as
       await commit(file);
       assert.deepEqual(changedAppFiles(root), [file]);
     }
+
+    // Las pruebas de la app no van en el instalador: solas no frenan, pero no tapan lo que sí va.
+    await commit('apps/Companion/qa/context.mjs');
+    assert.deepEqual(changedAppFiles(root), []);
+    await commit('apps/Companion/engine/qa/x.mjs');
+    assert.deepEqual(changedAppFiles(root), ['apps/Companion/engine/qa/x.mjs']);
+    git('mv', 'apps/Companion/engine/qa/x.mjs', 'apps/Companion/qa/x.mjs');
+    git('commit', '-qm', 'sacar un archivo de la app');
+    assert.deepEqual(changedAppFiles(root), ['apps/Companion/engine/qa/x.mjs']);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
