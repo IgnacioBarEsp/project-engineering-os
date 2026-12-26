@@ -1,0 +1,4 @@
+- [x] 1. Pruebas de cada escenario, en rojo
+- [x] 2. Conservar lo que se nombra
+- [x] 3. Documentos y CHANGELOG
+- [x] 4. Copias de proyectos reales, antes y después
