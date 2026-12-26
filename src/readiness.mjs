@@ -249,9 +249,8 @@ function inspectWork(root, folder) {
     ));
     if (main === null) return null;
     const pending = splitNul(repository.git(['status', '--porcelain', '--no-renames', '--untracked-files=all', '-z'])).map((line) => line.slice(3));
-    const branch = repository.git(['symbolic-ref', '-q', 'HEAD'], { allowed: [0, 1] }).toString('utf8').trim();
     // En una rama se compara con el punto donde salió. En la principal, o si ya se unió, con lo que había antes del cambio.
-    const merged = branch === `refs/heads/${main.name.replace(/^origin\//, '')}` || (pending.length === 0 && main.commit === main.head);
+    const merged = repository.current === `refs/heads/${main.name.replace(/^origin\//, '')}` || (pending.length === 0 && main.commit === main.head);
     const file = `${folder}/proposal.md`;
     // El commit que trajo la propuesta por primera vez y el anterior.
     const [first, parent] = repository.git(['log', '--format=%H %P', '--', file]).toString('utf8').trim().split('\n').at(-1).split(' ');
@@ -259,6 +258,7 @@ function inspectWork(root, folder) {
     const hidden = merged && first !== '' && !parent && repository.shallow;
     const before = merged && !hidden ? parent ?? first : '';
     const start = before && before !== main.head ? before : null;
+    if (start) readBlobs(repository, null, [start, main.head, main.tip].flatMap((commit) => [`${commit}:${file}`, `${commit}:${GATE_POLICY}`]));
     const requestsAt = (commit) => parseProposal(readBlobs(repository, commit, [file]).get(file) ?? '').requests;
     return {
       // Con `start`, la compuerta no mira la punta de la principal: lo que la persona anotó allí se busca aquí.
