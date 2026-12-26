@@ -6,7 +6,7 @@ import {
 } from 'node:fs/promises';
 
 import { toolchainRecovery } from './adoption.mjs';
-import { OPSX_TRANSACTIONS_RELATIVE_PATH, STATE_RELATIVE_PATH } from './constants.mjs';
+import { OPSX_TRANSACTIONS_RELATIVE_PATH, PACKAGE_ROOT, STATE_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { FULL_HISTORY } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
@@ -18,7 +18,7 @@ import {
   pathExists,
   resolveInside,
 } from './paths.mjs';
-import { preflightTarget } from './preflight.mjs';
+import { gitIgnoredTargets, preflightTarget } from './preflight.mjs';
 import {
   classifySpecPurpose,
   inspectSpecPurposes,
@@ -614,8 +614,11 @@ export function rewriteBareOpenSpecCommands(text, replacement = LOCAL_OPEN_SPEC)
 }
 
 export async function loadOpsxContract(targetRoot) {
+  const own = resolveInside(targetRoot, OPSX_CONTRACT_PATH);
+  // Si .gitignore lo excluye y no llegó a esta copia, vale el que siembra PEOS.
+  const absent = !await pathExists(own) && gitIgnoredTargets(targetRoot, [OPSX_CONTRACT_PATH]).length > 0;
   return validateOpsxContract(await readJsonFile(
-    resolveInside(targetRoot, OPSX_CONTRACT_PATH),
+    absent ? resolveInside(PACKAGE_ROOT, 'blueprint/core/openspec/ownership.json') : own,
     { label: OPSX_CONTRACT_PATH },
   ));
 }
@@ -657,6 +660,9 @@ export async function runOpsxCheck({
   const missingGlobs = contract.generatedGlobs.filter((glob, index) => (
     !generatedFiles.some((path) => contract.matchers[index].test(path))
   ));
+  // A una copia nueva no llega lo que .gitignore excluye: se dice, sin fallar.
+  const excluded = gitIgnoredTargets(preflight.target, [...missingGlobs, ...contract.managedBlocks.flatMap(({ targets }) => targets)]);
+  const incomplete = missingGlobs.some((glob) => !excluded.includes(glob));
 
   checks.push(missingGlobs.length === 0
     ? check(
@@ -669,8 +675,8 @@ export async function runOpsxCheck({
     )
     : check(
       'opsx.generated-files',
-      'FAIL',
-      'Faltan superficies OPSX generadas por OpenSpec.',
+      incomplete ? 'FAIL' : 'WARN',
+      incomplete ? 'Faltan superficies OPSX generadas por OpenSpec.' : `Tu .gitignore excluye ${missingGlobs.join(', ')} y en esta copia no están.`,
       missingGlobs.join(', '),
       `Ejecute \`${OPENSPEC_INIT}\` y después \`${order('opsx-adapt', preflight.target)}\`.`,
     ));
@@ -758,14 +764,13 @@ export async function runOpsxCheck({
     for (const block of contract.managedBlocks) {
       for (const target of block.targets) {
         if (!generatedFiles.includes(target)) {
+          const needed = block.required && !excluded.includes(target);
           checks.push(check(
             `opsx.block.${block.id}.${target}`,
-            block.required ? 'FAIL' : 'SKIP',
-            block.required
-              ? 'Falta un target OPSX requerido.'
-              : 'El target opcional no existe.',
+            needed ? 'FAIL' : 'SKIP',
+            needed ? 'Falta un target OPSX requerido.' : 'No está en esta copia y no hace falta.',
             target,
-            block.required ? OPENSPEC_INIT : null,
+            needed ? OPENSPEC_INIT : null,
           ));
           continue;
         }

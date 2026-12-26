@@ -19,6 +19,8 @@ const PUBLISHED = {
     '8c7b20641c8c02360b0c2ee7a3dfee886379fe84fa0769ab4670edc3fef0bfd7', // 0.1.x
     '4ba61920e71d959a904eb95e78f999e8207b71a23ee25dc52a88c45709c9e42c', // 0.2.0 a 1.0.0
   ],
+  '.project-os/path-rules.json': ['3f9dda95c8e2c11c3caed505b8c341deb0ea9470a0d5d51a2a9d1a9c20b61467'], // 0.1.x a 1.0.0
+  'README.md': ['fae4392af937f1e6d44932a8dc466b7a6a7431cc2cedaad87db0744a6914eca4', '134da2ce2ede59e1db25208668197d15ad78dd79fdcc56f978f2c85a683c01b7'], // 0.1.x; 0.2.0 a 1.0.0
   'openspec/config.yaml': ['8d61b2b0455258aab84e83bca59a73aec7dd359c2ab7803ce264611ea8ff9a26'], // 0.1.x a 1.0.0
 };
 const RETIRED = /npm exec --yes=false -- openspec|TLDR\.md|brownfield-baseline\.md|readiness\.json|readiness metadata|Do not propose before `npm run sdd:ready:propose -- --issue <number>`/g;

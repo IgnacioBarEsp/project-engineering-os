@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+
+import { PACKAGE_ROOT } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import {
   assertNoSymlinkEscape,
@@ -33,14 +36,15 @@ const URI_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
 
 const LITERAL_SECRET = new RegExp(
   [
-    '\\b(?:Bearer\\s+[A-Za-z0-9._~+/=-]{8,}',
+    '\\b(?:[Bb]earer\\s+[A-Za-z0-9._~+/=-]{8,}',
     'gh[pousr]_[A-Za-z0-9]{16,}',
     'sk-[A-Za-z0-9_-]{12,}',
     'AKIA[0-9A-Z]{16})\\b',
   ].join('|'),
 );
-const SECRET_ASSIGNMENT = /\b(?:api[_-]?key|password|secret|token|credential)\s*[=:]\s*([^\s,;]+)/i;
-const ENV_REFERENCE_FORM = /^(?:\$\{?[A-Z][A-Z0-9_]*\}?|env:[A-Z][A-Z0-9_]*)$/;
+const SECRET_ASSIGNMENT = /(?:api[_-]?key|password|secret|token|credential)\s*[=:]\s*["']?([^\s,;&#"']+)/gi;
+// ${X} y ${X:-corto} (Claude Code, Copilot), ${env:X} (Cursor), {env:X} y {file:ruta} (OpenCode).
+const ENV_REFERENCE_FORM = /^(?:\$[A-Z][A-Z0-9_]*|\$\{(?:env:)?\w+(?::-\w{0,7})?\}|\{env:\w+\}|\{file:[^}]+\}|env:[A-Z][A-Z0-9_]*)$/;
 
 function nonEmptyString(value) {
   return typeof value === 'string' && value.trim() !== '';
@@ -74,19 +78,20 @@ export function containsLiteralSecret(value, key = '') {
     if (key === 'secretEnvRefs') {
       return value.some((entry) => typeof entry !== 'string' || !ENV_REF.test(entry));
     }
-    return value.some((entry) => containsLiteralSecret(entry, key));
+    // `--token` y su valor pueden ir en dos elementos seguidos.
+    return value.some((entry, index) => containsLiteralSecret(entry, key)
+      || (/^--?\w[\w-]*$/.test(entry) && /^[^-]/.test(value[index + 1] ?? '') && containsLiteralSecret(`${entry}=${value[index + 1]}`)));
   }
   if (isPlainObject(value)) {
     return Object.entries(value).some(
       ([childKey, child]) => containsLiteralSecret(child, childKey),
     );
   }
-  if (typeof value !== 'string') return false;
+  if (typeof value !== 'string' || (key === 'secrets' && value === 'environment-references-only')) return false;
   if (LITERAL_SECRET.test(value)) return true;
-  const assignment = value.match(SECRET_ASSIGNMENT);
-  if (assignment && !ENV_REFERENCE_FORM.test(assignment[1])) return true;
+  if ([...value.matchAll(SECRET_ASSIGNMENT)].some(([, text]) => !ENV_REFERENCE_FORM.test(text) && !/^\d{1,7}$/.test(text))) return true;
   if (!/(?:api.?key|password|secret|token|credential)/i.test(key)) return false;
-  return !ENV_REFERENCE_FORM.test(value);
+  return !ENV_REFERENCE_FORM.test(value) && !(/env/i.test(key) && ENV_REF.test(value));
 }
 
 function referenceFailures(reference, prefix) {
@@ -625,9 +630,12 @@ export function assertLocalCandidatePath(candidate) {
 }
 
 export async function loadToolCatalog({ catalogPath = DEFAULT_TOOL_CATALOG_PATH, targetRoot }) {
-  const catalog = await readLocalJson(targetRoot, catalogPath, 'el catálogo de herramientas');
+  // Un proyecto ya no recibe el catálogo: si no tiene el suyo, vale el del paquete.
+  const packaged = catalogPath === DEFAULT_TOOL_CATALOG_PATH && !existsSync(resolveInside(targetRoot, catalogPath));
+  const [root, file] = packaged ? [PACKAGE_ROOT, 'blueprint/core/project-os/tool-catalog.json'] : [targetRoot, catalogPath];
+  const catalog = await readLocalJson(root, file, 'el catálogo de herramientas');
   const { failures, valid } = validateToolCatalog(catalog);
-  return { catalog, failures, path: catalogPath, valid };
+  return { catalog, failures, path: file, valid };
 }
 
 export async function runToolCatalog(options) {

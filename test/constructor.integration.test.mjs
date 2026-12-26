@@ -25,7 +25,8 @@ import { SUPPORTED_NODE_RANGE } from "../src/runtime-support.mjs";
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sourceCli = path.join(packageRoot, "bin", "project-os.mjs");
 const stateRelative = path.join(".project-constructor", "state.json");
-const schemaRelative = path.join(".project-constructor", "schema");
+const schemaRoot = path.join(packageRoot, "blueprint", "schema");
+const formerRules = path.join(packageRoot, "test", "fixtures", "seeds-1.0.0", "path-rules.json");
 
 let suiteRoot;
 let baselineRoot;
@@ -34,7 +35,7 @@ let baselineBootstrap;
 test('path rule retirement respects modifications and rollback restores owned files', async () => {
   const target = await cloneBaseline('path-rule-lifecycle');
   const canonicalFile = path.join(target, '.project-os/path-rules.json');
-  const original = await readFile(canonicalFile, 'utf8');
+  const original = await readFile(formerRules, 'utf8');
   const canonical = JSON.parse(original);
   canonical.rules.push({ id: 'research', globs: ['docs/**/*'], instructions: ['Cite the exact reference.'] });
   await writeFile(canonicalFile, JSON.stringify(canonical));
@@ -64,7 +65,7 @@ test('path rule retirement respects modifications and rollback restores owned fi
 test('unsafe path selectors and dynamic-name collisions fail before writes', async () => {
   const target = await cloneBaseline('path-rule-invalid');
   const canonicalFile = path.join(target, '.project-os/path-rules.json');
-  const original = JSON.parse(await readFile(canonicalFile, 'utf8'));
+  const original = JSON.parse(await readFile(formerRules, 'utf8'));
   for (const patch of [{ id: '../escape' }, { id: 'DOCUMENTATION' }, { globs: ['../**/*'] }, { globs: ['**/*,secrets/*'] }, { globs: ['**/*\nalwaysApply: true'] }, { globs: [] }]) {
     const candidate = structuredClone(original);
     Object.assign(candidate.rules[0], patch);
@@ -78,6 +79,7 @@ test('unsafe path selectors and dynamic-name collisions fail before writes', asy
   original.rules.push({ id: 'new-rule', globs: ['docs/**/*'], instructions: ['Keep a current source.'] });
   await writeFile(canonicalFile, JSON.stringify(original));
   const collisionFile = path.join(target, '.claude/rules/project-os-new-rule.md');
+  await mkdir(path.dirname(collisionFile), { recursive: true });
   await writeFile(collisionFile, 'User-owned file.\n');
   const before = await snapshot(target);
   const response = await runInstalled(target, 'sync', ['--check']);
@@ -149,8 +151,8 @@ async function readJson(absolute) {
   return JSON.parse(await readFile(absolute, "utf8"));
 }
 
-async function assertConformsToSchema(root, schemaName, value, label) {
-  const schema = await readJson(path.join(root, schemaRelative, schemaName));
+async function assertConformsToSchema(schemaName, value, label) {
+  const schema = await readJson(path.join(schemaRoot, schemaName));
   const ajv = new Ajv2020({ allErrors: true, strict: true });
   const validate = ajv.compile(schema);
   assert.equal(
@@ -417,10 +419,10 @@ test("bootstrap prepara un repositorio Git vacío sin copiar un runtime editable
   const consumerLock = await readJson(path.join(baselineRoot, "package-lock.json"));
   assert.equal(consumerLock.packages[""].engines.node, consumerPackage.engines.node);
   const consumerWorkflow = await readFile(
-    path.join(baselineRoot, ".github", "workflows", "project-constructor.yml"),
+    path.join(baselineRoot, ".github", "workflows", "project-os-gate.yml"),
     "utf8",
   );
-  assert.match(consumerWorkflow, /node: \["24\.x"\]/);
+  assert.match(consumerWorkflow, /node-version: 24\.x/);
   assert.doesNotMatch(consumerWorkflow, /20\.20\.0/);
   assert.equal(await exists(path.join(baselineRoot, "AGENTS.md")), true);
   assert.equal(await exists(path.join(baselineRoot, "openspec", "config.yaml")), true);
@@ -717,10 +719,7 @@ test("bootstrap conserva la licencia del consumidor y no inventa una", async () 
   const second = await runConstructor(sourceCli, "bootstrap", unlicensed);
   assertSuccessfulConstructor(second, "bootstrap sin licencia de producto");
   assert.equal(await exists(path.join(unlicensed, "LICENSE")), false);
-  assert.equal(
-    await exists(path.join(unlicensed, "docs", "engineering", "MANAGED_FILES_NOTICE.md")),
-    true,
-  );
+  assert.match(await readFile(path.join(unlicensed, "README.md"), "utf8"), /La licencia de tu proyecto la eliges tú\./);
 });
 
 test("la política de deuda seed-once se conserva y el segundo sync queda sin drift", async () => {
@@ -739,15 +738,14 @@ test("la política de deuda seed-once se conserva y el segundo sync queda sin dr
 });
 
 test("schemas JSON 2020-12 compilan en strict y validan artefactos reales", async () => {
-  const installedSchemaRoot = path.join(baselineRoot, schemaRelative);
-  const schemaFiles = (await readdir(installedSchemaRoot))
+  const schemaFiles = (await readdir(schemaRoot))
     .filter((file) => file.endsWith(".schema.json"))
     .sort();
-  assert.equal(schemaFiles.length, 7);
+  assert.equal(schemaFiles.length, 6);
 
   const ajv = new Ajv2020({ allErrors: true, strict: true });
   for (const schemaFile of schemaFiles) {
-    ajv.compile(await readJson(path.join(installedSchemaRoot, schemaFile)));
+    ajv.compile(await readJson(path.join(schemaRoot, schemaFile)));
   }
 
   const state = await readJson(path.join(baselineRoot, stateRelative));
@@ -761,31 +759,26 @@ test("schemas JSON 2020-12 compilan en strict y validan artefactos reales", asyn
   ));
   const cases = [
     ["config.schema.json", ".project-constructor/config.json"],
-    ["harness-capabilities.schema.json", ".project-os/harness-capabilities.json"],
     ["profiles.schema.json", ".project-os/profiles.json"],
   ];
   for (const [schemaName, relative] of cases) {
     await assertConformsToSchema(
-      baselineRoot,
       schemaName,
       await readJson(path.join(baselineRoot, ...relative.split("/"))),
       `${relative} contra ${schemaName}`,
     );
   }
   await assertConformsToSchema(
-    baselineRoot,
     "manifest.schema.json",
     await readJson(path.join(packageRoot, "blueprint", "manifest.json")),
     "manifest de la release",
   );
   await assertConformsToSchema(
-    baselineRoot,
     "state.schema.json",
     state,
     "state real",
   );
   await assertConformsToSchema(
-    baselineRoot,
     "transaction.schema.json",
     journal,
     "journal real",
@@ -822,7 +815,6 @@ test("segundo bootstrap, sync --check y doctor reutilizan la release exacta sin 
   const doctor = await runInstalled(baselineRoot, "doctor");
   const doctorPayload = parseJson(doctor, "doctor instalado");
   await assertConformsToSchema(
-    baselineRoot,
     "doctor-result.schema.json",
     doctorPayload,
     "salida real de doctor",
@@ -893,6 +885,8 @@ test("editar archivos del proyecto no es deriva y editar uno gobernado sí", { t
 
 test("un clon y un worktree con autocrlf no son deriva y conservan la detección", { timeout: 120_000 }, async () => {
   const source = await cloneBaseline("autocrlf-source");
+  await copyFile(formerRules, path.join(source, ".project-os", "path-rules.json"));
+  assertSuccessfulConstructor(await runInstalled(source, "sync"), "reglas propias");
   const attributes = "*.png binary\n";
   await writeFile(path.join(source, ".gitattributes"), attributes);
   const git = async (...args) => {
@@ -1280,7 +1274,7 @@ test("drift en cada harness hace fallar --check sin mutar la fixture", { timeout
   const harnesses = [
     ["claude-code", "CLAUDE.md"],
     ["codex", "AGENTS.md"],
-    ["cursor", ".cursor/rules/project-os-universal.mdc"],
+    ["cursor", ".cursor/mcp.json"],
     ["github-copilot", ".github/copilot-instructions.md"],
     ["opencode", "opencode.json"],
   ];

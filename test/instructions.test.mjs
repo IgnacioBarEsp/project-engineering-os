@@ -61,7 +61,7 @@ async function files(root, relative = '') {
   return result;
 }
 
-// Un proyecto como lo dejó 1.0.0: las copias, la matriz y la guía viejas, con su hash en el estado.
+// Un proyecto como lo dejó 1.0.0: las copias y la guía viejas, con su hash en el estado.
 async function legacyProject(t, { instructions = retiredGuide, edit = async () => {} } = {}) {
   const root = await project(t);
   const statePath = path.join(root, '.project-constructor/state.json');
@@ -72,16 +72,6 @@ async function legacyProject(t, { instructions = retiredGuide, edit = async () =
     const hash = sha256(Buffer.from(generated));
     state.files[target] = { ...state.files['AGENTS.md'], id: `legacy-${target}`, hash, sourceHash: hash };
   }
-  const matrixPath = '.project-os/harness-capabilities.json';
-  const matrix = JSON.parse(await read(root, matrixPath));
-  const cell = (id, capability) => matrix.harnesses.find((harness) => harness.id === id).capabilities[capability];
-  cell('claude-code', 'pathRules').target = '.claude/rules/project-os.md';
-  cell('cursor', 'instructions').target = '.cursor/rules/project-os.mdc';
-  cell('cursor', 'pathRules').target = '.cursor/rules/project-os.mdc';
-  cell('github-copilot', 'pathRules').target = '.github/instructions/project-os.instructions.md';
-  cell('opencode', 'pathRules').target = '.opencode/project-os.md';
-  cell('opencode', 'profiles').target = '.opencode/project-os.md';
-  await put(root, matrixPath, JSON.stringify(matrix));
   await put(root, '.project-os/instructions.md', instructions);
   await writeFile(statePath, JSON.stringify(state));
   await edit(root);
@@ -116,16 +106,6 @@ test('ninguna instrucción llega dos veces al mismo agente', async (t) => {
   }
 });
 
-test('la matriz se consulta en JSON y no viaja en las instrucciones', async (t) => {
-  const root = await project(t);
-  const generated = JSON.parse(await read(root, '.project-constructor/generated/harness-capabilities.json'));
-  const cursor = generated.harnesses.find((harness) => harness.id === 'cursor');
-  assert.match(cursor.capabilities.mcp.verification.source, /^https:/);
-  const copilot = generated.harnesses.find((harness) => harness.id === 'github-copilot');
-  assert.ok(copilot.capabilities.mcp.verification.unsupportedSurfaces.includes('copilot-cloud-agent'));
-  assert.doesNotMatch(await read(root, 'AGENTS.md'), /fixture:|not-verified|no verificado/);
-});
-
 test('los enlaces y scripts que nombra AGENTS.md existen', async (t) => {
   const root = await project(t);
   const agents = await read(root, 'AGENTS.md');
@@ -147,7 +127,7 @@ const FIRST_DAY_ONLY = [
   /(?:todavía|aún) no\b|\bningun[oa]? todavía|por definirse/i,
 ];
 // Guías del primer día: se abren a propósito y su título lo dice.
-const FIRST_DAY_GUIDES = /^docs\/engineering\/(?:PROMPT_|RUNBOOK_BOOTSTRAP|GUIA_MANUAL)/;
+const FIRST_DAY_GUIDES = /^docs\/engineering\/PROMPT_/;
 
 const expired = (line) => FIRST_DAY_ONLY.some((pattern) => pattern.test(line));
 
@@ -156,7 +136,7 @@ test('lo sembrado no contiene frases conocidas que caducan cuando el proyecto ya
   const texts = Object.keys(await files(root)).filter((file) => (
     (/\.(?:md|mdc)$/.test(file) || file === 'openspec/config.yaml') && !FIRST_DAY_GUIDES.test(file)
   ));
-  assert.ok(texts.includes('AGENTS.md') && texts.includes('openspec/config.yaml') && texts.length > 15, texts.join(', '));
+  assert.ok(texts.includes('AGENTS.md') && texts.includes('openspec/config.yaml') && texts.length > 5, texts.join(', '));
   const found = [];
   for (const file of texts) {
     for (const [index, line] of (await read(root, file)).split('\n').entries()) {
@@ -210,17 +190,18 @@ test('las guías sembradas definen el riesgo una vez y piden lo mismo que el cie
   assert.equal(agents.match(/tiene riesgo/gi).length, 1);
   assert.match(agents, /Tiene riesgo lo que no se arregla devolviendo el código: borrar o transformar datos ya guardados, mandar fuera datos de personas, cuentas y permisos, pagos, y todo archivo sensible para la compuerta\./);
   assert.match(agents, /hasta 80 líneas sin riesgo se hace directamente.*un campo más que se guarda donde ya se guardaban los otros/);
-  assert.match(workflow, /One more field saved where the others already were is not\nrisk\./);
   assert.match(agents, /corrígela y dilo a la persona\./);
   assert.match(agents, /\*\*Revisión limpia\.\*\* Si abriste un cambio, /);
-  assert.match(workflow, /Risk is what reverting the code does not repair: deleting or reshaping stored data, sending people's data elsewhere,\naccounts and permissions, payments, and any file the gate treats as sensitive\./);
   assert.match(agents, /Con riesgo, además `design\.md`.*`tasks\.md`, solo si son varios pasos/);
-  assert.match(workflow, /\| `tasks\.md` \| Only [^|]*several steps[^|]*\|\n\| `design\.md` \| Only with risk/);
+  // La guía del cierre no repite lo de antes: ni qué es riesgo ni cómo se abre un cambio.
+  assert.match(workflow, /Todo lo anterior al cierre está en `AGENTS\.md`\./);
+  assert.match(workflow, /`design\.md` si el diff tiene un archivo sensible\./);
+  assert.doesNotMatch(workflow, /80 líneas|`## Pedido`|sdd:ready:propose/);
   assert.match(config, /Create design\.md only with risk, as AGENTS\.md defines it\./);
   assert.match(JSON.parse(opsx).managedBlocks[0].content, /salvo que haya riesgo, como lo define AGENTS\.md\./);
   // Sin `## Criterios`, comprobar antes de escribir las specs falla: todas mandan comprobar después.
   const [propose, apply] = JSON.parse(opsx).managedBlocks.map(({ content }) => content);
-  for (const [text, first, then] of [[agents, 'En `specs/`', 'sdd:ready:propose'], [config, 'After writing the specs', 'sdd:ready:propose'], [propose, 'escribe las specs', 'sdd:ready:propose'], [workflow, '`## Criterios`', 'sdd:ready:propose']]) {
+  for (const [text, first, then] of [[agents, 'En `specs/`', 'sdd:ready:propose'], [config, 'After writing the specs', 'sdd:ready:propose'], [propose, 'escribe las specs', 'sdd:ready:propose']]) {
     assert.ok(text.includes(first) && text.indexOf(first) < text.indexOf(then), `${first} → ${then}`);
   }
   for (const text of [workflow, config, opsx]) assert.doesNotMatch(text, /before writing the specs|specs only after|Después, specs/i);
@@ -250,6 +231,9 @@ test('los permisos del proyecto mandan y sus prohibiciones propias se nombran', 
 
 test('la skill de revisión no remite a una lista que AGENTS.md no tiene', async (t) => {
   const root = await project(t);
+  const skills = await read(root, '.project-os/skills.json');
+  await put(root, '.project-os/skills.json', skills.replace('"enabled": false', '"enabled": true'));
+  await runBootstrapOrSync({ command: 'sync', targetRoot: root });
   assert.match(await read(root, 'AGENTS.md'), /\*\*Revisión limpia\.\*\*/);
   for (const file of ['.claude/skills/project-os/SKILL.md', '.agents/skills/project-os/SKILL.md', '.project-os/skills.json']) {
     assert.doesNotMatch(await read(root, file), /checklist in AGENTS\.md/, file);

@@ -1,6 +1,6 @@
 # Reglas según los archivos del proyecto
 
-Edita `.project-os/path-rules.json` y ejecuta primero `npm run project-os:sync:check` para revisar el plan.
+Un proyecto nuevo no trae reglas: escribe las tuyas. Edita `.project-os/path-rules.json` y ejecuta primero `npm run project-os:sync:check` para revisar el plan.
 Cada regla tiene un `id`, una lista `globs` y una lista `instructions`. La sincronización genera un archivo
 por regla; los archivos generados se editan desde esa fuente, no directamente.
 
@@ -35,7 +35,7 @@ también falla. Una lista de reglas vacía permite retirar todas las reglas admi
 ## Actualización y recuperación
 
 No se genera ningún índice: cada regla vive solo en su archivo. Codex y OpenCode no seleccionan por ruta;
-`AGENTS.md` les pide leer `.project-os/path-rules.json` antes de editar. Sigue siendo `documented` y
+si hay reglas, `AGENTS.md` les pide leer `.project-os/path-rules.json` antes de editar. Sigue siendo `documented` y
 requiere interpretación del agente.
 
 Al quitar una regla, sync elimina únicamente las copias administradas que conservan su hash. Una copia
@@ -43,9 +43,8 @@ modificada o una colisión con un archivo ajeno genera conflicto. El journal per
 de la transacción; conserva la fuente canónica que editó la persona. Para volver a sincronizar tras un
 rollback, restaura también la decisión en la fuente si ese es el resultado deseado.
 
-Los consumidores existentes conservan su matriz seed-once. Aunque reciban los archivos nuevos, su matriz
-puede continuar declarando `documented`; revisa y migra esas tres celdas de forma explícita al contrato
-actual si quieres reflejar la capacidad nueva. El constructor no sobrescribe esa decisión del consumidor.
+Hasta 1.0.0 se sembraban cuatro reglas de ejemplo, que repetían lo que ya dice `AGENTS.md`. `upgrade` las quita si nadie
+las editó; si cambiaste alguna, se quedan todas.
 
 Consulta [compatibilidad](COMPATIBILITY.md), [ownership](architecture/OWNERSHIP.md) y
 [recuperación](RECOVERY.md) para completar una actualización.

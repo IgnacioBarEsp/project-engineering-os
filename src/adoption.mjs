@@ -176,7 +176,7 @@ async function announceSteps(targetRoot, lock) {
     ...lock.map((target) => `- npm install actualiza ${target}; si deshaces la adopción, repite \`npm install\`.`),
     ...(hooks.length > 0 ? [`- hooks suma el aviso de sesión a ${hooks.join(', ')}.`] : []),
     ...(marked.length > 0 ? [`- openspec:init quita el bloque OPENSPEC de ${marked.join(', ')}.${commit && ` Queda en \`git show ${commit}:<archivo>\`.`}`] : []),
-    ...grouped('- openspec:init y project-os:opsx:adapt reescriben o borran', openspec.map((target) => clean(target).replace(/\/SKILL\.md$/, ''))),
+    ...grouped('- openspec:init y project-os:opsx:adapt reescriben o borran', openspec.map(clean)),
     ...(lost.length > 0 ? [`Git no te devolverá ${lost.map(clean).join(', ')}: cópialos antes de seguir.`] : []),
     ...(orders.length > 0 ? ['Solo si quieres los tuyos de vuelta; descarta lo que hayas cambiado después en esos archivos:', ...orders] : []),
   ];
@@ -234,7 +234,6 @@ export function isolateToolchain(adoption, entries, configuration) {
   adoption.files[`${TOOLCHAIN_ROOT}/package-lock.json`] = seed('package-lock.json');
   adoption.notes.push(
     `Tu proyecto usa ${adoption.manager}: las herramientas de PEOS se instalan aparte, en ${TOOLCHAIN_ROOT}, con npm. No se escribe un package-lock.json en la raíz.`,
-    'No se agregó el workflow project-constructor de GitHub: espera package-lock.json en la raíz.',
   );
   return {
     configuration: { ...configuration, toolchainRoot: TOOLCHAIN_ROOT },
@@ -401,12 +400,11 @@ function assertUtf8(target, content) {
 
 // Lo que empieza a actuar por su cuenta en GitHub no debe descubrirse después.
 function activeSurfaces(created, { sharesDocs }) {
-  const templates = created.filter((target) => /^\.github\/(?:ISSUE_TEMPLATE\/|PULL_REQUEST)/.test(target));
   return [
     created.includes(WORKFLOW_RELATIVE_PATH)
-      ? 'GitHub ejecutará el workflow project-constructor en los PR que toquen archivos de PEOS o package.json.' : null,
-    templates.length > 0
-      ? 'Los issues y PR nuevos usarán las plantillas de PEOS, y GitHub dejará de ofrecer issues en blanco.' : null,
+      ? 'GitHub ejecutará el workflow Compuerta en cada PR y en cada push a la rama principal.' : null,
+    created.some((target) => target.startsWith('.github/ISSUE_TEMPLATE/'))
+      ? 'Al abrir un issue, GitHub ofrecerá las plantillas de PEOS.' : null,
     sharesDocs && created.some((target) => target.startsWith('docs/'))
       ? 'Si publicas un sitio desde docs/, también publicará docs/engineering/.' : null,
   ].filter(Boolean);
@@ -432,9 +430,9 @@ export const cutAdvice = ({ command }) => `Se cortó \`${command === 'upgrade' ?
   + 'Si no editaste nada desde entonces, repítelo con las mismas opciones. Si editaste algo: guarda aparte lo tuyo, '
   + 'devuelve el archivo con `git restore` (o bórralo si es nuevo) y usa el «Para deshacer» de arriba.';
 
-/** Todos los nombres, una carpeta por línea. */
+/** Todos los nombres, una carpeta por línea. De una skill, su nombre: el archivo siempre es SKILL.md. */
 export function grouped(title, targets) {
-  const folders = Map.groupBy(targets, (target) => target.slice(0, target.lastIndexOf('/') + 1));
+  const folders = Map.groupBy(targets.map((target) => target.replace(/\/SKILL\.md$/, '')), (target) => target.slice(0, target.lastIndexOf('/') + 1));
   return targets.length === 0 ? [] : [
     `${title} (${targets.length}):`,
     ...[...folders].map(([folder, paths]) => `  ${folder && `${folder}: `}${paths.map((target) => target.slice(folder.length)).join(', ')}`),

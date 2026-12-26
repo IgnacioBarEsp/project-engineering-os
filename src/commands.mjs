@@ -20,7 +20,7 @@ import { sha256 } from './hash.mjs';
 import { formatLike, readJsonFile } from './json.mjs';
 import { runOpsxAdapt } from './opsx-adapt.mjs';
 import { OPSX_CONTRACT_PATH, runOpsxCheck } from './opsx-check.mjs';
-import { order, undoOrder } from './order.mjs';
+import { isHere, order, undoOrder } from './order.mjs';
 import {
   assertPlanWritable,
   buildPlan,
@@ -31,15 +31,13 @@ import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
 import {
   assertCleanForAdoption,
   assertFoldersAvailable,
+  findMentions,
   gitIgnoredTargets,
   preflightTarget,
 } from './preflight.mjs';
 import { argument, bare, inspectLocalToolchain, inspectTools, isOlder, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 import { secureTools } from './safe-openspec.mjs';
-import {
-  readInstalledStateWithMigrations,
-  stateNeedsWrite,
-} from './state.mjs';
+import { matchesInstalledHash, readInstalledStateWithMigrations, stateNeedsWrite } from './state.mjs';
 import { followOpsxContract, readOpsxContract, restoreOpsxFiles, reviewSupersededSeeds } from './superseded-seeds.mjs';
 import {
   atomicWrite,
@@ -175,6 +173,24 @@ async function loadBlueprintAndConfiguration({
   };
 }
 
+const RETIRED_WORKFLOW = '.github/workflows/project-constructor.yml';
+
+const topFolders = (targets) => [...new Set(targets.map((target) => target.replace(/\/.*/, '/')))].sort().join(', ');
+
+/** Qué archivos de la persona nombran algo que se borra: primero lo que puede dejar de funcionar, y después los textos. */
+function mentionNotices(targetRoot, { items }, gone, previousState) {
+  const found = new Map();
+  for (const { file, target, text } of gone.length > 0 ? findMentions(targetRoot, gone) : []) {
+    const item = items.find((entry) => entry.target === file);
+    // Lo que esta actualización borra o reescribe ya no lo nombra, y lo que sigue como PEOS lo sembró no es de la persona.
+    const seeded = item && matchesInstalledHash(item.desiredContent ?? '', previousState.files[file]?.sourceHash);
+    if (!item || (!seeded && item.desiredContent?.includes(text))) found.set(file, (found.get(file) ?? new Set()).add(target));
+  }
+  const files = [...found].sort(([left], [right]) => left.endsWith('.md') - right.endsWith('.md')).map(([file, targets]) => [file, ...targets]);
+  const lines = files.slice(0, 3).map(([file, target, ...more]) => `${file} nombra ${target}${more.length > 0 ? ` y ${more.length} más` : ''}`);
+  return files.length === 0 ? [] : [`${lines.join('; ')}${files.length > 3 ? `; y ${files.length - 3} archivo${files.length > 4 ? 's' : ''} más` : ''}. PEOS ya no lo usa y lo borra: cambia esas líneas. `
+    + `Para recuperarlo${isHere(targetRoot) ? '' : ', en la carpeta del proyecto'}: \`git checkout HEAD -- ${argument(files[0][1], '<archivo>')}\`, o con HEAD~1 si ya guardaste la actualización en un commit.`];
+}
 // Con un lock que no se entiende npm también puede fallar: primero se quita.
 const runFirst = ({ broken, command }) => `${broken ? `Recupera ${broken} con Git, o bórralo. Después ejecuta` : 'Ejecuta'} \`${command}\` y repite el comando. No se escribió nada.`;
 
@@ -371,6 +387,7 @@ async function preparePlan({
   adopt = false,
   adoptProjectSeeds = [],
   blueprintRoot,
+  forgiveIgnored = false,
   from,
   readOnly,
   targetRoot,
@@ -389,6 +406,7 @@ async function preparePlan({
   await assertFoldersAvailable(preflight.target, baseBlueprint.entries.map(({ target }) => target));
   let blueprint = await materializeHarnessBlueprint({
     baseBlueprint,
+    renews: upgradeIdentity || adopt,
     targetRoot: preflight.target,
   });
   const externalOwnership = await loadExternalOwnership(
@@ -447,10 +465,21 @@ async function preparePlan({
     configuration,
     files: security.files,
     previousState,
+    forgiveIgnored,
     stateMigrations: stateResult.migrations,
     resumeJournal: incompleteTransaction,
     targetRoot: preflight.target,
   });
+  const gone = plan.items.filter(({ desiredContent, operation }) => desiredContent === null && ['delete', 'resume-applied'].includes(operation)).map(({ target }) => target);
+  notices = [...notices, ...mentionNotices(preflight.target, plan, gone, previousState)];
+  if (gone.includes(RETIRED_WORKFLOW)) {
+    notices = [...notices, `${RETIRED_WORKFLOW} se borra: ahora lo hace «Compuerta». Si en GitHub tienes «Constructor advisory» `
+      + 'o «Advisory signal contract» como control obligatorio, tus PR lo esperarían para siempre: en Settings, en Branches o en Rules, '
+      + 'quítalo de los obligatorios y marca «Compuerta».'];
+  }
+  if (plan.excluded.length > 0) {
+    notices = [...notices, `tu .gitignore excluye ${topFolders(plan.excluded)} y en esta copia faltan archivos de PEOS (${plan.excluded.length}). No es un error; para crearlos aquí, \`node .project-constructor/project-os.mjs sync\`.`];
+  }
   for (const target of upgradeTargets) {
     const item = plan.items.find((candidate) => candidate.target === target);
     if (item) {
@@ -485,8 +514,7 @@ async function preparePlan({
       ...plan.materialItems.filter((item) => item.operation === 'create').map((item) => item.target),
     ]);
     if (ignored.length > 0) {
-      const roots = [...new Set(ignored.map((target) => target.replace(/\/.*/, '/')))].sort();
-      adoption.notes.push(`Tu .gitignore excluye archivos de PEOS en ${roots.join(', ')}: no llegarán a GitHub ni a otra copia del proyecto. Quita esa regla para guardarlos.`);
+      adoption.notes.push(`Tu .gitignore excluye archivos de PEOS en ${topFolders(ignored)}: no llegarán a GitHub ni a otra copia del proyecto. Quita esa regla para guardarlos.`);
     }
   } else {
     if (plan.conflicts.length > 0 && !previousState && !incompleteTransaction) {
@@ -538,6 +566,7 @@ export async function runBootstrapOrSync({
     adopt,
     adoptProjectSeeds,
     blueprintRoot: resolve(blueprintRoot),
+    forgiveIgnored: check && command === 'sync',
     readOnly: check || dryRun,
     targetRoot: resolve(targetRoot),
   });

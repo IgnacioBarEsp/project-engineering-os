@@ -208,7 +208,9 @@ async function openPullRequest({ applyUpgrade, state, step, targetRoot }) {
     state.help = '';
   }
   state.outcome = `La rama ${BRANCH} ya está en GitHub: al repetir se abre su PR.`;
-  const body = `Actualiza ${PACKAGE_NAME} a ${CONSTRUCTOR_VERSION}.\n\nLo generó PEOS con \`upgrade --apply --open-pr\` y contiene solo los archivos de la actualización.`;
+  const body = `Actualiza ${PACKAGE_NAME} a ${CONSTRUCTOR_VERSION}.\n\nLo generó PEOS con \`upgrade --apply --open-pr\` y contiene solo los archivos de la actualización.${
+    // Quien lo fusiona no vio la terminal. Lo pendiente de OpenSpec es de este equipo y puede llevar sus rutas.
+    applied.notices.filter((notice) => !notice.startsWith(OPSX_PENDING)).map((notice) => `\n\n${notice}`).join('')}`;
   const url = existing?.url ?? await step(
     'gh',
     ['pr', 'create', '--base', base, '--head', BRANCH, '--title', TITLE, '--body', body],

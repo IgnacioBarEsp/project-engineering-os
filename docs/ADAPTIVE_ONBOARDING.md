@@ -161,7 +161,7 @@ o loops exploratorios. Playwright MCP tampoco es una frontera de seguridad.
 
 “Capacidad oficial” describe al producto del proveedor. “Soporte actual” describe únicamente lo que Project
 Engineering OS genera y valida en
-[`harness-capabilities.json`](../blueprint/core/project-os/harness-capabilities.json). Las skills y los MCP
+[`harness-capabilities.json`](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/test/fixtures/harness-matrix/harness-capabilities.json). Las skills y los MCP
 que el constructor conoce hoy permanecen en
 [`skills.json`](../blueprint/core/project-os/skills.json) y
 [`mcp.json`](../blueprint/core/project-os/mcp.json).

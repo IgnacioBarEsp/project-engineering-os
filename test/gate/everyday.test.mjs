@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { isProduct } from '../../src/gate.mjs';
+import { sha256 } from '../../src/hash.mjs';
 import { cli, component, COMPONENTS, env, expect, lines, repository, SCENARIO, TEST_FILE } from './helpers.mjs';
 
 test('editar el README pasa', async () => {
@@ -257,6 +258,22 @@ test('instalar PEOS en un proyecto que ya existía no cuenta como código nuevo,
   expect(await repo.gate({ base: 'main', closure: true }), 'PASA', /· 0 archivo\(s\) de producto · 0 de 80/);
   repo.write(seeded[0], `${repo.read(seeded[0])}\nalgo más\n`);
   expect(await repo.gate(), 'PASA', /· 1 archivo\(s\) de producto/);
+});
+
+test('lo que borra una actualización de PEOS no gasta las 80 líneas; borrar lo tuyo o lo que sigue en su registro, sí', async () => {
+  const [state, retired] = ['.project-constructor/state.json', '.github/workflows/viejo.yml'];
+  for (const [text, files, spent] of [[lines(74), {}, 10], [`${lines(74)}mío\n`, {}, 85], [lines(74), { [retired]: {} }, 84]]) {
+    const repo = repository();
+    repo.write(retired, text);
+    repo.write(state, JSON.stringify({ files: { [retired]: { hash: sha256(lines(74)) } } }));
+    repo.commit();
+    repo.git('branch', '-f', 'main');
+    rmSync(path.join(repo.root, retired));
+    repo.write(state, JSON.stringify({ files }));
+    repo.write('src/lib/nuevo.ts', lines(10));
+    repo.commit();
+    expect(await repo.gate({ base: 'main' }), spent > 80 ? 'FALLA' : 'PASA', new RegExp(`· ${spent} de 80`));
+  }
 });
 
 test('un commit vacío o solo de documentos no tiene nada que cerrar, y un cambio de solo documentos no pide pruebas', async () => {

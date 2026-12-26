@@ -21,6 +21,7 @@ import {
   containsLiteralSecret,
   declaredUnknowns,
   entryFailures,
+  loadToolCatalog,
   resolveEntryState,
   runToolCatalog,
   TOOL_CATALOG_SCHEMA_VERSION,
@@ -271,6 +272,20 @@ test('un literal de secreto es rechazado y una referencia de entorno se acepta',
   assert.equal(containsLiteralSecret({ note: `Authorization: Bearer ${tokenShaped}` }), true);
 });
 
+test('una variable en la forma de cualquier agente, o un número corto, no es una clave', () => {
+  const key = ['abcd1234', 'efgh5678'].join('');
+  const [accepted, rejected] = [[
+    '--token=${GITHUB_TOKEN}', '--token=$GITHUB_TOKEN', '--token=env:GITHUB_TOKEN', '--token={env:GITHUB_TOKEN}', '--token=${env:GITHUB_TOKEN}',
+    '--token=${GITHUB_TOKEN:-}', '--token="${GITHUB_TOKEN}"', '--api-key={file:~/clave.txt}', '--max-token=4000', '?access_token=${env:CLAVE}#inicio',
+    ['--api-key', '${env:CLAVE}'], ['--token', '--verbose'], ['--token-file', 'clave.txt'], ['-e', 'GITHUB_TOKEN'], { bearer_token_env_var: 'GITHUB_TOKEN' },
+  ], [
+    `--token=${key}`, `--token="${key}"`, `--token=\${GITHUB_TOKEN:-${key}}`, `?access_token=${key}`, `?max_token=4000&access_token=${key}`, '--token=1234567890123',
+    ['--api-key', key], ['--max-token', '4000', '--token', key], ['-e', `GITHUB_TOKEN=${key}`], { auth: { token: key } }, { bearer_token_env_var: key }, { token: 'GITHUB_TOKEN' },
+  ]];
+  assert.deepEqual(accepted.filter((value) => containsLiteralSecret(value)), []);
+  assert.deepEqual(rejected.filter((value) => !containsLiteralSecret(value)), []);
+});
+
 test('un literal en mayúsculas no pasa como nombre de variable de entorno', () => {
   // Aceptar cualquier identificador en mayúsculas como referencia de entorno
   // dejaría pasar un secreto hexadecimal en un campo de credencial.
@@ -418,9 +433,9 @@ test('evaluate rechaza una candidata que no cumple el contrato', async () => {
 
 test('retirar una entrada deja el catálogo y las lecturas de estado válidos', async () => {
   const root = await bootstrapTarget('withdraw');
-  const catalogRelative = '.project-os/tool-catalog.json';
-  const catalogAbsolute = path.join(root, ...catalogRelative.split('/'));
-  const catalog = await readJson(catalogAbsolute);
+  const catalogAbsolute = path.join(root, '.project-os', 'tool-catalog.json');
+  await assert.rejects(readFile(catalogAbsolute), { code: 'ENOENT' }, 'un proyecto nuevo no lo recibe');
+  const { catalog } = await loadToolCatalog({ targetRoot: root });
   const withdrawn = catalog.entries.find((entry) => entry.id === 'context7');
   assert.ok(withdrawn, 'la semilla debe contener context7');
 
@@ -439,10 +454,11 @@ test('retirar una entrada deja el catálogo y las lecturas de estado válidos', 
   assert.notEqual(doctor.exitCode, 2, doctor.stderr);
 });
 
-test('el catálogo sembrado sobrevive a una segunda ejecución sin drift', async () => {
+test('un catálogo propio sobrevive a una segunda ejecución sin drift', async () => {
   const root = await bootstrapTarget('idempotence');
   const catalogAbsolute = path.join(root, '.project-os', 'tool-catalog.json');
-  const first = await readFile(catalogAbsolute, 'utf8');
+  const first = await readFile(path.join(packageRoot, 'blueprint/core/project-os/tool-catalog.json'), 'utf8');
+  await writeFile(catalogAbsolute, first);
 
   const second = await run(process.execPath, [cli, 'sync', '--target', root, '--check', '--json']);
   assert.equal(second.exitCode, 0, second.stderr);

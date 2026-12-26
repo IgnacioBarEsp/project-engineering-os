@@ -10,7 +10,7 @@ import {
   result,
 } from "./report.mjs";
 import { toolchainRecovery } from "./adoption.mjs";
-import { CONSTRUCTOR_VERSION, PACKAGE_NAME, PACKAGE_ROOT } from "./constants.mjs";
+import { CONSTRUCTOR_VERSION, PACKAGE_NAME, PACKAGE_ROOT, WORKFLOW_RELATIVE_PATH } from "./constants.mjs";
 import {
   assertNoSymlinkEscape,
   normalizeRelativePath,
@@ -25,7 +25,9 @@ import {
   supportedNodeRemediation,
   unsupportedNodeCause,
 } from "./runtime-support.mjs";
+import { gitIgnoredTargets } from "./preflight.mjs";
 import { matchesInstalledHash } from "./state.mjs";
+import { containsLiteralSecret } from "./tool-catalog.mjs";
 import { readTransaction, rollbackPending, startedTransactions } from "./transaction.mjs";
 import { checkState as checkDebtState } from "./debt/gates.mjs";
 import { isConfigured as debtConfigured } from "./debt/store.mjs";
@@ -185,7 +187,8 @@ async function checkInstalledHashes(target, state) {
         mismatches.push(relative.split("\\").join("/"));
       }
     } catch {
-      mismatches.push(relative.split("\\").join("/"));
+      // Lo que .gitignore excluye no llega a otra copia: que falte ahí no es un cambio.
+      if (gitIgnoredTargets(target, [relative]).length === 0) mismatches.push(relative.split("\\").join("/"));
     }
   }
   return { checked: checked.sort(), mismatches: mismatches.sort() };
@@ -206,30 +209,6 @@ function mcpServers(config) {
     return Object.entries(config.servers).map(([id, server]) => ({ id, ...server }));
   }
   return [];
-}
-
-function containsLiteralSecret(value, key = "") {
-  if (Array.isArray(value)) return value.some((entry) => containsLiteralSecret(entry, key));
-  if (value && typeof value === "object") {
-    return Object.entries(value).some(([childKey, child]) => containsLiteralSecret(child, childKey));
-  }
-  if (typeof value !== "string") return false;
-  if (/\b(?:Bearer\s+[A-Za-z0-9._~+/=-]+|gh[pousr]_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9_-]{12,})\b/i.test(value)) {
-    return true;
-  }
-  const assignment = value.match(
-    /\b(?:api[_-]?key|password|secret|token|credential)\s*[=:]\s*([^\s,;]+)/i,
-  );
-  if (
-    assignment
-    && !/^(\$\{?[A-Z][A-Z0-9_]*\}?|env:[A-Z][A-Z0-9_]*)$/.test(assignment[1])
-  ) {
-    return true;
-  }
-  if (!/(?:token|password|secret|api.?key)/i.test(key)) return false;
-  if (/envRefs?$/i.test(key) && /^[A-Z][A-Z0-9_]*$/.test(value)) return false;
-  if (key === "secrets" && value === "environment-references-only") return false;
-  return !/^(\$\{?[A-Z][A-Z0-9_]*\}?|env:[A-Z][A-Z0-9_]*)$/.test(value);
 }
 
 async function readFirstJson(target, candidates) {
@@ -384,7 +363,7 @@ function receiptResult({
     cause: "No existe evidencia opt-in vigente; la configuración por sí sola no prueba operación.",
     remediation: receipt.outdated
       ? `El recibo guardado no dice que sea de este workflow. Borra ${receipt.relative} o guarda uno nuevo.`
-      : "Usa el runbook para ejecutar el smoke read-only separado y guardar su recibo redactado.",
+      : `Si lo necesitas, haz aparte una prueba que solo lea y guarda su resultado, sin datos privados, en ${receipt.relative}.`,
     evidence: { expectedReceipt: receipt.relative },
   });
 }
@@ -750,6 +729,9 @@ export async function collectDoctorReport({
     }));
   }
 
+  // Lo que .gitignore excluye no llega a otra copia: se avisa, sin fallar.
+  const absent = async (relative) => (
+    !await exists(path.join(root, relative)) && gitIgnoredTargets(root, [relative]).length > 0 ? "WARN" : "FAIL");
   const mcpData = await readFirstJson(root, [".project-os/mcp.json", ".project-os/mcp/servers.json"]);
   const servers = mcpServers(mcpData.value);
   const activeMcp = servers.filter(
@@ -762,7 +744,7 @@ export async function collectDoctorReport({
     result({
       id: "mcp.configuration",
       profile: "harness-tooling",
-      status: !mcpData.value || graphifyConfigured || literalSecret ? "FAIL" : "PASS",
+      status: !mcpData.value ? await absent(".project-os/mcp.json") : graphifyConfigured || literalSecret ? "FAIL" : "PASS",
       summary: "Configuración MCP estructurada",
       cause: !mcpData.value
         ? "No existe configuración MCP canónica."
@@ -882,20 +864,14 @@ export async function collectDoctorReport({
     })
     : result({
       id: "github.project",
-      status: "FAIL",
+      status: await absent(".project-os/github/product-os.json"),
       summary: "Falta el manifiesto Product OS",
       cause: "No existe .project-os/github/product-os.json.",
       remediation: "Restaura el manifiesto canónico antes de preparar o verificar GitHub Project.",
       evidence: { manifest: "ausente" },
     }));
 
-  const ciCandidates = [
-    ".github/workflows/project-constructor.yml",
-    ".github/workflows/project-constructor.yaml",
-  ];
-  const ciPath = (
-    await Promise.all(ciCandidates.map(async (relative) => ((await exists(path.join(root, relative))) ? relative : null)))
-  ).find(Boolean);
+  const ciPath = await exists(path.join(root, WORKFLOW_RELATIVE_PATH)) ? WORKFLOW_RELATIVE_PATH : null;
   const ciContent = ciPath
     ? await readFile(path.join(root, ciPath), "utf8")
     : null;
@@ -907,14 +883,12 @@ export async function collectDoctorReport({
     result({
       id: "ci.configuration",
       profile: "harness-tooling",
-      status: ciPath ? "PASS" : location?.isolated ? "SKIP" : "FAIL",
-      summary: ciPath ? "CI del constructor declarada" : "Falta CI del constructor",
+      status: ciPath ? "PASS" : await absent(WORKFLOW_RELATIVE_PATH),
+      summary: ciPath ? "CI de PEOS declarada" : "Falta la CI de PEOS",
       cause: ciPath
-        ? "Existe un workflow versionado del núcleo."
-        : location?.isolated
-          ? "El workflow del núcleo todavía no admite herramientas en una carpeta separada."
-          : "No se encontró el workflow esperado.",
-      remediation: "Recupera .github/workflows/project-constructor.yml desde el historial de Git.",
+        ? "Existe el workflow «Compuerta»."
+        : "No se encontró el workflow «Compuerta».",
+      remediation: `Recupera ${WORKFLOW_RELATIVE_PATH} desde el historial de Git.`,
       evidence: { workflow: ciPath ?? "ausente" },
     }),
   );

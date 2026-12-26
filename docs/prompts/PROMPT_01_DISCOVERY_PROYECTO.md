@@ -22,7 +22,7 @@ Gate inicial:
    que cambió o quedó abierto. En ruta brownfield parte de los hechos ya documentados en el repositorio. Si
    no hay estado registrado, dilo de forma explícita y entrevista desde cero. Una reclasificación posterior
    al bootstrap describe el repositorio actual y no reemplaza la ruta registrada.
-1. Lee AGENTS.md y docs/engineering/README.md.
+1. Lee AGENTS.md.
 2. Verifica versión exacta instalada, segundo sync sin drift, doctor read-only sin FAIL no justificados,
    OpenSpec/OPSX sanos, perfiles limitados a documentation y harness-tooling, `npm run debt:check` sin
    pausa y aprobación humana para discovery.

@@ -19,12 +19,9 @@ import {
   opsxAdaptInvariantFailures,
 } from "../src/fixture-output.mjs";
 import { checkSeededIdentity } from "./check-package.mjs";
-import { PATH_RULE_SURFACES } from '../src/path-rules.mjs';
 import {
   ADAPTER_CONTRACTS,
-  checkCapabilityMatrixContract,
   checkInstalledAdapters,
-  fixtureId,
 } from "./harness-contract.mjs";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -183,68 +180,18 @@ async function assertHarnessFiles(target) {
 // Comprueba ruta y formato oficial; no comprueba, ni puede comprobar, startup, tool listing ni smoke.
 async function assertHarnessContract(target) {
   const contents = new Map();
-  contents.set('.project-os/path-rules.json', await readFile(path.join(target, '.project-os/path-rules.json'), 'utf8'));
-  for (const surface of PATH_RULE_SURFACES) {
-    for (const name of await readdir(path.join(target, surface.directory))) {
-      if (name.startsWith('project-os-') && name.endsWith(surface.extension)) {
-        const relative = `${surface.directory}/${name}`;
-        contents.set(relative, await readFile(path.join(target, relative), 'utf8'));
-      }
-    }
-  }
-  for (const relative of Object.keys(ADAPTER_CONTRACTS)) {
+  for (const relative of [".project-os/path-rules.json", ...Object.keys(ADAPTER_CONTRACTS)]) {
     if (await exists(path.join(target, relative))) {
       contents.set(relative, await readFile(path.join(target, relative), "utf8"));
     }
   }
-
-  const matrix = JSON.parse(
-    await readFile(path.join(target, ".project-os/harness-capabilities.json"), "utf8"),
-  );
-  for (const harness of matrix.harnesses) {
-    for (const contract of Object.values(harness.capabilities)) {
-      const id = fixtureId(contract.verification?.configuration);
-      if (id !== null && !contents.has(contract.target)) {
-        if (await exists(path.join(target, contract.target))) {
-          contents.set(contract.target, await readFile(path.join(target, contract.target), "utf8"));
-        }
-      }
-    }
-  }
-
-  const context = {
+  const failures = checkInstalledAdapters(contents, {
     instructions: await readFile(path.join(target, ".project-os/instructions.md"), "utf8"),
-  };
-  const failures = [
-    ...checkInstalledAdapters(contents, context),
-    ...checkCapabilityMatrixContract(matrix, contents, context),
-  ];
+  }).filter((failure) => !failure.endsWith("/SKILL.md: adapter-not-installed")); // Solo se instalan con una skill activa.
   if (failures.length > 0) {
     throw new Error(`El contrato de adapters falló: ${failures.join("; ")}`);
   }
-
-  const runtimeClaims = [];
-  for (const harness of matrix.harnesses) {
-    for (const [capability, contract] of Object.entries(harness.capabilities)) {
-      for (const signal of ["startup", "toolListing", "smoke"]) {
-        const value = contract.verification?.[signal];
-        if (value !== undefined && value !== "not-verified") {
-          runtimeClaims.push(`${harness.id}/${capability}/${signal}=${value}`);
-        }
-      }
-    }
-  }
-  if (runtimeClaims.length > 0) {
-    throw new Error(
-      `El bootstrap no puede declarar consumo en runtime: ${runtimeClaims.join(", ")}`,
-    );
-  }
-
-  return {
-    adapters: [...contents.keys()].sort(),
-    cells: matrix.harnesses.length * 6,
-    runtimeSignalsVerifiedByBootstrap: 0,
-  };
+  return { adapters: [...contents.keys()].sort() };
 }
 
 // El inicio rápido documentado corre `npm ci` justo después del bootstrap. Esa instalación no puede
@@ -358,15 +305,9 @@ async function reachableWithin(target, start, maximumHops) {
 
 async function assertFindability(target) {
   const expected = [
-    "docs/engineering/RUNBOOK_BOOTSTRAP.md",
-    "docs/engineering/SOURCES_OF_TRUTH.md",
     "docs/engineering/SDD_WORKFLOW.md",
-    "docs/engineering/EVIDENCE_PROFILES.md",
-    "docs/engineering/TOOLS_POLICY.md",
-    "docs/engineering/ROLLBACK.md",
     "docs/engineering/PROMPT_ROUTER_INICIO.md",
     "docs/engineering/PROMPT_00_BOOTSTRAP_ENTORNO.md",
-    "docs/engineering/GUIA_MANUAL_USUARIO.md",
   ];
   const fromReadme = await reachableWithin(target, "README.md", 2);
   const fromAgents = await reachableWithin(target, "AGENTS.md", 2);

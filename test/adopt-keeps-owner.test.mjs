@@ -157,7 +157,7 @@ test('los pasos que imprime la adopción no cambian nada tuyo que no haya nombra
   for (const file of changed.filter((name) => !['package-lock.json', ...LEGACY_CONFIG_FILES].includes(name))) assert.equal(repo.read(file), mine[file], file);
   assert.equal(repo.read('.claude/commands/opsx/nota.md'), 'cambiado\n', 'no devuelve lo que no nombró');
   assert.match(repo.read('AGENTS.md'), /project-os:start/, 'no se lleva el bloque de PEOS');
-  assert.ok(existsSync(path.join(repo.root, '.claude/skills/project-os/SKILL.md')));
+  assert.ok(existsSync(path.join(repo.root, '.claude/skills/openspec-propose/SKILL.md')));
   // Lo que se quita de un archivo compartido se puede mirar.
   const [, look] = shown.match(/AGENTS\.md[^\n]*`git show (\w+):<archivo>`/);
   assert.equal(repo.git('show', `${look}:AGENTS.md`), marked.trim());
@@ -353,14 +353,14 @@ test('las specs de antes de PEOS sin Purpose son un solo aviso; las nuevas sigue
   assert.equal(unknown.filter((line) => line.startsWith('[FAIL]')).length, 11);
   assert.match(unknown[1], /fetch-depth: 0/);
   assert.doesNotMatch(mixed.join('\n'), /fetch-depth/);
-  assert.match(repo.read('.github/workflows/project-constructor.yml'), /actions\/checkout@.*\n\s+with:\n\s+fetch-depth: 0\b/);
+  assert.match(repo.read('.github/workflows/project-os-gate.yml'), /actions\/checkout@.*\n\s+with:\n\s+fetch-depth: 0\b/);
 });
 
 test('el workflow sembrado no nace en rojo por specs de antes y sigue revisando los cambios', TIMEOUT, () => {
   const repo = project({ 'openspec/specs/vieja/spec.md': spec(''), 'package.json': '{"name":"web"}\n' });
   adopt(repo);
   openspecSteps(repo);
-  const steps = [...repo.read('.github/workflows/project-constructor.yml').matchAll(/- run: (.*openspec.*)$/gm)].map(([, step]) => step);
+  const steps = [...repo.read('.github/workflows/project-os-gate.yml').matchAll(/then (node .*openspec\.mjs .*); fi$/gm)].map(([, step]) => step);
   assert.deepEqual(steps, ['node .project-constructor/openspec.mjs validate --changes --strict --no-interactive']);
   const validate = () => repo.node(...steps[0].split(' ').slice(1));
   assert.equal(validate().status, 0, validate().out);

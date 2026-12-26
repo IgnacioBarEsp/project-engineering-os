@@ -8,8 +8,9 @@ import { humanPlan } from '../src/cli.mjs';
 import { runUpgrade } from '../src/commands.mjs';
 import { STATE_RELATIVE_PATH } from '../src/constants.mjs';
 import { runUpgradePullRequest } from '../src/git-upgrade-pr.mjs';
+import { OPSX_PENDING } from '../src/superseded-seeds.mjs';
 import { BRANCH, HAND, TIMEOUT, URL_PR, caught, failed, git, opsxTargets, photo, project, put, read, untouched } from './open-pr/helpers.mjs';
-import { CHANGES, OPSX_FILE } from './open-pr/small-upgrade.mjs';
+import { CHANGES, OPSX_FILE, smallUpgrade } from './open-pr/small-upgrade.mjs';
 
 const planned = async (root) => [
   STATE_RELATIVE_PATH,
@@ -61,6 +62,14 @@ test('--open-pr abre el PR solo con los archivos del plan, también los de carpe
   await untouched(world, was);
 });
 
+
+test('el PR lleva los avisos que necesita quien lo fusiona, y ninguna ruta de tu equipo', TIMEOUT, async () => {
+  const world = await project();
+  const notices = ['viejo.yml se borra: cambia el control obligatorio.', `${OPSX_PENDING} falla C:/mi equipo.`];
+  await world.upgrade({ applyUpgrade: async (copy) => ({ ...await smallUpgrade(copy, world.root), notices }) });
+  const { call } = world.calls.find((entry) => entry.call.startsWith('gh pr create'));
+  assert.match(call, /contiene solo los archivos de la actualización\.\n\nviejo\.yml se borra: cambia el control obligatorio\.$/);
+});
 
 test('el PR lleva las versiones corregidas, y lo que dice vale en la carpeta de la persona', TIMEOUT, async () => {
   const world = await project(async (root) => {

@@ -337,7 +337,7 @@ function reviewPurposes(root, documents) {
       return [fail('change.purpose', `${target} no dice para qué sirve «${capability}».`, 'Escribe al principio «## Purpose» y, debajo, una o dos frases: qué garantiza, para quién y hasta dónde.')];
     }
     return purposeBody(readText(root, target)).length >= 50 ? [] // El mínimo de OpenSpec.
-      : [warn('change.purpose', `El propósito de «${capability}» en ${target} tiene menos de 50 letras, y \`npm run openspec:validate\` lo rechaza.`, 'Di también para quién es o hasta dónde llega.')];
+      : [warn('change.purpose', `El propósito de «${capability}» en ${target} tiene menos de 50 letras, y la validación estricta de OpenSpec lo rechaza.`, 'Di también para quién es o hasta dónde llega.')];
   });
 }
 

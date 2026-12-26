@@ -32,13 +32,11 @@ Escribe fuera del bloque marcado: lo de dentro se regenera. Las reglas propias t
 `CLAUDE.md` pasa a importar `AGENTS.md`. Si los dos repetían texto, Claude lo lee dos veces: el comando lo avisa y no
 quita nada. Deja en `AGENTS.md` lo que sirve a cualquier agente y en `CLAUDE.md` solo lo de Claude.
 
-**En GitHub empiezan a actuar cuatro cosas:**
+**En GitHub empiezan a actuar tres cosas:**
 
-- El workflow `Compuerta` corre tus pruebas y tu build en cada PR y en cada push a la rama principal. Con bun, agrégale
-  los pasos que lo preparan.
-- El workflow `project-constructor` corre en los PR que toquen archivos de PEOS o `package.json`. Con pnpm,
-  yarn o bun no se agrega.
-- Los issues y PR nuevos usan las plantillas de PEOS, y GitHub deja de ofrecer issues en blanco.
+- El workflow `Compuerta` corre tus pruebas y tu build en cada PR y en cada push a la rama principal, y
+  revisa que los archivos de PEOS sigan como se instalaron. Con bun, agrégale los pasos que lo preparan.
+- Al abrir un issue, GitHub ofrece también las plantillas de PEOS.
 - Si publicas tu sitio desde la carpeta `docs/`, también se publica `docs/engineering/`.
 
 ## Después
@@ -84,8 +82,7 @@ No hace falta cambiar `pnpm-workspace.yaml`. Si Yarn usa Plug'n'Play (hay un `.p
 pnpIgnorePatterns: ["./.project-os/**"]
 ```
 
-Para [actualizar](ISOLATED_TOOLCHAIN.md#actualizar) hay un paso más. Todavía hay tres límites. El workflow
-`project-constructor` espera `package-lock.json` en la raíz y no se agrega. La compuerta corre tus comandos con
+Para [actualizar](ISOLATED_TOOLCHAIN.md#actualizar) hay un paso más. Todavía hay dos límites. La compuerta corre tus comandos con
 `npm run`, y con Plug'n'Play no los encuentra. Con bun solo se probó la detección.
 
 Si agregaste PEOS antes sin esa carpeta, prepárala según [herramientas separadas](ISOLATED_TOOLCHAIN.md).

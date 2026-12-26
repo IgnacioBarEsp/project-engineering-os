@@ -596,6 +596,8 @@ function lastTransactionIn({ content }) {
 // El original puede haber vuelto ya, por Git o por un rollback cortado. Y una operación cortada pudo escribir sin
 // llegar a anotarlo. Decide lo que hay en el disco, no solo el journal.
 async function needsRollback(targetRoot, operation) {
+  // Sin copia, PEOS no escribió ahí: ya estaba así, como al llegar por segunda vez a la misma carpeta por un enlace.
+  if (operation.beforeHash !== null && !operation.backup) return false;
   const current = await readFileSnapshot(resolveInside(targetRoot, operation.target));
   return !hasHash(current, operation.beforeHash)
     && (operation.status === 'applied' || hasHash(current, operation.afterHash));
@@ -636,12 +638,6 @@ async function assertRollbackFile(targetRoot, operation) {
   }
 
   if (operation.beforeHash !== null) {
-    if (!operation.backup) {
-      throw new ConstructorError(
-        'ROLLBACK_BACKUP_MISSING',
-        `La operación ${operation.target} no registra backup.`,
-      );
-    }
     const backup = await readFileSnapshot(resolveInside(targetRoot, operation.backup));
     if (backup.hash !== operation.beforeHash) {
       throw new ConstructorError(

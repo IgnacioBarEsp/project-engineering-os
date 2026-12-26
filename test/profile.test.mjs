@@ -62,7 +62,7 @@ test('profile enable ui activa el perfil con un comando y repetirlo no cambia na
   assert.ok((await json(root, CONFIG)).activeProfiles.includes('ui'));
   assert.ok(catalog.active.includes('ui'));
   assert.equal(catalog.profiles.find((entry) => entry.id === 'ui').active, true);
-  const schema = await json(root, '.project-constructor/schema/profiles.schema.json');
+  const schema = JSON.parse(await readFile(new URL('../blueprint/schema/profiles.schema.json', import.meta.url), 'utf8'));
   const validate = new Ajv2020({ strict: false }).compile(schema);
   assert.equal(validate(catalog), true, JSON.stringify(validate.errors));
   assert.equal(await exists(root, WEB_CHECK), true);
@@ -160,7 +160,7 @@ test('rollback dice que el perfil sigue declarado y con qué comando se resuelve
   assert.equal(cli(root, 'profile', 'disable', 'ui').code, 0);
   assert.equal(cli(root, 'sync', '--check').code, 0);
 
-  await rm(path.join(root, '.claude/rules/project-os-universal.md'));
+  await rm(path.join(root, 'CLAUDE.md'));
   const repaired = JSON.parse(cli(root, 'sync', '--json').out).transaction.transactionId;
   assert.doesNotMatch(cli(root, 'rollback', '--transaction', repaired).out, /decide el perfil/);
 });
@@ -168,12 +168,12 @@ test('rollback dice que el perfil sigue declarado y con qué comando se resuelve
 test('si sync no puede aplicar, profile enable no deja el perfil a medias', async (t) => {
   const root = await governedProject(t);
   const before = [await bytes(root, CONFIG), await bytes(root, CATALOG)];
-  await appendFile(path.join(root, '.claude/rules/project-os-universal.md'), 'edición a mano\n');
+  await appendFile(path.join(root, 'CLAUDE.md'), 'edición a mano\n');
 
   const enabled = cli(root, 'profile', 'enable', 'ui');
   assert.equal(enabled.code, 2);
   assert.match(enabled.out, /PLAN_CONFLICT/);
-  assert.match(enabled.out, /\.claude\/rules\/project-os-universal\.md/);
+  assert.match(enabled.out, /CLAUDE\.md/);
   assert.deepEqual([await bytes(root, CONFIG), await bytes(root, CATALOG)], before);
   assert.equal(await exists(root, WEB_CHECK), false);
 });

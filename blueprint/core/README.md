@@ -1,36 +1,30 @@
-# Repository environment
+# Tu proyecto
 
-This repository uses Project Engineering OS. Replace this file with the description of your project.
+Cambia este texto por el de tu proyecto: qué es y cómo se abre.
 
-## Start here
+Este repositorio usa Project Engineering OS (PEOS): tu agente anota lo que pides, no pierde lo que decides y no agrega
+lo que nadie pidió. Las reglas que lee tu agente están en [AGENTS.md](AGENTS.md), y lo que decides, en
+[DECISIONES.md](DECISIONES.md).
 
-- [Engineering operating guide](docs/engineering/README.md)
-- [Bootstrap runbook](docs/engineering/RUNBOOK_BOOTSTRAP.md)
-- [Manual intervention guide](docs/engineering/GUIA_MANUAL_USUARIO.md)
-- [Prompt router: classify and record the route](docs/engineering/PROMPT_ROUTER_INICIO.md)
-- [Prompt 00: prepare the environment](docs/engineering/PROMPT_00_BOOTSTRAP_ENTORNO.md)
-- [Prompt 01: start discovery only after approval](docs/engineering/PROMPT_01_DISCOVERY_PROYECTO.md)
-- [Agent instructions](AGENTS.md)
-
-## Check the environment
-
-The environment is ready when:
-
-1. the constructor tests and `sync --check` pass;
-2. the read-only doctor has no unexplained `FAIL`;
-3. OpenSpec is installed locally at the exact locked version; and
-4. repository and GitHub manual gates have recorded evidence.
-
-Run:
+## La primera vez
 
 ```bash
 npm ci
-npm run project-os:sync:check
-npm run project-os:doctor
-npm run debt:check
+npm run openspec:init
+npm run project-os:opsx:adapt
+npm run project-os:check
 node .project-constructor/project-os.mjs hooks
 ```
 
-The last command is needed once per clone. From then on every commit is checked for code nobody asked for.
+La última orden se ejecuta una vez en cada copia del proyecto. Desde entonces, cada commit se revisa solo.
 
-The doctor diagnoses. It never installs, repairs, authenticates, updates, reindexes, or starts services.
+## Cuando haga falta
+
+- Qué se pidió y qué falta: `node .project-constructor/project-os.mjs status`
+- Ver si la instalación está bien: `npm run project-os:doctor`. Solo mira; no cambia nada.
+- Revisar tus pantallas en un teléfono y en una computadora: `node .project-constructor/project-os.mjs profile enable ui`
+- Deshacer una actualización de PEOS: el comando sale al final de esa actualización.
+
+Los archivos que mantiene PEOS llevan su licencia MIT. La licencia de tu proyecto la eliges tú.
+
+[Guía completa](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/CLI_GUIDE.md)
