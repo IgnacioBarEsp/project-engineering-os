@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,8 +8,11 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { applyManagedBlock } from '../src/opsx-adapt.mjs';
+
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TIMEOUT = { timeout: 180_000 };
+const LONG = { timeout: 300_000 };
 const workspace = realpathSync(mkdtempSync(path.join(tmpdir(), 'peos cierre ñ ')));
 after(() => rmSync(workspace, { force: true, maxRetries: 3, recursive: true }));
 const temporary = path.join(workspace, 'tmp');
@@ -51,14 +55,16 @@ function open(root) {
   return web;
 }
 
+function duplicate(base) {
+  const root = path.join(workspace, `p${count += 1}`);
+  cpSync(base, root, { filter: () => true, recursive: true }); // Sin `filter`, la ñ tumba Node 22 en Windows.
+  return open(root);
+}
+
 /** Un proyecto sembrado y con sus pasos hechos, con el PEOS de aquí y la OpenSpec fijada. Se prepara una vez y se copia. */
 function project() {
   const base = path.join(workspace, 'base');
-  if (existsSync(base)) {
-    const root = path.join(workspace, `p${count += 1}`);
-    cpSync(base, root, { filter: () => true, recursive: true }); // Sin `filter`, la ñ tumba Node 22 en Windows.
-    return open(root);
-  }
+  if (existsSync(base)) return duplicate(base);
   mkdirSync(base);
   const web = open(base);
   web.write('package.json', '{"name":"web","version":"1.0.0","type":"module","scripts":{"test":"node --test"}}\n');
@@ -721,4 +727,188 @@ test('lo que se archivó con la orden de antes no bloquea al actualizar PEOS', T
   web.git('reset', '-q', '--hard', 'ORIG_HEAD');
   web.git('merge', '-q', '--no-edit', 'origin/main');
   passes('--base', 'origin/main');
+});
+
+const CONTRACT = '.project-os/openspec-ownership.json';
+const REGISTRY = '.project-constructor/state.json';
+const COPIES = '.project-constructor/opsx-transactions';
+const CONFIG = '.project-constructor/config.json';
+const peos = (web, ...args) => web.node(path.join(packageRoot, 'bin/project-os.mjs'), ...args, '--target', '.');
+const bytes = (web, list) => Object.fromEntries(list.map((file) => [file, existsSync(web.at(file)) ? readFileSync(web.at(file), 'latin1') : null]));
+/** Los archivos que no están como antes. */
+const different = (web, before) => Object.entries(bytes(web, Object.keys(before))).filter(([file, text]) => text !== before[file]).map(([file]) => file);
+const convert = (web, list, eol) => list.forEach((file) => web.write(file, web.read(file).replaceAll(/\r?\n/g, eol)));
+
+/** Deja el contrato como si lo hubiera sembrado una versión anterior. */
+function seed(web, contract) {
+  const registry = JSON.parse(web.read(REGISTRY));
+  registry.files[CONTRACT].hash = registry.files[CONTRACT].sourceHash = createHash('sha256').update(contract).digest('hex');
+  web.write(CONTRACT, contract);
+  web.write(REGISTRY, JSON.stringify(registry));
+}
+/** El proyecto antes de actualizar: el contrato de la 1.0.0 y los archivos de OpenSpec como los dejaba, con los pasos oficiales para archivar. */
+function former(eol = '\n') {
+  const base = path.join(workspace, 'former');
+  if (!existsSync(base)) {
+    const web = project();
+    assert.equal(web.npm('openspec:init').status, 0);
+    seed(web, readFileSync(path.join(packageRoot, 'test/fixtures/seeds-1.0.0/openspec-ownership.json'), 'utf8').replaceAll('\r\n', '\n'));
+    const lock = JSON.parse(web.read('package-lock.json'));
+    web.write('package-lock.json', JSON.stringify({ lockfileVersion: 3, packages: { '': {}, ...lock.packages } }));
+    rmSync(web.at(COPIES), { force: true, recursive: true });
+    renameSync(web.at('.'), base);
+  }
+  const web = duplicate(base);
+  const list = web.git('ls-files').split('\n');
+  const generated = list.filter((file) => /^\.\w+\/(?:commands|prompts|skills)\/(?:opsx|openspec-)/.test(file));
+  // La 1.0.0 cambiaba las llamadas a OpenSpec, menos en las skills de los demás agentes, y añadía sus tres bloques.
+  for (const file of generated.filter((name) => !name.includes('/skills/') || name.startsWith('.codex/'))) {
+    const text = web.read(file).replaceAll(/\bopenspec(?=:\*| +(?:archive|context|doctor|init|instructions|list|new|show|status|store|update|validate)\b)/g, 'node ./.project-constructor/openspec.mjs');
+    const block = JSON.parse(web.read(CONTRACT)).managedBlocks.find(({ targets }) => targets.includes(file));
+    web.write(file, block ? applyManagedBlock(text, block) : text);
+  }
+  convert(web, generated, eol);
+  web.commit();
+  return { before: bytes(web, list), generated, web };
+}
+/** Actualiza y devuelve cómo deshacerlo. */
+function upgrade(web) {
+  const { out, status } = peos(web, 'upgrade', '--apply', '--json');
+  assert.equal(status, 0, out);
+  return ['rollback', '--transaction', JSON.parse(out).transaction.transactionId];
+}
+/** La orden, muerta de verdad la vez número `turn` que va a escribir un archivo de OpenSpec o su registro. */
+function cut(web, turn, ...args) {
+  const code = `import fs from 'node:fs/promises'; import { syncBuiltinESMExports } from 'node:module'; const { rename } = fs; let turn = 0;
+    fs.rename = (from, to) => (/opsx|openspec-/.test(String(to).replace(/.*ownership.*/, '')) && (turn += 1) === ${turn} ? process.kill(process.pid, 'SIGKILL') : rename(from, to)); syncBuiltinESMExports();`;
+  return web.node('--import', `data:text/javascript,${encodeURIComponent(code)}`, path.join(packageRoot, 'bin/project-os.mjs'), ...args, '--target', '.');
+}
+const undo = (web, order) => { const run = peos(web, ...order); assert.equal(run.status, 0, run.out); return run.out; };
+
+test('rollback devuelve byte a byte los archivos de OpenSpec, con LF y con CRLF', LONG, () => {
+  for (const eol of ['\n', '\r\n']) {
+    const { before, generated, web } = former(eol);
+    const order = upgrade(web);
+    assert.equal(generated.filter((file) => web.read(file).includes('**Cerrar y archivar**')).length, 9);
+    // Git cambia los fines de línea sin que nadie edite, y repetir la adaptación no cambia qué había antes.
+    if (eol === '\r\n') convert(web, generated, eol);
+    else for (const step of ['openspec:init', 'project-os:opsx:adapt']) assert.equal(web.npm(step).status, 0);
+    assert.doesNotMatch(undo(web, order), /Falta un paso/);
+    assert.deepEqual(different(web, before), []);
+    assert.match(undo(web, order), /ALREADY_ROLLED_BACK(?!.*Falta un paso)/s);
+    assert.deepEqual(different(web, before), [], 'repetirlo no cambia nada');
+  }
+});
+
+test('rollback devuelve los archivos de OpenSpec aunque se adaptaran después, a medias o nunca', LONG, () => {
+  for (const later of ['después', 'a medias', 'nunca']) {
+    const { before, generated, web } = former('\r\n');
+    const tools = ['node_modules/@fission-ai', 'node_modules/aparte'].map(web.at);
+    renameSync(...tools);
+    const order = upgrade(web);
+    renameSync(...tools.reverse());
+    assert.deepEqual(different(web, before).filter((file) => generated.includes(file)), []);
+    web.write('.otro/skills/openspec-propia/SKILL.md', 'Usa `node ./.project-constructor/openspec.mjs list`.\n');
+    if (later === 'después') assert.equal(web.npm('project-os:opsx:adapt').status, 0);
+    if (later === 'a medias') assert.equal(cut(web, 80, 'opsx-adapt').out, '');
+    assert.equal(different(web, before).some((file) => generated.includes(file)), later !== 'nunca');
+    assert.doesNotMatch(undo(web, order), /Falta un paso/, later);
+    assert.deepEqual(different(web, before), [], later);
+  }
+});
+
+test('rollback conserva y nombra lo que alguien cambió después, y no toca lo que no es de esa orden', LONG, () => {
+  const { before, generated, web } = former();
+  const order = upgrade(web);
+  const [edited, erased, added] = ['.claude/commands/opsx/archive.md', '.cursor/skills/openspec-explore/SKILL.md', '.otro/skills/openspec-propia/SKILL.md'];
+  appendFileSync(web.at(edited), '\nMi nota.\n');
+  rmSync(web.at(erased));
+  web.write(added, 'Usa `openspec status`.\n');
+  assert.equal(web.npm('project-os:opsx:adapt').status, 0);
+  const mine = bytes(web, [edited, added]);
+  assert.match(mine[added], /openspec\.mjs status/);
+  const out = undo(web, order);
+  assert.match(out, new RegExp(`\nFalta un paso: [^\n]*: ${edited}, ${erased}\\. [^\n]*opsx-adapt`.replaceAll('/', '\\/')));
+  assert.deepEqual(bytes(web, [edited, added]), mine);
+  assert.deepEqual(different(web, before), [edited, erased]);
+  // Repetirlo tampoco los toca, ni los vuelve a nombrar.
+  assert.doesNotMatch(undo(web, order), /Falta un paso/);
+  assert.deepEqual(bytes(web, [edited, added]), mine);
+  // Si después otra actualización escribió encima, el rollback de la primera no la deshace.
+  const second = upgrade(web);
+  const updated = bytes(web, Object.keys(before));
+  undo(web, order);
+  assert.deepEqual(different(web, updated), []);
+  assert.doesNotMatch(undo(web, second), /Falta un paso/);
+  assert.deepEqual(different(web, before), [edited, erased]);
+  // La adopción creó el contrato: lo que se adaptó a mano después tampoco es suyo.
+  const fresh = project();
+  const own = bytes(fresh, generated);
+  const [adoption] = readdirSync(fresh.at('.project-constructor/transactions')).filter((name) => name.startsWith('tx-'));
+  assert.doesNotMatch(undo(fresh, ['rollback', '--transaction', adoption]), /OpenSpec/);
+  assert.equal(existsSync(fresh.at(CONTRACT)), false);
+  assert.deepEqual(different(fresh, own), []);
+});
+
+test('sin las copias, rollback termina, deja en orden los archivos de OpenSpec y nombra los que no pudo devolver', LONG, () => {
+  for (const missing of ['todo', 'las copias', 'una', 'el registro', 'todo, con un contrato 0.1']) {
+    const { before, generated, web } = former();
+    // Ese contrato ya no se puede leer: el rollback tiene que terminar igual.
+    if (missing.endsWith('0.1')) {
+      const direct = 'npm exec --yes=false -- openspec';
+      seed(web, web.read(CONTRACT).replaceAll('node ./.project-constructor/openspec.mjs', direct)
+        .replace('npm run openspec:init', `${direct} init --tools codex,claude,cursor,github-copilot,opencode`).replace('npm run openspec:update', `${direct} update`));
+      Object.assign(before, bytes(web, [CONTRACT]));
+    }
+    const order = upgrade(web);
+    const [id] = readdirSync(web.at(COPIES)).filter((name) => /^\d/.test(name));
+    const { operations } = JSON.parse(web.read(`${COPIES}/${id}/journal.json`));
+    const [lost] = operations;
+    // Ni un registro ilegible ni una configuración rota lo dejan a medias.
+    if (missing === 'una') for (const file of [`${COPIES}/0-rota/journal.json`, CONFIG]) web.write(file, '{');
+    rmSync(web.at({ 'las copias': `${COPIES}/${id}/backups`, una: lost.backup }[missing] ?? COPIES), { recursive: true });
+    if (missing === 'el registro') web.write(COPIES, 'no es una carpeta');
+    web.write('.claude/skills/propia/SKILL.md', 'Usa `node ./.project-constructor/openspec.mjs list`.\n');
+    const out = undo(web, order);
+    assert.ok(!out.includes('skills/propia'), 'solo nombra lo que genera OpenSpec');
+    const named = generated.filter((file) => out.includes(file));
+    const changed = different(web, before).filter((file) => file !== CONFIG);
+    if (missing === 'todo') assert.equal(changed.length, 29); // Los demás se adaptan otra vez al contrato que volvió.
+    if (missing === 'el registro' || missing.endsWith('0.1')) assert.match(out, /siguen como antes: .*opsx-adapt/); // Ahí tampoco se puede adaptar.
+    else assert.deepEqual(named, missing === 'las copias' ? operations.map(({ target }) => target).sort() : changed, missing);
+    if (missing === 'todo' || missing === 'las copias') assert.equal(web.npm('project-os:opsx:check').status, 0, missing);
+    assert.ok(!different(web, before).includes(CONTRACT));
+  }
+});
+
+test('un rollback cortado mientras devuelve los archivos de OpenSpec se termina repitiéndolo', LONG, () => {
+  const health = (web) => {
+    const [sync, doctor, opsx] = [['sync', '--check'], ['doctor'], ['opsx-check']].map((order) => JSON.parse(peos(web, ...order, '--json').out));
+    return [sync.status, ...[...doctor.results, ...opsx.checks].map(({ id, status }) => `${id} ${status}`)];
+  };
+  const { before, web } = former();
+  const healthy = health(web);
+  for (const moment of ['antes de empezar', 'con un archivo a medio escribir', 'al anotar que terminó']) {
+    const order = upgrade(web);
+    // Primero anota que empieza; después, cada archivo y su nota.
+    const { length } = JSON.parse(web.read(`${COPIES}/${readdirSync(web.at(COPIES)).sort().at(-1)}/journal.json`)).operations;
+    const turn = { 'antes de empezar': 1, 'con un archivo a medio escribir': length + (length % 2), 'al anotar que terminó': 2 * length + 2 }[moment];
+    assert.equal(cut(web, turn, ...order).out, '');
+    const half = bytes(web, Object.keys(before));
+    for (const other of [['sync'], ['upgrade', '--apply']]) assert.match(peos(web, ...other).out, new RegExp(`ROLLBACK_INCOMPLETE[^]*rollback .*${order.at(-1)}\\n`));
+    assert.deepEqual(different(web, half), []);
+    undo(web, order);
+    assert.deepEqual(different(web, before), [], moment);
+    assert.deepEqual(web.git('status', '--porcelain'), '', moment);
+    assert.deepEqual(health(web), healthy, moment);
+  }
+});
+
+test('con el contrato editado, una actualización cortada y repetida se deshace igual que sin el corte', LONG, () => {
+  const { before, web } = former();
+  web.write(CONTRACT, web.read(CONTRACT).replace('{\n', '{\n  "nota": "mía",\n'));
+  const failed = peos(web, 'upgrade', '--apply', '--inject-failure-after', '1');
+  assert.match(failed.out, /INJECTED_FAILURE/);
+  undo(web, upgrade(web));
+  assert.deepEqual(different(web, before), [CONTRACT]);
 });

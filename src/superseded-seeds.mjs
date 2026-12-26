@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 
 import { normalizeLf, sha256 } from './hash.mjs';
-import { buildOpsxAdaptPlan, runOpsxAdapt } from './opsx-adapt.mjs';
-import { loadOpsxContract, OPSX_CONTRACT_PATH } from './opsx-check.mjs';
+import { buildOpsxAdaptPlan, runOpsxAdapt, undoOpsxAdapt } from './opsx-adapt.mjs';
+import { findIrreversible, loadOpsxContract, OPSX_CONTRACT_PATH } from './opsx-check.mjs';
 import { resolveInside } from './paths.mjs';
 import { resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
 
@@ -23,7 +23,8 @@ const PUBLISHED = {
 const RETIRED = /npm exec --yes=false -- openspec|TLDR\.md|brownfield-baseline\.md|readiness\.json|readiness metadata|Do not propose before `npm run sdd:ready:propose -- --issue <number>`/g;
 // La ruta real: `npx project-os` busca ese nombre en npm si PEOS no está en la raíz, y ese nombre no es nuestro.
 const installedAt = (targetRoot) => {
-  const { isolated, relative } = resolveLocalToolchain(targetRoot);
+  let [isolated, relative] = [];
+  try { ({ isolated, relative } = resolveLocalToolchain(targetRoot)); } catch { /* Con la configuración rota vale la ruta de siempre. */ }
   return `${isolated ? `${relative}/` : ''}node_modules/create-project-engineering-os`;
 };
 const adaptCommand = (targetRoot) => `\`node "${installedAt(targetRoot)}/bin/project-os.mjs" opsx-adapt --target .\``;
@@ -76,4 +77,16 @@ export async function followOpsxContract(before, targetRoot, toolsRoot = targetR
       operations: [],
     };
   }
+}
+
+/** Al deshacer una operación que renovó el contrato, los archivos de OpenSpec vuelven de las copias de su adaptación. */
+export async function restoreOpsxFiles(targetRoot, { id, operations }) {
+  if (!operations.some(({ beforeHash, target }) => target === OPSX_CONTRACT_PATH && beforeHash !== null)) return [];
+  const undone = await undoOpsxAdapt(targetRoot, id);
+  const left = undone?.left ?? await findIrreversible(targetRoot);
+  if (left.length === 0) return [];
+  // Adaptar de nuevo cambiaría lo que acaba de volver: solo se hace si no volvió nada.
+  const { notices } = undone?.returned ? { notices: [] } : await followOpsxContract('', targetRoot);
+  return [...notices, `pueden no estar como antes estos archivos de OpenSpec, porque cambiaron después de esa operación o ya no está su copia: ${
+    left.join(', ')}. Se conserva lo que escribiste. Compáralos con Git y, al terminar, ejecuta ${adaptCommand(targetRoot)}.`];
 }

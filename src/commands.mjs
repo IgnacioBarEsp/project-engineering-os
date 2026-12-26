@@ -19,7 +19,7 @@ import { materializeHarnessBlueprint } from './harness.mjs';
 import { sha256 } from './hash.mjs';
 import { formatLike, readJsonFile } from './json.mjs';
 import { runOpsxAdapt } from './opsx-adapt.mjs';
-import { runOpsxCheck } from './opsx-check.mjs';
+import { OPSX_CONTRACT_PATH, runOpsxCheck } from './opsx-check.mjs';
 import {
   assertPlanWritable,
   buildPlan,
@@ -38,7 +38,7 @@ import {
   readInstalledStateWithMigrations,
   stateNeedsWrite,
 } from './state.mjs';
-import { followOpsxContract, readOpsxContract, reviewSupersededSeeds } from './superseded-seeds.mjs';
+import { followOpsxContract, readOpsxContract, restoreOpsxFiles, reviewSupersededSeeds } from './superseded-seeds.mjs';
 import {
   atomicWrite,
   executePlan,
@@ -687,8 +687,9 @@ export async function runUpgrade({
     };
   }
   await assertPlanWritable(prepared.preflight.target, prepared.plan);
-  // Al reanudar, el contrato pudo cambiar antes del corte: no sirve para saber si hay que adaptar.
-  const opsxContract = prepared.incompleteTransaction ? '' : await readOpsxContract(prepared.preflight.target);
+  // Al reanudar, el contrato pudo cambiar antes del corte: si esa operación lo cambia, hay que adaptar.
+  const renews = prepared.incompleteTransaction?.operations.some(({ target }) => target === OPSX_CONTRACT_PATH);
+  const opsxContract = renews ? '' : await readOpsxContract(prepared.preflight.target);
   const transaction = await executePlan({
     command: 'upgrade',
     injectFailureAfter,
@@ -733,12 +734,12 @@ export async function runRollback({
       remediation: last ? `La última es: --transaction ${last}` : 'No hay ninguna operación de PEOS que revertir aquí.',
     });
   }
-  const opsxContract = await readOpsxContract(preflight.target);
+  let notices = [];
   const result = await rollbackTransaction({
+    beforeFinish: async (journal) => { notices = await restoreOpsxFiles(preflight.target, journal); },
     targetRoot: preflight.target,
     transactionId,
   });
-  const { notices } = await followOpsxContract(opsxContract, preflight.target);
 
   // Los perfiles se declaran fuera de la transacción: revertirla no los desactiva.
   const [declared, applied] = await Promise.all([CONFIG_RELATIVE_PATH, STATE_RELATIVE_PATH].map(async (relative) => {
