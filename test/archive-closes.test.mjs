@@ -342,9 +342,9 @@ test('si el proyecto no deja escribir, dice dónde y cómo darle permiso, y resp
   }
 
   // Lo de solo lectura que no hay que escribir se archiva igual y sigue como estaba, aunque algo vigile la carpeta.
-  change(web, 'dos');
-  // Un enlace roto tampoco lo impide.
+  // Un enlace roto tampoco lo impide. Va antes del commit: fuera de Windows, Git lo ve como trabajo sin guardar.
   symlinkSync(web.at('no-existe'), web.at('openspec/roto'), 'junction');
+  change(web, 'dos');
   for (const [id, folder, order] of [
     ['ver', ['specs', 0o555], () => {
       const watchers = ['', 'specs'].map((name) => watch(web.at(`openspec/changes/ver/${name}`)).on('error', () => {}));
