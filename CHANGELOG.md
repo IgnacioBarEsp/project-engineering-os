@@ -34,7 +34,7 @@
   un aviso crítico y dos altos (#228).
 - `upgrade` deja a los proyectos existentes con esas mismas versiones: `cross-spawn` 7.1.2 y `zod` 4.6.6, que usa
   OpenSpec, en la raíz o en su carpeta aparte (#276). Con npm basta el `npm ci` que ya pedía, y `rollback` lo devuelve.
-  Lo que tú fijaste no cambia, y la salida lo nombra. Con pnpm, yarn o bun dice qué agregar y dónde. Consulta
+  Lo que tú fijaste no cambia, y la salida lo nombra y da el comando. Con pnpm, yarn o bun dice qué agregar y dónde. Consulta
   [los avisos de seguridad al actualizar](docs/COMPATIBILITY.md#avisos-de-seguridad-al-actualizar).
 - Nuevo comando `project-os gate`: falla si el código que ningún cambio cubre pasa de 80 líneas cambiadas o
   está en un archivo con nombre sensible, como `auth`, `db` o `pagos`, y con `--cierre` si un pedido no llega a

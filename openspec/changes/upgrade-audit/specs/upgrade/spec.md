@@ -16,9 +16,12 @@
 - **PRUEBA** `test/safe-openspec.test.mjs` :: una copia compartida se corrige solo si todos la aceptan
 
 #### Scenario: The person chose the version (P1)
-- **WHEN** `package.json` depends on one of them directly or names it in `overrides`
-- **THEN** that version does not change, and the output says which one, why it stays and how to correct it
-- **PRUEBA** `test/upgrade-existing/advisories.test.mjs` :: lo que fijó la persona no cambia y la salida lo dice
+- **WHEN** the project or one of its workspaces depends on one of them directly, or an `overrides` that reaches OpenSpec sets it to a version with advisories
+- **THEN** that version does not change, and the output says which one, why it stays, the command that corrects it and leaves npm working, and that `rollback` stops being possible after it
+- **PRUEBA** `test/upgrade-existing/advisories-by-hand.test.mjs` :: lo que fijó la persona no cambia y la salida lo dice
+- **PRUEBA** `test/upgrade-existing/advisories-by-hand.test.mjs` :: seguir el consejo deja npm funcionando aunque overrides y package.json pidan lo mismo
+- **PRUEBA** `test/upgrade-existing/advisories-by-hand.test.mjs` :: lo que pide un workspace se corrige con el comando que da la salida
+- **PRUEBA** `test/upgrade-existing/advisories-by-hand.test.mjs` :: del lock no sale nada que pueda pasar por otra orden
 - **PRUEBA** `test/safe-openspec.test.mjs` :: lo que dice overrides manda
 
 #### Scenario: The upgrade is published as a pull request (P1)
@@ -28,8 +31,14 @@
 
 #### Scenario: Another manager installs the tools (P1)
 - **WHEN** pnpm, yarn or bun installed an OpenSpec with an older version of them
-- **THEN** upgrade finishes, changes none of their files and prints what to add and where, only while it is needed
-- **PRUEBA** `test/upgrade-existing/advisories.test.mjs` :: con otro gestor se dice qué agregar y dónde
+- **THEN** upgrade finishes, changes none of their files and prints what to add and where the installed pnpm version reads it, only while it is needed
+- **PRUEBA** `test/upgrade-existing/advisories-by-hand.test.mjs` :: con otro gestor se dice qué agregar y dónde
+- **PRUEBA** `test/upgrade-existing/advisories-by-hand.test.mjs` :: con pnpm las líneas van donde esa versión las lee
+
+#### Scenario: The lock cannot be understood (P1)
+- **WHEN** `package-lock.json` has an entry that is not an object, or a version or range that is not text
+- **THEN** upgrade stops without writing and gives the command that rebuilds it
+- **PRUEBA** `test/upgrade-existing/advisories.test.mjs` :: un lock que no se entiende detiene upgrade sin escribir y da el comando
 
 #### Scenario: The upgrade is interrupted or reverted (P1)
 - **WHEN** the upgrade stops after any write and is repeated, or `rollback` runs

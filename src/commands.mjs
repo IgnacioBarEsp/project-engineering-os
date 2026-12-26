@@ -173,7 +173,8 @@ async function loadBlueprintAndConfiguration({
   };
 }
 
-const runFirst = ({ command }) => `Ejecuta \`${command}\` y repite el comando. No se escribió nada.`;
+// npm tampoco puede instalar con un lock que no se entiende.
+const runFirst = ({ broken, command }) => `${broken ? `Recupera ${broken} con Git, o bórralo. Después ejecuta` : 'Ejecuta'} \`${command}\` y repite el comando. No se escribió nada.`;
 
 // Con herramientas de otra versión, lo que se siembra pide comandos que ellas no conocen.
 function assertTools(location, accepts) {

@@ -14,6 +14,7 @@ Refs [#276](https://github.com/IgnacioBarEsp/project-engineering-os/issues/276),
 ## Alcance
 
 - `src/commands.mjs`, `src/safe-openspec.mjs`, `src/plan.mjs`, `src/adoption.mjs`, `src/cli.mjs`
+- `blueprint/core/project-constructor/toolchain.mjs`: un lock con entradas que no son las de npm cuenta como ilegible
 - `test/**`, `scripts/e2e/acceptance.mjs`
 - `docs/COMPATIBILITY.md`, `docs/ISOLATED_TOOLCHAIN.md`, `CHANGELOG.md`
 
@@ -22,8 +23,8 @@ Refs [#276](https://github.com/IgnacioBarEsp/project-engineering-os/issues/276),
 - `upgrade` deja en `package.json` y en `package-lock.json` las versiones de `cross-spawn` y `zod` que recibe un proyecto nuevo, dentro de la misma transacción. Las instala el `npm ci` que ya pedía: ninguna orden más.
 - El `overrides` vale solo dentro de OpenSpec, y del lock cambian solo esas dos entradas. Si otro paquete instalado comparte la copia y su rango acepta la corregida, se corrige para los dos.
 - Con las herramientas en su propia carpeta hace lo mismo ahí, y pide `npm ci` en esa carpeta.
-- Lo que la persona fijó, en `overrides` o como dependencia suya, no cambia: OpenSpec recibe su propia copia si se puede, y la salida nombra lo que queda y cómo quitarlo.
-- Con pnpm, yarn o bun PEOS no edita su configuración: si OpenSpec tiene instalada una versión con avisos, la salida dice qué agregar y dónde.
+- Lo que la persona fijó, en un `overrides` que alcanza a OpenSpec, como dependencia suya o en un workspace, no cambia: OpenSpec recibe su propia copia si se puede, y la salida nombra lo que queda y da el comando que lo quita sin dejar a npm en conflicto.
+- Con pnpm, yarn o bun PEOS no edita su configuración: si OpenSpec tiene instalada una versión con avisos, la salida dice qué agregar y dónde lo lee la versión de pnpm instalada.
 
 ## Criterios
 
@@ -34,4 +35,6 @@ Refs [#276](https://github.com/IgnacioBarEsp/project-engineering-os/issues/276),
 ## Qué no
 
 - Ejecutar `npm audit` ni `npm audit fix`, consultar un servicio de avisos o tocar otras dependencias.
+- Repetir el aviso sobre la versión de la persona cuando OpenSpec ya quedó corregido: si `upgrade` se corta después de escribir el lock, o se repite, no vuelve a salir.
+- Dar otro texto para bun 1.3, que ignora un `resolutions` anidado. Queda en `docs/COMPATIBILITY.md`.
 - Cambiar cuándo se detiene `upgrade` si falta una herramienta (#263) ni el texto de las demás órdenes (#283).
