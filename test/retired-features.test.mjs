@@ -11,6 +11,7 @@ import { HELP } from '../src/cli.mjs';
 import { runBootstrapOrSync, runRollback, runUpgrade } from '../src/commands.mjs';
 import { sha256 } from '../src/hash.mjs';
 
+const SEEDED = 'como lo dejó PEOS\n';
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(packageRoot, 'bin/project-os.mjs');
 const COMMANDS = ['freshness', 'github-plan', 'onboarding-plan', 'tool-catalog', 'tracker'];
@@ -21,9 +22,6 @@ const STORIES = '.project-os/historias.md';
 const ROUTER = 'docs/engineering/PROMPT_ROUTER_INICIO.md';
 const STATE = '.project-constructor/state.json';
 const GONE = [BOARD, CATALOG, ISSUES, ROUTER, '.github/ISSUE_TEMPLATE/discovery.yml', '.github/ISSUE_TEMPLATE/epic.yml'].sort();
-const published = (name) => readFileSync(path.join(packageRoot, 'test/fixtures/seeds-1.0.0', name), 'utf8').replaceAll('\r\n', '\n');
-const former = published('tool-catalog.json');
-
 const read = (root, file) => readFileSync(path.join(root, file), 'utf8');
 function put(root, file, text) {
   mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
@@ -45,23 +43,20 @@ function folder(t) {
   return root;
 }
 
-/** Un proyecto como lo dejó 1.0.0: con lo que ya no se siembra puesto y anotado en el registro. */
-async function project(t, { adopted = false, board = published('product-os.json'), catalog = former, issues = published('discovery-issues.json') } = {}) {
+/** Un proyecto como lo dejó 1.0.0: con lo que ya no se siembra puesto y anotado, y los scripts que lo llamaban. */
+async function project(t) {
   const root = folder(t);
   await runBootstrapOrSync({ command: 'bootstrap', targetRoot: root });
-  const state = JSON.parse(read(root, STATE));
-  const router = '# PROMPT_ROUTER_INICIO\n\nClasifica el proyecto.\n';
+  const [state, manifest] = [STATE, 'package.json'].map((file) => JSON.parse(read(root, file)));
   rmSync(path.join(root, STORIES));
   delete state.files[STORIES];
-  const record = (id, owner, text, extra) => ({ hash: sha256(Buffer.from(text)), id, owner, source: `core/${id}`, sourceHash: sha256(Buffer.from(text)), ...extra });
-  for (const [file, id, text] of [[CATALOG, 'tool-catalog', catalog], [BOARD, 'product-os', board], [ISSUES, 'discovery-issues', issues]]) {
-    put(root, file, text);
-    state.files[file] = record(id, 'project', text, adopted ? { adopted: true, seeded: false } : { seeded: true });
+  const hash = sha256(Buffer.from(SEEDED));
+  for (const file of GONE) {
+    put(root, file, SEEDED);
+    state.files[file] = { hash, id: file, owner: file.startsWith('.project-os/') ? 'project' : 'constructor', seeded: true, source: 'x', sourceHash: hash };
   }
-  for (const [file, text] of [[ROUTER, router], ...['discovery', 'epic'].map((name) => [`.github/ISSUE_TEMPLATE/${name}.yml`, `name: ${name}\n`])]) {
-    put(root, file, text);
-    state.files[file] = record(file.replace(/\W+/g, '-'), 'constructor', text);
-  }
+  manifest.scripts['project-os:github-plan'] = 'project-os github-plan --target .';
+  put(root, 'package.json', `${JSON.stringify(manifest, null, 2)}\n`);
   put(root, STATE, `${JSON.stringify(state, null, 2)}\n`);
   return root;
 }
@@ -111,7 +106,7 @@ test('en un proyecto nuevo AGENTS.md lleva a las historias y dice qué hacer con
   const start = read(root, 'AGENTS.md').split('## Flujo')[0];
   const lines = start.split('\n').filter((line) => line.includes(STORIES));
   assert.equal(lines.length, 1);
-  for (const says of [/solo hay archivos de PEOS/, /antes de programar/, /dos o tres/, /palabras de la persona/, /pregunta/, /DECISIONES\.md/, /flujo/]) assert.match(lines[0], says);
+  for (const says of [/solo hay archivos de PEOS/, /antes de programar/, /propón dos o tres/]) assert.match(lines[0], says);
   for (const [, link] of start.matchAll(/\]\(([^)#]+)\)/g)) assert.ok(existsSync(path.join(root, link)), link);
   assert.deepEqual(Object.keys(snapshot(root)).filter((file) => /\.project-os\/github|ISSUE_TEMPLATE\/(?!change|config)/.test(file)), []);
   assert.equal(existsSync(path.join(root, '.github/ISSUE_TEMPLATE/change.yml')), true);
@@ -134,7 +129,7 @@ test('las diez historias se leen, dicen cómo se sabrá que quedaron bien y en q
     assert.doesNotMatch(story, /stack|backlog|blueprint|gate|owner|ADR|DDD|lock-in|baseline|runbook|stakeholder/i, story);
   }
   assert.equal(stories.filter((story) => /^Termina en: algo construido/m.test(story)).length, 1);
-  for (const says of [/dos o tres/, /nunca las diez/i, /para quién/, /para qué/, /pregunta/i, /DECISIONES\.md/, /No abras un cambio/, /## Pedido/, /escenario/, /prueba/]) assert.match(guide, says);
+  for (const says of [/dos o tres/, /nunca las diez/i, /con sus palabras/, /para quién/, /para qué/, /pregunta/i, /DECISIONES\.md/, /No abras un cambio/, /## Pedido/, /escenario/, /prueba/]) assert.match(guide, says);
 
   // Es del proyecto: quien la borra o la reescribe no la ve volver.
   rmSync(path.join(root, STORIES));
@@ -161,57 +156,33 @@ test('las historias no aparecen al adoptar un proyecto con código ni al actuali
 });
 
 test('al actualizar se va lo que nadie tocó y rollback lo devuelve byte a byte (P1)', async (t) => {
-  for (const newline of ['\n', '\r\n']) {
-    const crlf = (name) => published(name).replaceAll('\n', newline);
-    const root = await project(t, { board: crlf('product-os.json'), catalog: crlf('tool-catalog.json'), issues: crlf('discovery-issues.json') });
-    put(root, '.project-os/onboarding-state.json', '{"route":"beginner"}\n');
-    put(root, '.project-os/tracker.json', '{"provider":"jira"}\n');
-    const before = snapshot(root);
-
-    const result = await runUpgrade({ apply: true, targetRoot: root });
-    const after = snapshot(root);
-    assert.deepEqual(Object.keys(before).filter((file) => !(file in after)).sort(), GONE);
-    for (const file of ['.project-os/onboarding-state.json', '.project-os/tracker.json']) assert.equal(after[file], before[file], file);
-    for (const file of GONE) assert.equal(JSON.parse(read(root, STATE)).files[file], undefined, file);
-
-    await runRollback({ targetRoot: root, transactionId: result.transaction.transactionId });
-    assert.deepEqual(snapshot(root), before);
-  }
-});
-
-test('al actualizar se queda lo que la persona editó o ya tenía (P1)', async (t) => {
-  const mine = (name) => published(name).replace('"schemaVersion"', '"mia": 1,\n  "schemaVersion"');
-  for (const options of [
-    { board: mine('product-os.json'), catalog: mine('tool-catalog.json'), issues: mine('discovery-issues.json') },
-    { board: '{"mio":true}\n', catalog: '{"mio":true}\n', issues: '{"mio":true}\n' }, { adopted: true },
-  ]) {
-    const root = await project(t, options);
-    const kept = () => [BOARD, CATALOG, ISSUES].map((file) => read(root, file));
-    const before = kept();
-    const result = await runUpgrade({ apply: true, targetRoot: root });
-    assert.deepEqual(kept(), before);
-    assert.equal(existsSync(path.join(root, ROUTER)), false);
-    // Volver a actualizar tampoco lo borra.
-    await runUpgrade({ apply: true, targetRoot: root });
-    assert.deepEqual(kept(), before);
-    assert.ok(result.transaction.transactionId);
-  }
-
   const root = await project(t);
-  put(root, ROUTER, `${read(root, ROUTER)}\nMi nota.\n`);
+  put(root, CATALOG, SEEDED.replace('\n', '\r\n'));
+  put(root, 'package.json', read(root, 'package.json').replace('project-os github-plan', 'npm test'));
   const before = snapshot(root);
-  await assert.rejects(runUpgrade({ apply: true, targetRoot: root }), { code: 'PLAN_CONFLICT' });
+  const result = await runUpgrade({ apply: true, targetRoot: root });
+  const after = snapshot(root);
+  assert.deepEqual(Object.keys(before).filter((file) => !(file in after)).sort(), GONE);
+  assert.deepEqual(GONE.filter((file) => file in JSON.parse(read(root, STATE)).files), []);
+  assert.deepEqual(result.notices, []);
+  await runRollback({ targetRoot: root, transactionId: result.transaction.transactionId });
   assert.deepEqual(snapshot(root), before);
 });
 
-test('si se corta mientras borra, repetir termina y rollback lo devuelve (P1)', async (t) => {
-  for (const cut of [1, 2, 3]) {
-    const root = await project(t);
-    const before = snapshot(root);
-    await assert.rejects(runUpgrade({ apply: true, injectFailureAfter: cut, targetRoot: root }));
-    const result = await runUpgrade({ apply: true, targetRoot: root });
-    for (const file of GONE) assert.equal(existsSync(path.join(root, file)) || file in JSON.parse(read(root, STATE)).files, false, `${file}, corte ${cut}`);
-    await runRollback({ targetRoot: root, transactionId: result.transaction.transactionId });
-    assert.deepEqual(snapshot(root), before, `corte ${cut}`);
-  }
+test('al actualizar se queda lo que la persona editó o creó, y una línea dice qué sobra (P1)', async (t) => {
+  const root = await project(t);
+  const own = ['.project-os/onboarding-state.json', '.project-os/tracker-request.json'];
+  for (const file of [...GONE, ...own]) put(root, file, '{"mio":true}\n');
+  // Se parecen, pero no llaman a un comando retirado.
+  const manifest = JSON.parse(read(root, 'package.json'));
+  Object.assign(manifest.scripts, { mio: 'node .project-constructor/project-os.mjs tracker plan', otro: 'mi-tracker freshness', suyo: 'project-os status' });
+  put(root, 'package.json', JSON.stringify(manifest));
+  const line = `quita de package.json project-os:github-plan y mio: PEOS retiró lo que llaman; si quieres, borra ${ISSUES}, ${own[0]}, ${CATALOG}, ${own[1]}, ${ROUTER}: ya nada lo lee, y PEOS no borra lo tuyo.`;
+  const before = snapshot(root);
+  assert.deepEqual((await runUpgrade({ check: true, targetRoot: root })).notices, [line]);
+  assert.deepEqual((await runUpgrade({ apply: true, targetRoot: root })).notices.filter((notice) => notice === line), [line]);
+  const after = snapshot(root);
+  for (const file of [...GONE, ...own]) assert.equal(after[file], before[file], file);
+  // Es solo de `upgrade`: el control de cada día no repite lo que la persona decidió dejar.
+  assert.deepEqual((await runBootstrapOrSync({ check: true, command: 'sync', targetRoot: root })).notices, []);
 });

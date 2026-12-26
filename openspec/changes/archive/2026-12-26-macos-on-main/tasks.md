@@ -1,0 +1,7 @@
+- [x] 1.1 Medir qué corridas fallan solo en Linux o macOS y cuánto tarda cada sistema.
+- [x] 1.2 Prueba que falla primero.
+- [x] 1.3 Matriz por evento, control en `check:workflows` y guías.
+- [x] 1.4 Las pruebas del Companion no cuentan como la app en su auditoría.
+- [x] 1.5 Pruebas de archivar repartidas en cuatro archivos.
+- [x] 1.6 Hallazgos de la revisión: publicar exige la corrida de `main`, y el disparador queda vigilado.
+- [x] 1.7 Mutaciones y comprobaciones del repositorio.

@@ -81,7 +81,23 @@ instalan ni autentican. Rollback sí modifica archivos propios tras comparar has
 `--cambio <id> --run` y además revisa OpenSpec, la deuda grave, que no haya claves escritas, que en `tasks.md`, si tiene
 texto, haya casillas y estén todas marcadas y, si el cambio toca un archivo sensible por su nombre, que `design.md` esté
 escrito. Un cambio sin riesgo se cierra con `proposal.md` y su spec. Otro cambio abierto en la misma rama no estorba
-mientras no traiga código. Hazlo antes de archivar.
+mientras no traiga código.
+
+En un proyecto sembrado no hace falta correrlo aparte: `node .project-constructor/openspec.mjs archive <id>` hace el
+cierre y, solo si pasa, archiva el cambio, publica sus specs y escribe el propósito de cada capability nueva. Si algo
+falla, no cambia ningún archivo y dice qué corregir. Si las specs del cambio ya estaban publicadas a mano, OpenSpec no puede
+aplicarlas otra vez: revisa que digan lo mismo y agrega `--skip-specs`. Si falta publicar un requisito nuevo, se detiene y dice
+cuál; si un requisito que el cambio modifica quedó sin actualizar, no lo sabe: compáralo tú.
+
+OpenSpec trabaja sobre una copia temporal y tu carpeta cambia al final. Si algo la tiene abierta, como una terminal parada en
+ella, deshace lo hecho y te lo dice. Si no tienes permiso para escribir, nombra la carpeta o el archivo y da la orden que lo
+arregla. Si alguien edita algo mientras tanto, no lo pisa. Y si no puede deshacerlo, dice dónde está la copia de lo de
+antes, qué traer de ahí y qué borrar. Si el proceso se corta, repite la orden: dice cómo terminarlo.
+
+Mover la carpeta a mano no sirve: la compuerta falla con «se archivó sin pasar el cierre», al hacer commit y en la CI, y dice
+cómo devolverla. Mira solo lo que se archiva en ese trabajo, y no lo que se archivó con una versión de PEOS que aún no dejaba
+la marca. Si reabres un cambio cerrado, avisa para que borres esa línea. No es una defensa contra quien quiera falsear la marca
+que deja el cierre.
 
 El informe dice contra qué comparó, y eso no se elige: en una rama, desde donde salió de la principal; en la
 principal, desde antes del commit que trajo la propuesta. Ahí solo cuenta lo que ya tiene commit.
@@ -114,9 +130,15 @@ Sale con `2` si no pudo comprobar: falta la dirección, la web no responde, la p
 clics, contenido que aparece más tarde ni páginas tras iniciar sesión, y no reemplaza una revisión con teclado,
 con lector de pantalla ni en un teléfono real.
 
-También guarda las capturas en `.project-os/web-check/`, que Git ignora. Sirven para una lectura en frío: alguien
-sin contexto mira solo la imagen y dice para qué sirve la página. Los pasos están en
-`docs/engineering/EVIDENCE_PROFILES.md` de tu proyecto.
+También guarda las capturas en `.project-os/web-check/`, que Git ignora. Sirven para una lectura en frío de una
+pantalla nueva; no para juzgar colores o espacios:
+
+1. Da solo la imagen a alguien sin contexto: una persona, o un agente abierto en una carpeta vacía.
+2. Pregunta para qué sirve la página, qué haría después y qué no le queda claro.
+3. Repítelo con tres lectores que no vean las respuestas de los demás.
+4. Compara con lo que se pidió y mira primero las dudas que se repiten.
+
+Es una pista, no un control. No mandes a un servicio externo capturas con datos reales de personas.
 
 ## Compuerta de cambios
 

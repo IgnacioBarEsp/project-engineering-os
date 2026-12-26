@@ -2,11 +2,11 @@
 
 ### Requirement: A new project starts from user stories in the person's words
 
-`bootstrap` SHALL seed `.project-os/historias.md`, owned by the project, with ten starting stories in plain words. Each one SHALL say for whom, for what, how to know it went well and whether it ends in a decision or in something built. `AGENTS.md` SHALL send the agent there only while the folder holds nothing but PEOS files: propose the two or three that fit, rewritten in the person's words, and ask what is missing. A decision SHALL end as a line in `DECISIONES.md`, without a change; something built SHALL follow the normal flow. There SHALL be no command, questionnaire or state file for this.
+`bootstrap` SHALL seed `.project-os/historias.md`, owned by the project, with ten starting stories in plain words. Each one SHALL say for whom, for what, how to know it went well and whether it ends in a decision or in something built. `AGENTS.md` SHALL send the agent there only while the folder holds nothing but PEOS files: propose two or three. The file SHALL tell it to choose the ones that fit, rewrite them in the person's words and ask what is missing. A decision SHALL end as a line in `DECISIONES.md`, without a change; something built SHALL follow the normal flow. There SHALL be no command, questionnaire or state file for this.
 
 #### Scenario: Empty folder (P2)
 - **WHEN** a person bootstraps an empty folder
-- **THEN** `AGENTS.md` names the stories, how many to propose and where each one ends, within 5120 bytes
+- **THEN** `AGENTS.md` names the stories and how many to propose, within 5120 bytes
 - **PRUEBA** `test/retired-features.test.mjs` :: en un proyecto nuevo AGENTS.md lleva a las historias y dice qué hacer con ellas (P2)
 - **PRUEBA** `test/instructions.test.mjs` :: un proyecto nuevo recibe un AGENTS.md corto y un CLAUDE.md que solo lo importa
 

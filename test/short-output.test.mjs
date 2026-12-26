@@ -18,10 +18,12 @@ const TIMEOUT = { timeout: 180_000 };
 // Lo que 1.0.0 instalaba y esta versión retira, y cuatro más: más de diez, para ver que ninguna lista se recorta.
 const RETIRED = [
   '.claude/rules/project-os.md', '.cursor/rules/project-os.mdc', '.github/instructions/project-os.instructions.md',
-  '.opencode/project-os.md', '.project-constructor/schema/readiness.schema.json', 'OPENCODE.md',
+  '.opencode/project-os.md', '.project-constructor/schema/readiness.schema.json', 'OPENCODE.md', '.claude/skills/project-os/SKILL.md',
   'docs/engineering/READINESS_GATES.md', 'docs/engineering/templates/readiness.example.json',
   ...[1, 2, 3, 4].map((number) => `docs/engineering/RETIRADO_${number}.md`),
 ];
+// Las que un agente carga solo por estar ahí.
+const LOADED = RETIRED.filter((file) => !/^docs\/|\/schema\//.test(file));
 // También la retira, pero es del proyecto: se queda.
 const ORPHAN = '.project-os/readiness-policy.json';
 
@@ -70,7 +72,7 @@ const json = (root, ...args) => JSON.parse(cli(root, ...args, '--json').stdout);
 const targets = (result, ...kinds) => result.plan.operations.filter(({ operation }) => kinds.includes(operation)).map(({ target }) => target).sort();
 const contents = (result) => result.plan.operations.filter(({ diff }) => diff).map(({ diff }) => diff);
 
-/** Las rutas completas de una lista de la salida corta, y el número que dice su título. */
+/** Las rutas completas de una lista de la salida corta, y el número que dice su título. De una skill sale solo el nombre. */
 function listed(stdout, title) {
   const lines = stdout.split('\n');
   const start = lines.findIndex((line) => line.startsWith(`${title} (`));
@@ -78,7 +80,7 @@ function listed(stdout, title) {
   const end = lines.findIndex((line, index) => index > start && !line.startsWith('  '));
   const found = lines.slice(start + 1, end).flatMap((line) => {
     const [, folder = '', names] = line.match(/^ {2}(?:(\S+\/): )?(.+)$/);
-    return names.split(', ').map((name) => folder + name);
+    return names.split(', ').map((name) => folder + name + (/\/skills\/$/.test(folder) ? '/SKILL.md' : ''));
   });
   assert.equal(Number(lines[start].match(/\((\d+)\)/)[1]), found.length, lines[start]);
   return found.sort();
@@ -118,7 +120,7 @@ async function former(name) {
     await remove(root, file);
     delete state.files[file];
   }
-  state.blueprintHash = '0'.repeat(64);
+  Object.assign(state, { blueprintHash: '0'.repeat(64), packageVersion: '0.9.0' });
   await put(root, STATE, JSON.stringify(state));
   commit(root);
   return root;
@@ -191,9 +193,9 @@ test('upgrade nombra todo lo que crea, cambia, borra y conserva en menos de 4 KB
     assert.deepEqual(listed(stdout, 'Crea'), targets(planned, 'create'));
     assert.deepEqual(listed(stdout, 'Cambia'), targets(planned, 'update'));
     assert.deepEqual(listed(stdout, 'Conserva, por ser de tu proyecto'), targets(planned, 'orphan-preserve', 'preserve'));
-    // Lo que se borra sale con su ruta entera, para copiarla tal cual.
-    for (const file of RETIRED) assert.ok(stdout.includes(`\n  ${file}\n`), file);
-    assert.match(stdout, new RegExp(`\\nBorra \\(${RETIRED.length}\\):\\n`));
+    assert.deepEqual(listed(stdout, 'Borra'), RETIRED.toSorted());
+    assert.ok(stdout.includes('\n  .claude/skills/: project-os\n'));
+    assert.deepEqual(stdout.match(/^Estado: .*$/gm).map((line) => line.split(' ')[1]), ['packageVersion']);
     assert.match(stdout, REGISTRY);
   }
   assert.equal(cli(root, 'upgrade', '--check').stdout.split('\n').length, 5, 'sin cambios no lista nada');
@@ -218,17 +220,19 @@ test('un archivo gobernado que alguien editó sale con su nombre y con una forma
   assert.equal(cli(root, 'sync', '--check').status, 0);
 });
 
-test('si actualizar choca con un archivo retirado, seguir lo que dice la salida lo resuelve', TIMEOUT, async () => {
+test('si actualizar choca con una copia de instrucciones retirada, seguir lo que dice la salida lo resuelve', TIMEOUT, async () => {
   const root = await former('retirado-editado');
   for (const file of RETIRED) await put(root, file, 'mis reglas\n');
   const { status, stdout } = cli(root, 'upgrade', '--check');
   assert.equal(status, 1);
-  const [, conflicts] = stdout.match(/\nChoca \(12\); no se escribe nada hasta resolverlo:\n([\s\S]*)\nPara recuperarlo: /);
-  assert.deepEqual(conflicts.split('\n').sort(), RETIRED.map((file) => `  ${file}: la ruta retirada contiene cambios posteriores`).sort());
+  const [, conflicts] = stdout.match(/\nChoca \(6\); no se escribe nada hasta resolverlo:\n([\s\S]*)\nPara recuperarlo: /);
+  assert.deepEqual(conflicts.split('\n').sort(), LOADED.map((file) => `  ${file}: la ruta retirada contiene cambios posteriores`).sort());
   assert.match(stdout, /\nPara recuperarlo: .*borra el archivo y repite con `--apply`\.\n/);
   assert.doesNotMatch(stdout, /Para aplicarlo/);
-  for (const file of RETIRED) await remove(root, file);
+  for (const file of LOADED) await remove(root, file);
   assert.equal(cli(root, 'upgrade', '--apply').status, 0);
+  // Lo que ningún agente carga por su cuenta no estorba: se queda como estaba.
+  for (const file of RETIRED.filter((name) => !LOADED.includes(name))) assert.equal(await read(root, file), 'mis reglas\n');
 });
 
 test('bootstrap --adopt cuenta las líneas de lo tuyo que cambia y deja el contenido para --diff', TIMEOUT, async () => {
@@ -289,7 +293,7 @@ const CUTTABLE = {
 
 async function assertAdviceAfterCut(kind) {
   const [start, command, look, seed] = CUTTABLE[kind];
-  for (const after of ['5', '60']) {
+  for (const after of ['5', '30']) {
     const root = await start(`${kind}-${after}`);
     const before = await snapshot(root);
     assert.equal(cli(root, ...command, '--inject-failure-after', after).status, 3);
@@ -340,19 +344,19 @@ async function assertResumeNamesAll(kind, after = null) {
   }
   // Los comandos de OpenSpec se ponen al día al final: tras un corte siguen pendientes.
   if (kind === 'upgrade') assert.match(seen, /\nAdemás, `--apply` pone al día los comandos de OpenSpec/);
-  if (kind === 'adopt') assert.match(resumed.stdout, /\n- GitHub ejecutará el workflow project-constructor/);
+  if (kind === 'adopt') assert.match(resumed.stdout, /\n- GitHub ejecutará el workflow Compuerta/);
 }
 
 test('tras cortar upgrade y editar archivos, seguir lo que dice la salida deja todo como estaba', TIMEOUT, () => assertAdviceAfterCut('upgrade'));
 test('tras cortar bootstrap y editar archivos, seguir lo que dice la salida deja todo como estaba', TIMEOUT, () => assertAdviceAfterCut('bootstrap'));
 test('tras cortar adopt y editar archivos, seguir lo que dice la salida deja todo como estaba', TIMEOUT, () => assertAdviceAfterCut('adopt'));
 test('al reanudar upgrade también dice lo que ya estaba hecho', TIMEOUT, async () => {
-  await assertResumeNamesAll('upgrade', 60);
+  await assertResumeNamesAll('upgrade', 30);
   // Aquí ya solo faltaba guardar el registro.
   await assertResumeNamesAll('upgrade');
 });
-test('al reanudar bootstrap también dice lo que ya estaba hecho', TIMEOUT, () => assertResumeNamesAll('bootstrap', 60));
-test('al reanudar adopt también dice lo que ya estaba hecho', TIMEOUT, () => assertResumeNamesAll('adopt', 50));
+test('al reanudar bootstrap también dice lo que ya estaba hecho', TIMEOUT, () => assertResumeNamesAll('bootstrap', 30));
+test('al reanudar adopt también dice lo que ya estaba hecho', TIMEOUT, () => assertResumeNamesAll('adopt', 30));
 
 test('un nombre con saltos de línea o colores no finge otra línea', TIMEOUT, async () => {
   const root = await installed('nombres');

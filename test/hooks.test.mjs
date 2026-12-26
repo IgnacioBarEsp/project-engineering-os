@@ -512,7 +512,7 @@ test('status recuerda que el commit no se revisa hasta que se activa', () => {
 test('crear un proyecto dice que falta activar los hooks, y su README también', () => {
   assert.equal(created.code, 0, created.out);
   assert.match(created.out, /\nFalta: 1\) npm ci .* 5\) node \.project-constructor\/project-os\.mjs hooks, una vez por clon.* 6\) guarda todo con un commit\.\n$/);
-  assert.match(readFileSync(path.join(seed, 'README.md'), 'utf8'), /\nnode \.project-constructor\/project-os\.mjs hooks\n```\n\nThe last command is needed once per clone/);
+  assert.match(readFileSync(path.join(seed, 'README.md'), 'utf8'), /\nnode \.project-constructor\/project-os\.mjs hooks\n```\n\nLa última orden se ejecuta una vez en cada copia/);
   assert.doesNotMatch(peos(seed, 'sync').out, /Falta:/, 'solo al crearlo');
 });
 
@@ -583,7 +583,7 @@ test('el workflow sembrado corre en todo PR y solo pide cierre a un PR listo', (
   assert.ok(workflow.includes("BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}"));
   assert.ok(workflow.includes('FORZADO: ${{ github.event.forced }}'));
   // Un valor de GitHub dentro de una orden se podría usar para inyectar otra.
-  assert.deepEqual(Object.keys(steps(workflow)), ['Instalar', 'Revisar']);
+  assert.deepEqual(Object.keys(steps(workflow)), ['Instalar', 'Revisar', 'Revisar PEOS']);
   assert.doesNotMatch(Object.values(steps(workflow)).join(''), /\$\{\{/);
   assert.doesNotMatch(workflow, /cache: npm/, 'falla en una raíz sin package-lock.json');
   for (const [, reference] of workflow.matchAll(/uses: \S+@(\S+)/g)) assert.match(reference, /^[0-9a-f]{40}$/);

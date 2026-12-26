@@ -10,6 +10,7 @@ import { changedFiles, findBase, openRepository, readBlobs, readFiles, splitNul 
 import { clearUp, matchesScope, namesNoFolder, parseProposal, parseScenarios, readPolicy, readTasks, runGate, sensitiveZone } from './gate.mjs';
 import { stableStringify } from './json.mjs';
 import { redact } from './report.mjs';
+import { classifySpecPurpose, purposeBody, specPurposePath } from './spec-purpose.mjs';
 import { run } from '../blueprint/core/project-constructor/run.mjs';
 
 // Entrada: cuatro datos. Cierre: lo que comprueba la compuerta, más OpenSpec, tareas y deuda.
@@ -303,11 +304,17 @@ async function reviewOpenSpec(change, { documents, root, runner, work }) {
   } catch (error) {
     return fail('change.openspec', error.message, 'Ejecuta npm ci --ignore-scripts y repite.');
   }
-  const result = await runner(process.execPath, [binary, 'validate', change, '--strict', '--no-interactive'], { cwd: root });
-  if (result.status !== 0) return fail('change.openspec', 'OpenSpec estricto rechaza el cambio.', 'Corrige lo que indica y repite.', { salida: lastLines(result) });
+  const result = await runner(process.execPath, [binary, 'validate', change, '--type', 'change', '--strict', '--no-interactive'], { cwd: root });
+  if (result.status !== 0) return fail('change.openspec', 'OpenSpec estricto rechaza el cambio.', /at least one delta/.test(result.stdout + result.stderr)
+    ? 'Le falta decir qué debe cumplir: escríbelo en specs/<capability>/spec.md. Si solo lo puede comprobar una persona, su PRUEBA es `manual: qué mirar`.'
+    : 'Corrige lo que indica y repite.', { salida: lastLines(result) });
   const specs = pathToFileURL(path.resolve(path.dirname(binary), '../dist/core/specs-apply.js')).href;
   const archive = await runner(process.execPath, ['--input-type=module', '-e', REHEARSAL, specs, change], { cwd: root });
-  if (archive.status === 0) return pass('change.openspec', 'OpenSpec estricto acepta el cambio y podrá archivarlo.');
+  if (archive.status === 0) {
+    const warning = lastLines({ stdout: archive.stdout }).join(' ');
+    return warning ? warn('change.openspec', `OpenSpec podrá archivar el cambio, y avisa: ${warning}`, 'Mira si es lo que querías; no impide cerrar.')
+      : pass('change.openspec', 'OpenSpec estricto acepta el cambio y podrá archivarlo.');
+  }
   const salida = lastLines(archive);
   // Si este trabajo ya llevó todas sus specs a openspec/specs, el rechazo es normal: no queda nada que aplicar.
   const published = documents.flatMap(({ file }) => file.match(/\/specs\/[^/]+\/spec\.md$/)?.map((end) => `openspec${end}`) ?? []);
@@ -317,6 +324,20 @@ async function reviewOpenSpec(change, { documents, root, runner, work }) {
   return fail('change.openspec', 'OpenSpec no podrá archivar el cambio.', /not present in the modified block/.test(salida.join('\n'))
     ? 'Copia esos escenarios con el mismo título que en openspec/specs, sin (P1), y pon el pedido en un escenario nuevo. Si alguno ya no vale, quita el requisito en «## REMOVED Requirements» y agrega otro con otro nombre.'
     : 'Corrige lo que indica y repite. Si sincronizaste solo una parte de sus specs, termina de sincronizarlas.', { salida });
+}
+
+// OpenSpec publica una capability nueva con un relleno, y no archiva sobre una que no lo tenga.
+function reviewPurposes(root, documents) {
+  return documents.flatMap(({ file }) => {
+    const [, capability] = file.match(/\/specs\/([^/]+)\/spec\.md$/) ?? [];
+    const target = capability && [specPurposePath(capability), file].find((spec) => readText(root, spec) !== null);
+    if (!target) return [];
+    if (classifySpecPurpose(readText(root, target)) !== null) {
+      return [fail('change.purpose', `${target} no dice para qué sirve «${capability}».`, 'Escribe al principio «## Purpose» y, debajo, una o dos frases: qué garantiza, para quién y hasta dónde.')];
+    }
+    return purposeBody(readText(root, target)).length >= 50 ? [] // El mínimo de OpenSpec.
+      : [warn('change.purpose', `El propósito de «${capability}» en ${target} tiene menos de 50 letras, y la validación estricta de OpenSpec lo rechaza.`, 'Di también para quién es o hasta dónde llega.')];
+  });
 }
 
 function reviewDesign(design, scope, { files, policy }) {
@@ -356,7 +377,7 @@ async function archiveReport({ change, root, runLocal, runner }) {
     const archive = 'openspec/changes/archive';
     const archived = statOf(root, archive)?.isDirectory() && readdirSync(path.join(root, archive)).some((name) => name.replace(/^\d{4}-\d{2}-\d{2}-/, '') === change);
     return [archived
-      ? fail('change.root', `«${change}» ya está archivado: el cierre va antes de archivar.`, 'Si se archivó sin cerrar, devuelve su carpeta a openspec/changes y repite.')
+      ? fail('change.root', `«${change}» ya está archivado: el cierre va antes de archivar.`, 'Si se archivó sin cerrar o algo cortó el cierre, devuelve su carpeta a openspec/changes, deja openspec/specs como estaba antes y repite.')
       : fail('change.root', `No existe ${folder}/proposal.md.`, 'Comprueba el nombre del cambio.')];
   }
 
@@ -364,7 +385,7 @@ async function archiveReport({ change, root, runLocal, runner }) {
   const work = inspectWork(root, folder);
   const results = [
     reviewTasks(readText(root, `${folder}/tasks.md`)), reviewScenarios(documents), await reviewOpenSpec(change, { documents, root, runner, work }),
-    ...reviewSecrets('change.secrets', documents),
+    ...reviewPurposes(root, documents), ...reviewSecrets('change.secrets', documents),
   ];
   if (work) {
     results.push(work.hidden
@@ -415,7 +436,7 @@ function argumentProblem({ change, issue, phase, runLocal }) {
   } else if (phase !== 'archive' || !change || issue) {
     return 'Usa --phase propose --issue <n>, --phase propose --change <id> o --phase archive --change <id> [--run-local].';
   }
-  return change && !CHANGE_NAME.test(change) ? '--change es el nombre de una carpeta de openspec/changes, sin rutas.' : null;
+  return change && !CHANGE_NAME.test(change) ? '--change es el nombre de una carpeta de openspec/changes, sin rutas, con minúsculas sin tilde, números y guiones. Si la tuya lleva otra cosa, cámbiale el nombre.' : null;
 }
 
 export async function collectReadinessReport({

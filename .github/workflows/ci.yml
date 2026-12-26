@@ -17,14 +17,23 @@ concurrency:
 
 jobs:
   matrix:
-    name: CI / ${{ matrix.os }} / Node ${{ matrix.node }}
+    name: CI / ${{ matrix.os }} / Node ${{ matrix.node }}${{ matrix.part && format(' / {0}', matrix.part) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS runs on main, which release.yml requires in green, and does not hold each pull request.
+        # Some Windows machines take twice as long as others, and the whole suite does not fit: each job runs half of it.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
         node: ["22.22.0", "24.x", "26.x"]
+        include:
+          - { os: windows-latest, node: "22.22.0", part: "1/2" }
+          - { os: windows-latest, node: "22.22.0", part: "2/2" }
+          - { os: windows-latest, node: "24.x", part: "1/2" }
+          - { os: windows-latest, node: "24.x", part: "2/2" }
+          - { os: windows-latest, node: "26.x", part: "1/2" }
+          - { os: windows-latest, node: "26.x", part: "2/2" }
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,11 +47,41 @@ jobs:
       - name: Install
         run: npm ci --ignore-scripts
       - name: Validate
-        run: npm run check
+        run: npm run check${{ matrix.part && format(' -- --test-shard={0}', matrix.part) }}
       - name: Tarball fixture
         run: npm run fixture
       - name: Isolated toolchain fixture
         run: npm run fixture -- --isolated-toolchain
+
+  # The packed tarball, used the way a project uses it: the fourteen facts of #236 and the upgrade from published 1.0.0.
+  acceptance:
+    name: CI / acceptance / ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ["24.x"]
+        include:
+          - os: ubuntu-latest
+            node: "22.22.0"
+          - os: ubuntu-latest
+            node: "26.x"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Use reviewed npm
+        run: npm install --global --ignore-scripts npm@11.19.1
+      - name: Accept the packed release
+        run: npm run acceptance
+        env:
+          TEMP: ${{ runner.temp }} # On Windows, the default folder is on a drive that installs much slower.
 
   dependency-audit:
     name: CI / dependency audit
@@ -76,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     defaults:
       run:
         working-directory: apps/companion
@@ -141,7 +180,7 @@ jobs:
   required:
     name: CI / required
     if: ${{ always() }}
-    needs: [matrix, dependency-audit, companion, companion-audit]
+    needs: [matrix, acceptance, dependency-audit, companion, companion-audit]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -149,12 +188,17 @@ jobs:
       - name: Reject absent, failed, cancelled or skipped matrix
         env:
           MATRIX_RESULT: ${{ needs.matrix.result }}
+          ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
           AUDIT_RESULT: ${{ needs.dependency-audit.result }}
           COMPANION_RESULT: ${{ needs.companion.result }}
           COMPANION_AUDIT_RESULT: ${{ needs.companion-audit.result }}
         run: |
           test "$MATRIX_RESULT" = "success" || {
             echo "Required matrix result is $MATRIX_RESULT"
+            exit 1
+          }
+          test "$ACCEPTANCE_RESULT" = "success" || {
+            echo "Acceptance result is $ACCEPTANCE_RESULT"
             exit 1
           }
           test "$AUDIT_RESULT" = "success" || {

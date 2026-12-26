@@ -262,8 +262,8 @@ test('con pnpm, yarn y bun las herramientas quedan aparte y la raíz no recibe n
     const before = await snapshot(root);
     const applied = await adopt(root);
     assert.equal(applied.adoption.next, `npm ci --ignore-scripts --prefix ${toolchain}`);
-    assert.match(applied.adoption.notes.join('\n'), new RegExp(`usa ${manager}:[\\s\\S]*No se agregó el workflow`));
-    assert.equal((await snapshot(root))['.github/workflows/project-constructor.yml'], undefined, 'su npm ci fallaría en la raíz');
+    assert.match(applied.adoption.notes.join('\n'), new RegExp(`usa ${manager}:`));
+    assert.ok((await snapshot(root))['.github/workflows/project-os-gate.yml'], 'instala con el gestor del proyecto');
     assert.equal((await snapshot(root))['package-lock.json'], undefined);
     assert.deepEqual(JSON.parse(await read(root, 'package.json')).devDependencies, { vite: '^8.4.5' });
     assert.match(await read(root, '.gitignore'), /^node_modules\/$/m, 'la carpeta separada también se ignora');
@@ -295,7 +295,7 @@ test('doctor no manda npm ci a un proyecto que usa otro gestor', { timeout: 120_
   };
   assert.equal(await ci(root), 'FAIL');
   await adopt(root);
-  assert.equal(await ci(root), 'SKIP', 'no se agregó a propósito');
+  assert.equal(await ci(root), 'PASS');
   assert.match(toolchainRecovery(await project(t, { ...vite, 'package-lock.json': viteLock })), /^Ejecuta `npm ci --prefix "\S+"`\.$/);
 });
 
@@ -457,7 +457,7 @@ test('una web adoptada no le dice al agente que el proyecto está vacío', { tim
   const root = await project(t, vite);
   const { plan } = await adopt(root);
   const received = plan.operations.filter(({ operation }) => operation !== 'preserve-missing').map(({ target }) => target)
-    .filter((target) => /\.(?:mdc?|ya?ml)$/.test(target) && !['README.md', 'docs/engineering/CONTEXT_ENGINEERING.md'].includes(target));
+    .filter((target) => /\.(?:mdc?|ya?ml)$/.test(target) && target !== 'README.md');
   for (const target of ['AGENTS.md', 'openspec/config.yaml', '.project-os/instructions.md']) assert.equal(received.includes(target), true, target);
   for (const target of received) {
     assert.doesNotMatch(await read(root, target), /environment[- ]bootstrap|product discovery|no product, framework|asking what\s+product/i, target);
@@ -514,14 +514,15 @@ test('un enlace que Git guarda como tal se quita y la adopción sigue', { timeou
 });
 
 test('un archivo propio con otras mayúsculas no cambia de nombre', { timeout: 120_000 }, async (t) => {
-  const own = '.github/pull_request_template.md';
+  const own = '.github/issue_template/change.yml';
   const root = await project(t, { ...vite, [own]: 'Mi plantilla\n' });
   const sensitive = !(await readdir(path.join(root, '.GITHUB')).catch(() => null));
   if (sensitive) return t.skip('este disco distingue mayúsculas');
   const before = await snapshot(root);
   await assert.rejects(adopt(root), (error) => error.code === 'ADOPTION_NAME_CASE' && error.message.includes(own));
   assert.deepEqual(await snapshot(root), before);
-  git(root, 'mv', own, '.github/PULL_REQUEST_TEMPLATE.md');
+  git(root, 'mv', '.github/issue_template', '.github/t');
+  git(root, 'mv', '.github/t', '.github/ISSUE_TEMPLATE');
   git(root, 'commit', '--quiet', '-m', 'nombre');
   assert.equal((await adopt(root)).mutationPerformed, true);
 });
@@ -562,7 +563,7 @@ test('la CLI muestra plan, avisos y siguiente paso, y limita --adopt a bootstrap
   assert.match(shown.stdout, new RegExp(`Se conserva tu script "${script}"`));
   assert.match(shown.stdout, /AGENTS\.md: tu texto queda igual; el bloque de PEOS va entre sus marcas \(\d+ líneas\)\./);
   assert.equal(shown.stdout.includes(ADOPTED_SECTION.start), false, 'el bloque completo solo sale con --diff');
-  for (const notice of [/workflow project-constructor/, /plantillas de PEOS/, /docs\/engineering\/\./, /Tu \.gitignore excluye archivos de PEOS en \.claude\/:/]) {
+  for (const notice of [/workflow Compuerta/, /plantillas de PEOS/, /docs\/engineering\/\./, /Tu \.gitignore excluye archivos de PEOS en \.claude\/:/]) {
     assert.match(shown.stdout, notice);
   }
   assert.match(shown.stdout, /Revisa con `git status` y `git diff`\.\nFalta: 1\) npm install 2\) npm run openspec:init 3\) npm run project-os:opsx:adapt 4\) npm run project-os:check 5\) node \.project-constructor\/project-os\.mjs hooks, una vez por clon: revisa cada commit 6\) guarda todo con un commit\.\nGuía: https:\S+EXISTING_PROJECTS\.md\nPara deshacer: npx --yes create-project-engineering-os@\S+ rollback --target \S+ --transaction tx-/);

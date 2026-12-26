@@ -1,78 +1,43 @@
-# Change workflow
+# Cerrar un cambio
 
-```text
-request -> four facts -> change -> tests -> clean review -> closing check -> archive -> pull request
-```
-
-A fix of up to 80 lines without risk needs no change: do it directly, with its test. One more field saved where the others already were is not
-risk. Risk is what reverting the code does not repair: deleting or reshaping stored data, sending people's data elsewhere,
-accounts and permissions, payments, and any file the gate treats as sensitive.
-
-## Before programming
-
-Four facts are enough: what the person asked for, the scope, the criteria and what is excluded. Write them in
-`openspec/changes/<id>/proposal.md` as `## Pedido`, `## Alcance`, `## Criterios` and `## Qué no`, or in a GitHub
-issue with the same headings. Neither a remote nor GitHub is required. If the specs already have scenarios, they
-are the criteria: do not repeat them under `## Criterios`.
+Solo si abriste un cambio en `openspec/changes/`. Todo lo anterior al cierre está en `AGENTS.md`.
 
 ```bash
-npm run sdd:ready:propose -- --change <id>
-npm run sdd:ready:propose -- --issue <number>
+node .project-constructor/openspec.mjs archive <id>
 ```
 
-It fails when a fact is missing or still holds template text, or when any text of the change or the issue contains
-a literal credential. With an issue, it also checks that the issue is open. Issues with the former 16-field block
-remain valid; a cost, license or intervention marked `pending` there stops the proposal until a person decides.
+Revisa el cambio, corre tus pruebas una sola vez y lo archiva. Si trabajas en una rama, ejecútalo antes de fusionarla.
+Si algo falla, no archiva nada y dice qué corregir. No muevas la carpeta a mano: la compuerta falla. Para revisar sin
+archivar: `npm run sdd:ready:archive -- --change <id>`.
 
-## The change
+El informe dice con qué comparó: el punto donde tu rama salió de la principal o, si trabajas en la principal, el commit
+anterior a la propuesta. En ese caso, guarda antes el trabajo en un commit.
 
-| File | When |
-| --- | --- |
-| `proposal.md` | Always. |
-| `specs/<capability>/spec.md` | Always. SHALL, WHEN and THEN; one scenario or more per request, each citing its test. |
-| `tasks.md` | Only if the work has several steps. Mark each one when it is done. |
-| `design.md` | Only with risk: what can go wrong and how to undo it. |
+## Qué exige
 
-## Closing
+- [La compuerta](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/CLI_GUIDE.md#compuerta-de-cambios):
+  cada pedido llega a un escenario, cada escenario nuevo o cambiado cita una prueba que existe y corre, y pasan
+  `typecheck`, `lint`, `test` y `build`, además del `test` de cada subcarpeta con su propio `package.json` donde algo
+  cambió o vive una prueba citada.
+- Ningún cambio en una ruta que un cambio abierto prohíbe. Deshazlo o pregunta a la persona. Solo con su «sí», deja esa
+  línea `No tocar` y suma la ruta a `## Alcance`.
+- Que OpenSpec acepte el cambio en modo estricto y pueda archivarlo, sin tareas pendientes. En un requisito modificado,
+  copia los escenarios publicados con el mismo título, sin agregarles `(P1)`: OpenSpec los distingue por él.
+- `design.md` si el diff tiene un archivo sensible. Solo reconoce el nombre; el resto del riesgo lo juzgas tú. Agrega tus
+  rutas a `sensible` en `.project-os/gate.json`. Un nombre que engaña lo suma a `noSensible` solo la persona.
+- Una o dos frases en `## Purpose` por cada capacidad que toca: al principio de la spec del cambio si es nueva, o en
+  `openspec/specs/<capacidad>/spec.md` si ya está publicada sin él.
+- Ninguna credencial escrita en los textos del cambio.
+- Ningún hallazgo Blocker o Major abierto de este cambio, si el control de deuda está configurado. Un hallazgo real se
+  anota con `node .project-constructor/project-os.mjs debt capture`. Si no hay ninguno, no declares nada.
 
-Close the change before archiving it, and before merging it if you work on a branch:
+## Qué no cuenta y qué avisa
 
-```bash
-npm run sdd:ready:archive -- --change <id>
-```
+Declarar que algo funciona no es evidencia. Una prueba marcada `manual` sí cuenta, porque nadie más puede mirarla, y deja
+un `WARN`. También lo dejan un pedido cambiado o descartado, una prueba quitada, un script de comprobación que cambió y
+una ruta que dejó de ser sensible, si ya están en un commit; antes del commit, bloquean. Un `WARN` no bloquea, pero
+léelo.
 
-The report says what it compared with: where the branch left the main branch or, on the main branch, the commit
-before the proposal. There, commit the work first.
+Un pedido que desaparece bloquea siempre: devuelve su línea y, si ya no se quiere, márcala `(descartado: motivo)`.
 
-It is read-only apart from what your own scripts write. It requires:
-
-- [the change gate](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/CLI_GUIDE.md#compuerta-de-cambios):
-  every request reaches a scenario, every new or changed scenario cites a test that exists and runs, and
-  `typecheck`, `lint`, `test` and `build` pass, as well as the `test` of each subfolder with its own
-  `package.json` where something changed or a cited test lives;
-- no change in a path that any open change forbids. Undo it, or ask the person and, only with their yes, keep that
-  `No tocar` line and add the path to `## Alcance`;
-- a change that OpenSpec accepts in strict mode and can archive, with no pending tasks. In a modified requirement,
-  copy the published scenarios with the same title, without adding `(P1)`: OpenSpec tells them apart by it;
-- `design.md` when the diff has a sensitive file. It only knows the name; the rest of the risk is on you. Add your
-  own paths to `sensible` in `.project-os/gate.json`. Only the owner adds a misleading name to `noSensible`;
-- no literal credential in the texts of the change;
-- no open Blocker or Major recorded by the change, if debt control is configured. Record a real finding with
-  `node .project-constructor/project-os.mjs debt capture`; there is nothing to declare when there is none.
-
-A declaration does not count as evidence. A test marked `manual` does, because nobody else can check it, and it
-leaves a `WARN`. So does a request that was changed or discarded, a test that was removed, a check script that
-changed or a path that stopped being sensitive, once committed; before the commit it blocks. A request that
-disappears always blocks: restore its line and, if it is no longer wanted, mark it `(descartado: reason)`. A `WARN`
-does not block, but read it.
-`--run-local` also runs `sync --check`, `opsx-check` and `doctor`.
-
-If the change touches a published spec that has no `## Purpose`, write it before archiving: OpenSpec refuses to archive
-over it. Then archive with the local OpenSpec. Without `--yes` it asks a question and stops when there is no terminal:
-
-```bash
-node .project-constructor/openspec.mjs archive <id> --yes
-```
-
-If the change created a capability, its spec keeps a placeholder: write one or two sentences under `## Purpose` in
-`openspec/specs/<capability>/spec.md`. `npm run project-os:check` fails until you do.
+`--run-local` corre además `sync --check`, `opsx-check` y `doctor`.

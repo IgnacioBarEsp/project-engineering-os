@@ -25,6 +25,7 @@ import {
   undoHint,
 } from './adoption.mjs';
 import {
+  RETIRED,
   runBootstrapOrSync,
   runOpsxAdapt,
   runOpsxCheck,
@@ -41,15 +42,6 @@ import { readTransaction } from './transaction.mjs';
 
 // Los que planean cambios en los archivos del proyecto: dicen cuáles, y el contenido solo con --diff.
 const PLANNERS = ['bootstrap', 'sync', 'upgrade'];
-
-// Existieron hasta la 1.0.0. Un script viejo puede llamarlos: dice qué usar en vez de «comando desconocido».
-const RETIRED = new Map([
-  ['freshness', '`npm run project-os:doctor` avisa si un recibo guardado venció, y `npm outdated`, qué paquetes tienen versión nueva.'],
-  ['github-plan', 'Crea el tablero y las etiquetas en GitHub, o pide a tu agente que lo haga con `gh` y te muestre antes qué va a crear.'],
-  ['onboarding-plan', 'Cuéntale a tu agente qué quieres construir: `AGENTS.md` le dice por dónde empezar.'],
-  ['tool-catalog', 'Pide a tu agente opciones con su costo y su licencia, y anota la que elijas en `DECISIONES.md`.'],
-  ['tracker', 'Crea o conecta el tablero en la página de su servicio. La deuda registrada se sigue enviando a GitHub con `npm run debt:sync`.'],
-]);
 
 const HELP = `project-os ${CONSTRUCTOR_VERSION}
 
@@ -382,9 +374,10 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
     if (result.status === 'PROVENANCE_MISMATCH') {
       lines.push('El CLI proviene de otro árbol de paquete; no se propone reparar ni escribir el repositorio.');
     }
-    // En un proyecto nuevo todo el estado es nuevo: no hay nada que comparar.
-    const installed = !stateChanges.some(({ field, saved }) => field === 'packageVersion' && saved === null);
-    for (const change of installed ? stateChanges : []) {
+    // En un proyecto nuevo todo el estado es nuevo: no hay nada que comparar. Y con otra versión, sus hashes no dicen nada más.
+    const version = stateChanges.find(({ field }) => field === 'packageVersion');
+    const installed = version?.saved !== null;
+    for (const change of installed ? stateChanges.filter(({ field }) => !version || !field.endsWith('Hash')) : []) {
       lines.push(
         `Estado: ${change.field} guardado=${JSON.stringify(change.saved)} observado=${JSON.stringify(change.observed)}`,
       );
@@ -397,7 +390,6 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
     const apply = result.command === 'upgrade' ? 'repite con `--apply`' : `repite sin \`--${result.mode}\``;
     const conflicts = operations.filter(({ operation }) => operation === 'conflict');
     if (plans && targets('create', 'update', 'delete', 'conflict', 'adopt').length + done.length > 0) {
-      const deleted = targets('delete');
       // `--apply` los reescribe después de la transacción, así que el plan no los trae.
       const renewsOpsx = result.command === 'upgrade' && result.mode === 'check'
         && [...targets('update'), ...written].includes(OPSX_CONTRACT_PATH);
@@ -405,7 +397,7 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
         ...done,
         ...grouped('Crea', targets('create')),
         ...grouped('Cambia', targets('update')),
-        ...(deleted.length > 0 ? [`Borra (${deleted.length}):`, ...deleted.map((target) => `  ${target}`)] : []),
+        ...grouped('Borra', targets('delete')),
         ...(renewsOpsx ? [`Además, \`--apply\` pone al día los comandos de OpenSpec de tus agentes: ${result.plan.externalOwnership.generatedGlobs.join(', ')}.`] : []),
         ...conflictLines(conflicts, { apply, cut: result.incompleteTransaction, installed }),
         ...grouped('Conserva, por ser de tu proyecto', targets('preserve', 'orphan-preserve')),
@@ -423,7 +415,7 @@ export function humanPlan(result, { diff = false, journal, targetRoot } = {}) {
   }
   const kept = targets('adopt');
   if (kept.length > 0) lines.push(`Se conserva lo tuyo, sin cambios: ${kept.join(', ')}. Si alguno es de hooks, \`${CLI} hooks\` le suma lo de PEOS.`);
-  if (result.pullRequest) lines.push(`Falta: revisar y fusionar ${result.pullRequest.url}`);
+  if (result.pullRequest) lines.push('Tu carpeta no cambió: todo esto está en el PR. Cuando lo fusiones, tráelo con `git pull` y ejecuta `npm ci`.', `Falta: revisar y fusionar ${result.pullRequest.url}`);
   else if (result.command === 'bootstrap' && result.mutationPerformed) lines.push(nextSteps('npm ci', 'npm run'));
   else if (result.command === 'upgrade' && result.mutationPerformed) {
     const adapt = (result.notices ?? []).some((notice) => notice.startsWith(OPSX_PENDING));

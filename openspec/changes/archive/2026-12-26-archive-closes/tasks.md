@@ -1,0 +1,3 @@
+- [x] 1.1 Pruebas de punta a punta que fallan: prueba rota, tarea sin marcar, capability nueva, caso bueno y carpeta movida a mano
+- [x] 1.2 El envoltorio cierra, archiva, escribe el propósito y marca el cambio; el cierre pide el propósito y enseña los avisos reales de OpenSpec; `opsx-adapt` y `opsx-check` quitan el movimiento a mano de las skills y los comandos
+- [x] 1.3 La compuerta falla si un cambio se archivó sin cerrar; guía, documentación, mutaciones, correcciones de la revisión y `rollback` de los archivos de OpenSpec

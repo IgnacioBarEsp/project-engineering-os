@@ -100,36 +100,9 @@
       "required": true
     },
     {
-      "id": "issue-config",
-      "source": "core/github/ISSUE_TEMPLATE/config.yml",
-      "target": ".github/ISSUE_TEMPLATE/config.yml",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "pull-request-template",
-      "source": "core/github/PULL_REQUEST_TEMPLATE.md",
-      "target": ".github/PULL_REQUEST_TEMPLATE.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
       "id": "copilot-instructions",
       "source": "core/harness/copilot/copilot-instructions.md",
       "target": ".github/copilot-instructions.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "constructor-ci",
-      "source": "core/github/workflows/project-constructor.yml",
-      "target": ".github/workflows/project-constructor.yml",
       "owner": "constructor",
       "mode": "text",
       "lineEndings": "lf",
@@ -217,87 +190,6 @@
       "required": true
     },
     {
-      "id": "generated-harness-capabilities",
-      "source": "core/harness/common/harness-capabilities.json",
-      "target": ".project-constructor/generated/harness-capabilities.json",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "installed-manifest",
-      "source": "manifest.json",
-      "target": ".project-constructor/manifest.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "blueprint-schema",
-      "source": "schema/manifest.schema.json",
-      "target": ".project-constructor/schema/manifest.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "config-schema",
-      "source": "schema/config.schema.json",
-      "target": ".project-constructor/schema/config.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "doctor-schema",
-      "source": "schema/doctor-result.schema.json",
-      "target": ".project-constructor/schema/doctor-result.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "harness-capabilities-schema",
-      "source": "schema/harness-capabilities.schema.json",
-      "target": ".project-constructor/schema/harness-capabilities.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "profiles-schema",
-      "source": "schema/profiles.schema.json",
-      "target": ".project-constructor/schema/profiles.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "state-schema",
-      "source": "schema/state.schema.json",
-      "target": ".project-constructor/schema/state.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "transaction-schema",
-      "source": "schema/transaction.schema.json",
-      "target": ".project-constructor/schema/transaction.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
       "id": "debt-policy",
       "source": "core/project-os/debt-policy.json",
       "target": ".project-os/debt/config.json",
@@ -311,33 +203,6 @@
       "source": "core/project-os/debt-registry.json",
       "target": ".project-os/debt/registry.json",
       "owner": "project",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "debt-assessment-schema",
-      "source": "schema/debt/assessment.schema.json",
-      "target": ".project-os/debt/schema/assessment.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "debt-config-schema",
-      "source": "schema/debt/config.schema.json",
-      "target": ".project-os/debt/schema/config.schema.json",
-      "owner": "constructor",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "debt-registry-schema",
-      "source": "schema/debt/registry.schema.json",
-      "target": ".project-os/debt/schema/registry.schema.json",
-      "owner": "constructor",
       "mode": "json",
       "lineEndings": "lf",
       "required": true
@@ -361,15 +226,6 @@
       "required": true
     },
     {
-      "id": "harness-capabilities",
-      "source": "core/project-os/harness-capabilities.json",
-      "target": ".project-os/harness-capabilities.json",
-      "owner": "project",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
       "id": "project-instructions",
       "source": "core/project-os/instructions.md",
       "target": ".project-os/instructions.md",
@@ -384,24 +240,6 @@
       "target": ".project-os/mcp.json",
       "owner": "project",
       "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "openspec-lock-contract",
-      "source": "core/project-os/openspec-lock.json",
-      "target": ".project-os/openspec-lock.json",
-      "owner": "project",
-      "mode": "json",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "openspec-ownership",
-      "source": "core/openspec/OWNERSHIP.md",
-      "target": ".project-os/openspec-ownership.md",
-      "owner": "project",
-      "mode": "text",
       "lineEndings": "lf",
       "required": true
     },
@@ -490,60 +328,6 @@
       "required": true
     },
     {
-      "id": "engineering-index",
-      "source": "core/docs/engineering/README.md",
-      "target": "docs/engineering/README.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "compatibility-matrix",
-      "source": "core/docs/engineering/COMPATIBILITY_MATRIX.md",
-      "target": "docs/engineering/COMPATIBILITY_MATRIX.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "context-engineering",
-      "source": "core/docs/engineering/CONTEXT_ENGINEERING.md",
-      "target": "docs/engineering/CONTEXT_ENGINEERING.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "evidence-profiles-doc",
-      "source": "core/docs/engineering/EVIDENCE_PROFILES.md",
-      "target": "docs/engineering/EVIDENCE_PROFILES.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "manual-guide",
-      "source": "core/docs/engineering/GUIA_MANUAL_USUARIO.md",
-      "target": "docs/engineering/GUIA_MANUAL_USUARIO.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "managed-files-notice",
-      "source": "core/docs/engineering/MANAGED_FILES_NOTICE.md",
-      "target": "docs/engineering/MANAGED_FILES_NOTICE.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
       "id": "prompt-00",
       "source": "core/docs/engineering/PROMPT_00_BOOTSTRAP_ENTORNO.md",
       "target": "docs/engineering/PROMPT_00_BOOTSTRAP_ENTORNO.md",
@@ -562,45 +346,9 @@
       "required": true
     },
     {
-      "id": "rollback-doc",
-      "source": "core/docs/engineering/ROLLBACK.md",
-      "target": "docs/engineering/ROLLBACK.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "bootstrap-runbook",
-      "source": "core/docs/engineering/RUNBOOK_BOOTSTRAP.md",
-      "target": "docs/engineering/RUNBOOK_BOOTSTRAP.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
       "id": "sdd-workflow",
       "source": "core/docs/engineering/SDD_WORKFLOW.md",
       "target": "docs/engineering/SDD_WORKFLOW.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "sources-of-truth",
-      "source": "core/docs/engineering/SOURCES_OF_TRUTH.md",
-      "target": "docs/engineering/SOURCES_OF_TRUTH.md",
-      "owner": "constructor",
-      "mode": "text",
-      "lineEndings": "lf",
-      "required": true
-    },
-    {
-      "id": "tools-policy",
-      "source": "core/docs/engineering/TOOLS_POLICY.md",
-      "target": "docs/engineering/TOOLS_POLICY.md",
       "owner": "constructor",
       "mode": "text",
       "lineEndings": "lf",

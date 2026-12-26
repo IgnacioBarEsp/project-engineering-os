@@ -13,9 +13,8 @@ import {
   protectFromFormatters,
   verifyAdoptionGuards,
 } from './adoption.mjs';
-import { WORKFLOW_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
-import { assertLinksWritable, assertWritableFile } from './preflight.mjs';
+import { assertLinksWritable, assertWritableFile, gitIgnoredTargets } from './preflight.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
 import { sortJson } from './json.mjs';
 import {
@@ -29,10 +28,23 @@ import {
   stateFieldChanges,
   stateNeedsWrite,
 } from './state.mjs';
+import { PROJECT_OS_SOURCES } from './harness.mjs';
+import { OPSX_CONTRACT_PATH } from './opsx-check.mjs';
 import { isSuperseded } from './superseded-seeds.mjs';
 
 const STORIES = '.project-os/historias.md';
 const LAUNCHER = /^\.project-constructor\/[^/]+\.mjs$/;
+// Lo que un agente carga solo. Una copia vieja aquí contradiría a AGENTS.md: si alguien la editó, decide esa persona.
+const AGENT_LOADED = /^(?:[A-Z]+\.md$|\.(?:agents|claude|codex|cursor|opencode)\/|\.github\/(?:copilot-)?instructions)/;
+// Semillas del proyecto que ya nadie lee. Se van solo si siguen como PEOS las dejó.
+const UNREAD_SEEDS = new Set([
+  '.project-os/github/discovery-issues.json',
+  '.project-os/github/product-os.json',
+  '.project-os/harness-capabilities.json',
+  '.project-os/openspec-lock.json',
+  '.project-os/openspec-ownership.md',
+  '.project-os/tool-catalog.json',
+]);
 
 function countOccurrences(text, needle) {
   let count = 0;
@@ -286,6 +298,9 @@ async function planConstructorEntry({
   });
 }
 
+// Un archivo registrado que falta y que .gitignore excluye no lo retiró nadie: no llegó a esta copia.
+const neverArrived = (targetRoot, current, record, target) => !current.exists && Boolean(record?.hash) && gitIgnoredTargets(targetRoot, [target]).length > 0;
+
 async function planProjectEntry({
   adoption,
   adoptionConsent,
@@ -294,8 +309,10 @@ async function planProjectEntry({
   previousState,
   resumeJournal,
   stateRecord,
+  targetRoot,
 }) {
   const desiredHash = sha256(entry.content);
+  const recordWith = (hash) => recordFor(entry, hash, { seeded: stateRecord?.seeded !== false, ...(stateRecord?.adopted === true ? { adopted: true } : {}) });
   const resumeOperation = resumeOperationFor(resumeJournal, entry.target);
   if (adoptionConsent?.has(entry.target) && current.hash !== adoptionConsent.get(entry.target)) {
     throw new ConstructorError('ADOPTION_INPUT_CHANGED', `${entry.target} cambió durante la planificación de su adopción.`);
@@ -319,7 +336,12 @@ async function planProjectEntry({
   }
 
   if (!current.exists) {
-    if (stateRecord) {
+    const excluded = neverArrived(targetRoot, current, stateRecord, entry.target);
+    if (excluded && stateRecord.hash !== stateRecord.sourceHash && Object.values(PROJECT_OS_SOURCES).includes(entry.target)) {
+      throw new ConstructorError('PROJECT_OS_SOURCE_EXCLUDED', `A esta copia no llegó ${entry.target}: tu .gitignore lo excluye y tenía cambios tuyos.`, {
+        remediation: 'Desde la copia que lo tiene, quítalo de .gitignore y súbelo a Git. Sin él, PEOS les quitaría esos cambios a tus agentes.' });
+    }
+    if (stateRecord && !excluded) {
       return makeItem({
         after: null,
         before: null,
@@ -338,7 +360,7 @@ async function planProjectEntry({
       entry,
       operation: 'create',
       reason: 'semilla inicial project-owned',
-      stateRecord: recordFor(entry, desiredHash, { seeded: true }),
+      stateRecord: recordWith(desiredHash),
     });
   }
 
@@ -379,10 +401,7 @@ async function planProjectEntry({
     entry,
     operation: 'preserve',
     reason: 'el proyecto posee el contenido después de la semilla inicial',
-    stateRecord: recordFor(entry, current.hash, {
-      seeded: stateRecord.seeded !== false,
-      ...(stateRecord.adopted === true ? { adopted: true } : {}),
-    }),
+    stateRecord: recordWith(current.hash),
   });
 }
 
@@ -391,6 +410,7 @@ async function planOverlayEntry({
   entry,
   resumeJournal,
   stateRecord,
+  targetRoot,
 }) {
   if (!entry.managedSection) {
     return planProjectEntry({
@@ -401,6 +421,7 @@ async function planOverlayEntry({
       },
       resumeJournal,
       stateRecord,
+      targetRoot,
     });
   }
 
@@ -625,20 +646,6 @@ async function planActiveEntry(planContext) {
   const stateRecord = launcher && planContext.stateRecord?.owner === 'project' ? null : planContext.stateRecord;
   const context = { ...planContext, entry: adoptedEntry(planContext.entry, stateRecord), stateRecord };
   const current = await readTargetFile(targetRoot, context.entry.target);
-  // Con las herramientas en su propia carpeta, el `npm ci` del workflow falla en la raíz.
-  if (
-    context.entry.target === WORKFLOW_RELATIVE_PATH && planContext.isolated
-    && !stateRecord && !current.exists && (adoption || planContext.previousState)
-  ) {
-    return makeItem({
-      after: null,
-      before: null,
-      entry: context.entry,
-      operation: 'preserve-missing',
-      reason: 'espera package-lock.json en la raíz',
-      stateRecord: null,
-    });
-  }
   // Un proyecto adoptado con la lista de hashes no recibió scripts: --adopt completa su package.json.
   const completes = context.entry.target === 'package.json' && stateRecord?.adopted === true;
   if (adoption && !launcher && (!stateRecord || completes)) {
@@ -673,15 +680,14 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
   };
   const current = await readTargetFile(targetRoot, target);
   const resumeOperation = resumeOperationFor(resumeJournal, target);
-  const deletionResumed = ['applied', 'pending'].includes(resumeOperation?.status) && resumeOperation.afterHash === null;
-  // Una semilla del proyecto solo se borra si sigue como PEOS la publicó y no estaba antes: su hash en el registro
-  // cambia con cada edición, así que no dice si alguien la tocó.
-  const untouchedSeed = record.owner === 'project' && record.adopted !== true
-    && (current.exists ? isSuperseded(target, current.content) : deletionResumed);
+  const intact = current.exists && matchesInstalledHash(current.content, record.owner === 'constructor' ? record.hash : record.sourceHash);
 
-  if (record.owner === 'constructor' || untouchedSeed) {
+  if (record.owner === 'constructor' || UNREAD_SEEDS.has(target)) {
     if (!current.exists) {
-      if (deletionResumed) {
+      if (
+        ['applied', 'pending'].includes(resumeOperation?.status)
+        && resumeOperation.afterHash === null
+      ) {
         return makeItem({
           after: null,
           before: null,
@@ -702,7 +708,18 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
         tracked: false,
       });
     }
-    if (!untouchedSeed && !matchesInstalledHash(current.content, record.hash)) {
+    if (!intact && !AGENT_LOADED.test(target)) {
+      return makeItem({
+        after: current.content,
+        before: current.content,
+        entry,
+        operation: 'orphan-preserve',
+        reason: 'la fuente retiró el archivo y tiene cambios tuyos: desde ahora es del proyecto',
+        stateRecord: null,
+        tracked: false,
+      });
+    }
+    if (!intact) {
       return makeItem({
         after: null,
         before: current.content,
@@ -721,7 +738,7 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
       before: current.content,
       entry,
       operation: 'delete',
-      reason: 'la fuente lo retiró y nadie lo editó',
+      reason: 'la fuente retiró un archivo constructor-owned aún intacto',
       stateRecord: null,
       tracked: false,
     });
@@ -735,7 +752,7 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
     reason: 'la fuente retiró la entrada, pero su owner no permite borrado automático',
     stateRecord: {
       ...record,
-      hash: current.hash,
+      hash: neverArrived(targetRoot, current, record, target) ? record.hash : current.hash,
       orphaned: true,
     },
     tracked: false,
@@ -747,6 +764,7 @@ export async function buildPlan({
   adoptProjectSeeds = [],
   blueprint,
   configuration = null,
+  forgiveIgnored = false,
   previousState,
   resumeJournal = null,
   stateMigrations = [],
@@ -774,7 +792,6 @@ export async function buildPlan({
       adoption,
       adoptionConsent,
       entry,
-      isolated: Boolean(configuration?.toolchainRoot),
       previousState,
       resumeJournal,
       stateRecord: previousState?.files?.[entry.target] ?? null,
@@ -802,6 +819,10 @@ export async function buildPlan({
   }
 
   items.sort((left, right) => left.target.localeCompare(right.target));
+  // A una copia nueva no llega lo que .gitignore excluye: revisar no lo cuenta como un cambio.
+  const missing = items.filter(({ operation, target }) => forgiveIgnored && operation === 'create' && previousState?.files?.[target]);
+  const excluded = missing.length > 0 ? gitIgnoredTargets(targetRoot, missing.map(({ target }) => target)) : [];
+  for (const item of missing) if (excluded.includes(item.target)) Object.assign(item, { diff: null, material: false, operation: 'preserve-missing' });
   const files = {};
   for (const item of items) {
     if (item.stateRecord) {
@@ -865,6 +886,7 @@ export async function buildPlan({
     blueprintHash: blueprint.blueprintHash,
     configurationHash,
     conflicts,
+    excluded,
     hasDrift: materialItems.length > 0 || requiresStateWrite || conflicts.length > 0,
     items,
     materialItems,
@@ -926,6 +948,9 @@ export function publicPlan(plan, externalOwnership = null) {
   };
 }
 
+// OpenSpec crea aquí sus skills en el paso siguiente: si un enlace no deja, se dice al instalar y no a medias.
+const OPENSPEC_SKILLS = ['.claude', '.codex', '.cursor', '.github', '.opencode'].map((folder) => `${folder}/skills/openspec`);
+
 export async function assertPlanWritable(targetRoot, plan) {
   if (plan.conflicts.length > 0) {
     throw new ConstructorError(
@@ -954,5 +979,9 @@ export async function assertPlanWritable(targetRoot, plan) {
       );
     }
   }
-  await assertLinksWritable(targetRoot, plan.materialItems.filter(({ operation }) => operation !== 'delete').map(({ target }) => target));
+  const installs = plan.materialItems.some(({ operation, target }) => operation === 'create' && target === OPSX_CONTRACT_PATH);
+  await assertLinksWritable(targetRoot, [
+    ...plan.materialItems.filter(({ operation }) => operation !== 'delete').map(({ target }) => target),
+    ...(installs ? OPENSPEC_SKILLS : []),
+  ]);
 }

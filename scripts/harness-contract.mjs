@@ -5,7 +5,7 @@
 // escriba la ruta oficial documentada, en el formato documentado. No prueba startup, tool listing ni smoke,
 // y ninguna función de este archivo puede declararlos.
 
-import { HARNESS_CAPABILITY_SCHEMA, HARNESS_RUNTIME_SIGNALS } from '../src/harness.mjs';
+import { HARNESS_CAPABILITY_SCHEMA, HARNESS_RUNTIME_SIGNALS } from './harness-matrix.mjs';
 import { PATH_RULE_SURFACES, pathRuleTarget } from '../src/path-rules.mjs';
 
 const FRONTMATTER = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;

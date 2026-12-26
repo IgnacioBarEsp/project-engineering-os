@@ -194,7 +194,7 @@ test('un sync anterior al corte que no cambió el registro no lo esconde', TIMEO
   const root = await project(t);
   const before = await snapshot(root);
   ok(cli(root, ['bootstrap', '--adopt']));
-  await rm(path.join(root, '.cursor/rules/project-os-tests.mdc'));
+  await rm(path.join(root, '.cursor/mcp.json'));
   ok(cli(root, ['sync']));
   const [id, later] = await transactions(root);
   assert.equal((await journalOf(root, later)).state.status, 'not-required');
@@ -286,7 +286,11 @@ async function assertLaterSurvives(t, adoptionCut) {
 test('doctor no aconseja deshacer un rollback cortado que otra adopción ya reemplazó, y deshacerlo no la toca', TIMEOUT, (t) => assertLaterSurvives(t, false));
 test('tampoco si la adopción reemplazada se había cortado antes de su registro', TIMEOUT, (t) => assertLaterSurvives(t, true));
 
-const linked = { 'mis-skills/mia/SKILL.md': '---\nname: mia\n---\n' };
+// Con una skill activa, PEOS escribe en .claude/skills.
+const skills = JSON.parse(await readFile(new URL('../blueprint/core/project-os/skills.json', import.meta.url), 'utf8'));
+skills.skills[0].enabled = true;
+const active = { '.project-os/skills.json': JSON.stringify(skills) };
+const linked = { ...active, 'mis-skills/mia/SKILL.md': '---\nname: mia\n---\n' };
 const link = async (root) => {
   await mkdir(path.join(root, '.claude'), { recursive: true });
   await symlink(path.join(root, 'mis-skills'), path.join(root, '.claude/skills'), 'junction');
@@ -353,8 +357,21 @@ test('con un enlace dentro de otro, el comando que se imprime también basta', T
   assert.deepEqual(await readdir(path.join(root, '.claude/skills')), ['mia', 'project-os']);
 });
 
+test('al instalar también se miran las carpetas que OpenSpec llena después, y luego ya no', TIMEOUT, async (t) => {
+  const root = await project(t, { 'mis-skills/mia/SKILL.md': linked['mis-skills/mia/SKILL.md'] }, link);
+  const before = await snapshot(root);
+  const { output, status } = cli(root, ['bootstrap', '--adopt'], blockedSystem);
+  assert.equal(status, 2, output);
+  assert.match(output, /^\[FAIL\] TARGET_PARENT_LINKED: \.claude\/skills es un enlace/);
+  assert.deepEqual(await snapshot(root), before);
+  ok(cli(root, ['bootstrap', '--adopt'], openSystem));
+  assert.deepEqual(await readdir(path.join(root, 'mis-skills')), ['mia']);
+  await rm(path.join(root, 'AGENTS.md'));
+  ok(cli(root, ['sync'], blockedSystem));
+});
+
 test('un enlace donde no hay nada que escribir no detiene la orden', TIMEOUT, async (t) => {
-  const root = await project(t);
+  const root = await project(t, active);
   ok(cli(root, ['bootstrap', '--adopt']));
   await rename(path.join(root, '.claude/skills'), path.join(root, 'mis-skills'));
   await link(root);
@@ -389,7 +406,7 @@ async function oldProject(t) {
   manifest.files.push({ ...skill, id: 'viejo', source: 'core/viejo.md', target: 'viejos/viejo.md' });
   await writeFile(path.join(blueprint, 'core/viejo.md'), '# Viejo\n');
   await writeFile(path.join(blueprint, 'manifest.json'), JSON.stringify(manifest));
-  const root = await project(t);
+  const root = await project(t, active);
   ok(cli(root, ['bootstrap', '--adopt', '--blueprint', blueprint]));
   save(root);
   return root;
@@ -425,7 +442,7 @@ test('borrar a través de un enlace no necesita crear nada y no detiene la orden
   assert.deepEqual(await readdir(path.join(root, 'aparte')), []);
 
   // Deshacer una adopción también es solo borrar.
-  const other = await project(t);
+  const other = await project(t, active);
   ok(cli(other, ['bootstrap', '--adopt']));
   await linkInstead(other, '.claude/skills');
   ok(cli(other, ['rollback', '--transaction', (await transactions(other)).at(-1)], blockedSystem));

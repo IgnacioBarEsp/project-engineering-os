@@ -10,7 +10,7 @@ Refs [#286](https://github.com/IgnacioBarEsp/project-engineering-os/issues/286),
 
 ## Alcance
 - `src/`, `schema/`, `scripts/`, `test/`, `docs/`, `blueprint/`, `config/npm-package-allowlist.json`
-- `openspec/specs/adaptive-onboarding/spec.md`, `package.json`, `README.md`, `CHANGELOG.md`
+- `openspec/specs/adaptive-onboarding/spec.md`, `openspec/changes/seed-less/specs/runtime/spec.md`, `package.json`, `README.md`, `CHANGELOG.md`
 - No tocar: `apps/companion/`
 - No tocar: `.project-os/`
 
@@ -18,7 +18,8 @@ Refs [#286](https://github.com/IgnacioBarEsp/project-engineering-os/issues/286),
 - **BREAKING** Se van los cinco comandos, sus opciones, su código, sus esquemas, sus documentos y sus exports. Quien los escriba recibe `CLI_COMMAND_RETIRED` con qué usar.
 - Dejan de sembrarse el catálogo, `product-os.json` (columnas y etiquetas), el prompt router y las plantillas de issue `discovery.yml` y `epic.yml`: pedían etiquetas que ya nadie crea, y una historia que se construye entra por `change.yml` o por `## Pedido`.
 - Las diez historias pasan a `.project-os/historias.md`, en palabras sencillas, y `AGENTS.md` dice cómo usarlas en un proyecto vacío. El JSON desaparece.
-- `upgrade` borra una semilla retirada solo si sigue como se publicó. Lo editado y lo adoptado se queda.
+- `upgrade` borra lo que usaban si sigue como PEOS lo dejó, con la regla de #287. Lo editado y lo que la persona creó se queda, y una línea dice qué sobra.
+- La detección de claves escritas en `mcp.json`, que vivía en `src/tool-catalog.mjs`, pasa a `src/harness.mjs`, que es quien la usa.
 - El envío de deuda deja de depender de `product-os.json`; `doctor` no pide un tablero a quien no lo tiene, y la validación estricta del recibo de este repositorio pasa de `freshness` a `doctor`.
 
 ## Criterios
@@ -29,4 +30,4 @@ Refs [#286](https://github.com/IgnacioBarEsp/project-engineering-os/issues/286),
 ## Qué no
 - Quitar el envío de deuda, Prompt 00, Prompt 01, `change.yml` ni ninguna de las diez historias.
 - Un comando, un cuestionario o un archivo de estado nuevos.
-- Recortar otras semillas.
+- Recortar otras semillas: eso es #287, y este cambio va encima.

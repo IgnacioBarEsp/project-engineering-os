@@ -6,7 +6,8 @@ import { spawnSync } from 'node:child_process';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Case-insensitive: on Windows, where the app is built, apps/Companion is the same folder.
-const APP_PATHS = [':(icase)apps/companion', ':(icase).github/workflows/companion-release.yml'];
+// Its tests are the exception: verify-app-artifact.mjs keeps them out of the installer, and a core change may have to edit one.
+const APP_PATHS = [':(icase)apps/companion', ':(icase).github/workflows/companion-release.yml', ':(exclude,icase)apps/companion/qa'];
 
 // HEAD^1 is the base of a pull request's merge commit. After a merge or a squash it is the previous main.
 export function changedAppFiles(root, spawn = spawnSync) {

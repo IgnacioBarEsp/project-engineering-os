@@ -28,11 +28,11 @@
       "type": "object",
       "required": ["mode"],
       "properties": {
-        "mode": { "enum": ["required", "advisory", "off", "auto"], "description": "auto resuelve a required si existe el manifest de Project OS de GitHub, si no a off." },
+        "mode": { "enum": ["required", "advisory", "off", "auto"], "description": "auto resuelve a required en un proyecto con PEOS instalado, si no a off." },
         "repo": { "type": "string" },
         "remediationLabel": { "type": "string" },
         "issueTitlePrefix": { "type": "string" },
-        "projectManifest": { "type": "string", "description": "Ruta relativa del manifest que activa auto->required (default .project-os/github/product-os.json)." }
+        "projectManifest": { "type": "string", "description": "Opcional. Con auto, un archivo del proyecto: si existe se envía la deuda, si no, no." }
       }
     },
     "plans": {

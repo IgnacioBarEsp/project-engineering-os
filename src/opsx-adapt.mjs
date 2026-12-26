@@ -5,20 +5,23 @@ import {
   readdir,
 } from 'node:fs/promises';
 
-import { OPSX_TRANSACTIONS_RELATIVE_PATH } from './constants.mjs';
+import { OPSX_TRANSACTIONS_RELATIVE_PATH, STATE_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
-import { stableStringify } from './json.mjs';
+import { readJsonFile, stableStringify } from './json.mjs';
 import {
   assertNoSymlinkEscape,
   resolveInside,
 } from './paths.mjs';
 import { preflightTarget } from './preflight.mjs';
+import { matchesInstalledHash } from './state.mjs';
 import { atomicWrite, removeTemporaries } from './transaction.mjs';
 import {
   ACTIVE_STATUSES,
+  archivedByHandAdvice,
   checkLocalOpenSpec,
   desiredBlockText,
+  findArchivedByHand,
   findOpsxGeneratedFiles,
   loadOpsxContract,
   opsxRecovery,
@@ -194,31 +197,42 @@ async function writeJournal(targetRoot, journal) {
   );
 }
 
-async function rollbackJournal(targetRoot, journal) {
+// Lo que hay que devolver, o null si ya volvió. Git puede haber cambiado los fines de línea: eso no es una edición.
+async function readBackup(targetRoot, journal, operation) {
+  const { content } = await snapshot(targetRoot, operation.target);
+  const matches = (hash) => content !== null && matchesInstalledHash(content, hash);
+  if (matches(operation.beforeHash)) return null;
+  if (!matches(operation.afterHash)) {
+    throw new ConstructorError(
+      'OPSX_ROLLBACK_CONFLICT',
+      `${operation.target} cambió después de la ejecución parcial.`,
+      {
+        remediation: `${opsxRecovery(journal.id)} Su edición se conserva.`,
+      },
+    );
+  }
+  const backup = await readFile(resolveInside(targetRoot, operation.backup));
+  if (sha256(backup) !== operation.beforeHash) {
+    throw new ConstructorError(
+      'OPSX_BACKUP_INVALID',
+      `El backup de ${operation.target} no coincide con su hash.`,
+      { remediation: opsxRecovery(journal.id) },
+    );
+  }
+  return backup;
+}
+
+// Con `left`, lo que no se puede devolver se queda como está y se anota ahí; sin él, detiene la orden.
+async function rollbackJournal(targetRoot, journal, left = null) {
   const restore = [];
   for (const operation of [...journal.operations].reverse()) {
-    const current = await snapshot(targetRoot, operation.target);
-    if (current.hash === operation.beforeHash) {
-      continue;
+    try {
+      const content = await readBackup(targetRoot, journal, operation);
+      if (content !== null) restore.push({ content, operation });
+    } catch (error) {
+      if (left === null) throw error;
+      left.unshift(operation.target);
     }
-    if (current.hash !== operation.afterHash) {
-      throw new ConstructorError(
-        'OPSX_ROLLBACK_CONFLICT',
-        `${operation.target} cambió después de la ejecución parcial.`,
-        {
-          remediation: `${opsxRecovery(journal.id)} Su edición se conserva.`,
-        },
-      );
-    }
-    const backup = await readFile(resolveInside(targetRoot, operation.backup));
-    if (sha256(backup) !== operation.beforeHash) {
-      throw new ConstructorError(
-        'OPSX_BACKUP_INVALID',
-        `El backup de ${operation.target} no coincide con su hash.`,
-        { remediation: opsxRecovery(journal.id) },
-      );
-    }
-    restore.push({ content: backup, operation });
   }
 
   journal.status = 'rolling-back';
@@ -235,7 +249,8 @@ async function rollbackJournal(targetRoot, journal) {
   await writeJournal(targetRoot, journal);
 }
 
-async function recoverIncompleteTransactions(targetRoot) {
+// De la más nueva a la más vieja. Sin `unreadable`, un journal roto detiene la orden sin cambiar nada.
+async function readJournals(targetRoot, unreadable) {
   const root = resolveInside(targetRoot, TRANSACTION_ROOT);
   let entries;
   try {
@@ -246,14 +261,30 @@ async function recoverIncompleteTransactions(targetRoot) {
     }
     throw error;
   }
-  // Se leen todos antes de revertir: un journal roto detiene la orden sin cambiar nada.
   const journals = [];
   for (const entry of entries
     .filter((candidate) => candidate.isDirectory())
     .sort((left, right) => right.name.localeCompare(left.name))) {
-    journals.push(await readOpsxJournal(targetRoot, entry.name));
+    journals.push(await readOpsxJournal(targetRoot, entry.name).catch(unreadable));
   }
-  const active = journals.filter((journal) => ACTIVE_STATUSES.has(journal?.status));
+  return journals;
+}
+
+/**
+ * Deshace la primera adaptación que siguió a esa operación de PEOS; las de después partían de ella y no guardan nada más viejo.
+ * Da los archivos que no volvieron y cuántos sí. Sin ninguna adaptación, null.
+ */
+export async function undoOpsxAdapt(targetRoot, transactionId) {
+  const first = (await readJournals(targetRoot, () => null).catch(() => [])).findLast((journal) => journal?.lastTransaction === transactionId);
+  if (!first) return null;
+  const left = [];
+  await rollbackJournal(targetRoot, first, left);
+  await removeTemporaries(targetRoot, first);
+  return { left, returned: first.operations.length - left.length };
+}
+
+async function recoverIncompleteTransactions(targetRoot) {
+  const active = (await readJournals(targetRoot)).filter((journal) => ACTIVE_STATUSES.has(journal?.status));
   for (const journal of active) await rollbackJournal(targetRoot, journal);
   return active.map(({ id }) => id);
 }
@@ -275,6 +306,7 @@ async function executeOpsxPlan({
     createdAt,
     id: transactionId,
     lastError: null,
+    lastTransaction: (await readJsonFile(resolveInside(targetRoot, STATE_RELATIVE_PATH), { optional: true }).catch(() => null))?.lastTransaction ?? null,
     operations: operations.map((operation) => ({
       afterHash: operation.afterHash,
       backup: backupRelative(transactionId, operation.target),
@@ -345,11 +377,12 @@ async function executeOpsxPlan({
 export async function runOpsxAdapt({
   injectFailureAfter = null,
   targetRoot = process.cwd(),
+  toolsRoot = targetRoot,
 } = {}) {
   const preflight = await preflightTarget(targetRoot, { writable: true });
   const recoveredTransactions = await recoverIncompleteTransactions(preflight.target);
   const contract = await loadOpsxContract(preflight.target);
-  const local = await checkLocalOpenSpec(preflight.target, contract);
+  const local = await checkLocalOpenSpec(toolsRoot, contract);
   if (local.status !== 'PASS') {
     throw new ConstructorError(
       'OPSX_LOCAL_CLI_UNAVAILABLE',
@@ -381,10 +414,12 @@ export async function runOpsxAdapt({
     operations: plan.operations,
     targetRoot: preflight.target,
   });
+  const byHand = await findArchivedByHand(preflight.target);
   return {
     command: 'opsx-adapt',
     exitCode: 0,
     mutationPerformed: transaction !== null || recoveredTransactions.length > 0,
+    notices: byHand.length > 0 ? [archivedByHandAdvice(byHand)] : [],
     plan: {
       contractHash: plan.contractHash,
       generatedFileCount: plan.generatedFiles.length,

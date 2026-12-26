@@ -10,11 +10,24 @@
   `AGENTS.md` le pide al agente que proponga dos o tres, reescritas para tu caso. Lo que se decide queda en
   `DECISIONES.md`; lo que se construye sigue el flujo. Reemplaza a `.project-os/github/discovery-issues.json`, que nadie
   leía. No aparece al adoptar ni al actualizar un proyecto.
-- `upgrade` borra lo que PEOS sembró y ya no usa, solo si sigue como venía: `.project-os/tool-catalog.json`, los dos archivos de
-  `.project-os/github/`, `PROMPT_ROUTER_INICIO.md` y las plantillas de issue `discovery.yml` y `epic.yml`. Lo que hayas editado en
-  `.project-os/`, y tus `onboarding-state.json` y manifiestos de `tracker`, se quedan. `rollback` lo devuelve (#286).
+- `upgrade` se lleva también lo que usaban esos comandos: el catálogo, los dos archivos de `.project-os/github/`, el prompt
+  router y las plantillas de issue `discovery.yml` y `epic.yml`. Lo editado se queda, y una línea dice qué órdenes de
+  `package.json` ya no llaman a nada y qué archivos tuyos ya nadie lee (#286).
 - `debt sync` ya no depende de `product-os.json` para enviar la deuda. Si lo habías borrado para no enviarla, pon
   `"mode": "off"` dentro de `github` en `.project-os/debt/config.json`. `doctor` no pide un tablero a quien no lo tiene (#286).
+- Un proyecto nuevo recibe 45 archivos como máximo, en vez de los 90 de 1.0.0, y un tercio de los KB: solo lo que lee la
+  persona, el agente o una herramienta en el camino normal. No trae reglas de ejemplo ni una skill inactiva; llegan
+  cuando el proyecto escribe o activa una (#287).
+- La CI sembrada es un solo trabajo. `project-constructor.yml` desaparece y «Compuerta» revisa también los archivos de
+  PEOS. **Si lo tienes como control obligatorio en GitHub, cámbialo por «Compuerta»**: `upgrade --check` lo avisa (#287).
+- `upgrade` se lleva lo retirado que nadie editó y deja lo que editaste, que pasa a ser tuyo. Renueva el README sembrado
+  si está intacto, y dice qué archivos tuyos nombran algo que se va y cómo recuperarlo. Consulta
+  [cómo actualizar](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100) (#287).
+- Si tu `.gitignore` excluye carpetas de PEOS, como `.claude/`, los controles ya no fallan en otra copia del proyecto ni en
+  la CI: lo dicen en una línea, y `sync` crea esos archivos. Si falta un ajuste de `.project-os/` que habías cambiado, `sync`
+  se detiene en vez de quitárselo a tus agentes (#287).
+- `sync` y `upgrade` se detienen si `.project-os/mcp.json` lleva una clave escrita en cualquier parte, como ya hacían con `env`.
+  Antes la copiaban a la configuración de cada agente (#287).
 - Un ajuste de hasta 80 líneas sin riesgo se hace sin papeleo, también un campo más que se guarda donde ya se guardaban
   los otros. Es riesgo lo que no se arregla devolviendo el código, y la guía sembrada lo dice una sola vez. El cierre ya
   no exige `tasks.md`; si existe, frena con cualquier tarea sin marcar o que no sepa leer, y `design.md` solo se pide
@@ -27,7 +40,7 @@
   chocan y conservan, cómo deshacerlo y qué falta, en unos 3 KB en vez de más de 200. `--diff` muestra también el
   contenido, y `--json` no cambia (#257).
 - `AGENTS.md` baja de 18,8 KB a menos de 5 KB y pasa a ser el único archivo con instrucciones. `CLAUDE.md` solo
-  lo importa. La matriz de capacidades queda en `.project-os/harness-capabilities.json`, y las instrucciones ya
+  lo importa. Las instrucciones ya
   no prohíben elegir framework. `.project-os/permissions.json` manda sobre ellas, y lo que tu proyecto prohíbe
   aparece nombrado (#237).
 - `upgrade` desde 1.0.0 retira las copias intactas para Cursor, OpenCode, Copilot y Claude Code, conserva las
@@ -108,7 +121,14 @@
   `project-constructor` valida solo los cambios de OpenSpec, para no fallar por esas specs (#265).
 - En `DECISIONES.md`, «Vigentes» es la última sección: lo que se agrega al final del archivo ya no llega al agente como
   rechazado. Si el tuyo tiene el orden anterior, cámbialo a mano: es tuyo y PEOS no lo reescribe (#265).
-- La guía sembrada archiva con `--yes`, que no se corta sin terminal, y dice cuándo escribir el `## Purpose` (#265).
+- Archivar un cambio es cerrarlo: `node .project-constructor/openspec.mjs archive <id>` corre el cierre y, si algo falla, no
+  archiva ni cambia nada. No hace falta `--yes`. Las skills y los comandos de OpenSpec de tus agentes enseñan esa orden en vez de
+  mover la carpeta, y la compuerta falla si alguien la mueve a mano. En proyectos existentes, después de `upgrade` corre
+  `npm run project-os:opsx:adapt` si `opsx-check` lo pide: conserva las notas que escribiste en ellas, y si cambiaste esos pasos
+  no los toca y te lo dice. `rollback` de la actualización los devuelve byte a byte, salvo los que cambiaste después: los nombra.
+  Lo que ya archivaste con la orden anterior no se vuelve a pedir (#271).
+- El cierre pide el `## Purpose` de cada capability nueva al principio de su spec en el cambio, y archivar lo publica: ya no queda
+  un relleno que corregir después. Un cambio que se llama igual que una capability publicada ya se puede cerrar (#271).
 - `rollback` ya no se detiene porque Git convirtió los fines de línea o ya devolvió el original, termina aunque
   se haya cortado y conserva las carpetas vacías que ya tenías. Sin `--transaction`, dice el id de la última. `doctor` deja de recomendar `npm ci` en proyectos con otro gestor (#234).
 - `gate`, `doctor` y `sync --check` dan el mismo resultado dentro del entorno cerrado de Codex en Windows que
@@ -137,6 +157,11 @@
 - `opsx-adapt` ya no queda bloqueado si se corta antes de guardar su journal, y retira los temporales del corte.
   Si no puede revertir, no cambia nada y dice qué carpeta mover antes de repetir la orden. `opsx-check` y
   `doctor` ya no recomiendan `project-constructor`, que no existe (#251).
+- `upgrade --apply --open-pr` vuelve a abrir el PR desde 1.0.0: confundía una carpeta nueva, como `.githooks/`, con un
+  cambio ajeno al plan. Ahora lo prepara en una copia temporal, a partir de lo que hay en GitHub: tu carpeta, tus ramas y
+  tu trabajo a medias no cambian, termine bien o mal, y basta con repetir el comando. Si tu proyecto necesita pasos a
+  mano (pnpm, yarn, bun o herramientas aparte), da una sola orden que los hace (#269). Consulta
+  [qué hacer si falla](docs/RECOVERY.md#fallo-de---open-pr).
 - Cuatro cortes que dejaban el proyecto a medias (#253): repetir `bootstrap --adopt` ya no pide un commit por un temporal
   de PEOS; con un `rollback` cortado, `sync`, `upgrade` y `bootstrap` se detienen y dan el comando que lo termina, en vez
   de volver a aplicar lo que se revertía; si otra operación ya escribió encima de ese corte, `doctor` no pide deshacerlo y

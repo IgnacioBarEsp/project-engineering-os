@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
+      actions: read
       contents: read
     steps:
       - name: Checkout protected tag
@@ -42,6 +43,12 @@ jobs:
           git show "$RELEASE_TOOL_SHA:scripts/release-lib.mjs" > scripts/release-lib.mjs
           git show "$RELEASE_TOOL_SHA:scripts/validate-release.mjs" > scripts/validate-release.mjs
           git show "$RELEASE_TOOL_SHA:scripts/release-source.mjs" > scripts/release-source.mjs
+      - name: Require the green run of this commit on main, the only one with macOS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$(git rev-parse HEAD)&event=push&branch=main&status=success"
+          test "$(gh api "$runs" --jq .total_count)" -gt 0 || { echo "::error::CI on main is not green for this commit. Once it is, run this workflow again."; exit 1; }
       - name: Validate tag and source
         env:
           RELEASE_TAG: ${{ inputs.tag }}

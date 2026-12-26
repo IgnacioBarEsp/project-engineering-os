@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -18,7 +19,7 @@ import { materializeHarnessBlueprint } from './harness.mjs';
 import { sha256 } from './hash.mjs';
 import { formatLike, readJsonFile } from './json.mjs';
 import { runOpsxAdapt } from './opsx-adapt.mjs';
-import { runOpsxCheck } from './opsx-check.mjs';
+import { OPSX_CONTRACT_PATH, runOpsxCheck } from './opsx-check.mjs';
 import {
   assertPlanWritable,
   buildPlan,
@@ -29,15 +30,13 @@ import { assertNoSymlinkEscape, resolveInside } from './paths.mjs';
 import {
   assertCleanForAdoption,
   assertFoldersAvailable,
+  findMentions,
   gitIgnoredTargets,
   preflightTarget,
 } from './preflight.mjs';
 import { inspectLocalToolchain, inspectTools, isOlder, pinsVersion, projectManager, resolveLocalToolchain } from '../blueprint/core/project-constructor/toolchain.mjs';
-import {
-  readInstalledStateWithMigrations,
-  stateNeedsWrite,
-} from './state.mjs';
-import { followOpsxContract, readOpsxContract, reviewSupersededSeeds } from './superseded-seeds.mjs';
+import { matchesInstalledHash, readInstalledStateWithMigrations, stateNeedsWrite } from './state.mjs';
+import { followOpsxContract, readOpsxContract, restoreOpsxFiles, reviewSupersededSeeds } from './superseded-seeds.mjs';
 import {
   atomicWrite,
   executePlan,
@@ -171,6 +170,51 @@ async function loadBlueprintAndConfiguration({
   };
 }
 
+// Existieron hasta la 1.0.0. Un script viejo puede llamarlos: dice qué usar en vez de «comando desconocido».
+export const RETIRED = new Map([
+  ['freshness', '`npm run project-os:doctor` avisa si un recibo guardado venció, y `npm outdated`, qué paquetes tienen versión nueva.'],
+  ['github-plan', 'Crea el tablero y las etiquetas en GitHub, o pide a tu agente que lo haga con `gh` y te muestre antes qué va a crear.'],
+  ['onboarding-plan', 'Cuéntale a tu agente qué quieres construir: `AGENTS.md` le dice por dónde empezar.'],
+  ['tool-catalog', 'Pide a tu agente opciones con su costo y su licencia, y anota la que elijas en `DECISIONES.md`.'],
+  ['tracker', 'Crea o conecta el tablero en la página de su servicio. La deuda registrada se sigue enviando a GitHub con `npm run debt:sync`.'],
+]);
+// Lo que esos comandos dejaban en el proyecto. Ya nada lo lee.
+const LEFT_BEHIND = [
+  '.project-os/github/discovery-issues.json', '.project-os/onboarding-state.json', '.project-os/tool-catalog.json',
+  '.project-os/tracker-request.json', '.project-os/tracker-transactions', 'docs/engineering/PROMPT_ROUTER_INICIO.md',
+];
+
+/** Una línea si queda algo de los comandos retirados. PEOS no quita lo que es de la persona: le dice qué sobra. */
+function retiredNotices(targetRoot, { items }, gone) {
+  const { scripts } = JSON.parse(items.find(({ target }) => target === 'package.json')?.desiredContent || '{}');
+  const retired = (script) => String(script).split(/\s+/).some((word, index, words) => RETIRED.has(word) && /project-os(?:\.mjs)?"?$/.test(words[index - 1]));
+  const calls = Object.keys(scripts ?? {}).filter((name) => retired(scripts[name]));
+  const left = LEFT_BEHIND.filter((file) => !gone.includes(file) && existsSync(resolve(targetRoot, file)));
+  const steps = [
+    ...(calls.length > 0 ? [`quita de package.json ${calls.join(' y ')}: PEOS retiró lo que llaman`] : []),
+    ...(left.length > 0 ? [`si quieres, borra ${left.join(', ')}: ya nada lo lee, y PEOS no borra lo tuyo`] : []),
+  ];
+  return steps.length > 0 ? [`${steps.join('; ')}.`] : [];
+}
+
+const RETIRED_WORKFLOW = '.github/workflows/project-constructor.yml';
+
+const topFolders = (targets) => [...new Set(targets.map((target) => target.replace(/\/.*/, '/')))].sort().join(', ');
+
+/** Qué archivos de la persona nombran algo que se borra: primero lo que puede dejar de funcionar, y después los textos. */
+function mentionNotices(targetRoot, { items }, gone, previousState) {
+  const found = new Map();
+  for (const { file, target, text } of gone.length > 0 ? findMentions(targetRoot, gone) : []) {
+    const item = items.find((entry) => entry.target === file);
+    // Lo que esta actualización borra o reescribe ya no lo nombra, y lo que sigue como PEOS lo sembró no es de la persona.
+    const seeded = item && matchesInstalledHash(item.desiredContent ?? '', previousState.files[file]?.sourceHash);
+    if (!item || (!seeded && item.desiredContent?.includes(text))) found.set(file, (found.get(file) ?? new Set()).add(target));
+  }
+  const files = [...found].sort(([left], [right]) => left.endsWith('.md') - right.endsWith('.md')).map(([file, targets]) => [file, ...targets]);
+  const lines = files.slice(0, 3).map(([file, target, ...more]) => `${file} nombra ${target}${more.length > 0 ? ` y ${more.length} más` : ''}`);
+  return files.length === 0 ? [] : [`${lines.join('; ')}${files.length > 3 ? `; y ${files.length - 3} archivo${files.length > 4 ? 's' : ''} más` : ''}. PEOS ya no lo usa y lo borra: cambia esas líneas. `
+    + `Para recuperarlo: \`git checkout HEAD -- ${files[0][1]}\`, o con HEAD~1 si ya guardaste la actualización en un commit.`];
+}
 const runFirst = ({ command }) => `Ejecuta \`${command}\` y repite el comando. No se escribió nada.`;
 
 // Con herramientas de otra versión, lo que se siembra pide comandos que ellas no conocen.
@@ -357,6 +401,7 @@ async function preparePlan({
   adopt = false,
   adoptProjectSeeds = [],
   blueprintRoot,
+  forgiveIgnored = false,
   readOnly,
   targetRoot,
   upgradeIdentity = false,
@@ -374,6 +419,7 @@ async function preparePlan({
   await assertFoldersAvailable(preflight.target, baseBlueprint.entries.map(({ target }) => target));
   let blueprint = await materializeHarnessBlueprint({
     baseBlueprint,
+    renews: upgradeIdentity || adopt,
     targetRoot: preflight.target,
   });
   const externalOwnership = await loadExternalOwnership(
@@ -429,10 +475,21 @@ async function preparePlan({
     blueprint,
     configuration,
     previousState,
+    forgiveIgnored,
     stateMigrations: stateResult.migrations,
     resumeJournal: incompleteTransaction,
     targetRoot: preflight.target,
   });
+  const gone = plan.items.filter(({ desiredContent, operation }) => desiredContent === null && ['delete', 'resume-applied'].includes(operation)).map(({ target }) => target);
+  notices = [...notices, ...mentionNotices(preflight.target, plan, gone, previousState), ...(upgradeIdentity ? retiredNotices(preflight.target, plan, gone) : [])];
+  if (gone.includes(RETIRED_WORKFLOW)) {
+    notices = [...notices, `${RETIRED_WORKFLOW} se borra: ahora lo hace «Compuerta». Si en GitHub tienes «Constructor advisory» `
+      + 'o «Advisory signal contract» como control obligatorio, tus PR lo esperarían para siempre: en Settings, en Branches o en Rules, '
+      + 'quítalo de los obligatorios y marca «Compuerta».'];
+  }
+  if (plan.excluded.length > 0) {
+    notices = [...notices, `tu .gitignore excluye ${topFolders(plan.excluded)} y en esta copia faltan archivos de PEOS (${plan.excluded.length}). No es un error; para crearlos aquí, \`node .project-constructor/project-os.mjs sync\`.`];
+  }
   for (const target of upgradeTargets) {
     const item = plan.items.find((candidate) => candidate.target === target);
     if (item) {
@@ -467,8 +524,7 @@ async function preparePlan({
       ...plan.materialItems.filter((item) => item.operation === 'create').map((item) => item.target),
     ]);
     if (ignored.length > 0) {
-      const roots = [...new Set(ignored.map((target) => target.replace(/\/.*/, '/')))].sort();
-      adoption.notes.push(`Tu .gitignore excluye archivos de PEOS en ${roots.join(', ')}: no llegarán a GitHub ni a otra copia del proyecto. Quita esa regla para guardarlos.`);
+      adoption.notes.push(`Tu .gitignore excluye archivos de PEOS en ${topFolders(ignored)}: no llegarán a GitHub ni a otra copia del proyecto. Quita esa regla para guardarlos.`);
     }
   }
 
@@ -512,6 +568,7 @@ export async function runBootstrapOrSync({
     adopt,
     adoptProjectSeeds,
     blueprintRoot: resolve(blueprintRoot),
+    forgiveIgnored: check && command === 'sync',
     readOnly: check || dryRun,
     targetRoot: resolve(targetRoot),
   });
@@ -575,6 +632,7 @@ export async function runBootstrapOrSync({
       incompleteTransaction: incomplete,
       mode: check ? 'check' : 'dry-run',
       mutationPerformed: false,
+      notices: prepared.notices,
       plan: reportedPlan,
       status: provenanceMismatch ? 'PROVENANCE_MISMATCH' : hasDrift ? 'DRIFT' : 'IN_SYNC',
     };
@@ -602,6 +660,7 @@ export async function runBootstrapOrSync({
     incompleteTransaction: null,
     mode: 'apply',
     mutationPerformed: transaction.transactionId !== null,
+    notices: prepared.notices,
     plan: planView,
     status: isInSync ? 'IN_SYNC' : 'APPLIED',
     transaction,
@@ -616,6 +675,7 @@ export async function runUpgrade({
   injectFailureAfter = null,
   openPr = false,
   targetRoot = process.cwd(),
+  toolsRoot = targetRoot, // Al abrir un PR se actualiza una copia, que no tiene nada instalado.
 }) {
   if (openPr && (!apply || check)) {
     throw new ConstructorError(
@@ -638,13 +698,14 @@ export async function runUpgrade({
   if (openPr) {
     const { runUpgradePullRequest } = await import('./git-upgrade-pr.mjs');
     return runUpgradePullRequest({
-      applyUpgrade: () => runUpgrade({
+      applyUpgrade: (copy) => runUpgrade({
         apply: true,
         blueprintRoot,
         check: false,
         injectFailureAfter,
         openPr: false,
-        targetRoot,
+        targetRoot: copy,
+        toolsRoot: resolve(targetRoot),
       }),
       runner: commandRunner,
       targetRoot: resolve(targetRoot),
@@ -684,8 +745,9 @@ export async function runUpgrade({
     };
   }
   await assertPlanWritable(prepared.preflight.target, prepared.plan);
-  // Al reanudar, el contrato pudo cambiar antes del corte: no sirve para saber si hay que adaptar.
-  const opsxContract = prepared.incompleteTransaction ? '' : await readOpsxContract(prepared.preflight.target);
+  // Al reanudar, el contrato pudo cambiar antes del corte: si esa operación lo cambia, hay que adaptar.
+  const renews = prepared.incompleteTransaction?.operations.some(({ target }) => target === OPSX_CONTRACT_PATH);
+  const opsxContract = renews ? '' : await readOpsxContract(prepared.preflight.target);
   const transaction = await executePlan({
     command: 'upgrade',
     injectFailureAfter,
@@ -693,7 +755,7 @@ export async function runUpgrade({
     resumeJournal: prepared.incompleteTransaction,
     targetRoot: prepared.preflight.target,
   });
-  const opsx = await followOpsxContract(opsxContract, prepared.preflight.target);
+  const opsx = await followOpsxContract(opsxContract, prepared.preflight.target, toolsRoot);
   await hideTransactions(prepared.preflight.target); // El .gitignore que sembró 1.0.0 no cubre las de OpenSpec.
   const root = productRoot(resolveLocalToolchain(prepared.preflight.target));
   const { command: install, declared, ready } = inspectTools(root, CONSTRUCTOR_VERSION, root.projectRoot);
@@ -730,12 +792,12 @@ export async function runRollback({
       remediation: last ? `La última es: --transaction ${last}` : 'No hay ninguna operación de PEOS que revertir aquí.',
     });
   }
-  const opsxContract = await readOpsxContract(preflight.target);
+  let notices = [];
   const result = await rollbackTransaction({
+    beforeFinish: async (journal) => { notices = await restoreOpsxFiles(preflight.target, journal); },
     targetRoot: preflight.target,
     transactionId,
   });
-  const { notices } = await followOpsxContract(opsxContract, preflight.target);
 
   // Los perfiles se declaran fuera de la transacción: revertirla no los desactiva.
   const [declared, applied] = await Promise.all([CONFIG_RELATIVE_PATH, STATE_RELATIVE_PATH].map(async (relative) => {

@@ -1,11 +1,12 @@
 import {
+  glob,
   lstat,
   readFile,
   readdir,
 } from 'node:fs/promises';
 
 import { toolchainRecovery } from './adoption.mjs';
-import { OPSX_TRANSACTIONS_RELATIVE_PATH, STATE_RELATIVE_PATH } from './constants.mjs';
+import { OPSX_TRANSACTIONS_RELATIVE_PATH, PACKAGE_ROOT, STATE_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { FULL_HISTORY } from './gate-git.mjs';
 import { normalizeLf, sha256 } from './hash.mjs';
@@ -16,7 +17,7 @@ import {
   pathExists,
   resolveInside,
 } from './paths.mjs';
-import { preflightTarget } from './preflight.mjs';
+import { gitIgnoredTargets, preflightTarget } from './preflight.mjs';
 import {
   classifySpecPurpose,
   inspectSpecPurposes,
@@ -556,27 +557,66 @@ export async function findOpsxGeneratedFiles(targetRoot, contract) {
 
 const BARE_OPEN_SPEC = /\bopenspec(?=(?::\*|\s+(?:archive|context|doctor|init|instructions|list|new|show|status|store|update|validate)\b))/g;
 
+// Lo que OpenSpec genera para archivar deja pasar lo que falte y mueve la carpeta a mano. Se cambia solo si esos pasos están como
+// los genera la versión fijada, en la skill y en el comando; lo que alguien editó no se toca, y se avisa.
+const [FIRST_STEP, LAST_LINE] = [/^2\. \*\*Check artifact completion status\*\*/m, /^- If delta specs exist, always run the sync assessment.*/m];
+const OFFICIAL_STEPS = ['6c65a4618bb45a88590063e062f0bd26e6bf75052492cc803d502f7eb7d326a7', '8f441727104ea8d694239ee8baf13010e0934f0b408d83c5ea54de9a976cce18'];
+const archiveStep = (command) => `2. **Cerrar y archivar**
+
+   Pide una revisión en contexto limpio y corrige Blockers y Majors. Después:
+
+   \`\`\`bash
+   ${command} archive "<name>"
+   \`\`\`
+
+   Comprueba el cierre, publica las specs y mueve la carpeta. Si algo falla no cambia nada: corrige lo que dice y
+   repite. No muevas la carpeta ni sincronices las specs a mano.`;
+
+function replaceArchiveSteps(text, command) {
+  const start = text.search(FIRST_STEP);
+  const last = start < 0 ? null : LAST_LINE.exec(text.slice(start));
+  if (!last) return text;
+  const end = start + last.index + last[0].length;
+  const official = OFFICIAL_STEPS.includes(sha256(Buffer.from(text.slice(start, end).replaceAll(LOCAL_OPEN_SPEC, 'openspec'))));
+  return official ? `${text.slice(0, start)}${archiveStep(command)}${text.slice(end)}` : text;
+}
+
+async function findAgentFiles(targetRoot, needle) {
+  const paths = (await Array.fromAsync(glob('.*/{commands,prompts,skills}/**/*.md', { cwd: targetRoot }))).map((path) => path.replaceAll('\\', '/')).sort();
+  const texts = await Promise.all(paths.map((path) => readFile(resolveInside(targetRoot, path), 'utf8').catch(() => '')));
+  return paths.filter((_, index) => texts[index].includes(needle));
+}
+
+/** Los archivos que siguen enseñando a mover la carpeta: con cambios de la persona, o de un flujo opcional de OpenSpec. */
+export const findArchivedByHand = (targetRoot) => findAgentFiles(targetRoot, 'mv "<changeRoot>"');
+/** Los que `opsx-adapt` cambió y no sabe devolver: los que enseñan a cerrar y las skills que este contrato no nombra. */
+export async function findIrreversible(targetRoot) {
+  const closing = await findAgentFiles(targetRoot, archiveStep('').split('\n')[0]);
+  if (closing.length === 0) return []; // No se había adaptado nada.
+  const { matchers } = await loadOpsxContract(targetRoot).catch(() => ({ matchers: [] })); // El de 0.1.x ya no se puede leer.
+  return (await findAgentFiles(targetRoot, LOCAL_OPEN_SPEC))
+    .filter((path) => closing.includes(path) || (path.includes('/openspec-') && !matchers.some((matcher) => matcher.test(path))));
+}
+
+export const archivedByHandAdvice = (paths) => `estos archivos aún mueven la carpeta de un cambio a mano, y la compuerta lo rechaza: ${paths.join(', ')}. No los toqué: alguien los editó, son de un flujo opcional o openspec-ownership.json no los nombra. Cambia ahí esos pasos por \`${LOCAL_OPEN_SPEC} archive <id>\`.`;
+
 export function hasBareOpenSpecCommand(text) {
-  const normalized = normalizeLf(text);
-  for (const match of normalized.matchAll(BARE_OPEN_SPEC)) {
-    const prefix = normalized.slice(Math.max(0, match.index - 32), match.index);
-    if (!prefix.endsWith('npm exec --yes=false -- ')) {
-      return true;
-    }
-  }
-  return false;
+  return rewriteBareOpenSpecCommands(text) !== normalizeLf(text);
 }
 
 export function rewriteBareOpenSpecCommands(text, replacement = LOCAL_OPEN_SPEC) {
-  return normalizeLf(text).replace(BARE_OPEN_SPEC, (match, offset, normalized) => {
+  return replaceArchiveSteps(normalizeLf(text), replacement).replace(BARE_OPEN_SPEC, (match, offset, normalized) => {
     const prefix = normalized.slice(Math.max(0, offset - 32), offset);
     return prefix.endsWith('npm exec --yes=false -- ') ? match : replacement;
   });
 }
 
 export async function loadOpsxContract(targetRoot) {
+  const own = resolveInside(targetRoot, OPSX_CONTRACT_PATH);
+  // Si .gitignore lo excluye y no llegó a esta copia, vale el que siembra PEOS.
+  const absent = !await pathExists(own) && gitIgnoredTargets(targetRoot, [OPSX_CONTRACT_PATH]).length > 0;
   return validateOpsxContract(await readJsonFile(
-    resolveInside(targetRoot, OPSX_CONTRACT_PATH),
+    absent ? resolveInside(PACKAGE_ROOT, 'blueprint/core/openspec/ownership.json') : own,
     { label: OPSX_CONTRACT_PATH },
   ));
 }
@@ -618,6 +658,9 @@ export async function runOpsxCheck({
   const missingGlobs = contract.generatedGlobs.filter((glob, index) => (
     !generatedFiles.some((path) => contract.matchers[index].test(path))
   ));
+  // A una copia nueva no llega lo que .gitignore excluye: se dice, sin fallar.
+  const excluded = gitIgnoredTargets(preflight.target, [...missingGlobs, ...contract.managedBlocks.flatMap(({ targets }) => targets)]);
+  const incomplete = missingGlobs.some((glob) => !excluded.includes(glob));
 
   checks.push(missingGlobs.length === 0
     ? check(
@@ -630,8 +673,8 @@ export async function runOpsxCheck({
     )
     : check(
       'opsx.generated-files',
-      'FAIL',
-      'Faltan superficies OPSX generadas por OpenSpec.',
+      incomplete ? 'FAIL' : 'WARN',
+      incomplete ? 'Faltan superficies OPSX generadas por OpenSpec.' : `Tu .gitignore excluye ${missingGlobs.join(', ')} y en esta copia no están.`,
       missingGlobs.join(', '),
       `Ejecute \`${contract.initCommand}\` y vuelva a ejecutar opsx-adapt.`,
     ));
@@ -697,10 +740,15 @@ export async function runOpsxCheck({
     : check(
       'opsx.local-cli-references',
       'FAIL',
-      'Hay archivos OPSX que invocan openspec sin el wrapper local.',
+      'Hay archivos OPSX que usan openspec o archivan sin el wrapper local.',
       bareFiles.join(', '),
       ADAPT_RECOVERY,
     ));
+
+  const byHand = (await findArchivedByHand(preflight.target)).filter((path) => !bareFiles.includes(path));
+  if (byHand.length > 0) {
+    checks.push(check('opsx.archive-by-hand', 'WARN', 'Hay instrucciones que archivan sin cerrar.', byHand.join(', '), archivedByHandAdvice(byHand)));
+  }
 
   if (contract.managedBlocks.length === 0) {
     checks.push(check(
@@ -714,14 +762,13 @@ export async function runOpsxCheck({
     for (const block of contract.managedBlocks) {
       for (const target of block.targets) {
         if (!generatedFiles.includes(target)) {
+          const needed = block.required && !excluded.includes(target);
           checks.push(check(
             `opsx.block.${block.id}.${target}`,
-            block.required ? 'FAIL' : 'SKIP',
-            block.required
-              ? 'Falta un target OPSX requerido.'
-              : 'El target opcional no existe.',
+            needed ? 'FAIL' : 'SKIP',
+            needed ? 'Falta un target OPSX requerido.' : 'No está en esta copia y no hace falta.',
             target,
-            block.required ? contract.initCommand : null,
+            needed ? contract.initCommand : null,
           ));
           continue;
         }

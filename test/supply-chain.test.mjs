@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import {
   cp,
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   rm,
   writeFile,
 } from 'node:fs/promises';
@@ -24,8 +26,8 @@ import {
 } from '../scripts/check-package.mjs';
 import { productionPackages, renderNotices } from '../apps/companion/scripts/notices.mjs';
 import { compareReleaseDirectories } from '../scripts/compare-release.mjs';
-import { assertStableReleaseVersion, nonCanonicalEolEntries, sha256 } from '../scripts/release-lib.mjs';
-import { checkReleaseWorkflow, checkPinnedClient } from '../scripts/release-workflow-policy.mjs';
+import { assertStableReleaseVersion, nonCanonicalEolEntries, sha256, withoutGit } from '../scripts/release-lib.mjs';
+import { checkAcceptanceJob, checkReleaseWorkflow, checkPinnedClient, checkTestMatrix } from '../scripts/release-workflow-policy.mjs';
 import { verifyRelease } from '../scripts/verify-release.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -481,6 +483,62 @@ test('release comparison accepts only identical canonical assets', async () => {
   );
 });
 
+test('CI / required exige la prueba de aceptación en Windows y Linux', async () => {
+  const workflow = (await readFile(path.join(packageRoot, '.github/workflows/ci.yml'), 'utf8')).replaceAll('\r\n', '\n');
+  const { acceptance } = JSON.parse(await readFile(path.join(packageRoot, 'package.json'), 'utf8')).scripts;
+  assert.deepEqual(checkAcceptanceJob(workflow, acceptance), []);
+  for (const script of [undefined, 'node --version', `${acceptance} || exit 0`]) assert.equal(checkAcceptanceJob(workflow, script).length, 1, script);
+  for (const [text, replacement] of [
+    ['        run: npm run acceptance\n', '        run: npm run acceptance || true\n'],
+    ['        run: npm run acceptance\n', ''],
+    ['        os: [ubuntu-latest, windows-latest]\n', '        os: [ubuntu-latest]\n'],
+    ['  acceptance:\n', '  acceptance:\n    if: false\n'],
+    ['        node: ["24.x"]\n        include:\n', '        node: ["26.x"]\n        include:\n'],
+    ['        node: ["24.x"]\n', '        node: ["24.x"]\n        exclude:\n          - os: windows-latest\n'],
+    ['needs: [matrix, acceptance, ', 'needs: [matrix, '],
+    ['test "$ACCEPTANCE_RESULT" = "success"', 'test "$ACCEPTANCE_RESULT" != "failure"'],
+  ]) {
+    assert.ok(workflow.includes(text), text);
+    assert.equal(checkAcceptanceJob(workflow.replace(text, replacement), acceptance).length, 1, `${text} → ${replacement}`);
+  }
+});
+
+test('en Windows la CI corre las dos mitades de la suite con cada Node', async () => {
+  const workflow = (await readFile(path.join(packageRoot, '.github/workflows/ci.yml'), 'utf8')).replaceAll('\r\n', '\n');
+  const { check } = JSON.parse(await readFile(path.join(packageRoot, 'package.json'), 'utf8')).scripts;
+  assert.deepEqual(checkTestMatrix(workflow, check), []);
+  // `npm test --test-shard=1/2` corre la suite entera: npm se queda con la opción.
+  for (const script of [undefined, check.replace('node --test', 'npm test'), `${check} || exit 0`]) assert.equal(checkTestMatrix(workflow, script).length, 1, script);
+  const half = '          - { os: windows-latest, node: "24.x", part: "2/2" }\n';
+  for (const [text, replacement] of [
+    [half, ''],
+    [half, half.replace('2/2', '1/2')],
+    ['node: ["22.22.0", "24.x", "26.x"]', 'node: ["22.22.0", "24.x", "26.x", "28.x"]'],
+    ['["ubuntu-latest", "macos-latest"]', '["ubuntu-latest"]'],
+    ["github.event_name == 'pull_request' && '[\"ubuntu-latest\"]'", "github.event_name == 'push' && '[\"ubuntu-latest\"]'"],
+    ['--test-shard={0}', '--test-name-pattern={0}'],
+    ['  matrix:\n    name', '  matrix:\n    if: false\n    name'],
+    // Sin su corrida en `main`, macOS no corre nunca.
+    ['  push:\n    branches:\n      - main\n', ''],
+    ['  push:\n    branches:\n      - main\n', '  push:\n    branches:\n      - other\n'],
+    ['      - main\n', "      - main\n    paths-ignore: ['docs/**']\n"],
+  ]) {
+    assert.ok(workflow.includes(text), text);
+    assert.match(checkTestMatrix(workflow.replace(text, replacement), check).join('|'), /^every Node version[^|]*Ubuntu[^|]*Windows[^|]*macOS on main$/, `${text} → ${replacement}`);
+  }
+});
+
+test('la prueba de aceptación no toca el repositorio de quien la corre desde un hook', async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'acceptance-git-'));
+  context.after(() => rm(root, { force: true, recursive: true }));
+  // Git exporta GIT_DIR en un hook: con él, `git init web` escribe en el repositorio ajeno.
+  const env = withoutGit({ ...process.env, GIT_DIR: path.join(root, 'ajeno') });
+  execFileSync('git', ['init', '-q', path.join(root, 'web')], { env });
+  assert.deepEqual(await readdir(root), ['web']);
+  const source = await readFile(path.join(packageRoot, 'scripts/e2e/acceptance.mjs'), 'utf8');
+  assert.deepEqual(source.match(/\S*process\.env/g), ['...withoutGit(process.env'], 'algo hereda el entorno sin limpiar');
+});
+
 test('release workflow policy preserves delayed approval recovery', async () => {
   const workflow = await readFile(path.join(packageRoot, '.github', 'workflows', 'release.yml'), 'utf8');
   assert.deepEqual(checkReleaseWorkflow(workflow), []);
@@ -605,6 +663,27 @@ test('release workflow policy preserves delayed approval recovery', async () => 
     )).some((failure) => failure.includes('build job must run only')),
     true,
   );
+});
+
+test('publicar exige la corrida de main de ese commit, la única con macOS', async () => {
+  const workflow = (await readFile(path.join(packageRoot, '.github/workflows/release.yml'), 'utf8')).replaceAll('\r\n', '\n');
+  const step = workflow.match(/^      - name: Require the green run[^]*?(?=^      - name)/m)[0];
+  for (const [text, replacement] of [
+    [step, ''],
+    ['&event=push', ''],
+    ['&branch=main', ''],
+    ['&status=success', ''],
+    ['head_sha=$(git rev-parse HEAD)&', ''],
+    ['-gt 0 ||', '-ge 0 ||'],
+    ['; exit 1; }', '; }'],
+    ['      actions: read\n', ''],
+    ['      - name: Require the green run', '      - if: false\n        name: Require the green run'],
+  ]) {
+    assert.ok(workflow.includes(text), text);
+    assert.match(checkReleaseWorkflow(workflow.replace(text, () => replacement)).join('|'), /^build must stop [^|]*macOS$/, `${text} → ${replacement}`);
+  }
+  // Después de empaquetar ya no detiene nada.
+  assert.match(checkReleaseWorkflow(workflow.replace(step, '').replace('      - name: Upload immutable', () => `${step}      - name: Upload immutable`)).join('|'), /^build must stop/);
 });
 
 test('release validation rejects prereleases before creating a GitHub Release', () => {

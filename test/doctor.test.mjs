@@ -8,7 +8,7 @@ import test from "node:test";
 test('doctor diferencia upstream explícito de consumidor sin ocultar obligaciones', async (t) => {
   const root=await createHealthyFixture(t);
   await rm(path.join(root,'.project-constructor/state.json'));
-  await rm(path.join(root,'.github/workflows/project-constructor.yml'));
+  await rm(path.join(root,'.github/workflows/project-os-gate.yml'));
   const options={target:root,runner:healthyRunner(),parityChecker:healthyParity,env:{}};
   const consumer=await collectDoctorReport(options);
   assert.equal(consumer.results.find(r=>r.id==='release.identity').status,'FAIL');
@@ -31,10 +31,15 @@ test('doctor diferencia upstream explícito de consumidor sin ocultar obligacion
 test('doctor no pide el tablero de GitHub a un proyecto que no lo tiene (P1)', async t => {
   const root=await createHealthyFixture(t);
   await rm(path.join(root,'.project-os/github/product-os.json'));
-  const {results}=await collectDoctorReport({target:root,runner:healthyRunner(),parityChecker:healthyParity,env:{}});
-  const board=results.find(entry=>entry.id==='github.project');
+  const inspect=async()=>(await collectDoctorReport({target:root,runner:healthyRunner(),parityChecker:healthyParity,env:{}})).results.find(entry=>entry.id==='github.project');
+  const board=await inspect();
   assert.equal(board.status,'SKIP');
   assert.match(board.remediation,/Ninguna/);
+  // Uno que está y no se puede leer no es «no hay».
+  await writeFile(path.join(root,'.project-os/github/product-os.json'),'{');
+  const broken=await inspect();
+  assert.equal(broken.status,'FAIL');
+  assert.match(broken.cause,/no es JSON válido/);
 });
 
 test('doctor exige contrato fijo y fechado para el recibo de GitHub Project sin ejecutar renovaciones', async t => {
@@ -352,7 +357,7 @@ async function createHealthyFixture(t, { graphify = false, literalSecret = false
     fields: [],
     statuses: [],
   });
-  await write(root, ".github/workflows/project-constructor.yml", "name: Project Constructor\n");
+  await write(root, ".github/workflows/project-os-gate.yml", "name: Project Constructor\n");
   return root;
 }
 
@@ -561,7 +566,7 @@ test("doctor detecta journals incompletos leyendo el journal, no state.activeTra
 test("recibos GitHub/CI con hash distinto o expirados no producen falsos PASS", async (t) => {
   const root = await createHealthyFixture(t);
   const workflow = await readFile(
-    path.join(root, ".github/workflows/project-constructor.yml"),
+    path.join(root, ".github/workflows/project-os-gate.yml"),
     "utf8",
   );
   await json(root, ".project-constructor/evidence/github-project.json", {

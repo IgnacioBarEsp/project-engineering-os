@@ -17,7 +17,7 @@ Gate inicial:
 
 0. Lee DECISIONES.md y el relevo del Prompt 00 si existen: no repitas lo ya respondido y confirma solo lo que
    cambió o quedó abierto. Si el repositorio ya tiene código, parte de los hechos ya documentados en él.
-1. Lee AGENTS.md y docs/engineering/README.md.
+1. Lee AGENTS.md.
 2. Verifica versión exacta instalada, segundo sync sin drift, doctor read-only sin FAIL no justificados,
    OpenSpec/OPSX sanos, perfiles limitados a documentation y harness-tooling, `npm run debt:check` sin
    pausa y aprobación humana para discovery.

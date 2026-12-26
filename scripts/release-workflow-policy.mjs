@@ -6,6 +6,36 @@ export function checkPinnedClient(content, expectedJobs) {
     ? [] : [`all ${expectedJobs} installation jobs must pin npm@${UPSTREAM_NPM_VERSION} with scripts disabled`];
 }
 
+// With one half missing, or an option that never reaches `node --test`, CI would be green without running every test.
+export function checkTestMatrix(content, script) {
+  const job = content.match(/^  matrix:\r?\n(?:(?: {4}.*)?\r?\n)+/m)?.[0] ?? '';
+  const nodes = JSON.parse(job.match(/^        node: (\[.*\])\r?$/m)?.[1] ?? '[]');
+  const halves = job.match(/^          - .*$/gm) ?? [];
+  const wanted = nodes.flatMap((node) => ['1/2', '2/2'].map((part) => `          - { os: windows-latest, node: "${node}", part: "${part}" }`));
+  return nodes.length > 0
+    && /^on:\r?\n  pull_request:\r?\n  push:\r?\n    branches:\r?\n      - main\r?\n\r?\n/m.test(content)
+    && halves.join() === wanted.join()
+    && job.split(/\r?\n/).includes(`        os: \${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}`)
+    && /^        run: npm run check\$\{\{ matrix\.part && format\(' -- --test-shard=\{0\}', matrix\.part\) \}\}\r?$/m.test(job)
+    && !/^ +(?:if|exclude):/m.test(job)
+    && /&& node --test$/.test(script)
+    ? [] : ['every Node version must run the whole suite on Ubuntu, both halves of it on Windows, and all of it on macOS on main'];
+}
+
+// Without its tarball on both systems, or without its result in CI / required, a green CI says nothing about the product.
+export function checkAcceptanceJob(content, script) {
+  const job = content.match(/^  acceptance:\r?\n(?:(?: {4}.*)?\r?\n)+/m)?.[0] ?? '';
+  return /^        os: \[ubuntu-latest, windows-latest\]\r?$/m.test(job)
+    && /^        node: \["24\.x"\]\r?$/m.test(job) // Con un Node más nuevo no se prueba la actualización: la 1.0.0 no lo admite.
+    && /^        run: npm run acceptance\r?$/m.test(job)
+    && !/^ +(?:if|exclude):/m.test(job)
+    && /^node --test [^|&;]*\.\/scripts\/e2e\/acceptance\.mjs$/.test(script)
+    && /^    needs: \[.*\bacceptance\b.*\]\r?$/m.test(content)
+    && content.includes('ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}')
+    && content.includes('test "$ACCEPTANCE_RESULT" = "success"')
+    ? [] : ['CI / required must depend on the acceptance test of the packed release on Ubuntu and Windows'];
+}
+
 // PowerShell reports only the last exit code of a step, so the audit must close its own.
 export function checkCompanionReleaseAudit(content) {
   const audit = content.search(/^          npm run audit --prefix apps\/companion\s*\r?\n      - name:/m);
@@ -27,6 +57,16 @@ export function checkPublishedVerificationWorkflow(content) {
   }
   return failures;
 }
+
+// A pull request is integrated without running on macOS: only this stops a release that never did.
+const MAIN_RUN = `      - name: Require the green run of this commit on main, the only one with macOS
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$(git rev-parse HEAD)&event=push&branch=main&status=success"
+          test "$(gh api "$runs" --jq .total_count)" -gt 0 || { echo "::error::CI on main is not green for this commit. Once it is, run this workflow again."; exit 1; }
+      - name: Validate tag and source
+`;
 
 export function checkReleaseWorkflow(content) {
   const failures = checkPinnedClient(content, 2);
@@ -64,6 +104,9 @@ export function checkReleaseWorkflow(content) {
     || !content.includes('node scripts/compare-release.mjs release existing-release')
   ) {
     failures.push('existing release recovery missing');
+  }
+  if (!buildJob.replaceAll('\r\n', '\n').includes(MAIN_RUN) || !/^      actions: read\r?$/m.test(buildJob)) {
+    failures.push('build must stop before packing unless CI passed for this commit on main, the only run with macOS');
   }
   if (!npmJob) {
     failures.push('npm job missing');
