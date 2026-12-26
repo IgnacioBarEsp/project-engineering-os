@@ -85,6 +85,7 @@
     "cross-spawn": "7.1.2"
   },
   "scripts": {
+    "acceptance": "node --test --test-reporter=spec ./scripts/e2e/acceptance.mjs",
     "check": "npm run check:package && npm run check:neutrality && npm run check:docs && npm run check:workflows && npm run check:debt && npm run check:upstream-doctor && npm test",
     "check:audit": "node ./scripts/check-audit.mjs",
     "check:install-policy": "node ./scripts/verify-install-policy.mjs",
