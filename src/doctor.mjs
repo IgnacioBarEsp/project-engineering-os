@@ -184,9 +184,13 @@ async function checkInstalledHashes(target, state) {
     if (!relative || !expected || entry.owner !== "constructor") {
       continue;
     }
-    const absolute = path.resolve(target, relative);
+    // `state.json` puede haber llegado con el repositorio: lo que nombra fuera ni se abre ni se le pregunta a Git.
+    if (await assertNoSymlinkEscape(target, relative).then(() => false, () => true)) {
+      mismatches.push(relative.split("\\").join("/"));
+      continue;
+    }
     try {
-      const content = await readFile(absolute);
+      const content = await readFile(resolveInside(target, relative));
       checked.push(relative.split("\\").join("/"));
       if (!matchesInstalledHash(content, expected)) {
         mismatches.push(relative.split("\\").join("/"));

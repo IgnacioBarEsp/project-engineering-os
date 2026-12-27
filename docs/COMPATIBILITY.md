@@ -124,8 +124,10 @@ archivo entero. Puedes borrar de ese archivo el texto original cuando quieras.
 
 1.0.0 sembraba 90 archivos y ahora son 45 como máximo. `upgrade` se lleva los que ya no hacen falta: esquemas,
 copias del manifiesto y de la matriz, guías de `docs/engineering/`, plantillas, las reglas de ejemplo y la skill inactiva.
-Lo que hayas editado se queda y pasa a ser tuyo. Si un archivo tuyo guardado en Git nombra algo que se va, como un script o un
-enlace, la salida dice cuál y cómo recuperarlo.
+Lo que hayas editado se queda y pasa a ser tuyo. También lo que nombra un archivo tuyo, como una prueba, un script o un
+enlace: la salida dice cuál, y puedes borrarlo si ya no te sirve. No ve un comodín como `docs/engineering/*.md` ni un archivo
+que Git ignora. Las instrucciones viejas para un agente y el workflow que sigue se van siempre; si algo tuyo los nombra, la
+salida da la orden que los recupera.
 
 **Si exiges controles en GitHub, mira esto antes de aplicar.** `.github/workflows/project-constructor.yml` también se va y
 lo que revisaba lo hace «Compuerta». Un control obligatorio que ya no corre deja tus PR esperando para siempre: en
@@ -136,7 +138,7 @@ También retira los esquemas, los ejemplos y la guía de readiness. `.project-os
 pero ya no se lee. Si lo borras, ejecuta después `node .project-constructor/project-os.mjs sync --target .`;
 sin eso, `sync --check` falla.
 
-También se va lo que usaban los comandos que dejaron de existir en la 1.1.0 (`onboarding-plan`, `tracker`, `github-plan`,
+También se va lo que usaban los comandos que dejaron de existir en la 2.0.0 (`onboarding-plan`, `tracker`, `github-plan`,
 `tool-catalog` y `freshness`), con la misma regla: lo editado se queda. La salida dice en una línea qué órdenes de
 `package.json` ya no llaman a nada y qué archivos tuyos nadie lee, como `.project-os/onboarding-state.json`; PEOS no los
 borra. Las historias para empezar solo vienen en proyectos nuevos. Si habías borrado `.project-os/github/product-os.json`

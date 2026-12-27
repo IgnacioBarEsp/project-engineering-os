@@ -16,8 +16,10 @@ import {
 import { BOARD_RELATIVE_PATH, STORIES_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { assertLinksWritable, assertWritableFile, gitIgnoredTargets } from './preflight.mjs';
+import { findMentions } from './mentions.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
 import { sortJson } from './json.mjs';
+import { PATH_RULE_PATTERNS } from './path-rules.mjs';
 import { order } from './order.mjs';
 import {
   assertNoSymlinkEscape,
@@ -31,12 +33,14 @@ import {
   stateNeedsWrite,
 } from './state.mjs';
 import { PROJECT_OS_SOURCES } from './harness.mjs';
+import { RETIRED_TARGETS } from './retired-targets.mjs';
 import { OPSX_CONTRACT_PATH } from './opsx-check.mjs';
 import { isSuperseded } from './superseded-seeds.mjs';
 
 const LAUNCHER = /^\.project-constructor\/[^/]+\.mjs$/;
 // Lo que un agente carga solo. Una copia vieja aquí contradiría a AGENTS.md: si alguien la editó, decide esa persona.
 const AGENT_LOADED = /^(?:[A-Z]+\.md$|\.(?:agents|claude|codex|cursor|opencode)\/|\.github\/(?:copilot-)?instructions)/;
+export const RETIRED_WORKFLOW = '.github/workflows/project-constructor.yml';
 // Semillas del proyecto que ya nadie lee. Se van solo si siguen como PEOS las dejó.
 const UNREAD_SEEDS = new Set([
   '.project-os/github/discovery-issues.json',
@@ -671,6 +675,12 @@ async function planActiveEntry(planContext) {
   }
 }
 
+const NOT_SEEDED = 'ninguna versión de PEOS sembró esa ruta: es de tu proyecto';
+const wasSeeded = (target) => UNREAD_SEEDS.has(target) || RETIRED_TARGETS.has(target) || PATH_RULE_PATTERNS.some((pattern) => {
+  const [start, end] = pattern.split('*');
+  return target.startsWith(start) && target.endsWith(end) && /^[a-z0-9][a-z0-9-]*$/.test(target.slice(start.length, -end.length));
+});
+
 async function planStaleEntry(targetRoot, target, record, resumeJournal) {
   const entry = {
     content: null,
@@ -680,6 +690,11 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
     sourceHash: record.sourceHash ?? null,
     target,
   };
+  const seeded = wasSeeded(target);
+  // Fuera del proyecto o en `.git` ni se lee: solo sale del registro.
+  if (!seeded && await assertNoSymlinkEscape(targetRoot, target).then(() => false, () => true)) {
+    return makeItem({ after: null, before: null, entry, operation: 'orphan-preserve', reason: NOT_SEEDED, stateRecord: null, tracked: false });
+  }
   const current = await readTargetFile(targetRoot, target);
   const resumeOperation = resumeOperationFor(resumeJournal, target);
   const intact = current.exists && matchesInstalledHash(current.content, record.owner === 'constructor' ? record.hash : record.sourceHash);
@@ -711,13 +726,13 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
         tracked: false,
       });
     }
-    if (!intact && !AGENT_LOADED.test(target)) {
+    if (!seeded || (!intact && !AGENT_LOADED.test(target))) {
       return makeItem({
         after: current.content,
         before: current.content,
         entry,
         operation: 'orphan-preserve',
-        reason: 'la fuente retiró el archivo y tiene cambios tuyos: desde ahora es del proyecto',
+        reason: seeded ? 'la fuente retiró el archivo y tiene cambios tuyos: desde ahora es del proyecto' : NOT_SEEDED,
         stateRecord: null,
         tracked: false,
       });
@@ -761,6 +776,12 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
     tracked: false,
   });
 }
+
+/** Cómo quedará un archivo que PEOS administra, o nulo si se va o es una semilla intacta: nada de eso lo escribió la persona. */
+export const contentAfter = (items, previousState) => (file) => {
+  const item = items.find(({ target }) => target === file);
+  return item && matchesInstalledHash(item.desiredContent ?? '', previousState?.files?.[file]?.sourceHash) ? null : item?.desiredContent;
+};
 
 export async function buildPlan({
   adoption = null,
@@ -828,6 +849,18 @@ export async function buildPlan({
   const missing = items.filter(({ operation, target }) => forgiveIgnored && operation === 'create' && previousState?.files?.[target]);
   const excluded = missing.length > 0 ? gitIgnoredTargets(targetRoot, missing.map(({ target }) => target)) : [];
   for (const item of missing) if (excluded.includes(item.target)) Object.assign(item, { diff: null, material: false, operation: 'preserve-missing' });
+  // Lo retirado se borra, salvo que algo de la persona lo use o no se pueda saber: borrarlo podría romper sus controles. Se
+  // van siempre las instrucciones viejas y el workflow, que seguirían actuando.
+  const leaving = items.filter(({ desiredContent, operation }) => desiredContent === null && ['delete', 'resume-applied'].includes(operation));
+  const leavesAnyway = (target) => target === RETIRED_WORKFLOW || AGENT_LOADED.test(target);
+  const mentions = leaving.length === 0 ? new Map()
+    : findMentions(targetRoot, leaving.map(({ target }) => target), { contentOf: contentAfter(items, previousState), leavesAnyway });
+  for (const item of leaving) {
+    if (item.operation === 'delete' && (mentions ? mentions.get(item.target)?.used : !leavesAnyway(item.target))) {
+      const reason = mentions ? `lo nombra ${mentions.get(item.target).files.join(', ')}` : 'no se pudo saber si algo tuyo lo usa';
+      Object.assign(item, { afterHash: item.beforeHash, diff: null, material: false, operation: 'orphan-preserve', reason });
+    }
+  }
   const files = {};
   for (const item of items) {
     if (item.stateRecord) {
@@ -895,6 +928,7 @@ export async function buildPlan({
     hasDrift: materialItems.length > 0 || requiresStateWrite || conflicts.length > 0,
     items,
     materialItems,
+    mentions,
     migrations,
     proposedState,
     provenanceOnlyStateChange: onlyPackageHashChanged,

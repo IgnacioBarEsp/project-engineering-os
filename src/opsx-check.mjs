@@ -77,7 +77,21 @@ export async function readOpsxJournal(targetRoot, transactionId) {
       { remediation },
     );
   }
+  if (ACTIVE_STATUSES.has(journal.status)) await assertOpsxPaths(targetRoot, journal);
   return journal;
+}
+
+// Puede haber llegado con el repositorio: solo se usa si todo lo que nombra queda dentro del proyecto.
+export async function assertOpsxPaths(targetRoot, { id, operations }) {
+  try {
+    await assertNoSymlinkEscape(targetRoot, `${OPSX_TRANSACTIONS_RELATIVE_PATH}/${id}/journal.json`, ...operations.flatMap((operation) => [operation?.backup, operation?.target]));
+  } catch (error) {
+    throw new ConstructorError('OPSX_TRANSACTION_CORRUPT', `El registro ${id} nombra una ruta fuera del proyecto o dentro de .git. No se usó.`, {
+      cause: error,
+      details: error.message,
+      remediation: opsxRecovery(id),
+    });
+  }
 }
 
 function check(id, status, summary, cause, remediation = null, evidence = {}) {

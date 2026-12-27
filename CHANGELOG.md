@@ -9,6 +9,9 @@
   avisos. Un aviso o un fallo sale entero, y `--json` y los códigos de salida no cambian. **Si un script tuyo lee las
   líneas `[PASS]` del texto, pásalo a `--json`** (#295).
 - `AGENTS.md` pide evidencia de perfiles solo cuando activaste alguno (#295).
+
+## 2.0.0 - 2026-12-27
+
 - **BREAKING:** se retiran cinco comandos que no hacían falta para trabajar: `onboarding-plan`, `tracker`, `github-plan`,
   `tool-catalog` y `freshness` (#286). Quien los escriba, también desde un script viejo de `package.json`, lee qué usar en
   su lugar y recibe código 2. Desaparecen de la API `runGithubPlan`, `runOnboardingPlan` y todo lo de onboarding, y
@@ -29,8 +32,8 @@
 - La CI sembrada es un solo trabajo. `project-constructor.yml` desaparece y «Compuerta» revisa también los archivos de
   PEOS. **Si lo tienes como control obligatorio en GitHub, cámbialo por «Compuerta»**: `upgrade --check` lo avisa (#287).
 - `upgrade` se lleva lo retirado que nadie editó y deja lo que editaste, que pasa a ser tuyo. Renueva el README sembrado
-  si está intacto, y dice qué archivos tuyos nombran algo que se va y cómo recuperarlo. Consulta
-  [cómo actualizar](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100) (#287).
+  si está intacto. Lo que nombra un archivo tuyo, como una prueba o un enlace, también se queda, y dice quién lo nombra. Consulta
+  [cómo actualizar](docs/COMPATIBILITY.md#actualizar-un-proyecto-creado-con-100) (#287, #307).
 - Si tu `.gitignore` excluye carpetas de PEOS, como `.claude/`, los controles ya no fallan en otra copia del proyecto ni en
   la CI: lo dicen en una línea, y `sync` crea esos archivos. Si falta un ajuste de `.project-os/` que habías cambiado, `sync`
   se detiene en vez de quitárselo a tus agentes (#287).
@@ -195,6 +198,18 @@
   prompts; si editaste alguna, se detiene sin escribir nada y dice cuál (#270).
 - Las pruebas de la compuerta y del cierre se reparten por temas en `test/gate/` y `test/readiness/`, para que corran a la
   vez y la suite tarde menos. Son las mismas (#278).
+- PEOS y los scripts que deja en tu proyecto toman `git`, `gh`, `npm` y `node` solo de las carpetas del sistema: nunca de la
+  carpeta actual, de `node_modules/.bin` ni de una entrada relativa del `PATH`. En Windows, `gate --run` pasa esa regla a tus
+  comandos: uno que llame a un programa de su propia carpeta necesita `.\`, como `.\build.cmd`, y si falla por eso lo dice.
+  Para `npm run`, `npx` y el hook de sesión de un agente que use `cmd`, consulta
+  [cómo extenderla a la terminal](docs/INSTALL_HARDENING.md#en-windows-dentro-de-un-proyecto-ajeno).
+- Un registro de operación solo se usa si todo lo que nombra queda dentro del proyecto y fuera de `.git`, también a través de
+  enlaces. Si no, ninguna orden lo reanuda ni aconseja un `rollback`: no cambia nada y dice qué carpeta mover. Los cortes de
+  verdad se recuperan igual que antes, y uno ya terminado solo se revisa al pedir su `rollback`.
+- `doctor` y `sync` no abren lo que `state.json` nombre fuera del proyecto, y `hooks` no escribe a través de un enlace que sale
+  de él: dice qué agregar.
+- `sync` y `upgrade` solo borran archivos que alguna versión de PEOS puso y nadie editó. Cualquier otro que figure en
+  `state.json` se conserva y sale de esa lista. También se conserva lo que retire un blueprint propio (`--blueprint`): bórralo tú.
 
 ## 1.0.0 - 2026-09-23
 

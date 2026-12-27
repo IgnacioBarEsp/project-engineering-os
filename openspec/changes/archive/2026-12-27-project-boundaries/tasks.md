@@ -1,0 +1,5 @@
+- [x] 1.1 Programas: reproducir, prueba que falla primero, arreglo y mutaciones.
+- [x] 1.2 Registros de operación: lo mismo.
+- [x] 1.3 Archivos retirados: lo mismo.
+- [x] 1.4 Controles.
+- [x] 1.5 P3: distinguir las rutas del inventario de una instrucción vigente y comprobar ambas con la misma ruta.

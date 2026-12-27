@@ -109,7 +109,7 @@ async function writeJournal(targetRoot, journal) {
 }
 
 // Los comandos y doctor leen las transacciones con estas mismas funciones: así no se contradicen.
-export async function readTransaction(targetRoot, transactionId) {
+export async function readTransaction(targetRoot, transactionId, { toUndo = false } = {}) {
   assertTransactionId(transactionId);
   const path = resolveInside(targetRoot, journalRelativePath(transactionId));
   const folder = `${TRANSACTIONS_RELATIVE_PATH}/${transactionId}`;
@@ -131,16 +131,32 @@ export async function readTransaction(targetRoot, transactionId) {
     );
   }
 
+  // Uno terminado solo se usa para deshacerlo: si no, no detiene nada aunque hoy pase por un enlace.
+  const unused = raw?.status === 'rolled-back' || (raw?.status === 'completed' && !toUndo);
   if (
     raw?.journalFormatVersion !== JOURNAL_FORMAT_VERSION
     || raw.id !== transactionId
     || !Array.isArray(raw.operations)
+    || (!unused && !raw.state)
   ) {
     throw new ConstructorError(
       'TRANSACTION_JOURNAL_SCHEMA',
       `El journal ${transactionId} no cumple el schema soportado.`,
       { remediation },
     );
+  }
+  if (unused) return raw;
+  // El journal puede haber llegado con el repositorio: solo vale si todo lo que nombra queda dentro del proyecto.
+  try {
+    const copies = [raw.state, ...raw.operations].map((item) => item?.backup).filter((backup) => backup !== null && backup !== undefined);
+    await assertNoSymlinkEscape(targetRoot, journalRelativePath(transactionId), `${folder}/backups`, ...copies,
+      ...raw.createdDirectories ?? [], ...raw.operations.map(({ target }) => target));
+  } catch (error) {
+    throw new ConstructorError('TRANSACTION_JOURNAL_UNSAFE', `El registro ${transactionId} nombra una ruta fuera del proyecto o dentro de .git. No se usó.`, {
+      cause: error,
+      details: error.message,
+      remediation: `Puede haber llegado con el repositorio. Mueve ${folder} fuera de ${TRANSACTIONS_RELATIVE_PATH} y repite la orden.`,
+    });
   }
   return raw;
 }
@@ -673,8 +689,8 @@ export async function removeTemporaries(targetRoot, { operations }) {
 }
 
 // Solo las carpetas que creó la transacción, y solo si quedaron vacías: rmdir nunca borra contenido.
-async function removeCreatedDirectories(targetRoot, directories = []) {
-  for (const directory of [...directories].sort((left, right) => right.length - left.length)) {
+async function removeCreatedDirectories(targetRoot, directories) {
+  for (const directory of [...directories ?? []].sort((left, right) => right.length - left.length)) {
     const absolute = resolveInside(targetRoot, directory);
     try {
       if ((await lstat(absolute)).isDirectory()) await rmdir(absolute);
@@ -725,7 +741,7 @@ export async function rollbackTransaction({
   targetRoot,
   transactionId,
 }) {
-  const journal = await readTransaction(targetRoot, transactionId);
+  const journal = await readTransaction(targetRoot, transactionId, { toUndo: true });
   if (journal.status === 'rolled-back') {
     return {
       restored: 0,

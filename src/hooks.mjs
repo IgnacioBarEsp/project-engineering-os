@@ -6,6 +6,7 @@ import { DEFAULT_BLUEPRINT_ROOT, STATE_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { openRepository } from './gate-git.mjs';
 import { order } from './order.mjs';
+import { assertNoSymlinkEscape } from './paths.mjs';
 import { matchesInstalledHash } from './state.mjs';
 
 // `project-os hooks`: activa el pre-commit y completa el hook de inicio de sesión. Es un comando aparte porque
@@ -50,7 +51,7 @@ function commitGuard({ git, hooks, root }) {
 // Quien borró el pre-commit sembrado ya decidió: no se le recuerda más.
 export const needsActivation = (repository) => existsSync(path.join(repository.root, FOLDER, 'pre-commit')) && !commitGuard(repository).active;
 
-function activateCommit(repository) {
+async function activateCommit(repository) {
   const { git, root } = repository;
   const { active, free, own, where } = commitGuard(repository);
   const script = path.join(root, FOLDER, 'pre-commit');
@@ -59,6 +60,7 @@ function activateCommit(repository) {
     // Ahí puede haber ramas o proyectos sin PEOS: en ellos la línea no hace nada.
     return { done: false, text: `Commit: ya usas otros hooks y no los toqué. Agrega esta línea a ${where}:\n  test ! -f ${RUNNER} || ${COMMIT} || exit 1` };
   }
+  await assertNoSymlinkEscape(root, `${FOLDER}/pre-commit`);
   if (!existsSync(script)) {
     mkdirSync(path.dirname(script), { recursive: true });
     writeFileSync(script, seedOf('githooks/pre-commit'));
@@ -92,7 +94,7 @@ function merge(current, ours) {
 
 const seedOf = (source) => readFileSync(path.join(DEFAULT_BLUEPRINT_ROOT, 'core', source), 'utf8');
 
-function completeSession(root, managed, file, source) {
+async function completeSession(root, managed, file, source) {
   const current = read(root, file);
   const seed = seedOf(`harness/${source}`);
   if (current?.includes(SESSION)) return { done: true, text: null };
@@ -101,16 +103,17 @@ function completeSession(root, managed, file, source) {
   const intact = current === null ? owner !== 'project' : owner === 'constructor' && matchesInstalledHash(Buffer.from(current), hash);
   if (intact) return { done: false, text: `Sesión: falta el hook en ${file}; ejecuta \`${order('sync', root)}\`.` };
   try {
+    await assertNoSymlinkEscape(root, file);
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), `${JSON.stringify(merge(current === null ? undefined : JSON.parse(current), JSON.parse(seed)), null, 2)}\n`);
     return { done: true, text: `Sesión: agregué el hook a ${file} y conservé lo demás.` };
   } catch {
-    // No es JSON o usa otra forma: se dice qué agregar.
+    // No es JSON, usa otra forma o está fuera del proyecto por un enlace: se dice qué agregar.
     return { done: false, text: `Sesión: agrega esto a ${file}:\n${seed.trimEnd().replace(/^/gm, '  ')}` };
   }
 }
 
-export function runHooks({ targetRoot }) {
+export async function runHooks({ targetRoot }) {
   const repository = openRepository(targetRoot);
   const { root } = repository;
   if (read(root, RUNNER) === null) {
@@ -120,10 +123,10 @@ export function runHooks({ targetRoot }) {
   }
   const managed = JSON.parse(read(root, STATE_RELATIVE_PATH) ?? '{}').files ?? {};
   const steps = [
-    activateCommit(repository),
-    completeSession(root, managed, '.claude/settings.json', 'claude/settings.json'),
-    completeSession(root, managed, '.codex/hooks.json', 'claude/settings.json'),
-    completeSession(root, managed, '.agents/hooks.json', 'antigravity/hooks.json'),
+    await activateCommit(repository),
+    await completeSession(root, managed, '.claude/settings.json', 'claude/settings.json'),
+    await completeSession(root, managed, '.codex/hooks.json', 'claude/settings.json'),
+    await completeSession(root, managed, '.agents/hooks.json', 'antigravity/hooks.json'),
   ];
   return { exitCode: steps.every(({ done }) => done) ? 0 : 1, output: `${steps.flatMap(({ text }) => text ?? []).join('\n')}\n` };
 }

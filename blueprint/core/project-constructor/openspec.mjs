@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { run } from './run.mjs';
-import { quoted, resolvePinnedOpenSpec } from './toolchain.mjs';
+import { programEnvironment, quoted, resolvePinnedOpenSpec } from './toolchain.mjs';
 
 const SEEDED = /^TBD - created by archiving change .*$/m;
 const MARK = 'cierre: comprobado';
@@ -209,7 +209,7 @@ export function runOpenSpec(args, {
   }
   const generation = ['init', 'update'].includes(args[0]);
   const temporary = generation ? mkdtempSync(path.join(tmpdir(), 'project-os-openspec-')) : null;
-  const env = openspecEnvironment(environment);
+  const env = programEnvironment(openspecEnvironment(environment));
   const [command, id] = args.filter((arg) => !arg.startsWith('-'));
   if (command === 'archive' && !args.some((arg) => ['--help', '-h'].includes(arg))) return archiveChange(args, id, { binary, env, writeError });
   if (temporary) {

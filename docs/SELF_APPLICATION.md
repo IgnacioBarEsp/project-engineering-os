@@ -11,7 +11,7 @@ Fecha de la decisión: 30 de agosto de 2026. Origen:
 
 Estado operativo actualizado: [operación upstream](UPSTREAM_OPERATIONS.md). La matriz siguiente conserva
 la medición histórica; readiness, deuda y clasificación del doctor se implementaron después de la decisión.
-`github-plan`, `onboarding-plan`, el prompt router y el catálogo de herramientas se retiraron en la 1.1.0
+`github-plan`, `onboarding-plan`, el prompt router y el catálogo de herramientas se retiraron en la 2.0.0
 ([#286](https://github.com/IgnacioBarEsp/project-engineering-os/issues/286)).
 
 [#46](https://github.com/IgnacioBarEsp/project-engineering-os/issues/46). Todas las mediciones citadas están

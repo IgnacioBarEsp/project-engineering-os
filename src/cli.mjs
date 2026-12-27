@@ -155,7 +155,7 @@ function parseArguments(argv) {
     if (!argument.startsWith('-') && command === null) {
       command = argument;
       if (RETIRED.has(command)) {
-        throw new ConstructorError('CLI_COMMAND_RETIRED', `\`${command}\` ya no existe: se retiró en la 1.1.0.`, { remediation: RETIRED.get(command) });
+        throw new ConstructorError('CLI_COMMAND_RETIRED', `\`${command}\` ya no existe: se retiró en la 2.0.0.`, { remediation: RETIRED.get(command) });
       }
       continue;
     }
@@ -536,7 +536,7 @@ export async function runCli(argv = process.argv.slice(2)) {
         result = await runStatus(parsed.options);
         break;
       case 'hooks':
-        result = runHooks(parsed.options);
+        result = await runHooks(parsed.options);
         break;
       case 'readiness-check':
         result = await runReadinessCheck(parsed.options);

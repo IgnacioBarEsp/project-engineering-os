@@ -70,7 +70,7 @@ test('cada comando retirado dice que ya no existe, desde qué versión y qué us
     const { status, stderr, stdout } = cli(command, '--target', '.');
     assert.equal(status, 2, command);
     assert.equal(stdout, '', command);
-    assert.match(stderr, new RegExp(`CLI_COMMAND_RETIRED: .*${command}.* ya no existe.*1\\.1\\.0`), command);
+    assert.match(stderr, new RegExp(`CLI_COMMAND_RETIRED: .*${command}.* ya no existe.*2\\.0\\.0`), command);
     assert.match(stderr.match(/^Recuperación: (.+)$/m)[1], uses[command], command);
     assert.doesNotMatch(stderr, /desconocid|requiere un valor/i, command);
   }

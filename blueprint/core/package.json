@@ -31,6 +31,6 @@
   },
   "devDependencies": {
     "@fission-ai/openspec": "1.6.0",
-    "create-project-engineering-os": "1.0.0"
+    "create-project-engineering-os": "2.0.0"
   }
 }

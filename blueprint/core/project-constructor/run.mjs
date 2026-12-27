@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 
+import { programEnvironment } from './toolchain.mjs';
+
 // El único sitio que lanza un programa y lee su salida, en el CLI y en los scripts que quedan en cada proyecto.
 //
 // En el entorno cerrado de Codex en Windows (`windows.sandbox = "unelevated"`) Node no puede abrir las tuberías con sus
@@ -63,7 +65,7 @@ function filesInstead({ error, input, pid, platform, stdio }) {
 // Como `spawnSync`, en UTF-8 y con la salida nunca nula. Con `encoding: null` da los bytes. Con un `stdio`
 // propio no hay tuberías que evitar y se lanza una sola vez.
 export function run(command, args, options = {}, { launch = spawnSync, platform = process.platform } = {}) {
-  const { input, ...settings } = { encoding: 'utf8', windowsHide: true, ...options };
+  const { input, ...settings } = { encoding: 'utf8', windowsHide: true, ...options, env: programEnvironment(options.env) };
   const text = (result) => ({ ...result, stderr: result.stderr ?? '', stdout: result.stdout ?? '' });
   const first = launch(command, args, { ...settings, input });
   const files = filesInstead({ error: first.error, input, pid: first.pid, platform, stdio: settings.stdio });
@@ -79,7 +81,7 @@ export function run(command, args, options = {}, { launch = spawnSync, platform 
 
 // Como `spawn`. `onText(index, text)` recibe la salida (0) y los errores (1): a trozos o, con archivos, todo en `close`.
 export function start(command, args, options, onText, { launch = spawn, platform = process.platform } = {}) {
-  const begin = (stdio) => launch(command, args, { windowsHide: true, ...options, stdio });
+  const begin = (stdio) => launch(command, args, { windowsHide: true, ...options, env: programEnvironment(options.env), stdio });
   let files = null;
   let child;
   try {
