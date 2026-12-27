@@ -36,6 +36,14 @@ El blueprint incluye scripts y un lockfile npm como base verificable. La elecci�
 validar su propio lockfile y la invocación de scripts; esta tabla no certifica equivalencia automática de
 todos los comandos, adaptadores o modos de publicación.
 
+## En Windows, dentro de un proyecto ajeno
+
+PEOS toma `git`, `gh`, `npm` y `node` solo de las carpetas del sistema, nunca del proyecto. `npm run`, `npx`, lo que
+escribes en una terminal `cmd` y el hook de inicio de sesión, si tu agente lo abre con `cmd`, empiezan antes que PEOS, y
+`cmd` busca primero en la carpeta actual. Para que no lo haga, ejecuta una vez `setx NoDefaultCurrentDirectoryInExePath 1`;
+vale para las terminales y los agentes que abras después. Un script tuyo que llame a un programa de su propia carpeta
+necesita entonces `.\`: `.\build.cmd` en vez de `build.cmd`.
+
 ## Política del upstream
 
 Este repositorio fija **npm 11.19.1** en CI y en los dos jobs que construyen/publican la release. La versión

@@ -9,8 +9,9 @@ import {
 } from 'node:fs/promises';
 import { join, posix, resolve, sep } from 'node:path';
 
+import { OPSX_TRANSACTIONS_RELATIVE_PATH, TRANSACTIONS_RELATIVE_PATH } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
-import { parentDirectories, resolveInside } from './paths.mjs';
+import { assertNoSymlinkEscape, parentDirectories, resolveInside } from './paths.mjs';
 import { BLOCKED_ADVICE, run } from '../blueprint/core/project-constructor/run.mjs';
 import { bare, quoted } from '../blueprint/core/project-constructor/toolchain.mjs';
 
@@ -49,6 +50,8 @@ export async function preflightTarget(targetRoot, { writable = true } = {}) {
       details: target,
     });
   }
+
+  await assertNoSymlinkEscape(target, TRANSACTIONS_RELATIVE_PATH, OPSX_TRANSACTIONS_RELATIVE_PATH);
 
   if (writable) {
     try {

@@ -664,11 +664,14 @@ async function runScripts(repository, minutes, changes, files) {
     const manager = ['pnpm', 'yarn'].find((tool) => existsSync(path.join(cwd, `${tool}${tool === 'pnpm' ? '-lock.yaml' : '.lock'}`))) ?? 'npm';
     const install = folder && packages(manifest).length > 0 && !existsSync(path.join(cwd, 'node_modules'))
       ? ` Si falta instalar lo que usa, corre «${manager} install» dentro de «${folder}»; en la CI va en el paso «Instalar».` : '';
+    // En Windows, un programa de la carpeta actual se llama con `.\` delante.
+    const [, missing] = tail.join('\n').match(/^["']([\w.-]+)["'] (?:is not recognized|no se reconoce)/m) ?? [];
+    const near = missing ? ` Si «${missing}» es un archivo de tu proyecto, y no algo que se instala, llámalo con \`.\\${missing}\`.` : '';
     const failure = blocked
       ? fail(RUN_BLOCKED, `${runner} ${title} no pudo lanzar sus procesos: este entorno no lo deja (EPERM). No sé si está bien o mal.${left}`, `no cambies el código ni las pruebas por esto. ${BLOCKED_ADVICE}`)
       : timedOut
         ? fail('GATE_RUN_TIMEOUT', `${runner} ${title} no terminó en ${minutes} min y lo corté: no es una prueba rota, no sé si está bien o mal.${silent}${left}`, `si el equipo está ocupado, repite cuando se libere. Si no, busca qué se queda esperando; si siempre tarda más, sube «minutos» en ${POLICY}: vale cuando ese cambio está en la rama principal.`)
-        : fail('GATE_RUN_FAILED', `${runner} ${title} terminó con ${status ?? 'una interrupción'}.${silent}`, `arréglalo y repite.${install}`);
+        : fail('GATE_RUN_FAILED', `${runner} ${title} terminó con ${status ?? 'una interrupción'}.${silent}`, `arréglalo y repite.${install}${near}`);
     failures = [...failures, title, ...seen.map((line) => slashes(line).replaceAll(`${slashes(root)}/`, ''))]; // Con `push(...)`, miles de fallos desbordan la pila.
     findings.push({ ...failure, salida: tail });
   }

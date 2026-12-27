@@ -19,6 +19,7 @@ import { assertLinksWritable, assertWritableFile, gitIgnoredTargets } from './pr
 import { findMentions } from './mentions.mjs';
 import { normalizeLf, sha256, sha256Json } from './hash.mjs';
 import { sortJson } from './json.mjs';
+import { PATH_RULE_PATTERNS } from './path-rules.mjs';
 import { order } from './order.mjs';
 import {
   assertNoSymlinkEscape,
@@ -32,6 +33,7 @@ import {
   stateNeedsWrite,
 } from './state.mjs';
 import { PROJECT_OS_SOURCES } from './harness.mjs';
+import { RETIRED_TARGETS } from './retired-targets.mjs';
 import { OPSX_CONTRACT_PATH } from './opsx-check.mjs';
 import { isSuperseded } from './superseded-seeds.mjs';
 
@@ -673,6 +675,12 @@ async function planActiveEntry(planContext) {
   }
 }
 
+const NOT_SEEDED = 'ninguna versión de PEOS sembró esa ruta: es de tu proyecto';
+const wasSeeded = (target) => UNREAD_SEEDS.has(target) || RETIRED_TARGETS.has(target) || PATH_RULE_PATTERNS.some((pattern) => {
+  const [start, end] = pattern.split('*');
+  return target.startsWith(start) && target.endsWith(end) && /^[a-z0-9][a-z0-9-]*$/.test(target.slice(start.length, -end.length));
+});
+
 async function planStaleEntry(targetRoot, target, record, resumeJournal) {
   const entry = {
     content: null,
@@ -682,6 +690,11 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
     sourceHash: record.sourceHash ?? null,
     target,
   };
+  const seeded = wasSeeded(target);
+  // Fuera del proyecto o en `.git` ni se lee: solo sale del registro.
+  if (!seeded && await assertNoSymlinkEscape(targetRoot, target).then(() => false, () => true)) {
+    return makeItem({ after: null, before: null, entry, operation: 'orphan-preserve', reason: NOT_SEEDED, stateRecord: null, tracked: false });
+  }
   const current = await readTargetFile(targetRoot, target);
   const resumeOperation = resumeOperationFor(resumeJournal, target);
   const intact = current.exists && matchesInstalledHash(current.content, record.owner === 'constructor' ? record.hash : record.sourceHash);
@@ -713,13 +726,13 @@ async function planStaleEntry(targetRoot, target, record, resumeJournal) {
         tracked: false,
       });
     }
-    if (!intact && !AGENT_LOADED.test(target)) {
+    if (!seeded || (!intact && !AGENT_LOADED.test(target))) {
       return makeItem({
         after: current.content,
         before: current.content,
         entry,
         operation: 'orphan-preserve',
-        reason: 'la fuente retiró el archivo y tiene cambios tuyos: desde ahora es del proyecto',
+        reason: seeded ? 'la fuente retiró el archivo y tiene cambios tuyos: desde ahora es del proyecto' : NOT_SEEDED,
         stateRecord: null,
         tracked: false,
       });

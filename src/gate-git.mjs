@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { ConstructorError } from './errors.mjs';
 import { ASK_OUTSIDE, BLOCKED_ADVICE, run, start } from '../blueprint/core/project-constructor/run.mjs';
+import { programEnvironment } from '../blueprint/core/project-constructor/toolchain.mjs';
 
 // Lo que la compuerta necesita de Git y de los procesos. Aquí no hay reglas: están en gate.mjs.
 // Nada escribe en el repositorio. Si algo no se puede leer se lanza un error: aproximar dejaría pasar en silencio.
@@ -273,7 +274,7 @@ export function readFiles(repository, mode, files) {
 // Devuelve true si puede quedar algo vivo: el entorno cerrado de Codex no permite `taskkill` y solo cae el primero.
 function killTree(child) {
   if (process.platform === 'win32') {
-    const { status } = spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    const { status } = spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { env: programEnvironment(), stdio: 'ignore', windowsHide: true });
     return ![0, 128].includes(status) && child.kill('SIGKILL'); // 128: ya había terminado.
   }
   try {
