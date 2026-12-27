@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
-  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -460,6 +460,23 @@ test('hooks suma el inicio de sesión a un archivo propio sin perder nada', () =
   assert.match(repo.hooks().out, /la compuerta ya estaba activa[\s\S]*agregué el hook a \.codex\/hooks\.json/);
   assert.match(repo.read('.codex/hooks.json'), /project-os\.mjs session-start/);
   assert.match(repo.read('.githooks/pre-commit'), /gate --staged \|\| exit 1/);
+});
+
+test('hooks no escribe a través de un enlace hacia fuera del proyecto', () => {
+  for (const folder of ['.claude', '.githooks']) {
+    const repo = project();
+    const outside = path.join(workspace, `ajena${folder}`);
+    mkdirSync(outside);
+    writeFileSync(path.join(outside, 'settings.json'), '{"theme":"dark"}');
+    rmSync(path.join(repo.root, folder), { recursive: true });
+    symlinkSync(outside, path.join(repo.root, folder), 'junction');
+    const { code: exit, out } = repo.hooks();
+    assert.notEqual(exit, 0);
+    assert.match(out, folder === '.claude' ? /agrega esto a \.claude\/settings\.json:\n/ : /SYMLINK_ESCAPE: \.githooks /);
+    assert.deepEqual(readdirSync(outside), ['settings.json']);
+    assert.equal(readFileSync(path.join(outside, 'settings.json'), 'utf8'), '{"theme":"dark"}');
+    unlinkSync(path.join(repo.root, folder));
+  }
 });
 
 test('los hooks se siembran y se escriben en el orden de claves con que PEOS reconoce lo suyo', () => {

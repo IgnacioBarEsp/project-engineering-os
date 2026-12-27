@@ -403,7 +403,7 @@ async function oldProject(t) {
   const manifest = JSON.parse(await readFile(path.join(blueprint, 'manifest.json'), 'utf8'));
   const skill = manifest.files.find(({ target }) => target === '.claude/skills/project-os/SKILL.md');
   await appendFile(path.join(blueprint, skill.source), '\nTexto anterior.\n');
-  manifest.files.push({ ...skill, id: 'viejo', source: 'core/viejo.md', target: 'viejos/viejo.md' });
+  manifest.files.push({ ...skill, id: 'viejo', source: 'core/viejo.md', target: '.opencode/project-os.md' });
   await writeFile(path.join(blueprint, 'core/viejo.md'), '# Viejo\n');
   await writeFile(path.join(blueprint, 'manifest.json'), JSON.stringify(manifest));
   const root = await project(t, active);
@@ -436,7 +436,7 @@ test('rollback se niega antes de escribir si tiene que devolver un archivo por u
 
 test('borrar a través de un enlace no necesita crear nada y no detiene la orden', TIMEOUT, async (t) => {
   const root = await oldProject(t);
-  await linkInstead(root, 'viejos');
+  await linkInstead(root, '.opencode');
   save(root);
   ok(cli(root, ['sync'], blockedSystem));
   assert.deepEqual(await readdir(path.join(root, 'aparte')), []);

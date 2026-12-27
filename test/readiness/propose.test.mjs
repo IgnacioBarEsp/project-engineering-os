@@ -193,13 +193,34 @@ test('lo sembrado no exige un issue ni un plan, ni nombra comandos o papeleo que
   assert.deepEqual(texts.filter(({ text }) => /affected master plan|Project item, master plan|Active profile gate|issue-enrichment|attributable approval/.test(text)).map(({ file }) => file), []);
 });
 
-test('ningún texto vigente pide los archivos retirados', () => {
+function requestsRetiredFile(file, text) {
   const retired = /TLDR|brownfield[- ]baseline|readiness\.json|readiness-policy|READINESS_GATES|pre-propose-readiness|assessment (?:clean|vacío)/i;
+  // Solo la lista literal de rutas de migración es histórica. Los comentarios también se revisan.
+  if (file === 'src/retired-targets.mjs') {
+    text = text.replace(/^export const RETIRED_TARGETS = new Set\(`([^`]+)`/m, (match, list) =>
+      list.trim().split(/\s+/).every((item) => /^(?:[\w.-]+\/)+[\w.-]+$|^OPENCODE\.md$/.test(item)) ? '' : match);
+  }
+  return retired.test(text);
+}
+
+test('el inventario histórico no oculta instrucciones vigentes', () => {
+  const file = 'src/retired-targets.mjs';
+  const source = readFileSync(path.join(PACKAGE_ROOT, file), 'utf8');
+  const oldPath = 'docs/engineering/READINESS_GATES.md';
+  assert.ok(source.includes(oldPath));
+  assert.equal(requestsRetiredFile(file, source), false);
+  assert.equal(requestsRetiredFile(file, source + '\n// Lee ' + oldPath), true);
+  assert.equal(requestsRetiredFile(file, source.replace(oldPath, 'Lee ' + oldPath)), true);
+  assert.equal(requestsRetiredFile(file, source.replace(oldPath, '${"READINESS_GATES"}')), true);
+  assert.equal(requestsRetiredFile('README.md', source), true);
+});
+
+test('ningún texto vigente pide los archivos retirados', () => {
   const read = (folder) => readdirSync(path.join(PACKAGE_ROOT, folder), { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile()).map((entry) => path.relative(PACKAGE_ROOT, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
   // Quedan fuera la guía para actualizar y la historia: la copia de 1.0.0, la medición de agosto y la deuda.
   const history = /^blueprint\/core\/project-os\/retired\/|^docs\/(?:COMPATIBILITY\.md|SELF_APPLICATION\.md|debt\/|presentations\/)|\/node_modules\//;
   const files = [...['blueprint', '.github', 'docs', 'src'].flatMap(read), 'AGENTS.md', 'CONTRIBUTING.md', 'README.md']
     .filter((file) => !history.test(file) && /\.(?:md|json|ya?ml|mjs)$/.test(file) && !['src/readiness.mjs', 'src/superseded-seeds.mjs'].includes(file));
-  assert.deepEqual(files.filter((file) => retired.test(readFileSync(path.join(PACKAGE_ROOT, file), 'utf8'))), []);
+  assert.deepEqual(files.filter((file) => requestsRetiredFile(file, readFileSync(path.join(PACKAGE_ROOT, file), 'utf8'))), []);
 });

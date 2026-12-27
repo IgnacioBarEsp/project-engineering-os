@@ -27,6 +27,7 @@ import {
   loadOpsxContract,
   OPENSPEC_INIT,
   opsxRecovery,
+  assertOpsxPaths,
   readOpsxJournal,
   rewriteBareOpenSpecCommands,
 } from './opsx-check.mjs';
@@ -278,7 +279,7 @@ async function readJournals(targetRoot, unreadable) {
  */
 export async function undoOpsxAdapt(targetRoot, transactionId) {
   const first = (await readJournals(targetRoot, () => null).catch(() => [])).findLast((journal) => journal?.lastTransaction === transactionId);
-  if (!first) return null;
+  if (!first || await assertOpsxPaths(targetRoot, first).then(() => false, () => true)) return null;
   const left = [];
   await rollbackJournal(targetRoot, first, left);
   await removeTemporaries(targetRoot, first);

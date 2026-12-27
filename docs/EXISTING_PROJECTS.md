@@ -1,12 +1,12 @@
 # Agregar PEOS a un proyecto existente
 
 Para una web que ya tienes: Vite, Next, Astro o HTML suelto. Necesitas Git y Node 24 LTS. El comando existe
-desde la versión 1.1.0 de PEOS.
+desde la versión 2.0.0 de PEOS.
 
 Haz un commit con tu trabajo y ejecuta, en la raíz del proyecto:
 
 ```sh
-npx --yes create-project-engineering-os@1.1.0 bootstrap --adopt
+npx --yes create-project-engineering-os@2.0.0 bootstrap --adopt
 ```
 
 El comando aplica los cambios, dice qué archivos creó o cambió, cómo seguir y cómo deshacerlos. Para ver antes

@@ -24,7 +24,8 @@ export function normalizeRelativePath(input, label = 'ruta') {
     throw new ConstructorError('PATH_INVALID', `${label} debe ser una ruta relativa no vacía.`);
   }
 
-  if (input.includes('\0') || /^[a-zA-Z]:/.test(input) || isAbsolute(input)) {
+  // En Windows, `C:` a mitad de una ruta cambia a dónde lleva, y `:` abre una parte oculta del archivo: ningún nombre lo trae.
+  if (/\0|^[a-zA-Z]:/.test(input) || (process.platform === 'win32' && input.includes(':')) || isAbsolute(input)) {
     throw new ConstructorError('PATH_INVALID', `${label} debe permanecer dentro de su raíz.`, {
       details: input,
     });
@@ -50,7 +51,7 @@ export function normalizeRelativePath(input, label = 'ruta') {
 export function resolveInside(root, relativePath, label = 'ruta') {
   const normalized = normalizeRelativePath(relativePath, label);
   const rootResolved = resolve(root);
-  const destination = resolve(rootResolved, ...normalized.split('/'));
+  const destination = resolve(rootResolved, normalized);
   const back = relative(rootResolved, destination);
 
   if (back === '..' || back.startsWith(`..${sep}`) || isAbsolute(back)) {
@@ -77,13 +78,16 @@ export function isInside(root, candidate) {
   );
 }
 
+// Windows y macOS llegan a `.git` también con mayúsculas, `git~1`, `:`, puntos o espacios al final y letras invisibles.
+const isGitFolder = (name) => /^(?:\.git|git~\d+)[. ]*(?::|$)/i.test(name.replace(/[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g, ''));
+
 export async function assertExistingPathInsideRoot(root, candidate, label) {
   let stats;
 
   try {
     stats = await lstat(candidate);
   } catch (error) {
-    if (error?.code === 'ENOENT') {
+    if (['ENOENT', 'ENOTDIR'].includes(error?.code)) {
       return;
     }
     throw error;
@@ -92,8 +96,8 @@ export async function assertExistingPathInsideRoot(root, candidate, label) {
   if (stats.isSymbolicLink()) {
     const resolvedLink = await realpath(candidate);
     const resolvedRoot = await realpath(root);
-    if (!isInside(resolvedRoot, resolvedLink)) {
-      throw new ConstructorError('SYMLINK_ESCAPE', `${label} apunta fuera del repositorio.`, {
+    if (!isInside(resolvedRoot, resolvedLink) || relative(resolvedRoot, resolvedLink).split(sep).some(isGitFolder)) {
+      throw new ConstructorError('SYMLINK_ESCAPE', `${label} apunta fuera del repositorio o a su carpeta .git.`, {
         details: candidate,
         remediation: 'Retire el enlace simbólico o seleccione otro destino.',
       });
@@ -101,14 +105,14 @@ export async function assertExistingPathInsideRoot(root, candidate, label) {
   }
 }
 
-export async function assertNoSymlinkEscape(root, relativePath) {
-  const normalized = normalizeRelativePath(relativePath);
-  const segments = normalized.split('/');
-  let cursor = resolve(root);
-
-  for (const segment of segments) {
-    cursor = resolve(cursor, segment);
-    await assertExistingPathInsideRoot(root, cursor, normalized);
+// Lo que no puede salir del proyecto tampoco entra en `.git`: ahí se decide qué programas corre Git.
+export async function assertNoSymlinkEscape(root, ...relativePaths) {
+  const targets = relativePaths.map((path) => normalizeRelativePath(path));
+  for (const target of new Set(targets.flatMap((path) => [...parentDirectories(path).reverse(), path]))) {
+    if (isGitFolder(posix.basename(target))) {
+      throw new ConstructorError('PATH_IN_GIT', `${target} es la carpeta interna de Git, y PEOS no escribe ahí.`);
+    }
+    await assertExistingPathInsideRoot(root, resolveInside(root, target), target);
   }
 }
 

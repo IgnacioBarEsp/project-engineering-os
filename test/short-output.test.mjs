@@ -15,12 +15,13 @@ const LIMIT = 4096;
 const STATE = '.project-constructor/state.json';
 const CONTRACT = '.project-os/openspec-ownership.json';
 const TIMEOUT = { timeout: 180_000 };
-// Lo que 1.0.0 instalaba y esta versión retira, y cuatro más: más de diez, para ver que ninguna lista se recorta.
+// Lo que versiones anteriores instalaban y esta retira: más de diez, para ver que ninguna lista se recorta.
 const RETIRED = [
   '.claude/rules/project-os.md', '.cursor/rules/project-os.mdc', '.github/instructions/project-os.instructions.md',
   '.opencode/project-os.md', '.project-constructor/schema/readiness.schema.json', 'OPENCODE.md', '.claude/skills/project-os/SKILL.md',
   'docs/engineering/READINESS_GATES.md', 'docs/engineering/templates/readiness.example.json',
-  ...[1, 2, 3, 4].map((number) => `docs/engineering/RETIRADO_${number}.md`),
+  'docs/engineering/ROLLBACK.md', 'docs/engineering/TOOLS_POLICY.md',
+  '.project-constructor/schema/readiness-policy.schema.json', 'docs/engineering/templates/pre-propose-readiness.example.json',
 ];
 // Las que un agente carga solo por estar ahí.
 const LOADED = RETIRED.filter((file) => !/^docs\/|\/schema\//.test(file));

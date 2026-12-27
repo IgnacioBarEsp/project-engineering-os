@@ -53,7 +53,8 @@ test('fuera del entorno cerrado se lanza una sola vez, por tuberías y sin tocar
   const { calls, launch } = recorder(spawnSync);
   const result = run(process.execPath, ECHO, { input: 'dato', maxBuffer: 4096 }, { launch, platform: 'win32' });
   assert.deepEqual([result.status, result.stdout, result.stderr], [3, 'año:dato\n', 'mal\n']);
-  assert.deepEqual(calls, [{ encoding: 'utf8', input: 'dato', maxBuffer: 4096, windowsHide: true }]);
+  assert.deepEqual(calls.map(({ env, ...options }) => [typeof env, options]), // El entorno no se compara: un fallo lo mostraría entero.
+    [['object', { encoding: 'utf8', input: 'dato', maxBuffer: 4096, windowsHide: true }]]);
   assert.deepEqual(left(folder), []);
 });
 

@@ -549,6 +549,7 @@ test("doctor detecta journals incompletos leyendo el journal, no state.activeTra
     id: "tx-incomplete",
     journalFormatVersion: 1,
     operations: [],
+    state: { backup: null, status: "pending" },
     status: "applying",
   });
   const report = await collectDoctorReport({

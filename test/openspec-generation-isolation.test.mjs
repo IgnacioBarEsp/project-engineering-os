@@ -52,5 +52,5 @@ test('init/update isolate host settings and clean only their temporary output', 
 test('read-only OpenSpec commands preserve host config and perform no generation isolation', () => {
   const environment={CODEX_HOME:'host-codex',XDG_CONFIG_HOME:'host-config'};
   assert.equal(runOpenSpec(['validate','--all'],{binary:'openspec.js',environment,exists:()=>true,
-    spawn:(_node,_args,{env})=>{assert.deepEqual(env,{...environment,OPENSPEC_TELEMETRY:'0'});return {status:0};}}),0);
+    spawn:(_node,_args,{env})=>{assert.deepEqual(env,{...environment,NoDefaultCurrentDirectoryInExePath:'1',OPENSPEC_TELEMETRY:'0'});return {status:0};}}),0);
 });

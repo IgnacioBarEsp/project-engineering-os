@@ -134,7 +134,7 @@ También retira los esquemas, los ejemplos y la guía de readiness. `.project-os
 pero ya no se lee. Si lo borras, ejecuta después `node .project-constructor/project-os.mjs sync --target .`;
 sin eso, `sync --check` falla.
 
-También se va lo que usaban los comandos que dejaron de existir en la 1.1.0 (`onboarding-plan`, `tracker`, `github-plan`,
+También se va lo que usaban los comandos que dejaron de existir en la 2.0.0 (`onboarding-plan`, `tracker`, `github-plan`,
 `tool-catalog` y `freshness`), con la misma regla: lo editado se queda. La salida dice en una línea qué órdenes de
 `package.json` ya no llaman a nada y qué archivos tuyos nadie lee, como `.project-os/onboarding-state.json`; PEOS no los
 borra. Las historias para empezar solo vienen en proyectos nuevos. Si habías borrado `.project-os/github/product-os.json`

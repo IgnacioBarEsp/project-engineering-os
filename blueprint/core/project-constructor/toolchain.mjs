@@ -62,6 +62,18 @@ function readJson(root, relative, maxBytes = 16 * 1024 * 1024) {
   } finally { closeSync(fd); }
 }
 
+// Entre comillas, en Windows, `;` es parte del nombre. En Linux y macOS un PATH vacío sería la carpeta actual; sin PATH, no.
+const [ENTRIES, NONE] = path.sep === '\\' ? [/(?:"[^"]*"?|[^;"])+/g, ''] : [/[^:]+/g, undefined];
+// Los programas del sistema (`git`, `gh`, `npm`, `node`) nunca salen del proyecto: un repositorio ajeno puede traer los suyos.
+// Windows busca primero en la carpeta actual, salvo con esta variable: para Node vale la de este proceso y para cmd, la que
+// hereda. En el PATH tampoco cuentan los `node_modules/.bin` que agrega npm ni lo que depende de la carpeta actual, como `.`.
+export function programEnvironment(environment = process.env) {
+  process.env.NoDefaultCurrentDirectoryInExePath = '1';
+  const system = (folder) => path.isAbsolute(folder.replaceAll('"', '')) && !/[\\/]node_modules[\\/]+\.bin[\\/"]*$/i.test(folder);
+  return Object.fromEntries(Object.entries({ ...environment, NoDefaultCurrentDirectoryInExePath: '1' }).map(([name, value]) => (
+    [name, name.toUpperCase() === 'PATH' && value !== undefined ? value.match(ENTRIES)?.filter(system).join(path.delimiter) || NONE : value])));
+}
+
 // Lo que viene de un archivo, una rama o una carpeta entra en una orden solo si está hecho de signos que bash, PowerShell y
 // cmd leen igual, y que se ven. Si trae otro, no se limpia ni se escapa: va `missing`, que dice qué falta escribir.
 const PLAIN = /^(?!-)[\w./:-]{1,128}$/;

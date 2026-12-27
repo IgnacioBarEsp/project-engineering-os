@@ -13,7 +13,7 @@ no acepta Node 26; las posteriores sí. Para migrar desde Node 20, consulta la
 mkdir mi-proyecto
 cd mi-proyecto
 git init
-npx --yes create-project-engineering-os@1.0.0 bootstrap --target .
+npx --yes create-project-engineering-os@2.0.0 bootstrap --target .
 npm ci
 npm run openspec:init
 npm run project-os:opsx:adapt
@@ -21,7 +21,7 @@ npm run project-os:check
 npm run project-os:doctor
 ```
 
-Desde la 1.1.0, ejecuta además `node .project-constructor/project-os.mjs hooks` una vez por clon para que cada commit se
+Desde la 2.0.0, ejecuta además `node .project-constructor/project-os.mjs hooks` una vez por clon para que cada commit se
 revise: consulta [estado y hooks](#estado-y-hooks).
 
 El bootstrap prepara el método de ingeniería; la elección de producto y tecnología viene después.
@@ -34,11 +34,11 @@ contrato upstream. Consulta [política de instalación](INSTALL_HARDENING.md).
 Haz un commit con tu trabajo. Mira el plan y después aplícalo:
 
 ```sh
-npx --yes create-project-engineering-os@1.1.0 bootstrap --adopt --dry-run
-npx --yes create-project-engineering-os@1.1.0 bootstrap --adopt
+npx --yes create-project-engineering-os@2.0.0 bootstrap --adopt --dry-run
+npx --yes create-project-engineering-os@2.0.0 bootstrap --adopt
 ```
 
-Existe desde la versión 1.1.0. Conserva tu `package.json`, tu lock y tu `AGENTS.md`, y al final imprime los
+Existe desde la versión 2.0.0. Conserva tu `package.json`, tu lock y tu `AGENTS.md`, y al final imprime los
 pasos que faltan y cómo deshacerlo. Con pnpm, yarn o bun instala sus herramientas en una carpeta aparte. La
 [guía](EXISTING_PROJECTS.md) explica qué hace con cada archivo y sus límites.
 
@@ -54,7 +54,7 @@ pasos que faltan y cómo deshacerlo. Con pnpm, yarn o bun instala sus herramient
 
 ## Operación habitual
 
-Ejecútalos en la raíz de un proyecto que ya tiene PEOS. Ese archivo existe desde la 1.1.0, igual que `profile`,
+Ejecútalos en la raíz de un proyecto que ya tiene PEOS. Ese archivo existe desde la 2.0.0, igual que `profile`,
 `status` y `gate`. Para los demás, en un proyecto de la 1.0.0, pon en su lugar
 `npx --yes create-project-engineering-os@<VERSION>`, con esa versión; ahí `readiness-check --phase propose` lleva
 `--issue <número>` en vez de `--change`:

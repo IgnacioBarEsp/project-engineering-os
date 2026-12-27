@@ -76,12 +76,12 @@ integraciones realmente verificadas.
 
 ## Si prefieres la terminal
 
-El núcleo **1.0.0** sigue disponible para automatización y para Windows, macOS y Linux.
-Necesitas Git, npm y Node `^22.22.0 || ^24.18.0 || ^26.13.0`; recomendamos Node 24 LTS, y la 1.0.0 todavía
-no acepta Node 26. En una carpeta Git vacía:
+El núcleo **2.0.0** sigue disponible para automatización y para Windows, macOS y Linux.
+Necesitas Git, npm y Node `^22.22.0 || ^24.18.0 || ^26.13.0`; recomendamos Node 24 LTS.
+En una carpeta Git vacía:
 
 ```sh
-npx --yes create-project-engineering-os@1.0.0 bootstrap --target .
+npx --yes create-project-engineering-os@2.0.0 bootstrap --target .
 npm ci
 npm run openspec:init
 npm run project-os:opsx:adapt
@@ -92,11 +92,11 @@ npm run project-os:doctor
 Después, abre tu agente y sigue el [Prompt 01](docs/prompts/PROMPT_01_DISCOVERY_PROYECTO.md). ¿Prefieres que tu
 agente haga también esta preparación? No ejecutes esos comandos: empieza por el
 [Prompt 00](docs/prompts/PROMPT_00_BOOTSTRAP_ENTORNO.md).
-Desde la 1.1.0 también basta con decirle qué quieres construir: en una carpeta vacía te propone dos o tres
+Desde la 2.0.0 también basta con decirle qué quieres construir: en una carpeta vacía te propone dos o tres
 historias para empezar.
 La [guía CLI](docs/CLI_GUIDE.md) cubre el inicio completo, carpetas existentes y decisiones manuales.
 
-Con PEOS en el proyecto, desde la 1.1.0; [la guía dice qué usar en la 1.0.0](docs/CLI_GUIDE.md#operación-habitual):
+Con PEOS en el proyecto, desde la 2.0.0; [la guía dice qué usar en la 1.0.0](docs/CLI_GUIDE.md#operación-habitual):
 
 ```sh
 node .project-constructor/project-os.mjs upgrade --target . --check

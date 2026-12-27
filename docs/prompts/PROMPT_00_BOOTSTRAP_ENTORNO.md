@@ -26,7 +26,7 @@ framework, base de datos, cloud, UI ni por el producto completo.
    que esté sin guardar, salvo .env y claves, que van en .gitignore. Después ejecuta:
    npx --yes create-project-engineering-os@<VERSION_APROBADA> bootstrap --adopt --dry-run
    Muéstrame qué cambia. Si lo apruebo, repite sin --dry-run y sigue en orden los pasos que imprime. Si no
-   reconoce --adopt, esa versión es anterior a la 1.1.0 y no sirve aquí: detente y dímelo.
+   reconoce --adopt, esa versión es anterior a la 2.0.0 y no sirve aquí: detente y dímelo.
 4. Si está vacío, ejecuta:
    npx --yes create-project-engineering-os@<VERSION_APROBADA> bootstrap --target .
    npm ci
@@ -42,7 +42,7 @@ framework, base de datos, cloud, UI ni por el producto completo.
    npm run project-os:check
 7. Comprueba un segundo run sin drift, cinco harnesses, OpenSpec fijado, política/registro de deuda
    válidos y vacíos, documentación encontrable y ausencia de decisiones de producto. Desde la
-   1.1.0, si el proyecto es nuevo, también las diez historias de `.project-os/historias.md`; uno que ya tenía
+   2.0.0, si el proyecto es nuevo, también las diez historias de `.project-os/historias.md`; uno que ya tenía
    código no las recibe.
 8. Revisa los gates SDD y Debt Control Loop. No inventes issue/change durante el bootstrap. No crees
    recursos GitHub, autentiques servicios, cambies branch protection o publiques nada sin autorización.

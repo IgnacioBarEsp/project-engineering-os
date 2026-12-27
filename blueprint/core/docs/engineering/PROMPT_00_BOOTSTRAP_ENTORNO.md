@@ -16,7 +16,7 @@ por el producto completo.
    pnpm, yarn o bun, con `npm ci --ignore-scripts --prefix .project-os/toolchain`. En otro que ya tenga archivos
    propios y no tenga PEOS, guárdalos en un commit con mi permiso, salvo `.env` y claves, que van en `.gitignore`,
    y ejecuta `npx --yes create-project-engineering-os@<VERSION> bootstrap --adopt --dry-run`; si apruebo el plan, repite
-   sin `--dry-run` y sigue los pasos que imprime. `--adopt` existe desde la 1.1.0.
+   sin `--dry-run` y sigue los pasos que imprime. `--adopt` existe desde la 2.0.0.
 4. Ejecuta `npm run project-os:bootstrap`; revisa colisiones y transaction ID.
 5. Genera OPSX solo con:
    `npm run openspec:init`

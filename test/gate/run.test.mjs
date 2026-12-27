@@ -26,6 +26,17 @@ test('--run corre los scripts, muestra el final de la salida y no se salta una p
   repo.commit();
 });
 
+test('--run dice cómo llamar a un programa de su propia carpeta', { skip: process.platform !== 'win32' }, () => {
+  const repo = repository({ scripts: { test: 'cd android && gradlew test' } });
+  repo.write('android/gradlew.cmd', '@echo corrio\r\n');
+  repo.write('test/cart.test.js', TEST_FILE);
+  repo.commit();
+  assert.match(runCommand(repo.root, '--base', 'main', '--run').stdout, /Si «gradlew» es un archivo de tu proyecto, y no algo que se instala, llámalo con `\.\\gradlew`\./);
+  repo.write('package.json', '{"name":"web","scripts":{"test":"cd android && .\\\\gradlew test"}}\n');
+  repo.commit();
+  assert.equal(runCommand(repo.root, '--base', 'main', '--run').status, 0);
+});
+
 test('--run corre las pruebas de la subcarpeta que cambió, y nunca dice que no las hay', async () => {
   const repo = repository({ scripts: {} });
   repo.write('site/package.json', site({ lint: RED, test: 'node --test' }));
