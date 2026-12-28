@@ -1,3 +1,4 @@
+import { intake } from './intake.mjs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -112,5 +113,8 @@ export async function runStatus({ session = false, targetRoot }) {
     const reason = [error.message, ...(error.details ?? []), error.remediation].filter(Boolean).join(' ');
     model = { cambios: openChanges(targetRoot), estado: `No sé en qué vas. ${reason}` };
   }
-  return { exitCode: 0, output: statusText(model.root ?? targetRoot, model) };
+  const root = model.root ?? targetRoot;
+  const output = statusText(root, model);
+  const { next } = intake(root);
+  return { exitCode: 0, output: next ? next + '\n' + output : output };
 }

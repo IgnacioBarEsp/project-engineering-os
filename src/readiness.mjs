@@ -1,3 +1,4 @@
+import { intake } from './intake.mjs';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -193,6 +194,8 @@ async function proposeReport({ change, issue, root, runner }) {
       : fail('issue.state', `El issue #${issue} no está abierto.`, 'Reábrelo o usa el que corresponde.'));
   }
 
+  if (intake(root).blocked) results.push(fail('entry.intake', 'Falta resolver el alcance del proyecto.',
+    'Revisa ARRANQUE.md y registra la decisión vigente en DECISIONES.md.'));
   const facts = readFacts(text, former);
   // Con las specs ya escritas, sus escenarios son los criterios: no hace falta repetirlos.
   if (change && !hasText(facts.criterios)) facts.criterios = readScenarios(documents).map(({ body }) => body).join('\n');
