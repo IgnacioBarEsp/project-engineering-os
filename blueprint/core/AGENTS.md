@@ -12,15 +12,15 @@ Archivo generado: no lo edites. Las reglas de este proyecto están al final y ma
 ## Lee primero
 
 1. La petición completa de la persona.
-2. `node .project-constructor/project-os.mjs status` al empezar y tras compactar, salvo que ya lo veas: qué se pidió, qué falta, qué no se hará y qué se decidió. Si un cambio abierto cubre lo pedido, síguelo.
+2. `node .project-constructor/project-os.mjs status` al empezar y tras compactar, salvo que ya lo veas: qué se pidió, qué falta, qué no se hará y qué se decidió. Continúa el cambio que lo cubra.
 3. El código, las pruebas y la spec (`openspec/specs/`) de lo que vas a tocar. Lo archivado es historia: no manda.
 4. De una API que no conoces bien: la documentación oficial de la versión instalada.{{PROJECT_OS_PATH_RULES}}{{PROJECT_OS_STORIES}}
 
 ## Flujo
 
-1. **Pedido.** Anota cada cosa que pidió la persona, con sus palabras y un id (`P1`). Si se te ocurre algo más, proponlo; no lo construyas.
+1. **Pedido.** Anota cada cosa que pidió la persona, con sus palabras y un id (`P1`). No construyas extras.
    - Lo que decida o rechace, y toda regla que siga valiendo aunque la diga de pasada, va en el momento a `DECISIONES.md`, al final de su lista: una línea por regla, con sus palabras. Un detalle menor pendiente, en `## Pendientes`; bórralo al hacerlo.
-2. **Cambio.** Un ajuste de hasta 80 líneas sin riesgo se hace directamente, con su prueba: también un campo más que se guarda donde ya se guardaban los otros. Si una spec publicada deja de ser cierta, corrígela y dilo a la persona. Para lo demás, abre un cambio antes de programar.
+2. **Cambio.** Un ajuste de hasta 80 líneas sin riesgo se hace directamente, con su prueba: también un campo más que se guarda donde ya se guardaban los otros. Si una spec publicada deja de ser cierta, corrígela y dilo a la persona. Para lo demás abre un cambio. Al abrir, tú y tus ayudantes consulten memoria y luego fuentes actuales. `## Referencias` en SDD_WORKFLOW.md.
    - Tiene riesgo lo que no se arregla devolviendo el código: borrar o transformar datos ya guardados, mandar fuera datos de personas, cuentas y permisos, pagos, y todo archivo sensible para la compuerta.
    - Ábrelo con `node .project-constructor/openspec.mjs new change <id>`; no uses una OpenSpec global.
    - En `proposal.md`, `## Pedido` con una línea por pedido (`- P1: «…»`), `## Alcance` solo con las rutas que vas a tocar, entre comillas invertidas, y las prohibidas (``- No tocar: `ruta` ``; los motivos, en otra sección), y `## Qué no`.
@@ -30,7 +30,7 @@ Archivo generado: no lo edites. Las reglas de este proyecto están al final y ma
 3. **Prueba.** Escribe primero la prueba de cada escenario y comprueba que falla. Cítala en él: ``- **PRUEBA** `archivo` :: título``. Si solo se puede mirar: `- **PRUEBA** manual: qué mirar`.
 4. **Revisión limpia.** Si abriste un cambio, con todo en verde, pide a un agente con contexto nuevo que intente refutarlo. Dale solo el pedido, la spec y el diff. Corrige lo grave; máximo dos rondas.
 
-Si necesitas una ruta fuera del alcance, añádela a `## Alcance` y dilo; si está prohibida, pregunta antes.
+Añade las rutas nuevas a `## Alcance` y avisa. Si están prohibidas pregunta antes.
 
 ## Verifica
 
@@ -38,7 +38,7 @@ Si necesitas una ruta fuera del alcance, añádela a `## Alcance` y dilo; si est
 - Antes de decir «listo»: corre las pruebas, el lint, los tipos y el build que tenga el proyecto, y di cómo salió.
 - Al terminar un cambio, antes de fusionarlo, [ciérralo](docs/engineering/SDD_WORKFLOW.md): `node .project-constructor/openspec.mjs archive <id>`.
 - Si tocaste `.project-os/` u `openspec/`: `npm run project-os:check`.{{PROJECT_OS_PROFILES}}
-- Al terminar, responde pedido por pedido, en una pantalla: hecho, no hecho o sin probar, y qué le toca decidir. Un control omitido no cuenta como aprobado.
+- Al terminar, resume por pedido lo hecho, pendiente y sin probar. Di qué debe decidir. No apruebes lo omitido.
 
 ## Pregunta antes de
 

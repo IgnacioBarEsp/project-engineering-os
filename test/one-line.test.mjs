@@ -21,6 +21,8 @@ function finished() {
   web.commit();
   web.git('checkout', '-q', '-b', 'trabajo');
   change(web);
+  const proposal = 'openspec/changes/ver/proposal.md';
+  web.write(proposal, web.read(proposal) + '\n## Referencias\nSin notas locales. Guía oficial instalada.\n');
   assert.equal(web.node(LAUNCHER, 'hooks').status, 0);
   return web;
 }
