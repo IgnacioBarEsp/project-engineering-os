@@ -322,3 +322,12 @@ o «with». Con otro verbo se toma por un nombre. No mira bloques sangrados sin 
 - **WHEN** `project-os` aparece como nombre en prosa, en la ayuda del CLI, en un comentario, en la salida de un comando, en `npm run`, en la ruta del lanzador o en un ejemplo de JSON, YAML o diff
 - **THEN** la comprobación no falla
 - **PRUEBA** `test/public-guidance.test.mjs` :: una orden a secas se ve en citas, viñetas, `~~~` y código en línea; un ejemplo o una salida pegada no es una orden
+
+### Requirement: Independent CLI distribution
+The maintained source tree and required checks SHALL support the CLI independently of the retired desktop application.
+
+#### Scenario: Maintainer checks the CLI after retirement (P1)
+
+- **WHEN** the maintainer checks the active product surface
+- **THEN** the desktop application and release workflow are absent and the required checks operate on core jobs
+- **PRUEBA** `test/retirement.test.mjs` :: CLI distribution is independent of the retired desktop application
