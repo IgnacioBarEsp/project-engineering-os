@@ -374,3 +374,29 @@ El upstream no debe bootstraperse sobre sí mismo: quien mantiene este repositor
 Con el entorno comprobado, continúa con el prompt que corresponda a tu etapa.
 La [matriz de compatibilidad](COMPATIBILITY.md) explica qué prepara cada agente y qué aún necesita
 verificación en su entorno.
+
+## Arranque acordado por el proyecto
+
+Si eliges usar esta lista al iniciar un proyecto, conserva el marcador en los primeros 512 bytes y los nombres exactos en `ARRANQUE.md`.
+El archivo y las decisiones pertenecen al proyecto. El constructor no modifica originales ni aplica este recorrido
+a documentos que carezcan del marcador.
+
+```md
+<!-- peos-intake:v1 -->
+- [ ] Fuentes
+- [ ] Intención
+- [ ] Alcance
+- [ ] Prototipo
+- [ ] Datos y funciones
+```
+
+Marca cada paso resuelto con `[x]`. `status` informa de los pendientes. Los tres primeros pasos son necesarios
+para `readiness-check --phase propose`. La primera línea de `ALCANCE.md` identifica la versión, por ejemplo
+`# Alcance v1`. Bajo `## Entra` identifica cada punto con `- [dicho]` o `- [decidido por el agente]`.
+Mientras figure un supuesto, acláralo antes de aprobar. Conserva los originales en una carpeta excluida de Git.
+
+Tras la aprobación explícita de la persona, registra en `DECISIONES.md` una línea como
+`- 2026-12-01 | Alcance | v1 | aprobado | <sha256>`. Calcula la huella del documento en UTF-8 con saltos LF
+y sin espacios ni saltos finales. Solo si la persona omite el paso antes de redactar el alcance, registra `omitido` y el motivo en vez de la huella.
+La última decisión manda. La comprobación vincula el documento y la decisión registrada. La persona y su agente
+siguen siendo responsables de la autenticidad y de conservar el texto de la aprobación en el espacio privado.
