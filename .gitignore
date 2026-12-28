@@ -1,14 +1,12 @@
 node_modules/
 release/
 # Salida del empaquetado de la app: nunca entra al repositorio.
-/apps/companion/dist/
 coverage/
 *.log
 .env
 .env.*
 !.env.example
 
-/apps/companion/build/npm-dist.zip
 # A file here makes the runtime manager take its packaged branch. It only ever exists inside a
 # built application, never in the working tree, and must not be able to appear unnoticed.
 /apps/npm-dist.zip

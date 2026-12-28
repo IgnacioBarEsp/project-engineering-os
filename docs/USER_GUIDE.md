@@ -1,64 +1,7 @@
-# Prepara tu primer proyecto
+# Empezar con PEOS
 
-Empieza con la carpeta que ya tienes, aunque aún esté vacía. Companion te ayuda a preparar el contexto
-y una forma de continuar con tu IA. No necesitas conocer los términos del sistema para dar el primer paso.
+Abre una carpeta Git vacía con Node y npm. Sigue el [inicio con el CLI](../README.md#inicio-con-el-cli) o entrega el [prompt de preparación](prompts/PROMPT_00_BOOTSTRAP_ENTORNO.md) a tu agente.
 
-**Descarga Companion para Windows x64** desde la primera fila de [estado y versiones](PROJECT_STATUS.md), que enlaza
-la versión publicada.
+Describe a quién ayuda el proyecto y qué necesita conseguir. Revisa las historias y elige una. Acuerda cómo demostrar el resultado antes de programar. Conserva las decisiones específicas en el proyecto.
 
-## 1. Instala y abre Companion
-
-Sigue la [guía de instalación](companion/INSTALLER.md): descarga, comprobación del archivo y advertencia de
-editor sin firma. La app se instala para tu usuario. No tienes que instalar Node, Git o npm globalmente.
-
-## 2. Cuéntale qué quieres hacer
-
-Indica el objetivo, tipo de trabajo y la IA que usarás. Puedes preparar investigación, software,
-un videojuego, contenido o trabajo general. Tu experiencia ajusta la ayuda; no te impide elegir otro tipo
-de proyecto. Si no sabes qué tecnología necesitas, empieza por el objetivo.
-
-## 3. Elige la carpeta y revisa el plan
-
-Selecciona la carpeta desde el diálogo de Windows. Companion muestra qué encontró, qué archivos añadirá
-y qué necesita descargar. Si ya hay archivos, revisa cómo se conservarán. Nada se aplica por mirar el plan.
-
-Para investigación, contenido y trabajo general, la preparación básica no requiere herramientas de
-desarrollo. Para software o Unity, puedes revisar la preparación de ingeniería y sus descargas.
-La [guía del entorno](companion/ENVIRONMENT.md) explica versiones, destinos y recuperación.
-
-## 4. Prepara y comprueba
-
-Acepta el plan que revisaste. Al terminar, comprueba por separado los archivos preparados, el contexto
-leído y las herramientas aplicables. Si falta una etapa, sigue su explicación; una carpeta de configuración
-por sí sola no demuestra que la herramienta esté funcionando.
-
-Si cambias archivos después, vuelve a comprobar. La lista muestra cuándo se hizo la última comprobación y qué
-dejó de coincidir.
-
-## 5. Continúa con tu IA
-
-Revisa las instrucciones o el texto con fuentes antes de copiarlo. Un agente con acceso a archivos y un
-chat web trabajan de forma distinta: abrir la página del chat no adjunta la carpeta.
-
-Companion detecta destinos de escritorio compatibles y ofrece la apertura según lo que realmente admiten. Si no se
-puede adjuntar la carpeta, lo explica. La [guía técnica del Companion](companion/DESKTOP.md) tiene el detalle.
-
-## Si algo no sale como esperabas
-
-- **No encuentra un dato:** prueba palabras del documento; revisa los archivos leídos y sus exclusiones.
-- **El PDF es una imagen:** necesita OCR, es decir, reconocimiento del texto de la imagen.
-- **Cambió la carpeta:** vuelve a revisar y comprobar; no confíes en un resultado anterior.
-- **La preparación quedó a medias:** revisa la continuación o recuperación ofrecida. Los cambios tuyos
-  posteriores pueden impedir revertir automáticamente y se conservan.
-- **Quitaste la app:** tus proyectos e historial se conservan. Las herramientas administradas tienen
-  ubicación y ciclo propio; consulta [actualización y desinstalación](companion/INSTALLER.md).
-
-## Para trabajar por cambios
-
-En software, la preparación deja el método para acordar un cambio antes de implementarlo: issue,
-spec, tareas, pruebas, revisión y cierre. El agente sigue las instrucciones del proyecto y tú conservas
-las decisiones sobre tecnología, permisos y costo. Las skills y conexiones MCP
-se revisan según necesidad; preparar la carpeta no activa ninguna.
-
-**¿Prefieres automatizar?** La [guía CLI](CLI_GUIDE.md) conserva el recorrido por terminal.
-Para el resto, vuelve a tu proyecto en Companion y consulta su siguiente paso.
+Si ya hay archivos, consulta [proyectos existentes](EXISTING_PROJECTS.md). Ante una diferencia, revisa el [diagnóstico](CLI_GUIDE.md) antes de aceptar cambios. [Estado de entrega](PROJECT_STATUS.md).

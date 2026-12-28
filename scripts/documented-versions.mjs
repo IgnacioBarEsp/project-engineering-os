@@ -1,11 +1,10 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
-// docs/companion keeps dated evidence of old versions; every other document tells the reader what to run now.
 export async function versionedDocuments(root) {
   const docs = (await readdir(path.join(root, 'docs'), { recursive: true }))
     .map((name) => `docs/${name.replaceAll('\\', '/')}`)
-    .filter((name) => name.endsWith('.md') && !name.startsWith('docs/companion/'));
+    .filter((name) => name.endsWith('.md'));
   return Object.fromEntries(await Promise.all(['README.md', ...docs]
     .map(async (name) => [name, await readFile(path.join(root, name), 'utf8')])));
 }

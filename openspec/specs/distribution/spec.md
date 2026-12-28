@@ -179,7 +179,7 @@ The npm package SHALL declare a curated `files` allowlist for its universal runt
 - **WHEN** a packaged Markdown document contains a relative inline or reference link whose decoded path is not present in the extracted tarball
 - **THEN** package validation fails and names the document and unresolved link
 
-#### Scenario: Companion and prototype documentation remain in the repository
+#### Scenario: Legacy application paths remain excluded
 
 - **WHEN** npm packages the core CLI
 - **THEN** no path under `docs/companion/`, `docs/stitch uxui/`, or `docs/assets/` is present in the tarball
@@ -221,8 +221,8 @@ versioned binary SHALL be declared in `.gitattributes`.
 
 ### Requirement: A forgotten version fails before the tag
 Repository checks SHALL compare with `package.json` every manifest, lock and documented command that repeats the package
-version, and the version that heads the changelog, and SHALL name the file and the expected value. Two places are
-excluded: versions written in prose, and the dated evidence in `docs/companion`. The changelog decides which commands
+version, and the version that heads the changelog, and SHALL name the file and the expected value.
+Versions written in prose are excluded. The changelog decides which commands
 are valid: with entries under «Unreleased», a document other than the README may name a later version; without them,
 every command SHALL name the current one. A command that only views or deprecates a version does not count.
 
@@ -238,7 +238,7 @@ every command SHALL name the current one. A command that only views or deprecate
 - **PRUEBA** `test/release-ready.test.mjs` :: al publicar, cada comando de los documentos nombra la versión que sale
 - **PRUEBA** `test/release-ready.test.mjs` :: la versión de package.json encabeza el registro; no basta con que aparezca más abajo
 - **PRUEBA** `test/release-ready.test.mjs` :: check:docs falla si se sube la versión y se olvida un documento o el registro
-- **PRUEBA** `test/release-ready.test.mjs` :: check:docs mira todos los documentos salvo la evidencia fechada de Companion
+- **PRUEBA** `test/release-ready.test.mjs` :: check:docs mira todos los documentos
 
 #### Scenario: A document describes a feature that is not published yet (P1)
 - **WHEN** «Unreleased» has entries and a guide names a later version
@@ -279,4 +279,3 @@ Windows and Linux. `CI / required` SHALL fail when that test fails, is skipped o
 - **WHEN** the CI workflow drops a system or the Node that can run 1.0.0, tolerates a failure or no longer reads the result of the job
 - **THEN** `npm run check:workflows` fails
 - **PRUEBA** `test/supply-chain.test.mjs` :: CI / required exige la prueba de aceptación en Windows y Linux
-

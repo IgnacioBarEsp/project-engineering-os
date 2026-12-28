@@ -108,79 +108,32 @@ jobs:
       - name: Pack and smoke the release without publishing
         run: npm run pack:verify
 
-  companion:
-    name: CI / Companion / ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+  landing:
+    name: CI / landing
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
-        working-directory: apps/companion
+        working-directory: scripts/landing
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: App Node runtime
+      - name: Landing Node runtime
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24.18.0
           cache: npm
-          cache-dependency-path: apps/companion/package-lock.json
+          cache-dependency-path: scripts/landing/package-lock.json
       - name: Use reviewed npm
         run: npm install --global --ignore-scripts npm@11.19.1
-      - name: Install app dependencies
-        run: npm ci --ignore-scripts
-      - name: Verify app behavior
-        run: npm test
-      - name: Install browser for app verification
-        if: matrix.os == 'ubuntu-latest'
-        run: node node_modules/playwright/cli.js install --with-deps chromium
-      # The current wizard with the entry animation running and with reduced motion, then the five project
-      # journeys. Reduced motion alone is how the action bar of 0.3.1 passed while covering the install buttons.
-      - name: Verify the wizard and five visual project journeys
-        if: matrix.os == 'ubuntu-latest'
-        run: npm run test:ui -- "${{ runner.temp }}/companion-ui-evidence"
-      # The journeys above run without the managed toolchain, which is win32-x64 only, so the screens that
-      # depend on it — the project's tools panel and its code map — were covered nowhere but a Windows
-      # workstation. This harness reaches them from stubbed payloads and needs nothing but the browser already
-      # installed above, and it re-checks that each of its deliberate mutations is still detected, including the
-      # action bar of 0.3.1 restored under its animated content.
-      - name: Verify the interface contract and its mutations
-        if: matrix.os == 'ubuntu-latest'
-        run: npm run evidence:contract -- "${{ runner.temp }}/companion-contract-evidence"
-      # The landing publishes measured numbers. This check fails if any of them stops reconciling with
-      # the raw measurement, if the page makes an external request, if contrast or reflow regress in
-      # either colour scheme, or if a claim the repository cannot evidence appears. The journey and
-      # benchmark scripts cannot run here: both need the application installed from a built artifact.
-      - name: Verify the public landing against its evidence
-        if: matrix.os == 'ubuntu-latest'
-        run: npm run evidence:landing -- ../../site/index.html "${{ runner.temp }}/companion-landing-evidence"
-
-  companion-audit:
-    name: CI / Companion / dependency audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout with the previous main commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-      - name: App Node runtime
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24.18.0
-      - name: Use reviewed npm
-        run: npm install --global --ignore-scripts npm@11.19.1
-      # Blocks a change that touches the app; elsewhere the same finding stays visible as a warning.
-      - name: Audit app dependencies
-        run: node scripts/check-companion-audit.mjs
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/playwright/cli.js install --with-deps chromium
+      - run: node verify-landing.mjs
 
   required:
     name: CI / required
     if: ${{ always() }}
-    needs: [matrix, acceptance, dependency-audit, companion, companion-audit]
+    needs: [matrix, acceptance, dependency-audit, landing]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -189,9 +142,8 @@ jobs:
         env:
           MATRIX_RESULT: ${{ needs.matrix.result }}
           ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
+          LANDING_RESULT: ${{ needs.landing.result }}
           AUDIT_RESULT: ${{ needs.dependency-audit.result }}
-          COMPANION_RESULT: ${{ needs.companion.result }}
-          COMPANION_AUDIT_RESULT: ${{ needs.companion-audit.result }}
         run: |
           test "$MATRIX_RESULT" = "success" || {
             echo "Required matrix result is $MATRIX_RESULT"
@@ -205,11 +157,7 @@ jobs:
             echo "Dependency audit result is $AUDIT_RESULT"
             exit 1
           }
-          test "$COMPANION_RESULT" = "success" || {
-            echo "Companion result is $COMPANION_RESULT"
-            exit 1
-          }
-          test "$COMPANION_AUDIT_RESULT" = "success" || {
-            echo "Companion dependency audit result is $COMPANION_AUDIT_RESULT"
+          test "$LANDING_RESULT" = "success" || {
+            echo "Landing result is $LANDING_RESULT"
             exit 1
           }

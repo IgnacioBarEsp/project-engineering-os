@@ -7,9 +7,7 @@ Aquí puedes comprobar dónde se prueba el paquete y qué representa realmente c
 
 ## Sistemas y runtime
 
-Esta tabla corresponde al **núcleo CLI**, no al instalador. Companion se distribuye para Windows x64,
-incluye su runtime de aplicación y administra herramientas adicionales cuando corresponde al proyecto.
-No exige al usuario instalar el Node de esta tabla. [Estado de entregas en GitHub](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/PROJECT_STATUS.md).
+Esta tabla corresponde al núcleo CLI. [Estado de entregas en GitHub](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/PROJECT_STATUS.md).
 
 | Sistema | Node probado en CI | Contrato |
 |---|---|---|
