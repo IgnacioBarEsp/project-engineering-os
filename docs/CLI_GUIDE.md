@@ -1,7 +1,6 @@
 # Usar el núcleo desde la terminal
 
-Esta ruta es para quien quiere automatizar la preparación o trabajar sin la app de Windows.
-Para usar Companion, empieza por su [guía visual en el repositorio](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/USER_GUIDE.md).
+Prepara el proyecto desde tu terminal o automatiza el proceso con un agente.
 
 ## Carpeta nueva
 

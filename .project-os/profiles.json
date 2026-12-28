@@ -60,7 +60,7 @@
         "The approved change has no identity, authorization, sensitive data, or trust-boundary surface."
       ],
       "closureGate": "Threats, negative authorization cases, secret handling, and recovery evidence are complete.",
-      "activationDecision": "docs/companion/SECURITY.md"
+      "activationDecision": "docs/architecture/OWNERSHIP.md"
     },
     {
       "id": "backend-api",
@@ -265,7 +265,7 @@
           "condition": "Only when it is an approved visual source of truth."
         }
       ],
-      "activationDecision": "docs/companion/DESIGN.md"
+      "activationDecision": "docs/architecture/OWNERSHIP.md"
     }
   ],
   "activationPolicy": {

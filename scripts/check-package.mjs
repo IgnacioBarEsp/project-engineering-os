@@ -14,12 +14,7 @@ import path from 'node:path';
 import pathPosix from 'node:path/posix';
 import { fileURLToPath } from 'node:url';
 
-import {
-  isOptionalPeer,
-  packageNameFromKey,
-  productionPackages,
-  renderNotices,
-} from '../apps/companion/scripts/notices.mjs';
+import { isOptionalPeer, productionPackages } from './production-packages.mjs';
 import { readJson, resolveNpmCli } from './release-lib.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -218,7 +213,7 @@ export function checkCoreNoticeCoverage(lock, notices) {
   const failures = [];
   let packages;
   try {
-    packages = productionPackages(lock, { windowsOnly: false });
+    packages = productionPackages(lock);
   } catch (error) {
     return [`core production dependency inventory invalid: ${error.message}`];
   }
@@ -293,43 +288,6 @@ async function checkRedistributionNotices(root, coreLock, failures) {
     failures.push(...checkCoreNoticeCoverage(coreLock, coreNotices));
   } catch (error) {
     failures.push(`core third-party notices: ${error.message}`);
-  }
-
-  const companionRoot = path.join(root, 'apps', 'companion');
-  try {
-    const [manifest, lock, committedNotices] = await Promise.all([
-      readJson(path.join(companionRoot, 'package.json')),
-      readJson(path.join(companionRoot, 'package-lock.json')),
-      readFile(path.join(companionRoot, 'THIRD-PARTY-NOTICES.md'), 'utf8'),
-    ]);
-    if (lock.name !== manifest.name || lock.version !== manifest.version
-      || lock.packages?.['']?.version !== manifest.version) {
-      failures.push('Companion package and lock identity differ');
-    }
-    checkDeclaredProductionDependencies(manifest, lock, 'Companion', failures);
-    for (const [key, record] of Object.entries(lock.packages ?? {})) {
-      if (!key.startsWith('node_modules/') || record?.dev === true) continue;
-      if (!record || typeof record !== 'object') {
-        failures.push(`Companion production dependency lock entry invalid: ${packageNameFromKey(key)}`);
-      } else if (Object.hasOwn(record, 'dev') && typeof record.dev !== 'boolean') {
-        failures.push(`Companion production dependency dev flag invalid: ${packageNameFromKey(key)}`);
-      }
-    }
-    const packages = productionPackages(lock);
-    for (const record of packages) {
-      if (typeof record.version !== 'string' || record.version.trim().length === 0) {
-        failures.push(`Companion production dependency version missing: ${record.name}`);
-      }
-      if (typeof record.license !== 'string' || record.license.trim().length === 0) {
-        failures.push(`Companion production dependency license missing: ${record.name}@${record.version}`);
-      }
-    }
-    const expectedNotices = renderNotices(packages, manifest.version);
-    if (committedNotices !== expectedNotices) {
-      failures.push('Companion third-party notices differ from its production lock inventory');
-    }
-  } catch (error) {
-    failures.push(`Companion third-party notices: ${error.message}`);
   }
 }
 

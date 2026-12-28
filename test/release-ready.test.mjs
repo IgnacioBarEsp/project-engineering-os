@@ -82,12 +82,11 @@ test('consultar o retirar una versión vieja no es instalarla', () => {
     'docs/a.md': 'npm install create-project-engineering-os@0.4.0' }, '2.1.0', releasing).length, 1);
 });
 
-test('check:docs mira todos los documentos salvo la evidencia fechada de Companion', async () => {
+test('check:docs mira todos los documentos', async () => {
   const documents = await versionedDocuments(packageRoot);
   for (const file of ['README.md', 'docs/CLI_GUIDE.md', 'docs/EXISTING_PROJECTS.md', 'docs/architecture/VERSIONING.md']) {
     assert.ok(documents[file], file);
   }
-  assert.equal(documents['docs/companion/EVIDENCE.md'], undefined);
 });
 
 test('check:docs falla si se sube la versión y se olvida un documento o el registro', async () => {

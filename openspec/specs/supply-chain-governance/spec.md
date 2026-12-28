@@ -177,20 +177,14 @@ Public documentation SHALL identify install-script, release-age and origin contr
 
 ### Requirement: Every redistributable package has a verified license notice
 
-The `check:package` gate SHALL fail closed when a production package redistributed by the core npm package or Companion artifact is missing license metadata or a notice entry matching its package identity, version and license. For Companion, the committed notice SHALL match the notice generated from the production package lock inventory, and SHALL retain the Electron-runtime and portable-tool notices.
+The `check:package` gate SHALL fail closed when a production package redistributed by the core npm package is missing license metadata or a notice matching its identity, version and license.
 
 #### Scenario: A core production package is added without a notice
 
 - **WHEN** a production package appears in the core package lock but its name, version or license is absent or stale in `THIRD_PARTY_NOTICES.md`
 - **THEN** `check:package` fails and identifies the uncovered package
 
-#### Scenario: A Companion package notice drifts from its lockfile
-
-- **WHEN** the Companion production package inventory changes without a matching update to `apps/companion/THIRD-PARTY-NOTICES.md`
-- **THEN** `check:package` fails
-- **AND** the notice check does not treat missing license metadata as a declared license
-
-#### Scenario: Both redistributable inventories are declared
+#### Scenario: The production inventory is declared
 
 - **WHEN** production package records have license metadata and their committed notices match the current inventories
 - **THEN** `check:package` passes the third-party notice checks
@@ -202,7 +196,7 @@ corrected release exists, the root and consumer-blueprint manifests SHALL replac
 through an exact `overrides` entry whenever their lockfile resolves it. The package gate SHALL reject, for
 those two manifests, an override that is not an exact version, that no locked package uses, or that any
 locked copy of the package does not satisfy. An override SHALL NOT change the version of the pinned
-upstream dependency or add an audit exception. The Companion lockfiles are governed by their own audit.
+upstream dependency or add an audit exception.
 
 #### Scenario: A consumer installs the seeded lockfile
 
@@ -219,52 +213,6 @@ upstream dependency or add an audit exception. The Companion lockfiles are gover
 
 - **WHEN** an override declares a range or names a package absent from the lockfile
 - **THEN** the package gate fails and names the override
-
-### Requirement: Companion dependency risk blocks the Companion only
-
-CI SHALL audit the production dependencies of the Companion on every change and SHALL require that job. A
-`high` or `critical` advisory SHALL fail the job when the change touches the application or its release
-workflow, and SHALL remain visible as a warning otherwise. The application's own tests, in
-`apps/companion/qa`, SHALL NOT count as the application: its installer rejects that folder. The release workflow of the Companion SHALL
-run its own blocking audit before it builds. The job SHALL fail when it cannot determine what the change
-touches or when the base of the pull request is not `main`, and SHALL NOT report a warning as a clean audit.
-
-#### Scenario: A core change meets an open Companion advisory (P1)
-
-- **WHEN** a change that touches neither the application nor its release workflow is checked
-- **THEN** the job succeeds, shows the finding as a warning and does not claim a clean audit
-- **PRUEBA** `test/companion-audit.test.mjs` :: un aviso del Companion frena los cambios de la app y solo avisa en los demás
-
-#### Scenario: An application change meets an open Companion advisory (P1)
-
-- **WHEN** a change touches the application or its release workflow while a high advisory is open
-- **THEN** the job fails and names files of the change
-- **PRUEBA** `test/companion-audit.test.mjs` :: un aviso del Companion frena los cambios de la app y solo avisa en los demás
-
-#### Scenario: A core change edits only the tests of the application (P2)
-
-- **WHEN** a high advisory is open and the change touches nothing of the application but `apps/companion/qa`
-- **THEN** the job succeeds and shows the finding as a warning
-- **AND** a file moved from the application into that folder still fails the job
-- **PRUEBA** `test/companion-audit.test.mjs` :: el alcance sale del diff real y falla cerrado si no se puede calcular
-
-#### Scenario: A stacked pull request hides an application change (P1)
-
-- **WHEN** a pull request targets a branch other than `main` while a high advisory is open
-- **THEN** the job fails, so its result cannot be reused after changing the base to `main`
-- **PRUEBA** `test/companion-audit.test.mjs` :: un PR apilado no obtiene el aviso en lugar del bloqueo
-
-#### Scenario: The release audit is removed or masked (P1)
-
-- **WHEN** the Companion release workflow loses its audit, moves it after the build or runs another command after it in the same step
-- **THEN** the workflow check fails
-- **PRUEBA** `test/companion-audit.test.mjs` :: la publicación de la app conserva su auditoría antes de construir
-
-#### Scenario: The change cannot be computed (P1)
-
-- **WHEN** the previous commit is unavailable
-- **THEN** the job fails instead of assuming that the application is untouched
-- **PRUEBA** `test/companion-audit.test.mjs` :: el alcance sale del diff real y falla cerrado si no se puede calcular
 
 ### Requirement: Only a newer commit of the same pull request cancels a CI run
 CI SHALL cancel the unfinished run of a pull request when a newer run of that pull request starts, and SHALL group those
@@ -285,4 +233,3 @@ cancelled run SHALL NOT satisfy `CI / required`. The workflow check SHALL reject
 - **WHEN** `ci.yml` cancels on every event, groups the runs of `main` together or declares a second rule in a job
 - **THEN** `check:workflows` fails and says which runs may be cancelled
 - **PRUEBA** `test/ci-cancel-stale.test.mjs` :: check:workflows exige cancelar la corrida reemplazada de un PR, y ninguna otra
-
