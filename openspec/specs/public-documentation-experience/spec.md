@@ -164,6 +164,7 @@ pendientes de distribución y estado de la landing. Cada estado SHALL incluir fe
 - **WHEN** se documenta una pantalla o acción añadida después del commit publicado
 - **THEN** se identifica como código integrado pendiente de distribución
 - **AND** la descarga conserva la identidad de la release realmente disponible
+
 ### Requirement: La explicación de piezas preserva ownership
 La documentación SHALL explicar la función del núcleo, CLI, bootstrap, npm, OpenSpec y
 herramientas administradas. El inventario SHALL distinguir fuentes activas, historia, salidas regenerables

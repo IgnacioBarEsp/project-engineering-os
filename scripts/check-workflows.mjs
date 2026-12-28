@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   checkAcceptanceJob, checkReleaseWorkflow, checkPinnedClient, checkPublishedVerificationWorkflow,
-  checkTestMatrix,
+  checkLandingJob, checkTestMatrix,
 } from './release-workflow-policy.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,12 +38,12 @@ const { scripts } = JSON.parse(await readFile(path.join(root, 'package.json'), '
 const publishedWorkflow = await readFile(path.join(root, '.github', 'workflows', 'verify-published.yml'), 'utf8');
 failures.push(...checkPublishedVerificationWorkflow(publishedWorkflow)
   .map((message) => `.github/workflows/verify-published.yml: ${message}`));
-failures.push(...[...checkPinnedClient(ciWorkflow, 3), ...checkAcceptanceJob(ciWorkflow, scripts.acceptance),
+failures.push(...[...checkPinnedClient(ciWorkflow, 4), ...checkLandingJob(ciWorkflow), ...checkAcceptanceJob(ciWorkflow, scripts.acceptance),
   ...checkTestMatrix(ciWorkflow, scripts.check)].map((message) => `.github/workflows/ci.yml: ${message}`));
 if (
   !ciWorkflow.includes('dependency-audit:')
   || !ciWorkflow.includes('run: npm run check:audit')
-  || !ciWorkflow.includes('needs: [matrix, acceptance, dependency-audit]')
+  || !ciWorkflow.includes('needs: [matrix, acceptance, dependency-audit, landing]')
   || !ciWorkflow.includes('MATRIX_RESULT: ${{ needs.matrix.result }}')
   || !ciWorkflow.includes('test "$MATRIX_RESULT" = "success"')
   || !ciWorkflow.includes('  AUDIT_RESULT: ${{ needs.dependency-audit.result }}')

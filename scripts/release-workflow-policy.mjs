@@ -36,7 +36,17 @@ export function checkAcceptanceJob(content, script) {
     ? [] : ['CI / required must depend on the acceptance test of the packed release on Ubuntu and Windows'];
 }
 
-// PowerShell reports only the last exit code of a step, so the audit must close its own.
+export function checkLandingJob(content) {
+  const job = content.match(/^  landing:\r?\n(?:(?: {4}.*)?\r?\n)+/m)?.[0] ?? '';
+  const gate = content.match(/^  required:\r?\n(?:(?: {4}.*)?\r?\n)+/m)?.[0] ?? '';
+  return /^      - run: node verify-landing\.mjs\r?$/m.test(job)
+    && !/^ +(if|continue-on-error):/m.test(job)
+    && /^    needs: \[.*\blanding\b.*\]\r?$/m.test(gate)
+    && gate.split(/\r?\n/).includes('          LANDING_RESULT: ${{ needs.landing.result }}')
+    && gate.split(/\r?\n/).includes('          test "$LANDING_RESULT" = "success" || {')
+    ? [] : ['CI / required must require the independent landing check'];
+}
+
 export function checkPublishedVerificationWorkflow(content) {
   const failures = checkPinnedClient(content, 1);
   if (!/^permissions:\r?\n  contents: read\s*\r?\n/m.test(content)
