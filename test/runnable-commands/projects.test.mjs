@@ -120,8 +120,12 @@ test('parado en un proyecto y trabajando sobre otro, una orden tras otra no camb
   const [here, other] = [await project({ version: NEW }), await project({ version: NEW })];
   write(here, '.project-os/instructions.md', '# Mías\n\n- Un borrador sin aplicar.\n');
   const before = snapshot(here);
-  const { next } = JSON.parse((await peos(here, 'profile', 'enable', 'ui', '--target', `../${path.basename(other)}`, '--json')).out);
-  const found = orders(await paste(here, next)).filter((order) => !/ debt sync\b/.test(order));
+  const target = ['--target', `../${path.basename(other)}`];
+  const { next } = JSON.parse((await peos(here, 'profile', 'enable', 'ui', ...target, '--json')).out);
+  assert.match(next, / doctor --target /);
+  await paste(here, next);
+  // Todas las que lleva doctor, también las de lo que está bien.
+  const found = (await printed(here, ['doctor', ...target])).found.filter((order) => !/ debt sync\b/.test(order));
   assert.ok(found.some((order) => / sync(?: --target "[^"]+")?$/.test(order)), found.join('\n'));
   for (const order of found) await paste(here, order);
   assert.deepEqual(snapshot(here), before);

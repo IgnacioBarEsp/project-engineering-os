@@ -4,7 +4,7 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { PACKAGE_ROOT, STORIES_RELATIVE_PATH } from './constants.mjs';
+import { CORE_PROFILES, PACKAGE_ROOT, STORIES_RELATIVE_PATH } from './constants.mjs';
 import { packageDistributionEntries } from './distribution.mjs';
 import { ConstructorError } from './errors.mjs';
 import { pathRuleEntries, validatePathRule } from './path-rules.mjs';
@@ -568,10 +568,10 @@ function markdownSkills(skills) {
 }
 
 function markdownProfiles(profiles) {
-  if (profiles.active.length === 0) {
-    return 'No hay perfiles de evidencia activos.';
-  }
-  return `Al cerrar un cambio, presenta la evidencia de \`.project-os/profiles.json\`, solo de los perfiles activos que el cambio toque: ${profiles.active.join(', ')}.`;
+  const chosen = profiles.active.filter((id) => !CORE_PROFILES.includes(id));
+  return chosen.length === 0
+    ? ''
+    : `\n- Al cerrar un cambio, presenta la evidencia de \`.project-os/profiles.json\`, solo de los perfiles activos que el cambio toque: ${chosen.join(', ')}.`;
 }
 
 export function jsonMcpServers(servers, target) {

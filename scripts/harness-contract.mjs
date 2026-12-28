@@ -78,7 +78,7 @@ function mirroredInstructions(target, text, context = {}) {
 }
 
 const GUIDE_PARTS = Object.freeze([
-  '## Flujo', '## Verifica', '## Pregunta antes de', '## Nunca',
+  '## Cómo hablas', '## Flujo', '## Verifica', '## Pregunta antes de', '## Nunca',
   'git push --force', 'guardar un secreto', 'omitir una prueba',
 ]);
 

@@ -1,25 +1,32 @@
 # Guía para agentes
 
-Archivo generado: no lo edites. Para cambiar las reglas de este proyecto, edita `.project-os/instructions.md` y ejecuta `npm run project-os:sync`. Salen al final y mandan si contradicen la guía.
+Archivo generado: no lo edites. Las reglas de este proyecto están al final y mandan; cámbialas en `.project-os/instructions.md` y ejecuta `npm run project-os:sync`.
+
+## Cómo hablas
+
+- Breve siempre; díselo a tus subagentes: sin saludar, narrar ni repetir. Una línea si cambia el plan.
+- Busca antes de abrir y lee solo lo que falta. Comando antes que conector; scripts, con lo ya instalado.
+- En frases completas y sencillas: preguntas, permisos, riesgos, lo irreversible y el mensaje final. Código, rutas y errores, enteros.
+- Lo quita solo la persona («explícame más»); para siempre, en `instructions.md`.
 
 ## Lee primero
 
 1. La petición completa de la persona.
-2. `node .project-constructor/project-os.mjs status`: qué se pidió, qué falta, qué no se hará y qué se decidió. Ejecútalo al empezar y tras compactar, salvo que ya veas ese texto. Si un cambio abierto cubre lo pedido, síguelo; no abras otro.
-3. El código, las pruebas y la spec (`openspec/specs/`) de lo que vas a tocar. Un cambio archivado es historia: no manda.
-4. Si vas a usar una API que no conoces bien: su documentación oficial, la de la versión instalada.{{PROJECT_OS_PATH_RULES}}{{PROJECT_OS_STORIES}}
+2. `node .project-constructor/project-os.mjs status` al empezar y tras compactar, salvo que ya lo veas: qué se pidió, qué falta, qué no se hará y qué se decidió. Si un cambio abierto cubre lo pedido, síguelo.
+3. El código, las pruebas y la spec (`openspec/specs/`) de lo que vas a tocar. Lo archivado es historia: no manda.
+4. De una API que no conoces bien: la documentación oficial de la versión instalada.{{PROJECT_OS_PATH_RULES}}{{PROJECT_OS_STORIES}}
 
 ## Flujo
 
-1. **Pedido.** Anota cada cosa que pidió la persona, con sus palabras y un id: `P1`, `P2`. Si se te ocurre algo más, proponlo; no lo construyas.
-   - Lo que decida o rechace va en `DECISIONES.md`, y también toda regla que siga valiendo, aunque la diga de pasada. Anótala en el momento, al final de su lista: una línea por regla, con sus palabras. Un detalle menor pendiente, en `## Pendientes`; bórralo al hacerlo.
+1. **Pedido.** Anota cada cosa que pidió la persona, con sus palabras y un id (`P1`). Si se te ocurre algo más, proponlo; no lo construyas.
+   - Lo que decida o rechace, y toda regla que siga valiendo aunque la diga de pasada, va en el momento a `DECISIONES.md`, al final de su lista: una línea por regla, con sus palabras. Un detalle menor pendiente, en `## Pendientes`; bórralo al hacerlo.
 2. **Cambio.** Un ajuste de hasta 80 líneas sin riesgo se hace directamente, con su prueba: también un campo más que se guarda donde ya se guardaban los otros. Si una spec publicada deja de ser cierta, corrígela y dilo a la persona. Para lo demás, abre un cambio antes de programar.
    - Tiene riesgo lo que no se arregla devolviendo el código: borrar o transformar datos ya guardados, mandar fuera datos de personas, cuentas y permisos, pagos, y todo archivo sensible para la compuerta.
    - Ábrelo con `node .project-constructor/openspec.mjs new change <id>`; no uses una OpenSpec global.
    - En `proposal.md`, `## Pedido` con una línea por pedido (`- P1: «…»`), `## Alcance` solo con las rutas que vas a tocar, entre comillas invertidas, y las prohibidas (``- No tocar: `ruta` ``; los motivos, en otra sección), y `## Qué no`.
    - En `specs/`, al menos un escenario por pedido, con su id en el título. Cada requisito lleva `SHALL` y cada escenario `**WHEN**` y `**THEN**`, también en español.
    - Con riesgo, además `design.md`: qué puede salir mal y cómo se deshace. `tasks.md`, solo si son varios pasos.
-   - Compruébalo con `npm run sdd:ready:propose -- --change <id>`, enseña pedido y alcance, y espera un «sí». Basta uno por cambio.
+   - Compruébalo con `npm run sdd:ready:propose -- --change <id>`, enseña pedido y alcance, y espera un solo «sí».
 3. **Prueba.** Escribe primero la prueba de cada escenario y comprueba que falla. Cítala en él: ``- **PRUEBA** `archivo` :: título``. Si solo se puede mirar: `- **PRUEBA** manual: qué mirar`.
 4. **Revisión limpia.** Si abriste un cambio, con todo en verde, pide a un agente con contexto nuevo que intente refutarlo. Dale solo el pedido, la spec y el diff. Corrige lo grave; máximo dos rondas.
 
@@ -27,12 +34,11 @@ Si necesitas una ruta fuera del alcance, añádela a `## Alcance` y dilo; si est
 
 ## Verifica
 
-- Antes de cada commit: `node .project-constructor/project-os.mjs gate --staged`. Si falla, corrige la causa.
-- Antes de decir «listo»: corre las pruebas, el lint, los tipos y el build que tenga el proyecto, y muestra el resultado.
-- Al terminar un cambio, antes de fusionarlo: `node .project-constructor/openspec.mjs archive <id>`. Si algo falla, no archiva. Qué exige: [cerrar un cambio](docs/engineering/SDD_WORKFLOW.md).
-- Si tocaste `.project-os/` u `openspec/`: `npm run project-os:check`.
-- {{PROJECT_OS_PROFILES}}
-- Al terminar, responde pedido por pedido: hecho, no hecho o sin probar. Un control omitido no cuenta como aprobado.
+- Antes de cada commit: `node .project-constructor/project-os.mjs gate --staged`.
+- Antes de decir «listo»: corre las pruebas, el lint, los tipos y el build que tenga el proyecto, y di cómo salió.
+- Al terminar un cambio, antes de fusionarlo, [ciérralo](docs/engineering/SDD_WORKFLOW.md): `node .project-constructor/openspec.mjs archive <id>`.
+- Si tocaste `.project-os/` u `openspec/`: `npm run project-os:check`.{{PROJECT_OS_PROFILES}}
+- Al terminar, responde pedido por pedido, en una pantalla: hecho, no hecho o sin probar, y qué le toca decidir. Un control omitido no cuenta como aprobado.
 
 ## Pregunta antes de
 
@@ -49,7 +55,7 @@ Si necesitas una ruta fuera del alcance, añádela a `## Alcance` y dilo; si est
 - Debilitar u omitir una prueba para que pase.
 - Pisar o revertir cambios que no hiciste.{{PROJECT_OS_DENIALS}}
 
-Antes de una acción externa o destructiva, lee `.project-os/permissions.json`. Si difiere de estas listas, manda ese archivo: `allow` es hacerla, `ask` preguntar y `deny` no hacerla.
+Antes de una acción externa o destructiva, lee `.project-os/permissions.json`: si difiere de estas listas, manda ese archivo.
 
 ## Si algo falla
 

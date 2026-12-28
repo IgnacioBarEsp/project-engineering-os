@@ -44,7 +44,8 @@ test('check humano y JSON comparten veredicto, causa y recuperacion', () => {
   const parsed = JSON.parse(json.text);
   assert.equal(parsed.verdict, 'FAIL');
   assert.ok(human.text.startsWith('project-os debt check: FAIL'));
-  for (const entry of parsed.checks) {
+  assert.match(human.text.split('\n')[0], new RegExp(`PASS ${parsed.counts.PASS} · FAIL ${parsed.counts.FAIL} `));
+  for (const entry of parsed.checks.filter(({ status }) => ['FAIL', 'WARN'].includes(status))) {
     assert.ok(human.text.includes(`${entry.id}: ${entry.summary.split('\n')[0]}`));
     if (entry.recovery) assert.ok(human.text.includes(entry.recovery.split('\n')[0]));
   }

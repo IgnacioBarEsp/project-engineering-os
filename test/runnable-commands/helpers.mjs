@@ -24,10 +24,11 @@ export function accepted({ out }, order) {
 export async function printed(root, args) {
   const text = (await peos(root, ...args)).out;
   const json = (await peos(root, ...args, '--json')).out;
-  const found = unique(orders(text));
   const said = texts(JSON.parse(json));
-  // Los comandos de OpenSpec que declara el contrato solo salen en --json.
-  assert.deepEqual(unique(texts(JSON.parse(json), 'externalOwnership').flatMap(orders)), found, `${args.join(' ')}\n${text}\n${json}`);
+  const found = unique(texts(JSON.parse(json), 'externalOwnership').flatMap(orders));
+  // Solo en --json salen los comandos de OpenSpec que declara el contrato y lo que un control da por bueno.
+  const shown = JSON.parse(json, (key, value) => (['checks', 'results'].includes(key) ? value.filter(({ status }) => /FAIL|WARN/.test(status)) : value));
+  assert.deepEqual(unique(texts(shown, 'externalOwnership').flatMap(orders)), unique(orders(text)), `${args.join(' ')}\n${text}\n${json}`);
   // `project-os debt check: PASS` es el título de un informe.
   for (const item of [text, ...said]) assert.doesNotMatch(item, /(?<![\w./@-])project-os (?!debt \w+: )[a-z]/, args.join(' '));
   return { found, said: [text, ...said], text };

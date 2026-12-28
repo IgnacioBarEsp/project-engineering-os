@@ -1,3 +1,4 @@
+import { needsAttention } from '../report.mjs';
 import { CHECK_STATUSES, EXIT_CODES } from './constants.mjs';
 
 // Redaccion de secretos antes de emitir cualquier texto hacia prompts, issues o logs. Cubre palabras
@@ -34,8 +35,11 @@ export function buildReport(command, checks, extra = {}) {
 }
 
 export function formatHuman(report) {
-  const lines = [`project-os debt ${report.command}: ${report.verdict}`];
-  for (const entry of report.checks) {
+  // Un control solo cuenta lo que está bien; capture, sync y handoff dicen ahí su resultado.
+  const control = /^(?:check|gate)/.test(report.command);
+  const counts = control ? CHECK_STATUSES.map((status) => ` · ${status} ${report.counts[status]}`).join('') : '';
+  const lines = [`project-os debt ${report.command}: ${report.verdict}${counts}`];
+  for (const entry of control ? report.checks.filter(needsAttention) : report.checks) {
     lines.push(`${entry.status.padEnd(5)} ${entry.id}: ${entry.summary}`);
     if (entry.recovery) lines.push(`      Recuperacion: ${entry.recovery}`);
   }

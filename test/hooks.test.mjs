@@ -200,7 +200,7 @@ test('una sesión nueva recibe las reglas de la persona sin cambio abierto y sin
 
 test('AGENTS.md pide anotar en el momento las reglas dichas de pasada', () => {
   const guide = readFileSync(path.join(seed, 'AGENTS.md'), 'utf8');
-  assert.match(guide, /Lo que decida o rechace va en `DECISIONES\.md`.*siga valiendo.*de pasada.*en el momento.*una línea por regla, con sus palabras/);
+  assert.match(guide, /Lo que decida o rechace, y toda regla.*siga valiendo.*de pasada, va en el momento a `DECISIONES\.md`.*una línea por regla, con sus palabras/);
   assert.ok(Buffer.byteLength(guide) < 5120);
 });
 

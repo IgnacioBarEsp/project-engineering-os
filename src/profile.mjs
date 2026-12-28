@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { runBootstrapOrSync } from './commands.mjs';
-import { CONFIG_RELATIVE_PATH, DEFAULT_BLUEPRINT_ROOT, EXIT_CODES } from './constants.mjs';
+import { CONFIG_RELATIVE_PATH, CORE_PROFILES, DEFAULT_BLUEPRINT_ROOT, EXIT_CODES } from './constants.mjs';
 import { ConstructorError } from './errors.mjs';
 import { formatLike, readJsonFile, stableStringify } from './json.mjs';
 import { order } from './order.mjs';
@@ -12,7 +12,6 @@ import { findIncompleteTransaction } from './transaction.mjs';
 
 const CATALOG_RELATIVE_PATH = '.project-os/profiles.json';
 const WEB_CHECK_RELATIVE_PATH = '.project-os/web-check.mjs';
-const CORE_PROFILES = ['documentation', 'harness-tooling'];
 const usage = (targetRoot) => `Por ejemplo, para activar el perfil ui: \`${order('profile enable ui', targetRoot)}\`. Para quitarlo, \`disable\`.`;
 
 async function readProjectJson(root, relative) {

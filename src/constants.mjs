@@ -43,6 +43,9 @@ export const EXIT_CODES = Object.freeze({
   transaction: 3,
 });
 
+// Los que siempre están activos y comprueba PEOS, no la persona.
+export const CORE_PROFILES = ['documentation', 'harness-tooling'];
+
 export const RESERVED_TARGETS = new Set([
   STATE_RELATIVE_PATH,
 ]);

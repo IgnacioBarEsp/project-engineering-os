@@ -201,7 +201,7 @@ test('un adaptador que pierde o repite las instrucciones falla el contrato', asy
   assert.ok(hollow.includes('AGENTS.md: canonical-instructions-not-mirrored:1'));
   // Repetir las reglas propias no basta: la guía de trabajo tiene que estar.
   const onlyOwnRules = broken('AGENTS.md', context.instructions);
-  for (const part of ['## Flujo', '## Verifica', '## Pregunta antes de', '## Nunca', 'git push --force', 'guardar un secreto', 'omitir una prueba']) {
+  for (const part of ['## Cómo hablas', '## Flujo', '## Verifica', '## Pregunta antes de', '## Nunca', 'git push --force', 'guardar un secreto', 'omitir una prueba']) {
     assert.ok(onlyOwnRules.includes(`AGENTS.md: missing-guide:${part}`), part);
     assert.deepEqual(broken('AGENTS.md', contents.get('AGENTS.md').replaceAll(part, '')), [`AGENTS.md: missing-guide:${part}`]);
   }
