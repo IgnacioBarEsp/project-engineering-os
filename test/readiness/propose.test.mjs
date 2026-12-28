@@ -168,7 +168,7 @@ test('las plantillas de issue piden los cuatro datos y nada más', async () => {
 
 test('el comando rechaza argumentos ambiguos y dice lo mismo en texto y en JSON', async () => {
   const web = project();
-  web.write(`${CHANGE}/proposal.md`, PROPOSAL);
+  web.write(`${CHANGE}/proposal.md`, PROPOSAL + '\n## Referencias\nSin notas locales. Guía oficial de la versión instalada.\n');
   for (const options of [
     { phase: 'otra' }, { phase: 'propose' }, { change: 'carrito', issue: 7, phase: 'propose' }, { issue: 'x', phase: 'propose' },
     { change: 'carrito', phase: 'propose', runLocal: true }, { issue: 7, phase: 'archive' }, { change: 'carrito', issue: 7, phase: 'archive' },

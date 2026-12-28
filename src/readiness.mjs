@@ -196,6 +196,10 @@ async function proposeReport({ change, issue, root, runner }) {
 
   if (intake(root).blocked) results.push(fail('entry.intake', 'Falta resolver el alcance del proyecto.',
     'Revisa ARRANQUE.md y registra la decisión vigente en DECISIONES.md.'));
+  if (change && !hasText(sectionText(withoutComments(text), 'referencias'))) {
+    results.push(warn('entry.references', 'Faltan las referencias de la propuesta.',
+      'Añade ## Referencias con las notas útiles o su ausencia y las fuentes actuales. Omite datos privados.'));
+  }
   const facts = readFacts(text, former);
   // Con las specs ya escritas, sus escenarios son los criterios: no hace falta repetirlos.
   if (change && !hasText(facts.criterios)) facts.criterios = readScenarios(documents).map(({ body }) => body).join('\n');

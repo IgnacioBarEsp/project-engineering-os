@@ -43,7 +43,7 @@
       ],
       "start": "<!-- PROJECT_OS_MANAGED:PROPOSE:START -->",
       "end": "<!-- PROJECT_OS_MANAGED:PROPOSE:END -->",
-      "content": "### Project OS — cuatro datos antes de proponer\n\nEscribe en proposal.md `## Pedido`, `## Alcance` y `## Qué no`; escribe las specs, ejecuta `npm run sdd:ready:propose -- --change <id>` y no continúes ante FAIL. tasks.md es opcional: si es un solo paso, sigue sin él. design.md también: si OpenSpec marca tasks como bloqueado por design, sigue sin él y no preguntes, salvo que haya riesgo, como lo define AGENTS.md.",
+      "content": "### Project OS — cuatro datos antes de proponer\n\nAl abrir, tú y tus ayudantes consulten memoria y luego fuentes actuales. `## Referencias` en SDD_WORKFLOW.md. Escribe en proposal.md `## Pedido`, `## Alcance` y `## Qué no`; escribe las specs, ejecuta `npm run sdd:ready:propose -- --change <id>` y no continúes ante FAIL. tasks.md es opcional: si es un solo paso, sigue sin él. design.md también: si OpenSpec marca tasks como bloqueado por design, sigue sin él y no preguntes, salvo que haya riesgo, como lo define AGENTS.md.",
       "required": true
     },
     {
