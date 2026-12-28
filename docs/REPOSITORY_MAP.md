@@ -1,9 +1,6 @@
 # Qué pertenece al repositorio y qué recibe quien instala npm
 
-El repositorio mantiene dos superficies upstream distintas: el núcleo universal CLI/biblioteca y la
-aplicación Companion para Windows. La publicación `create-project-engineering-os` contiene el núcleo y las
-guías para su consumidor; no instala Companion ni transfiere al proyecto consumidor las herramientas del
-repositorio upstream.
+El repositorio mantiene el núcleo y sus controles. npm entrega el CLI y una selección de guías.
 
 ## Contenido del paquete npm
 
@@ -28,17 +25,7 @@ imágenes fuera de esas rutas antes de una release.
 
 ## Contenido que permanece solo en el repositorio
 
-No se distribuyen `docs/companion/`, `docs/stitch uxui/`, `docs/assets/`, `docs/USER_GUIDE.md`,
-`docs/PROJECT_STATUS.md`, `docs/RELEASES.md` ni las presentaciones. Explican la aplicación, su diseño
-visual, capturas o estado del upstream, no el CLI que se acaba de instalar; tampoco
-se envían imágenes, incluida la captura antigua que no debe interpretarse como evidencia del Companion.
-Estos documentos siguen versionados en GitHub y no se borran al recortar el tarball. El índice de npm es
-esta [guía neutral](README.md); la portada del repositorio mantiene los enlaces a las guías del app.
-
-La app vive en `apps/companion/`, con dependencias y ciclo de release propios; no está en `files`. Las
-pruebas, scripts, configuración, workflows, landing y archivos de OpenSpec son del mantenimiento upstream,
-no del consumidor npm. La documentación completa de Companion sigue en el árbol público
-[`docs/companion`](https://github.com/IgnacioBarEsp/project-engineering-os/tree/main/docs/companion).
+Las herramientas de mantenimiento, el sitio y los recursos visuales quedan en el repositorio.
 
 ## Qué verificar al cambiar la distribución
 

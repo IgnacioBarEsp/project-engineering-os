@@ -8,7 +8,6 @@ tiene un owner y una ruta de actualización distinta.
 | Surface | Owner | Update path |
 | --- | --- | --- |
 | CLI, schemas, blueprint, tests and public docs | Upstream | Issue, SDD change, protected PR and release |
-| Companion app and its preparation engine (`apps/companion`) | Upstream app | Separate app package and release; never seeded or bundled as a core CLI dependency |
 | Generated OPSX workflows | OpenSpec CLI | Exact local OpenSpec version and official update command |
 | Constructor-managed files | Upstream release | `upgrade --check`, reviewed transaction, optional PR |
 | Seed-once debt policy | Consumer | Consumer decision and local SDD flow |
@@ -20,8 +19,7 @@ tiene un owner y una ruta de actualización distinta.
 The upstream never chooses a consumer's product license, stack, cloud, database, UI framework or domain.
 Consumer acceptance specs may pin expected behavior, but runtime evolution starts upstream.
 
-La app es la entrada pública principal; la CLI sigue siendo una interfaz del motor que la app utiliza.
-Cambiar de entrada no cambia ownership. Consulta [qué hace cada pieza](../REPOSITORY_MAP.md) y el
+Consulta el [mapa del repositorio](../REPOSITORY_MAP.md) y el
 [estado por canal en GitHub](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/PROJECT_STATUS.md) antes de retirar archivos o atribuir una capacidad a una release.
 
 Una semilla preexistente cuyo owner sea `project` puede [adoptarse mediante ruta y hash revisados](../EXISTING_PROJECTS.md).

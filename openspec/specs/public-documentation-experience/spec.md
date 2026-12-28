@@ -16,15 +16,14 @@ saltos o menos.
 - **AND** encuentra una ruta explícita hacia la documentación técnica
 
 ### Requirement: El inicio rápido es reproducible y fiel al CLI
-El inicio rápido SHALL priorizar Companion para la persona que quiere preparar un proyecto desde la
-interfaz. SHALL enlazar una release publicada identificada, plataforma y guía de instalación con sus
-límites. La ruta CLI secundaria SHALL usar comandos comprobados contra la versión publicada vigente
+El inicio rápido SHALL enlazar la release publicada e identificar los requisitos del CLI.
+La guía SHALL usar comandos comprobados contra la versión publicada vigente
 y SHALL mencionar solo agentes soportados por la matriz versionada. La documentación SHALL distinguir
 la preparación actual de las capacidades futuras de onboarding.
 
 #### Scenario: Una persona prueba el proyecto en una carpeta nueva
-- **WHEN** sigue el inicio rápido de Companion en la plataforma soportada
-- **THEN** encuentra la descarga, revisión del plan y siguiente paso sin tener que instalar npm o Node globalmente
+- **WHEN** sigue el inicio rápido del CLI
+- **THEN** encuentra los requisitos, el comando de preparación y el siguiente paso
 - **AND** puede identificar qué versión está descargando y qué aún no se publicó
 
 #### Scenario: Una persona elige automatizar desde la terminal
@@ -158,56 +157,22 @@ discovery and operational evidence without requiring telemetry or a new mandator
 - **AND** this evaluation SHALL NOT silently add a schema, generated map or mandatory workflow
 
 ### Requirement: El estado público diferencia canales de entrega
-Las guías SHALL separar la versión descargable del Companion, el núcleo publicado, cambios integrados
+Las guías SHALL separar el núcleo publicado, cambios integrados
 pendientes de distribución y estado de la landing. Cada estado SHALL incluir fecha y fuente verificable.
 
 #### Scenario: Main tiene capacidades posteriores a la release
 - **WHEN** se documenta una pantalla o acción añadida después del commit publicado
-- **THEN** se identifica como código integrado pendiente de instalador
+- **THEN** se identifica como código integrado pendiente de distribución
 - **AND** la descarga conserva la identidad de la release realmente disponible
-
-### Requirement: Las capturas declaran procedencia y alcance
-Cada captura de producto SHALL proceder de una ejecución real, declarar fuente, fecha, commit o versión
-y entorno. SHALL conservar alt text útil y texto Markdown para información esencial, sin datos privados.
-Cada imagen publicada como captura del producto SHALL tener junto a ella un registro de procedencia legible
-por máquina con commit, versión de la aplicación, motor, viewport, generador, fecha y SHA-256. Una
-comprobación automática de la documentación SHALL rechazar la imagen si ese registro falta, si no coincide
-con sus bytes o sus dimensiones, o si contiene una ruta de usuario. Esa comprobación SHALL alcanzar toda
-imagen publicada en la carpeta de capturas del producto, sin lista de archivos, SHALL fallar si no encuentra
-ninguna que comprobar, y SHALL contrastar el entorno que declara el texto publicado con el de los registros.
-
-#### Scenario: El renderer actual se prueba en un navegador
-- **WHEN** la captura usa el renderer real con transporte nativo sustituido para pruebas
-- **THEN** su pie y registro dicen que es verificación en navegador y no prueba del instalador
-- **AND** una captura de la landing final espera a que exista esa página terminada
-
-#### Scenario: La captura se toma de la ventana real de la aplicación
-- **WHEN** la captura se genera con la aplicación en Electron, desde el código o empaquetada
-- **THEN** su pie y su registro dicen qué se ejecutó, en qué commit y versión, y que no es una captura del instalador
-- **AND** la imagen muestra la ventana tal como la renderiza esa versión, con sus defectos conocidos y sin retoques
-
-#### Scenario: Una imagen publicada no tiene procedencia válida
-- **WHEN** una imagen publicada en la carpeta de capturas del producto carece de registro, su SHA-256 o sus dimensiones difieren de las registradas, o el registro contiene una ruta de usuario
-- **THEN** la comprobación de documentación falla y nombra la imagen y la causa
-- **AND** ocurre igual con una imagen nueva, en otra subcarpeta o en otro formato, sin tocar la comprobación
-
-#### Scenario: El texto publicado y los registros no dicen lo mismo
-- **WHEN** los registros declaran un motor o una forma de ejecutar que la galería publicada no menciona, o las imágenes publicadas proceden de commits distintos
-- **THEN** la comprobación de documentación falla y nombra lo que no coincide
-
-#### Scenario: No queda ninguna captura publicada que comprobar
-- **WHEN** las imágenes se mueven o se borran y la comprobación no encuentra ninguna
-- **THEN** falla en lugar de pasar por vacío
-
 ### Requirement: La explicación de piezas preserva ownership
-La documentación SHALL explicar la función de Companion, núcleo, CLI, bootstrap, npm, OpenSpec y
+La documentación SHALL explicar la función del núcleo, CLI, bootstrap, npm, OpenSpec y
 herramientas administradas. El inventario SHALL distinguir fuentes activas, historia, salidas regenerables
 y retiradas condicionadas, con owner y evidencia. SHALL conservar compatibilidad y recuperación.
 
-#### Scenario: Una persona pregunta si la interfaz vuelve innecesario npm
+#### Scenario: Una persona pregunta cuándo necesita npm
 - **WHEN** consulta la guía de piezas del sistema
 - **THEN** distingue un requisito del contribuidor o herramienta interna de un paso que deba hacer el usuario
-- **AND** no se retira el motor que usa la app por haber cambiado la entrada pública
+- **AND** puede recuperar la fuente histórica de la aplicación retirada
 
 ### Requirement: La comunicación explica el siguiente paso a medida del proyecto
 La documentación SHALL empezar por objetivo, resultado y siguiente acción, explicar términos cuando
@@ -356,4 +321,3 @@ o «with». Con otro verbo se toma por un nombre. No mira bloques sangrados sin 
 - **WHEN** `project-os` aparece como nombre en prosa, en la ayuda del CLI, en un comentario, en la salida de un comando, en `npm run`, en la ruta del lanzador o en un ejemplo de JSON, YAML o diff
 - **THEN** la comprobación no falla
 - **PRUEBA** `test/public-guidance.test.mjs` :: una orden a secas se ve en citas, viñetas, `~~~` y código en línea; un ejemplo o una salida pegada no es una orden
-

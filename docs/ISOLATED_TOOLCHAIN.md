@@ -27,7 +27,6 @@ fijando exactamente `@fission-ai/openspec` a `1.6.0` y `create-project-engineeri
 del estado del constructor. Copia también el bloque `overrides` del `package.json` sembrado: sustituye
 dependencias internas de OpenSpec con avisos de seguridad. Revisa el lockfile, licencias y política de instalación antes de ejecutar
 `npm ci --ignore-scripts` **desde esa subcarpeta**. No ejecutes este paso en el manifiesto del producto.
-Companion ya proporciona esa preparación visual; consulta [el entorno de la app en GitHub](https://github.com/IgnacioBarEsp/project-engineering-os/blob/main/docs/companion/ENVIRONMENT.md).
 
 ## Uso y verificación
 

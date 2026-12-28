@@ -1,7 +1,6 @@
 # Documentación del núcleo
 
-El paquete npm instala el núcleo universal, su CLI y el blueprint para repositorios consumidores; no
-instala Companion ni su documentación. Esta guía reúne lo necesario para usar y mantener ese núcleo.
+El paquete npm incluye el núcleo y las guías de uso y mantenimiento.
 
 ## Instalar y usar el núcleo
 
@@ -28,8 +27,7 @@ instala Companion ni su documentación. Esta guía reúne lo necesario para usar
   [triage de cadena de suministro](security/SUPPLY_CHAIN_TRIAGE_2026-08-18.md).
 - [ADRs](adr/0001-public-distribution.md): distribución y decisiones sobre package managers.
 
-El índice completo del repositorio y las guías de Companion permanecen en
-[GitHub](https://github.com/IgnacioBarEsp/project-engineering-os/tree/main/docs); no forman parte del
-tarball npm.
+El índice completo del repositorio se encuentra en
+[GitHub](https://github.com/IgnacioBarEsp/project-engineering-os/tree/main/docs).
 
 Vuelve al [README principal](../README.md) para los comandos de inicio y la información del proyecto.

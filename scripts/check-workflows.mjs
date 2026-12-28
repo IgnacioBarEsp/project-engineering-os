@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  checkAcceptanceJob, checkCompanionReleaseAudit, checkReleaseWorkflow, checkPinnedClient, checkPublishedVerificationWorkflow,
+  checkAcceptanceJob, checkReleaseWorkflow, checkPinnedClient, checkPublishedVerificationWorkflow,
   checkTestMatrix,
 } from './release-workflow-policy.mjs';
 
@@ -35,25 +35,19 @@ for (const workflowRoot of workflowRoots) {
 const releaseWorkflow = await readFile(path.join(root, '.github', 'workflows', 'release.yml'), 'utf8');
 const ciWorkflow = await readFile(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
 const { scripts } = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
-const companionReleaseWorkflow = await readFile(path.join(root, '.github', 'workflows', 'companion-release.yml'), 'utf8');
 const publishedWorkflow = await readFile(path.join(root, '.github', 'workflows', 'verify-published.yml'), 'utf8');
 failures.push(...checkPublishedVerificationWorkflow(publishedWorkflow)
   .map((message) => `.github/workflows/verify-published.yml: ${message}`));
-failures.push(...[...checkPinnedClient(ciWorkflow, 5), ...checkAcceptanceJob(ciWorkflow, scripts.acceptance),
+failures.push(...[...checkPinnedClient(ciWorkflow, 3), ...checkAcceptanceJob(ciWorkflow, scripts.acceptance),
   ...checkTestMatrix(ciWorkflow, scripts.check)].map((message) => `.github/workflows/ci.yml: ${message}`));
 if (
   !ciWorkflow.includes('dependency-audit:')
   || !ciWorkflow.includes('run: npm run check:audit')
-  || !ciWorkflow.includes('needs: [matrix, acceptance, dependency-audit, companion, companion-audit]')
+  || !ciWorkflow.includes('needs: [matrix, acceptance, dependency-audit]')
   || !ciWorkflow.includes('MATRIX_RESULT: ${{ needs.matrix.result }}')
   || !ciWorkflow.includes('test "$MATRIX_RESULT" = "success"')
   || !ciWorkflow.includes('  AUDIT_RESULT: ${{ needs.dependency-audit.result }}')
   || !ciWorkflow.includes('test "$AUDIT_RESULT" = "success"')
-  || !ciWorkflow.includes('COMPANION_RESULT: ${{ needs.companion.result }}')
-  || !ciWorkflow.includes('test "$COMPANION_RESULT" = "success"')
-  || !/^        run: node scripts\/check-companion-audit\.mjs$/m.test(ciWorkflow)
-  || !ciWorkflow.includes('COMPANION_AUDIT_RESULT: ${{ needs.companion-audit.result }}')
-  || !ciWorkflow.includes('test "$COMPANION_AUDIT_RESULT" = "success"')
 ) {
   failures.push('.github/workflows/ci.yml: dependency audit required gate missing');
 }
@@ -68,8 +62,6 @@ if (
 ) {
   failures.push('.github/workflows/ci.yml: only a newer commit of the same pull request may cancel a run, never one of main');
 }
-failures.push(...checkCompanionReleaseAudit(companionReleaseWorkflow)
-  .map((message) => `.github/workflows/companion-release.yml: ${message}`));
 for (const failure of checkReleaseWorkflow(releaseWorkflow)) {
   failures.push(`.github/workflows/release.yml: ${failure}`);
 }

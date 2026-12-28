@@ -37,12 +37,6 @@ export function checkAcceptanceJob(content, script) {
 }
 
 // PowerShell reports only the last exit code of a step, so the audit must close its own.
-export function checkCompanionReleaseAudit(content) {
-  const audit = content.search(/^          npm run audit --prefix apps\/companion\s*\r?\n      - name:/m);
-  const build = content.search(/^      - name: Build and verify the exact candidate\s*$/m);
-  return audit >= 0 && build > audit ? [] : ['the app audit must end its step before the candidate is built'];
-}
-
 export function checkPublishedVerificationWorkflow(content) {
   const failures = checkPinnedClient(content, 1);
   if (!/^permissions:\r?\n  contents: read\s*\r?\n/m.test(content)
