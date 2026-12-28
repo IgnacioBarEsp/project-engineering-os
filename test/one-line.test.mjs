@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import test from 'node:test';
 
+import { sha256 } from '../src/hash.mjs';
 import { buildReport, check, formatHuman } from '../src/debt/report.mjs';
 import { change, LAUNCHER, project, TIMEOUT } from './archive-closes/helpers.mjs';
 
@@ -34,7 +35,7 @@ function compared(web, ...args) {
   const [first] = text.out.split('\n');
   for (const status of ['PASS', 'FAIL', 'WARN']) assert.ok(first.includes(`${status} ${all.filter((item) => item.status === status).length}`), text.out);
   assert.doesNotMatch(text.out, /^(?:\[(?:PASS|SKIP)\]|PASS |SKIP )/m, 'lo que está bien solo se cuenta');
-  return { ...text, loud: all.filter(({ status }) => ['FAIL', 'WARN'].includes(status)) };
+  return { ...text, all, loud: all.filter(({ status }) => ['FAIL', 'WARN'].includes(status)) };
 }
 
 test('con todo en verde, cada control dice una línea (P4)', TIMEOUT, () => {
@@ -81,4 +82,21 @@ test('lo que la deuda hizo o recomienda se sigue leyendo aunque esté bien', () 
   assert.equal(said('capture'), 'project-os debt capture: PASS\nPASS  capture: Assessment capturado.');
   assert.equal(said('check'), 'project-os debt check: PASS · PASS 1 · FAIL 0 · WARN 0 · SKIP 0');
   assert.equal(said('gate:pre-archive'), 'project-os debt gate:pre-archive: PASS · PASS 1 · FAIL 0 · WARN 0 · SKIP 0');
+});
+
+test('doctor conserva el fallo autenticado aunque el arranque pase (P4)', TIMEOUT, () => {
+  const web = finished();
+  const config = JSON.stringify({ servers: [{ id: 'fixture' }] }) + '\n';
+  web.write('.project-os/mcp.json', config);
+  const receipt = { schemaVersion: '1.0.0', configHash: sha256(config) };
+  web.write('.project-os/evidence/mcp-startup.json', JSON.stringify({ ...receipt, status: 'PASS' }));
+  web.write('.project-os/evidence/mcp-smoke.json', JSON.stringify({ ...receipt, status: 'FAIL' }));
+  const doctor = compared(web, 'doctor');
+  assert.equal(doctor.all.find(r => r.id === 'mcp.startup').status, 'PASS');
+  const failure = doctor.loud.find(r => r.id === 'mcp.auth-smoke');
+  assert.equal(failure.status, 'FAIL');
+  assert.match(failure.cause, /PASS explícito/);
+  assert.equal(doctor.status, 1);
+  assert.ok(doctor.out.includes('[FAIL] mcp.auth-smoke'));
+  for (const detail of [failure.cause, failure.remediation]) assert.ok(doctor.out.includes(detail));
 });

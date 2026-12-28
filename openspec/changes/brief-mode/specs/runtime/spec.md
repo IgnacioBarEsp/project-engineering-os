@@ -45,5 +45,5 @@ SHALL NOT install, repair, authenticate, update or reindex.
 - **WHEN** authenticated smoke is required and fails
 - **THEN** doctor does not infer PASS from configuration or process startup
 - **AND** reports the profile-appropriate failure status
-- **PRUEBA** `test/doctor.test.mjs` :: doctor sano no produce FAIL y conserva señales no demostradas como SKIP/WARN
+- **PRUEBA** `test/one-line.test.mjs` :: doctor conserva el fallo autenticado aunque el arranque pase (P4)
 - **PRUEBA** `test/one-line.test.mjs` :: un aviso o un fallo sale entero, y lo que está bien solo se cuenta (P4)
